@@ -1,4 +1,4 @@
-import { playerAnime4k, playerOpen, playerStop, type Anime4kPreset, type PlayerKind } from "@/api/Player/index.ts";
+import { playerAnime4k, playerOpen, playerPip, playerStop, type Anime4kPreset, type PlayerKind } from "@/api/Player/index.ts";
 import { favoriteSet, seriesDetailOptions } from "@/api/Library/index.ts";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
@@ -34,6 +34,7 @@ import PlaybackPanel from "./parts/panels/PlaybackPanel.tsx";
 import SafetyPanel from "./parts/panels/SafetyPanel.tsx";
 import SoundPanel from "./parts/panels/SoundPanel.tsx";
 import TracksPanel from "./parts/panels/TracksPanel.tsx";
+import PipView from "./parts/PipView.tsx";
 import WatchControls, { type PanelId } from "./parts/WatchControls.tsx";
 import WatchPanel from "./parts/WatchPanel.tsx";
 import WatchTop from "./parts/WatchTop.tsx";
@@ -77,6 +78,7 @@ export default function WatchPage(): ReactNode {
 	const location = useLocation();
 	const client = useQueryClient();
 	const reduce = Boolean(useReducedMotion());
+	const pip = usePlayerStore((store) => store.pip);
 	const video = usePlayerStore((store) => store.video);
 	const asked = usePlayerStore((store) => (store.watching?.fileId === fileId ? store.watching : null));
 	const locked = useSessionStore((session) => session.locked);
@@ -199,6 +201,18 @@ export default function WatchPage(): ReactNode {
 		}
 	}
 
+	async function setSmall(on: boolean): Promise<void> {
+		if (!state && on) return;
+		try {
+			await playerPip(on);
+			usePlayerStore.setState({ pip: on });
+			setPanel(null);
+			if (on) setFullscreen(false);
+		} catch (cause) {
+			showToast({ key: "watch", tone: "error", text: ipcMessage(cause, t("undo.failed")) });
+		}
+	}
+
 	function openUnit({ file, title: name, kind, number }: Playable): void {
 		if (file.id === state?.fileId) return;
 		usePlayerStore.setState({
@@ -214,7 +228,8 @@ export default function WatchPage(): ReactNode {
 	}
 
 	function leave(): void {
-		if (panel) setPanel(null);
+		if (pip) void setSmall(false);
+		else if (panel) setPanel(null);
 		else if (fullscreen) void setFull(false);
 		else back();
 	}
@@ -258,6 +273,9 @@ export default function WatchPage(): ReactNode {
 
 	// Memoized Functions
 	const first = useEffectEvent(wake);
+	const unshrink = useEffectEvent((): void => {
+		if (pip) void setSmall(false);
+	});
 	const catchUp = useEffectEvent((): void => drawn.set(position.get()));
 
 	// Dependant Hooks
@@ -273,6 +291,7 @@ export default function WatchPage(): ReactNode {
 		subtitles,
 		fullscreen: () => void setFull(!fullscreen),
 		next: () => next && openUnit(next),
+		pip: () => void setSmall(!pip),
 		anime4k: toggleAnime4k,
 		faster: changeSpeed,
 		chapter: goToChapter,
@@ -295,6 +314,11 @@ export default function WatchPage(): ReactNode {
 	useEffect(() => {
 		if (shown) catchUp();
 	}, [shown]);
+
+	useEffect(() => {
+		// The lock, and what went wrong, need the whole window.
+		if (locked || problem) unshrink();
+	}, [locked, problem]);
 
 	useEffect(() => {
 		first();
@@ -325,7 +349,20 @@ export default function WatchPage(): ReactNode {
 						? ""
 						: t("watch.opening")}
 			</p>
-			{state && (
+			{state && pip && (
+				<PipView
+					title={title}
+					shown={shown}
+					onJump={jump}
+					onClose={back}
+					position={position}
+					onToggle={toggle}
+					paused={state.paused}
+					durationS={state.durationS}
+					onWhole={(): void => void setSmall(false)}
+				/>
+			)}
+			{state && !pip && (
 				// biome-ignore lint/a11y/noStaticElementInteractions: Space and F do the same everywhere on the page.
 				<div
 					data-watch-picture
@@ -374,7 +411,8 @@ export default function WatchPage(): ReactNode {
 			)}
 			<m.div
 				initial={false}
-				inert={!shown}
+				hidden={pip}
+				inert={!shown || pip}
 				data-watch-controls
 				// Hidden all the way: nothing of it is drawn while the video plays alone.
 				animate={shown ? { opacity: 1, visibility: "visible" } : { opacity: 0, transitionEnd: { visibility: "hidden" } }}
@@ -403,6 +441,7 @@ export default function WatchPage(): ReactNode {
 							position={drawn}
 							fullscreen={fullscreen}
 							onNext={next ? (): void => openUnit(next) : null}
+							onPip={(): void => void setSmall(true)}
 							onFullscreen={(): void => void setFull(!fullscreen)}
 							onPanel={(id): void => setPanel((now) => (now === id ? null : id))}
 						/>
@@ -420,7 +459,7 @@ export default function WatchPage(): ReactNode {
 				</p>
 			)}
 			<AnimatePresence>
-				{mark && (
+				{mark && !pip && (
 					<m.div
 						key="skip"
 						data-watch-skip

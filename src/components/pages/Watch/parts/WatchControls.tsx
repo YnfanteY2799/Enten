@@ -14,6 +14,7 @@ import {
 	InfoIcon,
 	MagicWandIcon,
 	PauseIcon,
+	PictureInPictureIcon,
 	PlayIcon,
 	QueueIcon,
 	ShieldCheckIcon,
@@ -52,6 +53,7 @@ type WatchControlsProps = {
 	onToggle: () => void;
 	onPanel: (panel: PanelId) => void;
 	onFullscreen: () => void;
+	onPip: () => void;
 };
 
 /**
@@ -59,12 +61,12 @@ type WatchControlsProps = {
  *
  * @example
  * ```tsx
- * <WatchControls state={state} position={position} panel={null} fullscreen={false} onNext={next} onSeek={seek} onJump={jump} onToggle={toggle} onPanel={open} onFullscreen={full} />
+ * <WatchControls state={state} position={position} panel={null} fullscreen={false} onNext={next} onSeek={seek} onJump={jump} onToggle={toggle} onPanel={open} onFullscreen={full} onPip={pip} />
  * ```
  */
 export default function WatchControls(props: WatchControlsProps): ReactNode {
 	// Props
-	const { state, position, panel, onNext, fullscreen, onSeek, onJump, onToggle, onPanel, onFullscreen } = props;
+	const { state, position, panel, onNext, fullscreen, onSeek, onJump, onToggle, onPanel, onFullscreen, onPip } = props;
 	const { paused, durationS, volume, muted, marks, chapters, loop, seriesId, fileId } = state;
 
 	// Hooks
@@ -115,6 +117,7 @@ export default function WatchControls(props: WatchControlsProps): ReactNode {
 					<RoundButton key={id} icon={icon} label={t(`watch.panel.${id}`)} pressed={panel === id} onClick={(): void => onPanel(id)} />
 				))}
 				{seriesId !== null && <RoundButton icon={SkipForwardIcon} label={t("watch.next")} disabled={onNext === null} onClick={(): void => onNext?.()} />}
+				<RoundButton icon={PictureInPictureIcon} label={t("watch.pip")} onClick={onPip} />
 				<RoundButton icon={fullscreen ? CornersInIcon : CornersOutIcon} label={t(fullscreen ? "watch.window" : "watch.fullscreen")} onClick={onFullscreen} />
 			</div>
 		</div>

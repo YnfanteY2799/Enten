@@ -173,6 +173,8 @@ export default function useWatch(target: WatchTarget | null): Watch {
 			if (onWatch()) return;
 			delete document.documentElement.dataset.watching;
 			if (!isTauriRuntime()) return;
+			// It also puts the window back.
+			usePlayerStore.setState({ pip: false });
 			void playerStop().catch(() => undefined);
 			void getCurrentWindow()
 				.setFullscreen(false)
