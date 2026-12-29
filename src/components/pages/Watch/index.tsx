@@ -14,6 +14,7 @@ import { usePlayerStore } from "@/stores/playerStore.ts";
 import { FastForwardIcon } from "@phosphor-icons/react";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { showToast } from "@/stores/undoStore.ts";
+import { clockText } from "@/components/session/utils/players.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { createPortal } from "react-dom";
 
@@ -21,6 +22,7 @@ import useMediaSession from "./utils/useMediaSession.ts";
 import useWatch, { type WatchTarget } from "./utils/useWatch.ts";
 import { around, gapBefore, playable, type NextUp } from "./utils/episodes.ts";
 import useAutoPlay from "./utils/useAutoPlay.ts";
+import useCapture from "./utils/useCapture.ts";
 import useHold from "./utils/useHold.ts";
 import useWatchKeys from "./utils/useWatchKeys.ts";
 import { DIALOGUE, chapterBeside, delayText, speedAfter } from "./utils/words.ts";
@@ -33,6 +35,7 @@ import QueueList from "./parts/panels/QueueList.tsx";
 import EpisodesPanel from "./parts/panels/EpisodesPanel.tsx";
 import InfoPanel from "./parts/panels/InfoPanel.tsx";
 import MarksEditor from "./parts/panels/MarksEditor.tsx";
+import CapturePanel from "./parts/panels/CapturePanel.tsx";
 import PlaybackPanel from "./parts/panels/PlaybackPanel.tsx";
 import SafetyPanel from "./parts/panels/SafetyPanel.tsx";
 import SoundPanel from "./parts/panels/SoundPanel.tsx";
@@ -102,6 +105,7 @@ export default function WatchPage(): ReactNode {
 	const watch = useWatch(target);
 	const { state, problem, position, act, seek } = watch;
 	const hold = useHold(watch);
+	const captures = useCapture(watch);
 	const { data: detail } = useQuery({ ...seriesDetailOptions("anime", state?.seriesId ?? 0), enabled: typeof state?.seriesId === "number" });
 
 	// Constants
@@ -369,6 +373,11 @@ export default function WatchPage(): ReactNode {
 		frame: (forward) => act({ do: "frame", forward }),
 		later: moveSubtitles,
 		loop: loopNext,
+		still: captures.still,
+		mark: (end) => {
+			captures.mark(end);
+			say(t(`watch.capture.said.${end}`, { at: clockText(position.get()) }));
+		},
 		escape: leave,
 		wake: () => {
 			autoPlay.present();
@@ -515,6 +524,7 @@ export default function WatchPage(): ReactNode {
 							panel={panel}
 							onJump={jump}
 							onSeek={seek}
+							part={captures.part}
 							onToggle={toggle}
 							position={drawn}
 							fullscreen={fullscreen}
@@ -582,6 +592,7 @@ export default function WatchPage(): ReactNode {
 						{panel === "subs" && <TracksPanel state={state} act={act} />}
 						{panel === "sound" && <SoundPanel state={state} act={act} onVolume={setVolume} onDialogue={setDialogue} />}
 						{panel === "playback" && <PlaybackPanel act={act} state={state} onSeek={seek} onLoop={loopNext} position={position} />}
+						{panel === "capture" && <CapturePanel captures={captures} series={state.seriesId === null ? null : title} />}
 						{panel === "anime4k" && <Anime4kPanel preset={state.anime4k} onPick={setAnime4k} />}
 						{panel === "elsewhere" && <ElsewherePanel onOpen={(kind): void => void openIn(kind)} />}
 						{panel === "safety" && <SafetyPanel />}

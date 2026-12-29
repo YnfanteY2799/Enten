@@ -9,6 +9,7 @@ import {
 	ArrowCounterClockwiseIcon,
 	ArrowLineDownRightIcon,
 	ArrowSquareOutIcon,
+	CameraIcon,
 	ClosedCaptioningIcon,
 	CornersInIcon,
 	CornersOutIcon,
@@ -26,17 +27,19 @@ import {
 	type Icon,
 } from "@phosphor-icons/react";
 
+import type { Part } from "../utils/useCapture.ts";
 import type { WatchState } from "@/api/Player/index.ts";
 import type { MotionValue } from "motion/react";
 import type { ReactNode } from "react";
 
-export type PanelId = "episodes" | "subs" | "sound" | "playback" | "anime4k" | "elsewhere" | "safety" | "info";
+export type PanelId = "episodes" | "subs" | "sound" | "playback" | "capture" | "anime4k" | "elsewhere" | "safety" | "info";
 
 /** In the order of RC-19. *Sound* opens from the volume. */
 const TOOLS: ReadonlyArray<[PanelId, Icon]> = [
 	["episodes", QueueIcon],
 	["subs", ClosedCaptioningIcon],
 	["playback", GaugeIcon],
+	["capture", CameraIcon],
 	["anime4k", MagicWandIcon],
 	["elsewhere", ArrowSquareOutIcon],
 	["safety", ShieldCheckIcon],
@@ -47,6 +50,8 @@ type WatchControlsProps = {
 	state: WatchState;
 	position: MotionValue<number>;
 	panel: PanelId | null;
+	/** The part that is marked for a clip. */
+	part: Part;
 	/** `null`: there is no next one here. */
 	onNext: (() => void) | null;
 	fullscreen: boolean;
@@ -65,12 +70,12 @@ type WatchControlsProps = {
  *
  * @example
  * ```tsx
- * <WatchControls state={state} position={position} panel={null} fullscreen={false} onNext={next} onSeek={seek} onJump={jump} onToggle={toggle} onPanel={open} onFullscreen={full} onPip={pip} onMini={mini} />
+ * <WatchControls state={state} position={position} panel={null} part={part} fullscreen={false} onNext={next} onSeek={seek} onJump={jump} onToggle={toggle} onPanel={open} onFullscreen={full} onPip={pip} onMini={mini} />
  * ```
  */
 export default function WatchControls(props: WatchControlsProps): ReactNode {
 	// Props
-	const { state, position, panel, onNext, fullscreen, onSeek, onJump, onToggle, onPanel, onFullscreen, onPip, onMini } = props;
+	const { state, position, panel, part, onNext, fullscreen, onSeek, onJump, onToggle, onPanel, onFullscreen, onPip, onMini } = props;
 	const { paused, durationS, volume, muted, marks, chapters, loop, seriesId, fileId } = state;
 
 	// Hooks
@@ -84,7 +89,7 @@ export default function WatchControls(props: WatchControlsProps): ReactNode {
 	return (
 		<div className="px-6 pt-10 pb-5">
 			{durationS !== null && durationS > 0 && (
-				<SeekBar position={position} durationS={durationS} fileId={fileId} marks={marks} chapters={chapters} loop={loop} onSeek={onSeek} />
+				<SeekBar position={position} durationS={durationS} fileId={fileId} marks={marks} chapters={chapters} loop={loop} part={part} onSeek={onSeek} />
 			)}
 			<div className="flex items-center gap-1">
 				<button
