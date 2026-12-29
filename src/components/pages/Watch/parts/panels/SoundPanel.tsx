@@ -3,6 +3,7 @@ import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { saveSlice } from "@/stores/settingsStore.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import DelayRow from "./DelayRow.tsx";
 import PanelChoices from "../PanelChoices.tsx";
 import { PanelTitle } from "../WatchPanel.tsx";
 import { RING } from "../RoundButton.tsx";
@@ -15,7 +16,7 @@ type SoundPanelProps = {
 };
 
 /**
- * *Sound*: volume, and where it is heard.
+ * *Sound*: volume, whether it comes with the picture, and where it is heard.
  *
  * @example
  * ```tsx
@@ -49,6 +50,7 @@ export default function SoundPanel({ state, act, onVolume }: SoundPanelProps): R
 				className={`${RING} mt-2 w-full cursor-pointer rounded-full accent-white disabled:cursor-default disabled:opacity-50`}
 			/>
 			{sound.untouched && <p className="mt-3 mb-0 text-[12.5px] text-pretty text-white/70">{t("watch.sound.untouched")}</p>}
+			<DelayRow of="audio" stepMs={50} ms={state.delays.audio} act={act} />
 			<PanelTitle>{t("watch.device")}</PanelTitle>
 			<PanelChoices
 				value={sound.device}

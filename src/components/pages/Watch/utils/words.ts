@@ -22,6 +22,11 @@ export function trackName({ lang, title, id }: WatchTrack, { t, locale }: Pick<I
 	return parts.length > 0 ? parts.join(" · ") : t("watch.track", { n: id });
 }
 
+/** "+0.25 s". */
+export function delayText(ms: number, locale: string): string {
+	return `${new Intl.NumberFormat(locale, { signDisplay: "exceptZero", minimumFractionDigits: 2 }).format(ms / 1000)} s`;
+}
+
 /** The ones to pick from. */
 export const SPEEDS: ReadonlyArray<number> = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 3];
 
