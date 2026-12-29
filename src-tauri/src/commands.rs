@@ -1885,6 +1885,18 @@ pub async fn player_stop(app: AppHandle, watching: State<'_, Watching>) -> Resul
     Ok(())
 }
 
+/// The video in a part of the window, or in all of it (F165).
+#[tauri::command]
+pub async fn player_place(
+    app: AppHandle,
+    watching: State<'_, Watching>,
+    lock: State<'_, LockService>,
+    part: Option<watch::Place>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    watching.place(&app, part).await
+}
+
 /// Picture in picture: the window becomes small and stays over the others (F123).
 #[tauri::command]
 pub async fn player_pip(

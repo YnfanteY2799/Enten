@@ -221,6 +221,7 @@ pub fn run() {
             commands::player_do,
             commands::player_stop,
             commands::player_pip,
+            commands::player_place,
             commands::player_audio_devices,
             commands::player_opened_with,
             commands::player_forget_opened,
