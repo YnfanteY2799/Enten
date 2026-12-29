@@ -311,7 +311,7 @@ impl Players {
                 };
                 Ok((launch::start(&launch)?, dir))
             });
-        let ((child, control), dir) = match started {
+        let ((mut child, control), dir) = match started {
             Ok(started) => started,
             Err(e) => {
                 self.0.lock().remove(&file_id);
@@ -333,16 +333,22 @@ impl Players {
             // The app may lock itself while an episode plays. How it ended waits for the unlock.
             let late = Mutex::new(None);
             sitting
-                .follow(child, control, |kept| match kept {
-                    Kept::Event(event) => {
-                        if library_events_allowed(&app) {
-                            let _ = app.emit("enten:player", event);
-                        } else if event.state == PlayState::Ended {
-                            *late.lock() = Some(event);
+                .follow(
+                    async move {
+                        let _ = child.wait().await;
+                    },
+                    control,
+                    |kept| match kept {
+                        Kept::Event(event) => {
+                            if library_events_allowed(&app) {
+                                let _ = app.emit("enten:player", event);
+                            } else if event.state == PlayState::Ended {
+                                *late.lock() = Some(event);
+                            }
                         }
-                    }
-                    Kept::Changed => emit_changed(&app, Mode::Anime, series.as_slice()),
-                })
+                        Kept::Changed => emit_changed(&app, Mode::Anime, series.as_slice()),
+                    },
+                )
                 .await;
             open.lock().remove(&file_id);
             frames::sweep(&db, &dir.join("images").join("frames")).await;

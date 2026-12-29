@@ -3,8 +3,6 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use tokio::process::Child;
-
 use super::control::{Control, Now, Seen};
 use super::{Item, PlayState, PlayerEvent, PlayerKind, chapters, frames};
 use crate::db::Db;
@@ -122,7 +120,13 @@ impl Watch {
 }
 
 impl Sitting {
-    pub async fn follow(self, mut child: Child, control: Control, tell: impl Fn(Kept)) {
+    /// `closed` answers once the player is closed, or, for Enten's own, once it is about to be.
+    pub async fn follow(
+        self,
+        closed: impl Future<Output = ()>,
+        control: Control,
+        tell: impl Fn(Kept),
+    ) {
         let opened = Instant::now();
         tell(Kept::Event(self.event(PlayState::Opening, None)));
         let path = self.item.path.clone();
@@ -136,9 +140,10 @@ impl Sitting {
         let mut framed: Option<Instant> = None;
         let mut turns = tokio::time::interval(LOOK_EVERY);
         turns.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        tokio::pin!(closed);
         loop {
             tokio::select! {
-                _ = child.wait() => break,
+                () = &mut closed => break,
                 _ = turns.tick() => {}
             }
             let Seen::At(now) = control.look(&self.item.path).await else {

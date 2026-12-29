@@ -229,7 +229,7 @@ async fn followed_from_where_it_was_left_to_the_ending(kind: PlayerKind, program
             template: "",
             dir: &rig.dir.path().join("ñ player"),
         };
-        let (child, control) = launch::start(&launch).unwrap();
+        let (mut child, control) = launch::start(&launch).unwrap();
         assert!(!matches!(control, Control::None));
         let id = child.id().unwrap();
         let killer = tokio::spawn(async move {
@@ -251,10 +251,16 @@ async fn followed_from_where_it_was_left_to_the_ending(kind: PlayerKind, program
             frames: Some(folder.clone()),
         };
         sitting
-            .follow(child, control, |kept| match kept {
-                Kept::Event(event) => told.lock().push(event),
-                Kept::Changed => *changed.lock() += 1,
-            })
+            .follow(
+                async move {
+                    let _ = child.wait().await;
+                },
+                control,
+                |kept| match kept {
+                    Kept::Event(event) => told.lock().push(event),
+                    Kept::Changed => *changed.lock() += 1,
+                },
+            )
             .await;
         killer.await.unwrap();
         let told = told.into_inner();
