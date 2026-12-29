@@ -471,6 +471,36 @@
      "default": false,
      "description": "F37. Use the built-in libmpv player (desktop). External players stay supported."
     },
+    "volume": {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 100,
+     "default": 100,
+     "description": "F37 (M18). Volume of the built-in player."
+    },
+    "hdr": {
+     "enum": [
+      "auto",
+      "sdr"
+     ],
+     "default": "auto",
+     "description": "F37 (M18). auto: HDR goes to a screen that has it on in Windows, and is converted for one that does not. sdr: always converted."
+    },
+    "audioDevice": {
+     "type": "string",
+     "default": "",
+     "description": "F37 (M18). libmpv's id of the sound device. Empty: the usual one."
+    },
+    "audioUntouched": {
+     "type": "boolean",
+     "default": false,
+     "description": "F37 (M18). AC-3, E-AC-3, DTS, DTS-HD and TrueHD go to the receiver as they are."
+    },
+    "openWith": {
+     "type": "boolean",
+     "default": false,
+     "description": "F37 (M18). Enten is in the 'Open with' list of Windows for this user. Never the default program."
+    },
     "skip": {
      "type": "object",
      "additionalProperties": false,
