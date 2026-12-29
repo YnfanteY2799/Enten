@@ -71,7 +71,7 @@ pub(super) const GAIN: &str = "volume@gain";
 const LIMITER: &str = "alimiter=limit=0.95:attack=5:release=60:level=disabled";
 pub(super) const LOUDEST: f64 = 200.0;
 
-/// 150 % is about twice as loud on paper (7 dB), 200 % 12 dB.
+/// 150 % is 7 dB more, 200 % 12 dB.
 pub(super) fn gain(percent: f64) -> f64 {
     (percent.clamp(100.0, LOUDEST) / 100.0).powi(2)
 }

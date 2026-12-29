@@ -3657,7 +3657,7 @@
 	"settings.playback.own.hold": "Mantén para ir más rápido",
 	"settings.playback.own.hold.hint": "Mientras mantienes la barra espaciadora o la imagen. Al soltar sigue como antes.",
 	"settings.playback.own.loudest": "Volumen máximo",
-	"settings.playback.own.loudest.hint": "Pasado el 100%, un episodio bajo suena más alto que su archivo. 150% es cerca del doble.",
+	"settings.playback.own.loudest.hint": "Pasado el 100%, un episodio bajo suena más alto que su archivo.",
 	"settings.playback.own.loudest.untouched": "El sonido va a tu receptor tal cual, así que decide el receptor.",
 	"settings.playback.own.untouched.hint": "Dolby y DTS. Mientras tanto ningún otro programa puede usar ese dispositivo. Aún no se ha probado en uno real.",
 	"settings.playback.own.openWith": "Ofrecer Enten en «Abrir con» en Windows",

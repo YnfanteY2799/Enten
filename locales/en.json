@@ -3657,7 +3657,7 @@
 	"settings.playback.own.hold": "Hold to go faster",
 	"settings.playback.own.hold.hint": "While you hold Space or the picture. Let go and it plays as before.",
 	"settings.playback.own.loudest": "How loud it may get",
-	"settings.playback.own.loudest.hint": "Past 100% a quiet episode gets louder than its file. 150% is about twice as loud.",
+	"settings.playback.own.loudest.hint": "Past 100% a quiet episode gets louder than its file.",
 	"settings.playback.own.loudest.untouched": "The sound goes to your receiver as it is, so the receiver decides.",
 	"settings.playback.own.untouched.hint": "Dolby and DTS. No other program can use that device meanwhile. Not tested yet on a real one.",
 	"settings.playback.own.openWith": "Offer Enten in “Open with” in Windows",
