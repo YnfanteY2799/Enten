@@ -4,7 +4,7 @@ import { create } from "zustand";
 
 import type { WhenDoneAction } from "@/api/Desktop/index.ts";
 import type { SafetyPrefs } from "@/api/Settings/index.ts";
-import type { Anime4kPreset, PlayerKind } from "@/api/Player/index.ts";
+import type { Anime4kPreset, Dialogue, PlayerKind } from "@/api/Player/index.ts";
 import type { Mode } from "@/types/common.ts";
 
 /** Only the keys the Settings panes edit; the backend owns the rest of each object. */
@@ -105,6 +105,10 @@ export type PlayerPrefs = {
 	/** Surround sound goes to a receiver as it is. */
 	audioUntouched: boolean;
 	openWith: boolean;
+	/** F147: how far the volume goes, in percent. */
+	volumeBoostMax: "100" | "150" | "200";
+	/** F147: voices stand out from music and effects. */
+	dialogue: Dialogue;
 	/** F123: while Space or the picture is held. */
 	holdSpeed: number;
 };
@@ -322,7 +326,18 @@ const SLICE_DEFAULTS: SliceMap = {
 		trayFirstClose: true,
 		shortcuts: { enabled: true, show: "CommandOrControl+Alt+E", pauseAll: "CommandOrControl+Alt+P" },
 	},
-	player: { watchedAt: 85, builtin: false, volume: 100, hdr: "auto", audioDevice: "", audioUntouched: false, openWith: false, holdSpeed: 2 },
+	player: {
+		watchedAt: 85,
+		builtin: false,
+		volume: 100,
+		hdr: "auto",
+		audioDevice: "",
+		audioUntouched: false,
+		openWith: false,
+		holdSpeed: 2,
+		volumeBoostMax: "150",
+		dialogue: "off",
+	},
 	"player.skip": { mode: "button", types: ["op", "ed", "recap"] },
 	"player.subtitles": { preferAudio: ["ja"], preferSubs: ["en"], stepMs: 100 },
 	"player.anime4k": { preset: "off", offOnBattery: true, offOnDrops: true, toggleKey: true },

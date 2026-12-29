@@ -1,4 +1,4 @@
-import { playerAnime4k, playerOpen, playerPip, playerStop, type Anime4kPreset, type PlayerKind } from "@/api/Player/index.ts";
+import { playerAnime4k, playerOpen, playerPip, playerStop, type Anime4kPreset, type Dialogue, type PlayerKind } from "@/api/Player/index.ts";
 import { favoriteSet, seriesDetailOptions } from "@/api/Library/index.ts";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
@@ -141,6 +141,11 @@ export default function WatchPage(): ReactNode {
 		const next = state.volume + by;
 		const stops = state.volume < 100 || held;
 		setVolume(next > 100 && state.volume <= 100 && stops ? 100 : next);
+	}
+
+	function setDialogue(level: Dialogue): void {
+		act({ do: "dialogue", level });
+		saveSlice("player", { dialogue: level });
 	}
 
 	function changeSpeed(faster: boolean): void {
@@ -496,7 +501,7 @@ export default function WatchPage(): ReactNode {
 							</EpisodesPanel>
 						)}
 						{panel === "subs" && <TracksPanel state={state} act={act} />}
-						{panel === "sound" && <SoundPanel state={state} act={act} onVolume={setVolume} />}
+						{panel === "sound" && <SoundPanel state={state} act={act} onVolume={setVolume} onDialogue={setDialogue} />}
 						{panel === "playback" && <PlaybackPanel act={act} state={state} onSeek={seek} onLoop={loopNext} position={position} />}
 						{panel === "anime4k" && <Anime4kPanel preset={state.anime4k} onPick={setAnime4k} />}
 						{panel === "elsewhere" && <ElsewherePanel onOpen={(kind): void => void openIn(kind)} />}

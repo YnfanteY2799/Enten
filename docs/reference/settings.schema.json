@@ -501,6 +501,15 @@
      "default": false,
      "description": "F37 (M18). Enten is in the 'Open with' list of Windows for this user. Never the default program."
     },
+    "dialogue": {
+     "enum": [
+      "off",
+      "more",
+      "most"
+     ],
+     "default": "off",
+     "description": "F147. Voices stand out from music and effects in the built-in player."
+    },
     "holdSpeed": {
      "type": "number",
      "minimum": 1.25,

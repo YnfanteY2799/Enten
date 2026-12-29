@@ -1,4 +1,5 @@
-import { audioDevicesOptions, type PlayerAction, type WatchState } from "@/api/Player/index.ts";
+import { audioDevicesOptions, type Dialogue, type PlayerAction, type WatchState } from "@/api/Player/index.ts";
+import { DIALOGUE } from "../../utils/words.ts";
 import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { saveSlice } from "@/stores/settingsStore.ts";
 import { useQuery } from "@tanstack/react-query";
@@ -13,6 +14,7 @@ type SoundPanelProps = {
 	state: WatchState;
 	act: (action: PlayerAction) => void;
 	onVolume: (percent: number) => void;
+	onDialogue: (level: Dialogue) => void;
 };
 
 /** Around 100 it stays at 100: that is where the sound is as in the file. */
@@ -25,10 +27,10 @@ function near(percent: number): number {
  *
  * @example
  * ```tsx
- * <SoundPanel state={state} act={act} onVolume={setVolume} />
+ * <SoundPanel state={state} act={act} onVolume={setVolume} onDialogue={setDialogue} />
  * ```
  */
-export default function SoundPanel({ state, act, onVolume }: SoundPanelProps): ReactNode {
+export default function SoundPanel({ state, act, onVolume, onDialogue }: SoundPanelProps): ReactNode {
 	const { volume, sound } = state;
 
 	// Hooks
@@ -69,6 +71,22 @@ export default function SoundPanel({ state, act, onVolume }: SoundPanelProps): R
 			)}
 			{volume > 100 && <p className="mt-1 mb-0 text-[12.5px] text-pretty text-amber-200/90">{t("watch.volume.boost")}</p>}
 			{sound.untouched && <p className="mt-3 mb-0 text-[12.5px] text-pretty text-white/70">{t("watch.sound.untouched")}</p>}
+			<PanelTitle>{t("watch.dialogue")}</PanelTitle>
+			<fieldset disabled={sound.untouched} className="m-0 grid grid-cols-3 gap-1 border-0 p-0 disabled:opacity-50">
+				<legend className="sr-only">{t("watch.dialogue")}</legend>
+				{DIALOGUE.map((level) => (
+					<button
+						key={level}
+						type="button"
+						aria-pressed={sound.dialogue === level}
+						onClick={(): void => onDialogue(level)}
+						className={cn(RING, "h-9 rounded-full", sound.dialogue === level ? "bg-white font-semibold text-black" : "hover:bg-white/10")}
+					>
+						{t(`watch.dialogue.${level}`)}
+					</button>
+				))}
+			</fieldset>
+			<p className="mt-2 mb-0 text-[12.5px] text-pretty text-white/70">{t("watch.dialogue.hint")}</p>
 			<DelayRow of="audio" stepMs={50} ms={state.delays.audio} act={act} />
 			<PanelTitle>{t("watch.device")}</PanelTitle>
 			<PanelChoices

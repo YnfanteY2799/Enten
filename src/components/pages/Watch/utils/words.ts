@@ -1,4 +1,4 @@
-import type { Chapter, MarkType, WatchTrack } from "@/api/Player/index.ts";
+import type { Chapter, Dialogue, MarkType, WatchTrack } from "@/api/Player/index.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
 
 /** What files write (`jpn`), as the browser knows it. */
@@ -26,6 +26,8 @@ export function trackName({ lang, title, id }: WatchTrack, { t, locale }: Pick<I
 export function delayText(ms: number, locale: string): string {
 	return `${new Intl.NumberFormat(locale, { signDisplay: "exceptZero", minimumFractionDigits: 2 }).format(ms / 1000)} s`;
 }
+
+export const DIALOGUE: ReadonlyArray<Dialogue> = ["off", "more", "most"];
 
 /** The ones to pick from. */
 export const SPEEDS: ReadonlyArray<number> = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 3];
