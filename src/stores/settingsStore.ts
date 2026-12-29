@@ -146,7 +146,17 @@ export type TrackPrefs = SubtitleStyle & {
 export type Anime4kPrefs = { preset: Anime4kPreset; offOnBattery: boolean; offOnDrops: boolean; toggleKey: boolean };
 
 /** F124. `path` is empty while Enten finds the program itself. `args` is only for a program of the user's own. */
-export type ExternalPlayerPrefs = { kind: "none" | PlayerKind; path: string; args: string };
+export type ExternalPlayerPrefs = {
+	kind: "none" | PlayerKind;
+	/** The program of `kind`. Empty: the one in `paths`, or the one Enten finds. */
+	path: string;
+	/** What a program Enten does not know is started with. */
+	args: string;
+	/** The program the user showed Enten for each player. */
+	paths: Partial<Record<PlayerKind, string>>;
+	/** What each player is started with besides what it needs, such as `--fullscreen`. */
+	options: Partial<Record<PlayerKind, string>>;
+};
 
 export type MediaControlsPrefs = { enabled: boolean; showTitles: boolean };
 
@@ -391,7 +401,7 @@ const SLICE_DEFAULTS: SliceMap = {
 		stepMs: 100,
 	},
 	"player.anime4k": { preset: "off", offOnBattery: true, offOnDrops: true, toggleKey: true },
-	"player.external": { kind: "none", path: "", args: "{file}" },
+	"player.external": { kind: "none", path: "", args: "{file}", paths: {}, options: {} },
 	"player.mediaControls": { enabled: true, showTitles: true },
 	"network.blocklists": { enabled: true },
 	bandwidth: { scheduleEnabled: true, idleOnly: false, idleAfterMin: 5, override: null, gamingMode: false, gamingAction: "limit", gamingLimitKbps: 1024 },

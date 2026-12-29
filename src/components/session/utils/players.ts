@@ -27,7 +27,7 @@ export function playerName(kind: PlayerKind, t: IntlState["t"]): string {
 
 /** Whether it tells Enten where it is while it plays. */
 export function tellsPosition(kind: PlayerKind): boolean {
-	return kind !== "potplayer" && kind !== "custom";
+	return kind !== "custom";
 }
 
 /**
@@ -42,6 +42,11 @@ export function externalFor(path: string): Pick<ExternalPlayerPrefs, "kind" | "p
 	const name = (path.split(/[\\/]/).pop() ?? "").replace(/\.(exe|app)$/i, "");
 	const kind = FILES.find(([file]) => file.test(name))?.[1] ?? "custom";
 	return { kind, path: /\.app$/i.test(path) ? `${path}/Contents/MacOS/${INSIDE[kind] ?? name}` : path };
+}
+
+/** The settings once the user showed Enten this program. It is remembered for its player, also after another one is picked. */
+export function withProgram({ paths }: ExternalPlayerPrefs, { kind, path }: ReturnType<typeof externalFor>): Partial<ExternalPlayerPrefs> {
+	return { kind, path, paths: { ...paths, [kind]: path } };
 }
 
 /** Asks for a program. `null` when nothing was chosen. */
