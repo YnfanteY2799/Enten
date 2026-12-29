@@ -1815,11 +1815,12 @@ pub async fn progress_set(
 
 /// The players this computer has. Nothing is started.
 #[tauri::command]
-pub async fn player_detect(lock: State<'_, LockService>) -> Result<Vec<PlayerFound>, IpcError> {
+pub async fn player_detect(
+    app: AppHandle,
+    lock: State<'_, LockService>,
+) -> Result<Vec<PlayerFound>, IpcError> {
     lock.require_unlocked()?;
-    tokio::task::spawn_blocking(player::detect)
-        .await
-        .map_err(|e| IpcError::new("internal", e.to_string()))
+    player::players(&app).await
 }
 
 /// Plays a file of the library in the user's player, from where it was left.
@@ -1831,9 +1832,10 @@ pub async fn player_open(
     lock: State<'_, LockService>,
     file_id: i64,
     start_s: Option<f64>,
+    player: Option<PlayerKind>,
 ) -> Result<Launched, IpcError> {
     lock.require_unlocked()?;
-    players.open(&app, &db, file_id, start_s).await
+    players.open(&app, &db, file_id, start_s, player).await
 }
 
 /// F124 *Open with*: the player for one series.

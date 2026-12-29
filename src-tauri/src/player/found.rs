@@ -17,6 +17,7 @@ pub struct PlayerFound {
 }
 
 /// In the order they are offered: the ones that tell where they are come first.
+/// Enten's own player is not among them: it is no program (`watch::available`).
 pub fn detect() -> Vec<PlayerFound> {
     first_of_each(places(), |path| path.is_file())
 }

@@ -119,9 +119,15 @@ fn choose(
     series: Option<PlayerKind>,
 ) -> Result<(PlayerKind, PathBuf), IpcError> {
     let everything = picked(settings);
+    let own = settings.player.get("builtin").and_then(|on| on.as_bool()) == Some(true);
     let kind = series
+        .or(own.then_some(PlayerKind::Enten))
         .or(everything.kind)
         .ok_or_else(|| IpcError::new("player_not_set", "no player is picked yet"))?;
+    // It is no program.
+    if kind == PlayerKind::Enten {
+        return Ok((kind, PathBuf::new()));
+    }
     if everything.kind == Some(kind) && !everything.path.is_empty() {
         let path = PathBuf::from(&everything.path);
         return if path.is_file() {
@@ -135,6 +141,20 @@ fn choose(
         .find(|found| found.kind == kind)
         .map(|found| (kind, PathBuf::from(found.path)))
         .ok_or_else(|| gone(kind))
+}
+
+/// The players of this computer, with Enten's own first when it can play.
+pub async fn players(app: &AppHandle) -> Result<Vec<PlayerFound>, IpcError> {
+    let own = watch::available(app).then(|| PlayerFound {
+        kind: PlayerKind::Enten,
+        name: "Enten".into(),
+        path: String::new(),
+        follows: true,
+    });
+    let others = tokio::task::spawn_blocking(detect)
+        .await
+        .map_err(|e| IpcError::new("internal", e.to_string()))?;
+    Ok(own.into_iter().chain(others).collect())
 }
 
 fn gone(kind: PlayerKind) -> IpcError {
@@ -273,13 +293,15 @@ pub struct Launched {
 pub struct Players(Arc<Mutex<HashSet<i64>>>);
 
 impl Players {
-    /// Opens a file of the library in the user's player, where it was left, and follows it until it closes.
+    /// Opens a file of the library in the user's player, where it was left, and follows it until it closes. `with`: in
+    /// this one, only now.
     pub async fn open(
         &self,
         app: &AppHandle,
         db: &Db,
         file_id: i64,
         start_s: Option<f64>,
+        with: Option<PlayerKind>,
     ) -> Result<Launched, IpcError> {
         let settings = app
             .try_state::<SettingsStore>()
@@ -288,7 +310,18 @@ impl Players {
             .await?;
         let item = item(db, file_id, settings.hide18()).await?;
         check(&item.path).await?;
-        let (kind, program) = choose(&settings, item.picked)?;
+        let (kind, program) = choose(&settings, with.or(item.picked))?;
+        if kind == PlayerKind::Enten {
+            // The page opens it (`player_start`), now that nothing speaks against it.
+            return if watch::available(app) {
+                Ok(Launched {
+                    launched: true,
+                    player: kind,
+                })
+            } else {
+                Err(gone(kind))
+            };
+        }
         let mark = watched_at(&settings);
         let start = start_s
             .filter(|start| start.is_finite() && *start >= 0.0)
