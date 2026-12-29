@@ -1,5 +1,6 @@
 //! The built-in player (M18, F37, F108). Contract: `docs/reference/player.md`.
 
+mod anime4k;
 mod kinds;
 mod marks;
 mod opened;
