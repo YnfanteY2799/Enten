@@ -109,7 +109,8 @@ export default function useAutoPlay({ state, position, act }: Live, next: Playab
 	useEffect(
 		() => (): void => {
 			// Every episode is a page of its own. Whoever leaves the player for another page was there.
-			if (!window.location.hash.startsWith("#/Watch")) usePlayerStore.setState({ alone: 0 });
+			const goesOn = window.location.hash.startsWith("#/Watch") || usePlayerStore.getState().mini !== null;
+			if (!goesOn) usePlayerStore.setState({ alone: 0 });
 		},
 		[],
 	);
