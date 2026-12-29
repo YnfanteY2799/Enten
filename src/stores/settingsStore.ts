@@ -111,6 +111,8 @@ export type PlayerPrefs = {
 	dialogue: Dialogue;
 	/** F123: while Space or the picture is held. */
 	holdSpeed: number;
+	/** F165: a video goes on in the corner when its page is left. */
+	miniPlayer: boolean;
 };
 
 /** F43. `stillWatchingAfter`: episodes in a row that nobody touched, 0 for never. */
@@ -343,6 +345,7 @@ const SLICE_DEFAULTS: SliceMap = {
 		holdSpeed: 2,
 		volumeBoostMax: "150",
 		dialogue: "off",
+		miniPlayer: true,
 	},
 	"player.skip": { mode: "button", types: ["op", "ed", "recap"] },
 	"player.autoplay": { enabled: true, countdownSec: 8, stillWatchingAfter: 4 },
