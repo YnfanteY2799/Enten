@@ -38,6 +38,7 @@ import RelatedSeries from "./parts/RelatedSeries.tsx";
 import WatchOrder from "./parts/story/WatchOrder.tsx";
 import SeriesLoading from "./parts/SeriesLoading.tsx";
 import ShareDialog from "./parts/ShareDialog.tsx";
+import CapturesRow from "./parts/CapturesRow.tsx";
 import CreditsRow from "./parts/CreditsRow.tsx";
 import FactsStrip from "./parts/FactsStrip.tsx";
 import CategoriesButton from "./parts/CategoriesButton.tsx";
@@ -164,6 +165,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 				<FactsStrip page={page} onEdit={(): void => setTracking(true)} />
 				<Synopsis detail={detail} />
 				<UnitTabs page={page} onShare={onShare} />
+				<CapturesRow detail={detail} />
 				<CreditsRow detail={detail} />
 			</SeriesColumns>
 			<PageShell.Item className="relative mt-14 flex flex-col gap-12 empty:hidden">
