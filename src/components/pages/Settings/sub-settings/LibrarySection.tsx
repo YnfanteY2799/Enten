@@ -3,6 +3,7 @@ import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 import FoldersGroup from "../parts/library/FoldersGroup.tsx";
 import MangaFilesGroup from "../parts/library/MangaFilesGroup.tsx";
 import InfoFilesRow from "../parts/library/InfoFilesRow.tsx";
+import PicturesRow from "../parts/library/PicturesRow.tsx";
 import NamesGroup from "../parts/library/NamesGroup.tsx";
 import RebuildRow from "../parts/library/RebuildRow.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
@@ -36,6 +37,7 @@ export default function LibrarySection({ title, mark }: LibrarySectionProps): Re
 			<InfoFilesRow />
 			<SettingGroupTitle>{t("settings.rebuild.group")}</SettingGroupTitle>
 			<RebuildRow key={`rebuild-${mode}`} mode={mode} />
+			<PicturesRow />
 			<SettingGroupTitle>{t("settings.library.shelf")}</SettingGroupTitle>
 			<SettingRow title={t("settings.library.looks")} hint={t("settings.library.looksHint")}>
 				<PillLink to="/Settings?g=appearance">{t("settings.library.looksOpen")}</PillLink>

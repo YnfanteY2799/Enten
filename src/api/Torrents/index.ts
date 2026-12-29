@@ -224,6 +224,8 @@ export type DiskStatus = {
 	waiting: Array<number>;
 	/** The same for two paths on one drive. Only good for comparing. */
 	drive: string;
+	/** The covers and wide pictures of the library that are kept on this computer. Only in the answer of `diskStatus`. */
+	pictures?: { files: number; bytes: number };
 };
 
 export function diskStatus(): Promise<DiskStatus> {
