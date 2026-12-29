@@ -98,6 +98,21 @@ function EditorBody({ item, edits }: { item: LibraryItem; edits: LibraryEdits })
 			</div>
 			<TagField tags={item.tags} known={known} onSave={(tags): void => edits.change(item, { tags })} />
 			<NoteField titled hint note={item.note} onSave={(note): void => edits.change(item, { note })} />
+			{item.apart && (
+				<div className="flex items-center justify-between gap-3">
+					<p className="text-[13.5px] text-muted-foreground">{t("library.stack.isApart")}</p>
+					<button
+						type="button"
+						onClick={(): void => edits.setApart(item, false)}
+						className={cn(
+							FOCUS_RING,
+							"h-9 shrink-0 rounded-full border border-border px-3.5 text-[13px] font-semibold transition-colors hover:bg-foreground/5",
+						)}
+					>
+						{t("library.stack.back")}
+					</button>
+				</div>
+			)}
 			<DateFields item={item} onSave={(change): void => edits.change(item, change)} />
 		</div>
 	);

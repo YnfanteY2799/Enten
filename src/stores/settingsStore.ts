@@ -197,6 +197,8 @@ export type LibraryPrefs = {
 	cardShow: { anime: ReadonlyArray<LibraryShow>; manga: ReadonlyArray<LibraryShow> };
 	/** The hero follows the card under the pointer or the focus. */
 	hoverCard: boolean;
+	/** The parts of one story share a card (D-88). */
+	groupFranchises: boolean;
 	sort: LibrarySort;
 	group: { anime: LibraryGroup; manga: LibraryGroup };
 	/** Of both modes, in the user's order. */
@@ -282,6 +284,7 @@ const SLICE_DEFAULTS: SliceMap = {
 		cardSize: { anime: "medium", manga: "medium" },
 		cardShow: { anime: ["next", "progress"], manga: ["next", "progress"] },
 		hoverCard: true,
+		groupFranchises: true,
 		sort: "recent",
 		group: { anime: "none", manga: "none" },
 		shelves: [],

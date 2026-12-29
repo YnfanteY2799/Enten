@@ -69,6 +69,13 @@ export default function LibraryGroup(): ReactNode {
 			</SettingRow>
 			<SwitchRow
 				disabled={!ready}
+				checked={library.groupFranchises}
+				title={t("settings.library.stacks")}
+				hint={t("settings.library.stacksHint")}
+				onChange={(groupFranchises): void => patch({ groupFranchises })}
+			/>
+			<SwitchRow
+				disabled={!ready}
 				checked={library.hoverCard}
 				title={t("settings.library.hover")}
 				hint={t("settings.library.hoverHint")}

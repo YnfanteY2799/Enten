@@ -4,21 +4,23 @@ import QuickEdit from "./QuickEdit.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { nextText, waitingText } from "../utils/words.ts";
-import { quickChoices, shelfPath } from "../utils/shelf.ts";
+import { shelfPath } from "../utils/shelf.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import ShelfRowTools from "./ShelfRowTools.tsx";
 import WaitingBadge from "./WaitingBadge.tsx";
+import StackMark from "./stacks/StackMark.tsx";
 import { usePicked } from "../utils/picked.ts";
 import PickMark from "./several/PickMark.tsx";
 import ShelfFace from "./ShelfFace.tsx";
-import { sideOf, type Deal } from "../utils/deal.ts";
-import { WAVE_SECONDS } from "../utils/wave.ts";
+import { DEAL, follow, GLIDE, NAME_ROOM, PANEL_ROOM, panelWidth, SIDE_CLASS, spotFor, type Spot } from "../utils/card.ts";
 import { Link } from "react-router";
-import { m, type Variants } from "motion/react";
+import { m } from "motion/react";
 
 import type { LibraryCard, LibraryLayout, LibraryShow, LibrarySize } from "@/stores/settingsStore.ts";
 import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
 import type { LibraryItem } from "@/api/Library/index.ts";
+import type { Stack } from "../utils/stacks.ts";
+import type { Deal } from "../utils/deal.ts";
 
 type ShelfCardProps = {
 	/** `popLayout` measures a card that leaves by it. */
@@ -42,6 +44,12 @@ type ShelfCardProps = {
 	/** One of very many: it is only drawn near the window. */
 	large: boolean;
 	edits: LibraryEdits;
+	/** It stands for a whole story: a press opens it, at `stackTo`. */
+	stack?: Stack | null;
+	stackTo?: string;
+	stackOpen?: boolean;
+	/** Not read. Another number draws the card again, so it glides to where it stands now. */
+	folded?: number;
 	onStop: (index: number) => void;
 	/** The pointer or the focus rests on it. */
 	onPoint: (seriesId: number) => void;
@@ -50,63 +58,19 @@ type ShelfCardProps = {
 /** Passing over a card on the way to another opens nothing. */
 const REST_MS = 110;
 
-/** The panel under the card: moved to the side when it would leave the shelf, and up by `lift` when it would leave the window. */
-type Side = "start" | "center" | "end";
-type Spot = { side: Side; lift: number };
-const SIDE_CLASS: Record<Side, string> = { start: "left-0", center: "left-1/2 -translate-x-1/2", end: "right-0" };
-/** How high the panel is with air under it, and what a name on top adds. */
-const PANEL_ROOM = 194;
-const NAME_ROOM = 30;
-/** Five shelves to pick from need more room than four. */
-const panelWidth = ({ status }: LibraryItem): number => (quickChoices(status).length > 4 ? 384 : 304);
-
 /** These follow the pointer. */
 const FOLLOWING: ReadonlySet<LibraryCard> = new Set(["print", "depth", "foil"]);
 
-/**
- * Dealt from the side of the tab you went to, or up from below. A card that leaves drops off the shelf. With a wave it stays where it is: the wave
- * takes it apart or prints it (`ShelfWave`), and it only goes once that is over.
- */
-const DEAL: Variants = {
-	away: (deal: Deal) => (deal === "wave" ? { opacity: 1 } : { opacity: 0, x: sideOf(deal) * 70, y: deal === "below" ? 34 : 0, rotate: sideOf(deal) * 4 }),
-	here: { opacity: 1, x: 0, y: 0, rotate: 0 },
-	gone: (deal: Deal) =>
-		deal === "wave"
-			? { opacity: 0, transition: { delay: WAVE_SECONDS + 0.25, duration: 0.01 } }
-			: { opacity: 0, x: sideOf(deal) * -26, y: 46, rotate: sideOf(deal) * -3, transition: { duration: 0.26, ease: [0.5, 0, 0.9, 0.5] } },
-};
-
-/** Behind the wave, so a place is free before the next card takes it. */
-const GLIDE = { type: "spring", stiffness: 210, damping: 28, delay: 0.14 } as const;
-
 /** A list of quick edit is open over the page. The pointer and the focus are in it, and it goes with quick edit. */
 const listOpen = (card: HTMLElement): boolean => card.querySelector("[data-popup-open]") !== null;
-
-function follow(card: HTMLElement, event: PointerEvent<HTMLElement>): void {
-	const box = card.getBoundingClientRect();
-	const x = (event.clientX - box.left) / box.width;
-	const y = (event.clientY - box.top) / box.height;
-	card.style.setProperty("--px", `${x * 100}%`);
-	card.style.setProperty("--py", `${y * 100}%`);
-	card.style.setProperty("--ry", String((x - 0.5) * 26));
-	card.style.setProperty("--rx", String((0.5 - y) * 18));
-}
-
-function spotFor(card: HTMLElement, width: number, height: number): Spot {
-	const box = card.getBoundingClientRect();
-	const shelf = (card.parentElement ?? card).getBoundingClientRect();
-	const middle = box.left + box.width / 2;
-	const floor = document.getElementById("enten-main")?.getBoundingClientRect().bottom ?? window.innerHeight;
-	const lift = Math.min(Math.max(0, box.bottom + height - floor), box.height);
-	if (middle - width / 2 < shelf.left) return { side: "start", lift };
-	return { side: middle + width / 2 > shelf.right ? "end" : "center", lift };
-}
 
 /**
  * A series on the shelf: its face, and quick edit while the pointer rests on it or the focus is in it (F155, F167, F172). *E* opens the editor and
  * the space bar *A look inside*. *P* goes on with it: `usePlayKey`, for the whole shelf.
  *
  * Quick edit is at the foot of the picture of a large enough *Poster*, else in a panel under the card, with the name where the card has none.
+ *
+ * With a `stack` it is the part of a story to go on with (D-88), and a press opens the story in its place. The rest is about that part.
  *
  * While *Select* is on (F71), a press picks it and quick edit stays away. Ctrl and a press turns it on.
  *
@@ -120,7 +84,27 @@ function spotFor(card: HTMLElement, width: number, height: number): Spot {
  */
 function ShelfCard(props: ShelfCardProps): ReactNode {
 	// Props
-	const { ref, item, look, layout, size, show, index, tabbable, badge, moves, deal, turn, large, edits, onStop, onPoint } = props;
+	const {
+		ref,
+		item,
+		look,
+		layout,
+		size,
+		show,
+		index,
+		tabbable,
+		badge,
+		moves,
+		deal,
+		turn,
+		large,
+		edits,
+		stack = null,
+		stackTo,
+		stackOpen,
+		onStop,
+		onPoint,
+	} = props;
 
 	// Refs
 	const timerRef = useRef<number | undefined>(undefined);
@@ -145,6 +129,7 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 	const nameless = look === "spine" || layout === "compact";
 	const spoken = [
 		title,
+		stack && words.t("library.stack.spoken", { count: stack.parts.length, name: stack.title }),
 		item.favorite !== null && words.t("library.favorite.is"),
 		item.note !== null && words.t("library.note.is"),
 		nextText(item, words),
@@ -258,21 +243,23 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 			)}
 		>
 			{selecting && <PickMark on={picked} row={row} />}
-			<div className={cn("relative", row && "flex min-w-0 flex-1")}>
+			<div className={cn("relative", stack && "isolate", row && "flex min-w-0 flex-1")}>
+				{stack && !row && <StackMark stack={stack} open={stackOpen} look={look} compact={layout === "compact"} />}
 				<Link
 					data-shelf-link
-					to={shelfPath(item)}
+					to={stackTo ?? shelfPath(item)}
 					draggable={false}
 					aria-label={spoken}
 					onClick={onClick}
 					onKeyDown={onKeyDown}
 					role={selecting ? "checkbox" : undefined}
+					aria-expanded={stack ? stackOpen : undefined}
 					aria-checked={selecting ? picked : undefined}
 					aria-keyshortcuts={selecting ? undefined : "E P Space"}
 					tabIndex={tabbable ? 0 : -1}
 					className={cn(FOCUS_RING, "block w-full min-w-0 scroll-mt-36 rounded-[14px] text-left", selecting ? "scroll-mb-28" : "scroll-mb-8", row && "flex")}
 				>
-					<ShelfFace item={item} look={look} layout={layout} show={show} badge={badge} />
+					<ShelfFace item={item} look={look} layout={layout} show={show} badge={badge} parts={stack?.parts.length} />
 				</Link>
 				{open && over && (
 					<div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex aspect-2/3 flex-col justify-end">

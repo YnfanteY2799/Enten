@@ -23,7 +23,15 @@ import type { ComponentType, ReactNode } from "react";
 /** `show`: what is picked and has room on this card. `badge`: whether it says how many wait. */
 export type FaceProps = { item: LibraryItem; compact: boolean; show: ReadonlyArray<LibraryShow>; badge: boolean };
 
-type ShelfFaceProps = { item: LibraryItem; look: LibraryCard; layout: LibraryLayout; show: ReadonlyArray<LibraryShow>; badge: boolean };
+type ShelfFaceProps = {
+	item: LibraryItem;
+	look: LibraryCard;
+	layout: LibraryLayout;
+	show: ReadonlyArray<LibraryShow>;
+	badge: boolean;
+	/** How many parts of a story it stands for. Only a line of the list says it by itself: see `StackMark`. */
+	parts?: number;
+};
 
 const FACES: Record<LibraryCard, ComponentType<FaceProps>> = {
 	poster: PosterFace,
@@ -53,7 +61,7 @@ const FACES: Record<LibraryCard, ComponentType<FaceProps>> = {
  * <ShelfFace item={item} look="ticket" layout="grid" show={["next", "progress"]} badge />
  * ```
  */
-export default function ShelfFace({ item, look, layout, show, badge }: ShelfFaceProps): ReactNode {
+export default function ShelfFace({ item, look, layout, show, badge, parts }: ShelfFaceProps): ReactNode {
 	// Constants
 	const Face = FACES[look];
 	const room = roomFor(look, layout);
@@ -61,7 +69,11 @@ export default function ShelfFace({ item, look, layout, show, badge }: ShelfFace
 
 	return (
 		<span className={`lib-card lib-k-${look}`} style={faceStyle(item)}>
-			{layout === "list" ? <RowFace item={item} look={look} show={seen} /> : <Face item={item} compact={layout === "compact"} show={seen} badge={badge} />}
+			{layout === "list" ? (
+				<RowFace item={item} look={look} show={seen} parts={parts} />
+			) : (
+				<Face item={item} compact={layout === "compact"} show={seen} badge={badge} />
+			)}
 		</span>
 	);
 }

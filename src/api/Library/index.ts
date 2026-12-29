@@ -81,6 +81,8 @@ export type LibraryItem = {
 	finishBy: number | null;
 	/** The user's private note. */
 	note: string | null;
+	/** Kept out of the card of its story (D-88). */
+	apart: boolean;
 	/** What is shared of it, the last one started first. */
 	shares: Array<LibraryShare>;
 };
@@ -193,6 +195,12 @@ export type Unit = {
 /** `relation`: AniList's word, such as `SEQUEL`. */
 export type SeriesRelation = { relation: string; series: SeriesCard };
 
+/** A part of the story of a series (D-88). `relation` is empty for the series itself. `apart`: a spin-off, another version, or one kept apart. */
+export type StoryPart = { relation: string; series: SeriesCard; apart: boolean };
+
+/** Series of the library that are one story, in order: two or more. `id` is one of them. */
+export type Franchise = { id: number; title: string; seriesIds: Array<number> };
+
 /** What people who liked a series say to try. `votes`: how many more say yes than no. `status`: where it is on the shelf already. */
 export type TryNext = { votes: number; status: ListStatus | null; series: SeriesCard };
 
@@ -217,7 +225,9 @@ export type SeriesDetail = {
 	units: Array<Unit>;
 	/** Files that are no episode or chapter: openings, artbooks. */
 	extras: Array<LibraryFile>;
-	/** Same mode. */
+	/** The whole story in the order to watch or read it, then what is apart from it. Empty when there is only this one. */
+	story: Array<StoryPart>;
+	/** Same mode. Also has the ones next to it in `story`. */
 	related: Array<SeriesRelation>;
 	/** The other mode: opening one switches mode. */
 	adaptations: Array<SeriesRelation>;
@@ -348,6 +358,20 @@ export function categoriesOptions(mode: Mode) {
 		queryFn: () => invoke<Array<Category>>("categories_list", { mode }),
 		retry: false,
 	});
+}
+
+/** What belongs together. Parts AniList has not named yet arrive later, with `enten:library-changed`. */
+export function franchisesOptions(mode: Mode) {
+	return queryOptions({
+		queryKey: [LIBRARY_KEY, mode, "franchises"] as const,
+		queryFn: () => invoke<Array<Franchise>>("franchise_groups", { mode }),
+		retry: false,
+	});
+}
+
+/** `apart`: its own card. `order`: the AniList ids of its story in your order, or `null` for by date again. */
+export function franchiseSet(seriesId: number, change: { apart?: boolean; order?: ReadonlyArray<number> | null }): Promise<null> {
+	return invoke<null>("franchise_set", { seriesId, ...change });
 }
 
 /** Makes a category, or changes the one with this `id`. Errors: `name_taken`. */

@@ -90,6 +90,15 @@ export default function LibrarySettingsSheet({ mode, sample, open, onOpenChange,
 						</SettingRow>
 						<SwitchRow
 							disabled={!ready}
+							checked={prefs.groupFranchises}
+							title={t("settings.library.stacks")}
+							hint={t("settings.library.stacksHint")}
+							onChange={(groupFranchises): void =>
+								patch({ groupFranchises }, { name: t("settings.library.stacks"), value: t(groupFranchises ? "undo.on" : "undo.off") })
+							}
+						/>
+						<SwitchRow
+							disabled={!ready}
 							checked={prefs.hoverCard}
 							title={t("settings.library.hover")}
 							hint={t("settings.library.hoverHint")}

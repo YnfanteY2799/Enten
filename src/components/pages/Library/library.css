@@ -173,6 +173,65 @@ a:is(:hover, :focus-visible) > .lib-card .lib-spine > .lib-note {
 	stroke-dashoffset: -102;
 }
 
+/* A story behind one card: the next parts, in their own colours. They fan out a little under the pointer. */
+.lib-stack {
+	position: absolute;
+	z-index: -1;
+	inset: 0 0 auto;
+	aspect-ratio: 2 / 3;
+	pointer-events: none;
+}
+.lib-stack:is([data-look="ticket"], [data-look="catalogue"], [data-look="spine"]) {
+	inset: 0;
+	aspect-ratio: auto;
+}
+/* A book is narrower than its place: see .lib-book. */
+.lib-stack[data-look="book"] {
+	margin: 0 12% 0 14%;
+}
+.lib-sheet {
+	position: absolute;
+	inset: 0;
+	border-radius: var(--lib-round);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 16%, transparent);
+	transform-origin: 50% 100%;
+	transform: translate(6px, -6px) rotate(0.8deg);
+	transition: transform 0.32s cubic-bezier(0.2, 1.2, 0.4, 1);
+}
+.lib-sheet::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+	background: #0005;
+	mask: var(--lib-dither-thin) 0 0 / 6px 6px;
+}
+.lib-sheet:nth-child(2) {
+	z-index: -1;
+	transform: translate(11px, -11px) rotate(1.8deg);
+}
+:is(.group\/shelf:hover, .group\/shelf:focus-within) .lib-sheet,
+.lib-stack[data-open="true"] .lib-sheet {
+	transform: translate(8px, -7px) rotate(2.4deg);
+}
+:is(.group\/shelf:hover, .group\/shelf:focus-within) .lib-sheet:nth-child(2),
+.lib-stack[data-open="true"] .lib-sheet:nth-child(2) {
+	transform: translate(14px, -12px) rotate(4.6deg);
+}
+/* Books stand close together, so theirs go up. */
+.lib-stack.lib-stack[data-look="spine"][data-open] .lib-sheet {
+	border-radius: 5px;
+	transform: translateY(-5px) scaleX(0.86);
+}
+.lib-stack.lib-stack[data-look="spine"][data-open] .lib-sheet:nth-child(2) {
+	transform: translateY(-9px) scaleX(0.7);
+}
+@media (prefers-reduced-motion: reduce) {
+	.lib-sheet {
+		transition: none;
+	}
+}
+
 /* Poster */
 .lib-k-poster img {
 	transition: transform 0.5s ease-out;

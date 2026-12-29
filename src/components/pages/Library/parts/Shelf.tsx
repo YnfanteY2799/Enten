@@ -30,6 +30,7 @@ import SelectBar from "./several/SelectBar.tsx";
 import usePlayKey from "../utils/usePlayKey.ts";
 import ShelfKeys from "./ShelfKeys.tsx";
 import { AnimatePresence, useReducedMotion } from "motion/react";
+import useFranchises from "../utils/useFranchises.ts";
 
 import type { LibraryPrefs } from "@/stores/settingsStore.ts";
 import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
@@ -74,6 +75,8 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 	const cats = useCategories(mode);
 	const { filter, change, clear } = useShelfFilter(own);
 	const { on: selecting, start, stop, lay } = usePicked(useShallow(({ on, start, stop, lay }) => ({ on, start, stop, lay })));
+	// *Select* picks series, so each has its card then.
+	const franchises = useFranchises(mode, prefs.groupFranchises && !selecting);
 	// Typing stays quick while a large shelf follows.
 	const settled = useDeferredValue(filter);
 
@@ -250,6 +253,7 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 								label={label}
 								layout={view}
 								groups={groups}
+								franchises={franchises}
 								deal={last.deal}
 								look={cardStyle[mode]}
 								size={cardSize[mode]}

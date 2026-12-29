@@ -11,6 +11,7 @@ import {
 	unitsSetDone,
 	categoryArrange,
 	categoryPut,
+	franchiseSet,
 	type Category,
 	type LibraryChange,
 	type LibraryItem,
@@ -58,6 +59,8 @@ export type LibraryEdits = {
 	putIn: (items: ReadonlyArray<LibraryItem>, category: Pick<Category, "id" | "name">, on: boolean) => void;
 	/** A category in its new order. */
 	arrange: (category: Pick<Category, "id" | "name">, seriesIds: ReadonlyArray<number>) => void;
+	/** Its own card, or back on the one of its story (D-88). Now, with an Undo. */
+	setApart: (item: Pick<LibraryItem, "seriesId" | "title">, apart: boolean) => void;
 	/** Out of the library once the undo toast ends. Its files stay, unless the toast's *Delete files too* is used. */
 	remove: (item: LibraryItem) => void;
 	/** The same change for several (F71): shows now, one Undo for all, and is saved once the toast ends. All of them or none. */
@@ -264,6 +267,23 @@ export default function useLibraryEdits(mode: Mode): UseLibraryEdits {
 			arrange: ({ id, name }, seriesIds) => {
 				showPlaces(id, new Map(seriesIds.map((one, place) => [one, place])));
 				categoryArrange(id, seriesIds).catch((cause: unknown) => failed(name, cause));
+			},
+			setApart: ({ seriesId, title }, apart) => {
+				const save = async (now: boolean): Promise<void> => {
+					show(seriesId, { apart: now });
+					try {
+						await franchiseSet(seriesId, { apart: now });
+						await client.invalidateQueries({ queryKey: [LIBRARY_KEY, mode] });
+					} catch (cause) {
+						failed(title, cause);
+					}
+				};
+				void save(apart);
+				showToast({
+					key: `apart-${seriesId}`,
+					text: t(apart ? "library.stack.apart.did" : "library.stack.apart.undid", { name: title }),
+					undo: () => void save(!apart),
+				});
 			},
 			remove: (item) => {
 				const name = item.title;

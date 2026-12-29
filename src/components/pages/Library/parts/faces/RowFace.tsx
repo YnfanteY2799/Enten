@@ -5,6 +5,7 @@ import ShelfPicture from "../ShelfPicture.tsx";
 import NativeTitle from "../NativeTitle.tsx";
 import { Sea } from "./WaterlineFace.tsx";
 import CardFacts from "../CardFacts.tsx";
+import StackCount from "../stacks/StackCount.tsx";
 import InkCover from "./InkCover.tsx";
 
 import type { LibraryCard, LibraryShow } from "@/stores/settingsStore.ts";
@@ -32,8 +33,23 @@ function RowMark({ item, look }: { item: LibraryItem; look: LibraryCard }): Reac
 	return <ShelfPicture item={item} className="h-15 w-10 shrink-0 rounded-[8px]" />;
 }
 
-/** A line of the *List* layout. */
-export default function RowFace({ item, look, show }: { item: LibraryItem; look: LibraryCard; show: ReadonlyArray<LibraryShow> }): ReactNode {
+type RowFaceProps = {
+	item: LibraryItem;
+	look: LibraryCard;
+	show: ReadonlyArray<LibraryShow>;
+	/** How many parts of a story it stands for. */
+	parts?: number;
+};
+
+/**
+ * A line of the *List* layout.
+ *
+ * @example
+ * ```tsx
+ * <RowFace item={item} look="poster" show={["next"]} />
+ * ```
+ */
+export default function RowFace({ item, look, show, parts }: RowFaceProps): ReactNode {
 	// Constants
 	const { title, note } = item;
 
@@ -45,6 +61,7 @@ export default function RowFace({ item, look, show }: { item: LibraryItem; look:
 					<span title={title} className="truncate text-[14.5px] font-semibold text-foreground">
 						{title}
 					</span>
+					{parts !== undefined && <StackCount count={parts} className="h-5 self-center" />}
 					{note !== null && (
 						<span title={note} className="shrink-0 self-center text-primary">
 							<NoteIcon aria-hidden weight="fill" className="size-4" />
