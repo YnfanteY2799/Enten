@@ -1091,6 +1091,19 @@ AniList has an entry per season, and a show on disk can be one. *Join with anoth
 - Refused: two that are joined already, numbers that both have files or progress at, an anime with a manga. Otherwise nobody could tell them apart again.
 - *Find* for a number of a joined part looks for the part's own name and number, then for this series' name, and files what it gets under the part.
 
+### 4. Export and import
+
+Settings → Library → *Your list as a file*.
+
+- **Export** writes one file where the user says: *JSON* (everything), *CSV* (one line per entry, for a spreadsheet) or *MyAnimeList XML* (anime or manga, one a file, as MyAnimeList has it). In the JSON: ids of AniList and MyAnimeList, titles, status, progress, score, note, own tags, categories, favourite, times seen again, dates, and which numbers were watched when.
+- A joined series (§6.14.3) goes out as the entries it is made of, so any other app can read it. Files on disk, their paths and torrents are not in it. Hidden categories (§6.14.5) are only in it while they are shown.
+- What MyAnimeList does not have is named after the export.
+- **Import** reads the same three, also a `.gz` as MyAnimeList gives it. It first says what it found: how many, how many are in the library already, and which ones have no id and are left out. Then the user picks: *Only add what is missing* (as it comes) or *Also change what I have*.
+- **Progress is never taken away**: a list that is behind does not unmark an episode. Files never change.
+- Entries that only have a MyAnimeList id are asked for at AniList, 50 at a time and through its limiter. What it does not know is named at the end.
+- Before an import that changes what is there, the library is written to `<app data>/lists/library-<date>.json`, and the dialog says where.
+- A CSV cell that would start a formula in a spreadsheet gets a `'` before it, and loses it again when read back.
+
 ## 7. Not in M08
 
 | What | Waits for |

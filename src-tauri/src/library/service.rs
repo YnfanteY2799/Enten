@@ -3,6 +3,7 @@
 
 mod adding;
 mod health;
+mod lists;
 mod merging;
 
 pub use self::merging::Range;

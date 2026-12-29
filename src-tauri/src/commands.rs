@@ -16,8 +16,8 @@ use crate::engine::{
 use crate::error::IpcError;
 use crate::home::{self, Allowed, HomeBlock, HomeBlockPayload, HomeBuilder, TonightPick};
 use crate::library::{
-    self, Library, LibraryItem, ListStatus, Matched, NamePreview, Parted, Progress, Range,
-    ScanSummary, SeriesDetail, Step, UnsortedFile,
+    self, Library, LibraryItem, ListExported, ListFormat, ListImported, ListLook, ListStatus,
+    Matched, NamePreview, Parted, Progress, Range, ScanSummary, SeriesDetail, Step, UnsortedFile,
 };
 use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
@@ -2104,6 +2104,43 @@ pub async fn series_cover_set(
     library
         .set_cover(&app, &db, series_id, image.as_deref(), color)
         .await
+}
+
+#[tauri::command]
+pub async fn library_export(
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    path: String,
+    format: ListFormat,
+    modes: Vec<Mode>,
+) -> Result<ListExported, IpcError> {
+    lock.require_unlocked()?;
+    library.export(&db, &path, format, &modes).await
+}
+
+#[tauri::command]
+pub async fn library_import_look(
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    path: String,
+) -> Result<ListLook, IpcError> {
+    lock.require_unlocked()?;
+    library.look_at_list(&db, &path).await
+}
+
+#[tauri::command]
+pub async fn library_import(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    path: String,
+    replace: bool,
+) -> Result<ListImported, IpcError> {
+    lock.require_unlocked()?;
+    library.import(&app, &db, &path, replace).await
 }
 
 #[tauri::command]

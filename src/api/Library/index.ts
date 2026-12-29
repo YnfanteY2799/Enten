@@ -649,6 +649,30 @@ export function seriesPartUndo(partId: number): Promise<Parted> {
 	return invoke("series_part_undo", { partId });
 }
 
+/** `json` keeps everything, `csv` opens in a spreadsheet, `mal` is the XML of MyAnimeList, with one mode a file. */
+export type ListFormat = "json" | "csv" | "mal";
+
+export type ListExported = { path: string; series: number; left: Array<string> };
+
+/** What a file has, before anything is written. `toAsk`: AniList has to say which series they are. `nameless`: no id, so they are left out. */
+export type ListLook = { format: ListFormat; total: number; anime: number; manga: number; known: number; toAsk: number; nameless: Array<string> };
+
+/** `before`: the library as it was, as a file, when the list was to win. */
+export type ListImported = { added: number; changed: number; kept: number; left: Array<string>; before: string | null };
+
+export function libraryExport(path: string, format: ListFormat, modes: ReadonlyArray<Mode>): Promise<ListExported> {
+	return invoke("library_export", { path, format, modes });
+}
+
+export function libraryImportLook(path: string): Promise<ListLook> {
+	return invoke("library_import_look", { path });
+}
+
+/** `replace`: the list goes over what is there. Without it only new series are added. Tells `enten:list-progress`. */
+export function libraryImport(path: string, replace: boolean): Promise<ListImported> {
+	return invoke("library_import", { path, replace });
+}
+
 /** What is left out stays as it is. `null` takes the score, the user's own title, the date or the note away. */
 export type LibraryChange = {
 	status?: ListStatus;

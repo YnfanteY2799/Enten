@@ -235,7 +235,10 @@ pub(super) async fn put_status(
 }
 
 /// A planned series goes to the end of the plan, unless it has a place from before.
-async fn plan_last(conn: &mut SqliteConnection, series_id: i64) -> Result<(), sqlx::Error> {
+pub(super) async fn plan_last(
+    conn: &mut SqliteConnection,
+    series_id: i64,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "INSERT INTO plan_order (series_id, position) SELECT ?1, COALESCE(( \
            SELECT MAX(p.position) + 1 FROM plan_order p JOIN series s ON s.id = p.series_id \

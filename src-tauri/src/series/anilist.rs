@@ -603,6 +603,20 @@ impl AniList {
         page_of(&self.post(client, body).await?)
     }
 
+    /// [`Self::by_ids`] for the ids of MyAnimeList.
+    pub async fn by_mal_ids(
+        &self,
+        client: &reqwest::Client,
+        mode: Mode,
+        ids: &[i64],
+    ) -> Result<Vec<AniMedia>, IpcError> {
+        let query = format!(
+            "query ($ids: [Int], $type: MediaType) {{ Page(perPage: 50) {{ media(idMal_in: $ids, type: $type) {{ {MEDIA_FIELDS} }} }} }}"
+        );
+        let body = json!({ "query": query, "variables": { "ids": ids, "type": media_type(mode) } });
+        page_of(&self.post(client, body).await?)
+    }
+
     /// The most popular series of each genre in `mode`, in the order given. Asked in one request when any genre is not cached; each
     /// genre is then cached on its own, like a title.
     pub async fn by_genre(

@@ -458,6 +458,9 @@ Error codes: `not_found`, `folder_offline` (the library folder cannot be reached
 | `series_merge` | `{ seriesId, anilistId, start: number \| null }` | `Parted`. The entry goes on inside the series. Errors: `same_series`, `joined_already`, `split_already`, `numbers_taken`, `not_found` |
 | `series_split` | `{ seriesId, anilistId, first, last: number \| null, start: number \| null }` | `Parted`. The numbers `first` to `last` are the entry. Errors: the same and `nothing_there` |
 | `series_part_undo` | `{ partId }` | `Parted` |
+| `library_export` | `{ path: string; format: ListFormat; modes: Mode[] }` | `ListExported`. `path` is where the user said, ending in `.json`, `.csv` or `.xml`. `mal` takes one mode |
+| `library_import_look` | `{ path }` | `ListLook`. Changes nothing. Error: `list_unreadable` |
+| `library_import` | `{ path, replace: boolean }` | `ListImported`. Emits `enten:list-progress` `{ done, total }` |
 <!--rows-->
 
 ```ts
@@ -472,6 +475,10 @@ type HealthFile = {
 // SeriesDetail.parts
 type SeriesPart = { id: number; kind: "merge" | "split"; way: "into" | "out"; seriesId: number; anilistId: number | null; title: string; titleRomaji: string; unit: UnitKind; first: number; last: number | null; there: number };
 type Parted = { partId: number; seriesId: number; files: number };
+type ListFormat = "json" | "csv" | "mal";
+type ListExported = { path: string; series: number; left: string[] };
+type ListLook = { format: ListFormat; total: number; anime: number; manga: number; known: number; toAsk: number; nameless: string[] };
+type ListImported = { added: number; changed: number; kept: number; left: string[]; before: string | null };
 <!--types-->
 ```
 

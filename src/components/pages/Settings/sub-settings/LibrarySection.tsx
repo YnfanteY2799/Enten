@@ -5,6 +5,8 @@ import MangaFilesGroup from "../parts/library/MangaFilesGroup.tsx";
 import InfoFilesRow from "../parts/library/InfoFilesRow.tsx";
 import PicturesRow from "../parts/library/PicturesRow.tsx";
 import NamesGroup from "../parts/library/NamesGroup.tsx";
+import ListExportRow from "../parts/library/ListExportRow.tsx";
+import ListImportRow from "../parts/library/ListImportRow.tsx";
 import HealthRow from "../parts/library/HealthRow.tsx";
 import RebuildRow from "../parts/library/RebuildRow.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
@@ -40,6 +42,9 @@ export default function LibrarySection({ title, mark }: LibrarySectionProps): Re
 			<HealthRow key={`health-${mode}`} mode={mode} />
 			<RebuildRow key={`rebuild-${mode}`} mode={mode} />
 			<PicturesRow />
+			<SettingGroupTitle>{t("settings.list.group")}</SettingGroupTitle>
+			<ListExportRow key={`list-${mode}`} mode={mode} />
+			<ListImportRow />
 			<SettingGroupTitle>{t("settings.library.shelf")}</SettingGroupTitle>
 			<SettingRow title={t("settings.library.looks")} hint={t("settings.library.looksHint")}>
 				<PillLink to="/Settings?g=appearance">{t("settings.library.looksOpen")}</PillLink>

@@ -215,7 +215,6 @@ pub struct SeriesMatcher {
 }
 
 impl SeriesMatcher {
-    #[cfg(test)]
     pub fn anilist(&self) -> &AniList {
         &self.anilist
     }
@@ -410,6 +409,25 @@ impl SeriesMatcher {
             })
             .await?;
         Ok(id)
+    }
+
+    /// Stores what AniList said of several entries.
+    pub async fn store_all(
+        &self,
+        db: &Db,
+        mode: Mode,
+        found: Vec<AniMedia>,
+    ) -> Result<(), IpcError> {
+        db.write(Priority::User, move |conn| {
+            Box::pin(async move {
+                for media in &found {
+                    upsert_series(conn, mode, media).await?;
+                }
+                Ok(())
+            })
+        })
+        .await?;
+        Ok(())
     }
 
     /// The series the user picked for this title, when they did.
