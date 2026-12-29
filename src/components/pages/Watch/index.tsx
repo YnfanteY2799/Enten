@@ -20,6 +20,7 @@ import { createPortal } from "react-dom";
 import useMediaSession from "./utils/useMediaSession.ts";
 import useWatch, { type WatchTarget } from "./utils/useWatch.ts";
 import { around, playable, type Playable } from "./utils/episodes.ts";
+import useAutoPlay from "./utils/useAutoPlay.ts";
 import useHold from "./utils/useHold.ts";
 import useWatchKeys from "./utils/useWatchKeys.ts";
 import { DIALOGUE, chapterBeside, delayText, speedAfter } from "./utils/words.ts";
@@ -35,6 +36,7 @@ import PlaybackPanel from "./parts/panels/PlaybackPanel.tsx";
 import SafetyPanel from "./parts/panels/SafetyPanel.tsx";
 import SoundPanel from "./parts/panels/SoundPanel.tsx";
 import TracksPanel from "./parts/panels/TracksPanel.tsx";
+import NextCard from "./parts/NextCard.tsx";
 import PipView from "./parts/PipView.tsx";
 import WatchControls, { type PanelId } from "./parts/WatchControls.tsx";
 import WatchPanel from "./parts/WatchPanel.tsx";
@@ -98,7 +100,6 @@ export default function WatchPage(): ReactNode {
 	// Dependant Hooks
 	const watch = useWatch(target);
 	const { state, problem, position, act, seek } = watch;
-	const { mark, skip } = useSkip(watch);
 	const hold = useHold(watch);
 	const { data: detail } = useQuery({ ...seriesDetailOptions("anime", state?.seriesId ?? 0), enabled: typeof state?.seriesId === "number" });
 
@@ -267,6 +268,7 @@ export default function WatchPage(): ReactNode {
 	function leave(): void {
 		if (pip) void setSmall(false);
 		else if (panel) setPanel(null);
+		else if (typeof autoPlay.card?.leftS === "number") autoPlay.cancel();
 		else if (fullscreen) void setFull(false);
 		else back();
 	}
@@ -308,6 +310,17 @@ export default function WatchPage(): ReactNode {
 		}
 	}
 
+	// Dependant Hooks
+	const autoPlay = useAutoPlay(watch, next, openUnit);
+	const { mark, skip } = useSkip(watch, autoPlay.takesEnding);
+
+	// Functions
+	/** With the card up it is over: the episode counts as watched. */
+	function goOn(): void {
+		if (autoPlay.card) autoPlay.play();
+		else if (next) openUnit(next);
+	}
+
 	// Memoized Functions
 	const first = useEffectEvent(wake);
 	const unshrink = useEffectEvent((): void => {
@@ -328,7 +341,7 @@ export default function WatchPage(): ReactNode {
 		voices: nextDialogue,
 		subtitles,
 		fullscreen: () => void setFull(!fullscreen),
-		next: () => next && openUnit(next),
+		next: goOn,
 		pip: () => void setSmall(!pip),
 		anime4k: toggleAnime4k,
 		faster: changeSpeed,
@@ -337,14 +350,17 @@ export default function WatchPage(): ReactNode {
 		later: moveSubtitles,
 		loop: loopNext,
 		escape: leave,
-		wake,
+		wake: () => {
+			autoPlay.present();
+			wake();
+		},
 	});
 	useMediaSession(state && !locked ? { title, subtitle: subtitle ?? undefined, art: cover, playing: !state.paused } : null, (key) => {
 		if (key === "play" || key === "pause") act({ do: key });
 		else if (key === "stop") back();
 		else {
-			const unitThere = key === "next" ? next : previous;
-			if (unitThere) openUnit(unitThere);
+			if (key === "next") goOn();
+			else if (previous) openUnit(previous);
 		}
 	});
 
@@ -377,7 +393,10 @@ export default function WatchPage(): ReactNode {
 			data-watch
 			data-mode="anime"
 			onPointerMove={wake}
-			onPointerDown={wake}
+			onPointerDown={(): void => {
+				autoPlay.present();
+				wake();
+			}}
 			onFocus={wake}
 			className={cn("dark fixed inset-0 z-50 overflow-hidden text-white select-none", !state && "bg-black", !shown && "cursor-none")}
 		>
@@ -479,7 +498,7 @@ export default function WatchPage(): ReactNode {
 							onToggle={toggle}
 							position={drawn}
 							fullscreen={fullscreen}
-							onNext={next ? (): void => openUnit(next) : null}
+							onNext={next ? goOn : null}
 							onPip={(): void => void setSmall(true)}
 							onFullscreen={(): void => void setFull(!fullscreen)}
 							onPanel={(id): void => setPanel((now) => (now === id ? null : id))}
@@ -517,6 +536,18 @@ export default function WatchPage(): ReactNode {
 							{t("watch.skip", { type: mark.type })}
 						</button>
 					</m.div>
+				)}
+			</AnimatePresence>
+			<AnimatePresence>
+				{autoPlay.card && (
+					<NextCard
+						key="next"
+						small={pip}
+						{...autoPlay.card}
+						onPlay={autoPlay.play}
+						onCancel={autoPlay.cancel}
+						className={cn("absolute z-10", pip ? "inset-x-3 bottom-3" : "bottom-32", !pip && (panel ? "right-[calc(360px+2rem)]" : "right-6"))}
+					/>
 				)}
 			</AnimatePresence>
 			<AnimatePresence mode="wait">
