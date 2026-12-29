@@ -355,7 +355,11 @@ async fn begin(conn: &mut SqliteConnection, series_id: i64, now: i64) -> Result<
 }
 
 /// The last one of a series that has ended: the series is finished.
-async fn finish(conn: &mut SqliteConnection, series_id: i64, now: i64) -> Result<(), sqlx::Error> {
+pub(super) async fn finish(
+    conn: &mut SqliteConnection,
+    series_id: i64,
+    now: i64,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "UPDATE library_items SET list_status = 'completed', completed_at = COALESCE(completed_at, ?2) \
          WHERE series_id = ?1 AND list_status = 'current' AND EXISTS ( \

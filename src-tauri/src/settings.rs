@@ -1522,7 +1522,7 @@ mod tests {
             more: Default::default(),
         };
         let whole = serde_json::to_value(parse(defaults(&folders)).unwrap()).unwrap();
-        for (page, count) in [("library", 21), ("home", 4)] {
+        for (page, count) in [("library", 22), ("home", 4)] {
             let saved = &whole[page];
             let properties = &schema["properties"][page]["properties"];
             let mut fields: Vec<(String, &Value)> = Vec::new();

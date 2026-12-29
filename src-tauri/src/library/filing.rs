@@ -13,11 +13,13 @@ use sqlx::SqliteConnection;
 
 use super::inside::{self, Inside};
 use super::layout::{Place, SeriesName, UnitRef, layout_told};
+use super::merging::landed;
 use super::naming::Names;
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::engine::disk;
 use crate::error::IpcError;
+use crate::series::parts::Rules;
 use crate::settings::{Mode, Storage};
 
 /// The fast hash reads this much of each end of a file.
@@ -99,17 +101,47 @@ pub(super) async fn file(
             }
         }
     }
-    let series_id = series.map(|series| series.id);
-    if let Some(id) = series_id {
-        db.write(Priority::User, move |conn| {
-            Box::pin(async move { join_library(conn, id).await })
-        })
-        .await?;
-    }
+    let series_id = match series.map(|series| series.id) {
+        Some(id) => Some(join_with(db, id, unit_ids.clone()).await?),
+        None => None,
+    };
     Ok(Filed {
         series_id,
         unit_ids,
     })
+}
+
+/// Puts the series on the shelf that these units are of: with a series that is part of another one that is not `id`.
+/// Answers with the one that has most to do with them.
+async fn join_with(db: &Db, id: i64, unit_ids: Vec<i64>) -> Result<i64, IpcError> {
+    let joined = db
+        .write(Priority::User, move |conn| {
+            Box::pin(async move { join_units(conn, id, &unit_ids).await })
+        })
+        .await?;
+    Ok(joined)
+}
+
+async fn join_units(
+    conn: &mut SqliteConnection,
+    id: i64,
+    unit_ids: &[i64],
+) -> Result<i64, sqlx::Error> {
+    let of: Vec<i64> = sqlx::query_scalar(
+        "SELECT series_id FROM units WHERE id IN (SELECT value FROM json_each(?1)) GROUP BY series_id ORDER BY COUNT(*) DESC",
+    )
+    .bind(crate::db::json_ids(unit_ids))
+    .fetch_all(&mut *conn)
+    .await?;
+    let first = match of.first() {
+        Some(&first) => first,
+        None => Rules::read(conn).await?.whole(id),
+    };
+    for id in of.into_iter().filter(|id| *id != first) {
+        join_library(conn, id).await?;
+    }
+    join_library(conn, first).await?;
+    Ok(first)
 }
 
 /// Gives every file of a release its row where it lies. A file that has a series already keeps it.
@@ -155,13 +187,15 @@ pub(super) async fn link(
         .map(|((file, place), (seen, path))| (file.torrent_file_id, place, seen, path))
         .collect();
     let series_id = series.id;
-    let (ids, unit_ids) = db
+    let (ids, unit_ids, series_id) = db
         .write(Priority::User, move |conn| {
             Box::pin(async move {
                 let mut all = Vec::new();
                 let mut ids: Vec<i64> = Vec::new();
+                let rules = Rules::read(conn).await?;
                 for (torrent_file_id, place, seen, path) in rows {
-                    let units = match &place.unit {
+                    let (series_id, unit) = landed(&rules, series_id, place.unit);
+                    let units = match &unit {
                         Some(unit) => ensure_units(conn, series_id, unit).await?,
                         None => Vec::new(),
                     };
@@ -183,7 +217,7 @@ pub(super) async fn link(
                     .bind(seen.hash)
                     .bind(series_id)
                     .bind(units.first())
-                    .bind(place.unit.and_then(|unit| unit.to))
+                    .bind(unit.and_then(|unit| unit.to))
                     .bind(torrent_id)
                     .bind(torrent_file_id)
                     .bind(place.quality)
@@ -193,8 +227,8 @@ pub(super) async fn link(
                     ids.push(id);
                     all.extend(units);
                 }
-                join_library(conn, series_id).await?;
-                Ok((ids, all))
+                let series_id = join_units(conn, series_id, &all).await?;
+                Ok((ids, all, series_id))
             })
         })
         .await?;
@@ -359,7 +393,12 @@ async fn reserve(
     conn: &mut SqliteConnection,
     row: Reserve,
 ) -> Result<(i64, Vec<i64>), sqlx::Error> {
-    let units = match (row.series_id, row.unit) {
+    let rules = Rules::read(conn).await?;
+    let (series_id, unit) = match row.series_id.map(|id| landed(&rules, id, row.unit)) {
+        Some((id, unit)) => (Some(id), unit),
+        None => (None, row.unit),
+    };
+    let units = match (series_id, unit) {
         (Some(series_id), Some(unit)) => ensure_units(conn, series_id, &unit).await?,
         _ => Vec::new(),
     };
@@ -379,9 +418,9 @@ async fn reserve(
          RETURNING id",
     )
     .bind(row.path)
-    .bind(row.series_id)
+    .bind(series_id)
     .bind(units.first())
-    .bind(row.unit.and_then(|unit| unit.to))
+    .bind(unit.and_then(|unit| unit.to))
     .bind(torrent_id)
     .bind(row.torrent_file_id)
     .bind(row.quality)

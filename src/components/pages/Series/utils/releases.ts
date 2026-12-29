@@ -8,7 +8,13 @@ import type { ParsedRelease } from "@/api/Parse/index.ts";
 import type { Mode } from "@/types/common.ts";
 
 /** A search result that is this series, with what its name says. */
-export type Release = { key: string; hit: SearchHit; parsed: ParsedRelease };
+export type Release = {
+	key: string;
+	hit: SearchHit;
+	parsed: ParsedRelease;
+	/** The series it is filed under: an entry that is part of this one here, and that release names still call by its own name. */
+	of?: number;
+};
 
 export type ReleaseQuality = "all" | "1080" | "720" | "digital" | "scan";
 
@@ -193,6 +199,33 @@ function numberWords({ kind, number }: Pick<Unit, "kind" | "number">, season: nu
  * ```
  */
 export function unitReleasesOptions(client: QueryClient, detail: SeriesDetail, unit: Pick<Unit, "kind" | "number" | "volume">) {
+	const own = ownReleasesOptions(client, detail, unit);
+	const part = partOf(detail, unit);
+	return queryOptions({
+		queryKey: [...own.queryKey, part?.of ?? null, part?.number ?? null] as const,
+		queryFn: async (): Promise<Array<Release>> => {
+			if (!part) return client.fetchQuery(own);
+			const there = ownReleasesOptions(client, part.detail, { ...unit, number: part.number, volume: null });
+			const named = (await client.fetchQuery(there)).map((release) => ({ ...release, of: part.of }));
+			return merge([named, await client.fetchQuery(own)]).sort(byBest);
+		},
+		staleTime: STALE_MS,
+		retry: false,
+	});
+}
+
+/** The entry that a number belongs to on AniList, with the number it has there, when it was put into this series (D-93). */
+export function partOf(detail: SeriesDetail, { kind, number }: Pick<Unit, "kind" | "number">): { detail: SeriesDetail; number: number; of: number } | null {
+	const part = detail.parts
+		.filter((one) => one.kind === "merge" && one.way === "into" && one.unit === kind && number >= one.first)
+		.sort((a, b) => b.first - a.first)[0];
+	if (!part) return null;
+	const { seriesId, title, titleRomaji } = part;
+	const series = { ...detail.series, seriesId, title, titleRomaji, titleEnglish: title, titleNative: null, episodes: null, chapters: null };
+	return { detail: { ...detail, series, synonyms: [], parts: [] }, number: number - part.first + part.there, of: seriesId };
+}
+
+function ownReleasesOptions(client: QueryClient, detail: SeriesDetail, unit: Pick<Unit, "kind" | "number" | "volume">) {
 	const { mode, series } = detail;
 	const names = namesOf(detail);
 	const alone = (series.episodes ?? series.chapters ?? 0) === 1;

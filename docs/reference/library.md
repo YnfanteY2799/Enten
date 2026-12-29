@@ -1080,6 +1080,17 @@ The job that is running and the last tidy are kept in `app_state`, which is ther
 
 **Built 29 Dec 2026** (`library/media.rs`, `Library/parts/MarkChips.tsx`, `Library/parts/drawers/Tray.tsx`).
 
+### 3. Join and split
+
+AniList has an entry per season, and a show on disk can be one. *Join with another entry…* and *Split off a part…* are in *More* on the Series page.
+
+- **A rule, not a rename.** `series_parts` keeps one row per joined or split part: which numbers of which entry belong where. Everything that finds out what a file is (filing a download, the scan, *Pick series*, *Rebuild library*, adopting what qBittorrent has) goes on finding the AniList entry it always found, and asks the rules last. So files that come later land in the right place too, and no file is moved or renamed.
+- **Join.** The other entry goes on inside this series: its episode 1 becomes the one after the last here, or the number the user picks. Files that already count on (`13` … `24` of an entry with 12) keep their numbers. Units, progress, history, files and extras move. The series is as long as the parts together, and its airing dates are those of the last part. What this one lacks (score, note, tags, categories, the earlier dates) comes over, and the other one leaves the shelf with everything on it kept for the way back.
+- **Split.** A range of numbers becomes another entry, counted from 1 or from the number the user picks.
+- **Taking it back** is in the toast and in the strip above the facts of both pages. Numbers that came later go back as well.
+- Refused: two that are joined already, numbers that both have files or progress at, an anime with a manga. Otherwise nobody could tell them apart again.
+- *Find* for a number of a joined part looks for the part's own name and number, then for this series' name, and files what it gets under the part.
+
 ## 7. Not in M08
 
 | What | Waits for |

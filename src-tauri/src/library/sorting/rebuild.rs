@@ -287,6 +287,7 @@ impl Desk<'_> {
         names: &mut Names,
     ) -> Result<(), IpcError> {
         let old = self.old_units().await?;
+        let rules = merging::rules(self.db).await?;
         let now = |item: &Item| finds.given.get(&item.id).copied().or(item.series_id);
         // As in `link`: a film is the only file of its series that has no number.
         let mut films: HashMap<i64, usize> = HashMap::new();
@@ -304,7 +305,13 @@ impl Desk<'_> {
         for item in &mains {
             let Some(id) = now(item) else { continue };
             let single = names.of(self.db, id).await?.is_some_and(|s| s.single);
-            let same = item.series_id == Some(id);
+            let given = finds.given.contains_key(&item.id);
+            // What was put into another series is no other series, and its name has the number it had before.
+            let joined = item.series_id.filter(|held| {
+                rules.parts_of(*held).any(|rule| rule.from_id == id)
+                    || !given && rules.parts_of(*held).next().is_some()
+            });
+            let same = item.series_id == Some(id) || joined.is_some();
             let (unit, quality) = match places.get(&item.id).filter(|_| same) {
                 Some(place) => (NewUnit::Is(place.unit), place.quality.clone()),
                 None => {
@@ -321,6 +328,15 @@ impl Desk<'_> {
                     (unit, (!item.page()).then_some(called.quality))
                 }
             };
+            let (id, unit) = match unit {
+                NewUnit::Same => (joined.unwrap_or(id), unit),
+                _ if !given && joined.is_some() => (id, NewUnit::Same),
+                NewUnit::Is(unit) => {
+                    let (id, unit) = landed(&rules, id, unit);
+                    (id, NewUnit::Is(unit))
+                }
+            };
+            let same = item.series_id == Some(id);
             followed
                 .entry(item.folder())
                 .or_default()
@@ -334,7 +350,7 @@ impl Desk<'_> {
             };
             let path = thing(item);
             if item.series_id.is_some() && said.insert(path_key(&path)) {
-                let reason = match (same, finds.given.contains_key(&item.id)) {
+                let reason = match (same, given) {
                     (false, _) => Some("other_series"),
                     _ if other_unit => Some("other_episode"),
                     (true, true) => None,

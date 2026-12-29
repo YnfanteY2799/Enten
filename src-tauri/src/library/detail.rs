@@ -13,6 +13,7 @@ use super::layout::{
     SeriesName, UnitRef, base_of, is_main, is_page, is_subtitle, layout, strip_ext, unit_of,
 };
 use super::media::{self, Media, media_columns, media_join};
+use super::merging::{self, SeriesPart, landed};
 use super::naming::{Homes, Naming};
 use super::progress::Progress;
 use super::series_name;
@@ -54,6 +55,8 @@ pub struct SeriesDetail {
     pub counted: String,
     pub units: Vec<Unit>,
     pub extras: Vec<LibraryFile>,
+    /// The entries that are one series with this one here, or the numbers of it that are another one (D-93).
+    pub parts: Vec<SeriesPart>,
     /// The parts of its story, in the order to watch or read them.
     pub story: Vec<StoryPart>,
     pub related: Vec<Relation>,
@@ -181,7 +184,7 @@ pub(super) async fn get(
     let (mut units, dates) = units(db, id).await?;
     let (files, extras, bytes) = files(db, mode, id).await?;
     place_files(&mut units, files);
-    let coming = downloads(db, mode, &card, &name).await?;
+    let coming = coming(db, mode, &card, &name).await?;
     let next_airing = card.next_airing.as_ref();
     let counted = counted_kind(
         mode,
@@ -287,6 +290,7 @@ pub(super) async fn get(
             previously: previously(&units, now),
             units,
             extras,
+            parts: merging::parts(db, id).await?,
             story,
             related,
             adaptations,
@@ -443,6 +447,43 @@ fn holds(held: &UnitRef, unit: &Unit) -> bool {
     unit.kind == held.kind.as_str()
         && unit.number >= held.number
         && unit.number <= held.to.unwrap_or(held.number)
+}
+
+/// [`downloads`] of a series, with those of the entries that are part of it and without what belongs to another one.
+async fn coming(
+    db: &Db,
+    mode: Mode,
+    card: &SeriesCard,
+    name: &SeriesName,
+) -> Result<Vec<(UnitRef, Download)>, IpcError> {
+    let rules = merging::rules(db).await?;
+    let mut out = Vec::new();
+    let mut from = vec![name.id];
+    from.extend(rules.parts_of(name.id).map(|rule| rule.from_id));
+    from.dedup();
+    for id in from {
+        let found = if id == name.id {
+            downloads(db, mode, card, name).await?
+        } else {
+            let row = sqlx::query(concat!(
+                "SELECT ",
+                series_columns!(),
+                " FROM series s WHERE s.id = ?1"
+            ))
+            .bind(id)
+            .fetch_one(&db.reader)
+            .await?;
+            let Some(name) = series_name(db, id).await? else {
+                continue;
+            };
+            downloads(db, mode, &card_of(&row)?, &name).await?
+        };
+        out.extend(found.into_iter().filter_map(|(unit, download)| {
+            let (series_id, unit) = landed(&rules, id, Some(unit));
+            Some((unit.filter(|_| series_id == name.id)?, download))
+        }));
+    }
+    Ok(out)
 }
 
 /// What is on its way: the downloads that were got for this series, and the ones whose name says it is this one.

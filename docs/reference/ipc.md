@@ -455,6 +455,9 @@ Error codes: `not_found`, `folder_offline` (the library folder cannot be reached
 | `health_check` | `{ mode }` | `null`. Looks at every file again; `health_list` says how far it is |
 | `health_fine` | `{ fileIds: number[]; fine: boolean }` | `null` |
 | `files_bin` | `{ fileIds: number[] }` | `{ removed: number; freed: number }`: to the recycle bin, with their subtitles. Errors: `folder_offline`, `trash_failed` |
+| `series_merge` | `{ seriesId, anilistId, start: number \| null }` | `Parted`. The entry goes on inside the series. Errors: `same_series`, `joined_already`, `split_already`, `numbers_taken`, `not_found` |
+| `series_split` | `{ seriesId, anilistId, first, last: number \| null, start: number \| null }` | `Parted`. The numbers `first` to `last` are the entry. Errors: the same and `nothing_there` |
+| `series_part_undo` | `{ partId }` | `Parted` |
 <!--rows-->
 
 ```ts
@@ -466,6 +469,9 @@ type HealthFile = {
   durationS: number | null; expectedS: number | null; audio: string[]; subs: string[];   // languages, as "ja"
   fine: boolean;
 };
+// SeriesDetail.parts
+type SeriesPart = { id: number; kind: "merge" | "split"; way: "into" | "out"; seriesId: number; anilistId: number | null; title: string; titleRomaji: string; unit: UnitKind; first: number; last: number | null; there: number };
+type Parted = { partId: number; seriesId: number; files: number };
 <!--types-->
 ```
 

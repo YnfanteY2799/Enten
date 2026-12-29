@@ -236,6 +236,26 @@ export type Franchise = { id: number; title: string; seriesIds: Array<number> };
 /** What people who liked a series say to try. `votes`: how many more say yes than no. `status`: where it is on the shelf already. */
 export type TryNext = { votes: number; status: ListStatus | null; series: SeriesCard };
 
+/** `into`: numbers of the other series are here. `out`: numbers of this one are there. */
+export type SeriesPart = {
+	id: number;
+	kind: "merge" | "split";
+	way: "into" | "out";
+	seriesId: number;
+	anilistId: number | null;
+	title: string;
+	titleRomaji: string;
+	unit: UnitKind;
+	/** As this series counts them. Without `last` it goes on to the next part, or to the end. */
+	first: number;
+	last: number | null;
+	/** The number the first of them has in the other series. */
+	there: number;
+};
+
+/** What putting together, splitting or taking apart did: `seriesId` has them now. */
+export type Parted = { partId: number; seriesId: number; files: number };
+
 export type SeriesDetail = {
 	mode: Mode;
 	series: SeriesCard;
@@ -257,6 +277,8 @@ export type SeriesDetail = {
 	units: Array<Unit>;
 	/** Files that are no episode or chapter: openings, artbooks. */
 	extras: Array<LibraryFile>;
+	/** The entries that are one series with this one here, and the numbers of it that are another one (D-93). */
+	parts: Array<SeriesPart>;
 	/** The whole story in the order to watch or read it, then what is apart from it. Empty when there is only this one. */
 	story: Array<StoryPart>;
 	/** Same mode. Also has the ones next to it in `story`. */
@@ -610,6 +632,21 @@ export function libraryScan(mode: Mode): Promise<ScanSummary> {
 /** *Pick series*, remembered for the names of these files. Also corrects files that have the wrong one. */
 export function libraryMatch(mode: Mode, fileIds: ReadonlyArray<number>, anilistId: number): Promise<{ seriesId: number; linked: number; filed: number }> {
 	return invoke("library_match", { mode, fileIds, anilistId });
+}
+
+/** The entry goes on inside this series. Its first number becomes `start`, or the one after the last. */
+export function seriesMerge(seriesId: number, anilistId: number, start: number | null): Promise<Parted> {
+	return invoke("series_merge", { seriesId, anilistId, start });
+}
+
+/** The numbers `first` to `last` of this series are the entry, where the first of them is `start`. */
+export function seriesSplit(seriesId: number, anilistId: number, range: { first: number; last: number | null; start: number }): Promise<Parted> {
+	return invoke("series_split", { seriesId, anilistId, ...range });
+}
+
+/** Takes one of the two back, with what came later. */
+export function seriesPartUndo(partId: number): Promise<Parted> {
+	return invoke("series_part_undo", { partId });
 }
 
 /** What is left out stays as it is. `null` takes the score, the user's own title, the date or the note away. */

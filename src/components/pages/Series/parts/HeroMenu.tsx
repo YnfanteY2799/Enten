@@ -3,6 +3,8 @@ import {
 	ArrowSquareOutIcon,
 	CheckIcon,
 	DotsThreeCircleIcon,
+	IntersectIcon,
+	ScissorsIcon,
 	FolderOpenIcon,
 	FolderSimpleIcon,
 	MagnifyingGlassIcon,
@@ -27,6 +29,7 @@ import { Menu } from "@base-ui/react/menu";
 import { useNavigate } from "react-router";
 import { useState } from "react";
 import { PILL } from "./card.ts";
+import PartDialog, { type PartKind } from "./joining/PartDialog.tsx";
 
 /** The choice for "the usual one". */
 const USUAL = "usual";
@@ -46,6 +49,7 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 	// State
 	const [moving, setMoving] = useState<boolean>(false);
 	const [tidying, setTidying] = useState<boolean>(false);
+	const [parting, setParting] = useState<PartKind | null>(null);
 
 	// Hooks
 	const t = useT();
@@ -63,6 +67,8 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 	const { series, mode, units, extras } = page.detail;
 	const file = [...units.map((unit) => unit.file), ...extras].find((one) => one && !one.missing);
 	const { anilistId, title, titleRomaji } = series;
+	// A part of another series is changed there.
+	const inside = page.detail.parts.some((part) => part.kind === "merge" && part.way === "out");
 
 	// Functions
 	function openWith(choice: string): void {
@@ -142,19 +148,28 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 									</Menu.RadioGroup>
 								</>
 							)}
+							{(file ?? page.item) && !inside && <MenuRule />}
+							{page.item && !inside && (
+								<MenuItem icon={IntersectIcon} onClick={(): void => setParting("join")}>
+									{t("series.part.join.action")}
+								</MenuItem>
+							)}
+							{file && !inside && units.length > 1 && (
+								<MenuItem icon={ScissorsIcon} onClick={(): void => setParting("split")}>
+									{t("series.part.split.action")}
+								</MenuItem>
+							)}
 							{file && (
-								<>
-									<MenuRule />
-									<MenuItem icon={ArrowsLeftRightIcon} onClick={onWrongSeries}>
-										{t("series.more.wrong")}
-									</MenuItem>
-								</>
+								<MenuItem icon={ArrowsLeftRightIcon} onClick={onWrongSeries}>
+									{t("series.more.wrong")}
+								</MenuItem>
 							)}
 						</Menu.Popup>
 					</Menu.Positioner>
 				</Menu.Portal>
 			</Menu.Root>
 			{series.seriesId && <TidyDialog mode={mode} open={tidying} seriesIds={[series.seriesId]} onClose={(): void => setTidying(false)} />}
+			<PartDialog page={page} kind={parting} onClose={(): void => setParting(null)} />
 			<MoveDialog mode={mode} folder={file?.path ?? null} items={moving && page.item ? [page.item] : null} onClose={(): void => setMoving(false)} />
 		</>
 	);

@@ -3,6 +3,9 @@
 
 mod adding;
 mod health;
+mod merging;
+
+pub use self::merging::Range;
 
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};

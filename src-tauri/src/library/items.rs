@@ -8,10 +8,12 @@ use sqlx::sqlite::SqliteRow;
 
 use super::categories::{self, InCategory};
 use super::media;
+use super::merging::landed;
 use crate::clock::now_ms;
 use crate::db::Db;
 use crate::error::IpcError;
 use crate::series::covers::{cover_color_sql, cover_sql};
+use crate::series::parts::Rules;
 use crate::series::pictures::{anilist_cover_sql, banner_sql};
 use crate::settings::Mode;
 
@@ -330,6 +332,7 @@ async fn read(
     .bind(only)
     .fetch_all(&mut *tx)
     .await?;
+    let rules = Rules::read(&mut tx).await?;
     tx.commit().await?;
 
     let mut by_series: HashMap<i64, Vec<Unit>> = HashMap::new();
@@ -350,8 +353,7 @@ async fn read(
             item.categories = categories.remove(&id).unwrap_or_default();
             item.marks = marks.remove(&id).unwrap_or_default();
             if !item.gaps.is_empty() {
-                let names = coming.iter().filter(|(series, _)| *series == id);
-                leave_coming(&mut item, names.map(|(_, name)| name.as_str()));
+                leave_coming(&mut item, &rules, &coming);
             }
             Ok(item)
         })
@@ -359,9 +361,15 @@ async fn read(
 }
 
 /// What is being downloaded is not missing any more.
-fn leave_coming<'a>(item: &mut LibraryItem, names: impl Iterator<Item = &'a str>) {
-    for unit in names.filter_map(|name| super::detail::named(item.mode, name)) {
-        if unit.kind.as_str() == item.counted {
+fn leave_coming(item: &mut LibraryItem, rules: &Rules, coming: &[(i64, String)]) {
+    for (series, name) in coming {
+        let Some(unit) = super::detail::named(item.mode, name) else {
+            continue;
+        };
+        let (series, Some(unit)) = landed(rules, *series, Some(unit)) else {
+            continue;
+        };
+        if series == item.series_id && unit.kind.as_str() == item.counted {
             let (from, to) = (unit.number, unit.to.unwrap_or(unit.number));
             item.gaps
                 .retain(|&number| !(from..=to).contains(&(number as f64)));

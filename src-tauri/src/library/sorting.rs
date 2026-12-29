@@ -24,6 +24,7 @@ use super::layout::{
     Place, SeriesName, UnitRef, base_of, folders_of, is_book, is_main, is_page, layout_told,
     mode_of, only_unit, strip_ext,
 };
+use super::merging::{self, landed};
 use super::names::{Above, Called, called, share_a_word};
 use super::naming::Naming;
 use super::scan::{Root, inside};
@@ -33,6 +34,7 @@ use crate::db::{Db, Priority, json_ids, path_key};
 use crate::error::IpcError;
 use crate::parse::{ParsedRelease, normalize_title, parse};
 use crate::series::matching::AUTO_LINK;
+use crate::series::parts::Rules;
 use crate::series::{
     SeriesCandidate, SeriesMatcher, is_anilist, remember_told, season_key, title_of,
 };
@@ -607,6 +609,8 @@ impl Desk<'_> {
             moves.push(self.filed_here(item).await?);
         }
         let filed = self.link(&series, &chosen, &moves, true).await?;
+        let series_id = merging::rules(self.db).await?.whole(series_id);
+        left.retain(|id| *id != series_id);
         let old = left.clone();
         self.db
             .write(Priority::User, move |conn| {
@@ -885,7 +889,14 @@ async fn write_links(
     by_user: bool,
 ) -> Result<(), sqlx::Error> {
     let ids: Vec<i64> = links.iter().map(|link| link.id).collect();
+    let rules = Rules::read(conn).await?;
+    let mut has: Vec<i64> = Vec::new();
     for link in links {
+        // An entry that is part of another one here, or a number that is.
+        let (series_id, unit) = landed(&rules, series_id, link.unit);
+        if !has.contains(&series_id) {
+            has.push(series_id);
+        }
         // A title that came from this file goes with it.
         sqlx::query(
             "UPDATE units SET title = NULL WHERE id = (SELECT unit_id FROM files WHERE id = ?1 AND series_id IS NOT ?2) AND ?3 \
@@ -896,7 +907,7 @@ async fn write_links(
         .bind(by_user)
         .execute(&mut *conn)
         .await?;
-        let units = match &link.unit {
+        let units = match &unit {
             Some(unit) => ensure_units(conn, series_id, unit).await?,
             None => Vec::new(),
         };
@@ -908,14 +919,17 @@ async fn write_links(
         .bind(link.id)
         .bind(series_id)
         .bind(units.first())
-        .bind(link.unit.and_then(|unit| unit.to))
+        .bind(unit.and_then(|unit| unit.to))
         .bind(link.quality)
         .bind(by_user)
         .execute(&mut *conn)
         .await?;
     }
     inside::name_chapters(conn, &ids).await?;
-    shelve(conn, series_id, by_user).await
+    for id in has {
+        shelve(conn, id, by_user).await?;
+    }
+    Ok(())
 }
 
 /// Puts a series with files on the shelf. One the user took out of the library stays out until they ask for it. One that
@@ -940,7 +954,10 @@ async fn shelve(
 }
 
 /// Takes a series off the shelf when nothing but the files that just left had put it there.
-async fn leave_shelf(conn: &mut SqliteConnection, series_id: i64) -> Result<(), sqlx::Error> {
+pub(super) async fn leave_shelf(
+    conn: &mut SqliteConnection,
+    series_id: i64,
+) -> Result<(), sqlx::Error> {
     sqlx::query(
         "DELETE FROM library_items WHERE series_id = ?1 AND deleted_at IS NULL AND list_status = 'current' \
            AND score IS NULL AND favourite = 0 AND tags = '[]' AND started_at IS NULL AND completed_at IS NULL \

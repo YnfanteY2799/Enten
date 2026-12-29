@@ -16,8 +16,8 @@ use crate::engine::{
 use crate::error::IpcError;
 use crate::home::{self, Allowed, HomeBlock, HomeBlockPayload, HomeBuilder, TonightPick};
 use crate::library::{
-    self, Library, LibraryItem, ListStatus, Matched, NamePreview, Progress, ScanSummary,
-    SeriesDetail, Step, UnsortedFile,
+    self, Library, LibraryItem, ListStatus, Matched, NamePreview, Parted, Progress, Range,
+    ScanSummary, SeriesDetail, Step, UnsortedFile,
 };
 use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
@@ -2104,6 +2104,50 @@ pub async fn series_cover_set(
     library
         .set_cover(&app, &db, series_id, image.as_deref(), color)
         .await
+}
+
+#[tauri::command]
+pub async fn series_merge(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    series_id: i64,
+    anilist_id: i64,
+    start: Option<i64>,
+) -> Result<Parted, IpcError> {
+    lock.require_unlocked()?;
+    library.merge(&app, &db, series_id, anilist_id, start).await
+}
+
+#[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri passes every state on its own.
+pub async fn series_split(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    series_id: i64,
+    anilist_id: i64,
+    first: i64,
+    last: Option<i64>,
+    start: Option<i64>,
+) -> Result<Parted, IpcError> {
+    lock.require_unlocked()?;
+    let range = Range { first, last, start };
+    library.split(&app, &db, series_id, anilist_id, range).await
+}
+
+#[tauri::command]
+pub async fn series_part_undo(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    part_id: i64,
+) -> Result<Parted, IpcError> {
+    lock.require_unlocked()?;
+    library.undo_part(&app, &db, part_id).await
 }
 
 #[tauri::command]

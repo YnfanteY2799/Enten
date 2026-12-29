@@ -35,7 +35,7 @@ function GetButton({ release, get }: { release: Release; get: SearchGet }): Reac
 			aria-disabled={still}
 			aria-label={`${label}: ${hit.title}`}
 			onClick={(): void => {
-				if (!still) void get.start(hit, key);
+				if (!still) void get.start(hit, key, release.of);
 			}}
 			className={cn(FOCUS_RING, BUTTON, phase === "queued" ? "bg-primary/12 text-primary" : "bg-foreground/8 hover:bg-foreground/15")}
 		>

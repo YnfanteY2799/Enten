@@ -9,6 +9,7 @@ pub mod covers;
 pub mod detail;
 mod facts;
 pub mod matching;
+pub(crate) mod parts;
 pub mod people;
 pub mod pictures;
 pub(crate) mod relations;
@@ -922,7 +923,9 @@ async fn upsert_series(
             .bind(now)
             .fetch_one(&mut *conn)
             .await?;
+    parts::keep_own(conn, id).await?;
     units::complete(conn, id).await?;
+    parts::settle(conn, id).await?;
     Ok(id)
 }
 

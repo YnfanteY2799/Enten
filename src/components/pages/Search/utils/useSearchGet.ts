@@ -28,7 +28,8 @@ export type SearchGet = {
 	reset: () => void;
 	confirm: () => Promise<void>;
 	cancelPending: () => void;
-	start: (hit: SearchHit, key: string) => Promise<void>;
+	/** `of` is the series its files are filed under, when it is not the one of the page. */
+	start: (hit: SearchHit, key: string, of?: number) => Promise<void>;
 };
 
 /** Errors where the other link may still add it: the `.torrent` fetch failed, or no peer sent the file list. */
@@ -97,7 +98,7 @@ export default function useSearchGet(mode: Mode, seriesId?: number): SearchGet {
 		});
 	}
 
-	async function start(hit: SearchHit, key: string): Promise<void> {
+	async function start(hit: SearchHit, key: string, of: number | undefined = seriesId): Promise<void> {
 		const links = getLinks(hit, downloads.getFrom);
 		if (links.length === 0) {
 			setRowPhase(key, "error");
@@ -143,7 +144,7 @@ export default function useSearchGet(mode: Mode, seriesId?: number): SearchGet {
 		const sources = addOrder(links, read.from);
 		for (const [index, source] of sources.entries()) {
 			try {
-				const torrent = await startReadTorrentAdd({ ...source, sourceId: hit.sourceId, seriesId }, read.metadata, mode);
+				const torrent = await startReadTorrentAdd({ ...source, sourceId: hit.sourceId, seriesId: of }, read.metadata, mode);
 				if (torrent) setPending({ hit, key, torrent });
 				setRowPhase(key, torrent ? "confirm" : "queued");
 				return;

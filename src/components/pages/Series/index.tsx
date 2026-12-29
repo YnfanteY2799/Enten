@@ -24,6 +24,7 @@ import { ArrowLeftIcon, CalendarBlankIcon, ShareNetworkIcon } from "@phosphor-ic
 import { cn } from "@/utils/functions/helpers.ts";
 import { useScroll } from "motion/react";
 
+import PartsStrip from "./parts/joining/PartsStrip.tsx";
 import WrongSeriesDialog from "./parts/WrongSeriesDialog.tsx";
 import GetMissingDialog from "./parts/GetMissingDialog.tsx";
 import CompareDialog from "./parts/CompareDialog.tsx";
@@ -156,6 +157,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 				}
 			>
 				{previously && <PreviouslyCard detail={detail} previously={previously} />}
+				<PartsStrip page={page} />
 				<FactsStrip page={page} onEdit={(): void => setTracking(true)} />
 				<Synopsis detail={detail} />
 				<UnitTabs page={page} onShare={onShare} />

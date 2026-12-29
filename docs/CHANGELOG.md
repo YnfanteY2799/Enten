@@ -14,6 +14,7 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 - *Missing episode gaps*: `LibraryItem` has `counted` and `gaps`.
 - *Check files*: migration 0026 (`file_media`), `health_list`, `health_check`, `health_fine`, `files_bin`, and `library.checkFiles`.
 - *Badges*: `library.cardShow` takes `marks`, and the filter has *Files* (`res` and `mark` in the address).
+- **Join and split.** Two AniList entries that are one show on disk can be one series here, and a folder that holds two series can be two. Later downloads follow, no file moves, and it can be taken back.
 <!--log-->
 
 ---

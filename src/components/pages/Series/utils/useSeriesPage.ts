@@ -239,7 +239,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		try {
 			const list = await client.fetchQuery(unitReleasesOptions(client, detail, unit));
 			const best = list.find((release) => hasQuality(release, quality)) ?? list[0];
-			if (best) await get.start(best.hit, best.key);
+			if (best) await get.start(best.hit, best.key, best.of);
 			else showToast({ key: "series-get", text: t("series.get.none", { unit: unitLabel(unit, t) }) });
 		} catch (cause) {
 			showToast({ key: "series-get", tone: "error", text: ipcMessage(cause, t("series.releases.failed")) });
