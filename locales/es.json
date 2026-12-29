@@ -3695,6 +3695,8 @@
 	"settings.playback.own.untouched": "Enviar el sonido envolvente a un receptor tal cual",
 	"settings.playback.own.hold": "Mantén para ir más rápido",
 	"settings.playback.own.hold.hint": "Mientras mantienes la barra espaciadora o la imagen. Al soltar sigue como antes.",
+	"settings.playback.own.mini": "Minirreproductor",
+	"settings.playback.own.mini.hint": "Un vídeo en marcha sigue en una esquina cuando sales de su página. Apagado: se cierra.",
 	"settings.playback.own.loudest": "Volumen máximo",
 	"settings.playback.own.loudest.hint": "Pasado el 100%, un episodio bajo suena más alto que su archivo.",
 	"settings.playback.own.loudest.untouched": "El sonido va a tu receptor tal cual, así que decide el receptor.",

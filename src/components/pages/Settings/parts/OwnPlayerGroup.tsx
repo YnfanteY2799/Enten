@@ -89,6 +89,13 @@ export default function OwnPlayerGroup(): ReactNode {
 				options={["1.5", "2", "3"].map((value) => ({ value, label: `${value}×` }))}
 				onChange={(rate): void => patch({ holdSpeed: Number(rate) })}
 			/>
+			<SwitchRow
+				disabled={!ready}
+				checked={player.miniPlayer}
+				title={t("settings.playback.own.mini")}
+				hint={t("settings.playback.own.mini.hint")}
+				onChange={(miniPlayer): void => patch({ miniPlayer })}
+			/>
 			<SegmentedRow
 				title="Anime4K"
 				disabled={!ready}

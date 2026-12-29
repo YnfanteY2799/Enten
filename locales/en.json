@@ -3695,6 +3695,8 @@
 	"settings.playback.own.untouched": "Send surround sound to a receiver as it is",
 	"settings.playback.own.hold": "Hold to go faster",
 	"settings.playback.own.hold.hint": "While you hold Space or the picture. Let go and it plays as before.",
+	"settings.playback.own.mini": "Mini-player",
+	"settings.playback.own.mini.hint": "A video that plays goes on in a corner when you leave its page. Off: it closes.",
 	"settings.playback.own.loudest": "How loud it may get",
 	"settings.playback.own.loudest.hint": "Past 100% a quiet episode gets louder than its file.",
 	"settings.playback.own.loudest.untouched": "The sound goes to your receiver as it is, so the receiver decides.",
