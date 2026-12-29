@@ -49,7 +49,11 @@ export default function PickDialog({ picking }: { picking: Picking }): ReactNode
 	async function use(external: Pick<ExternalPlayerPrefs, "kind" | "path">): Promise<void> {
 		if (!picking) return;
 		const { target, lost } = picking;
-		await saveSliceNow("player.external", external);
+		if (external.kind === "enten") await saveSliceNow("player", { builtin: true });
+		else {
+			await saveSliceNow("player", { builtin: false });
+			await saveSliceNow("player.external", external);
+		}
 		// The one that is gone may be the one this series had of its own.
 		if (lost && target.seriesId !== null) await seriesSetPlayer(target.seriesId, null).catch(() => undefined);
 		onOpenChange(false);
@@ -87,7 +91,9 @@ export default function PickDialog({ picking }: { picking: Picking }): ReactNode
 									<FilmSlateIcon aria-hidden weight="duotone" className="size-6 shrink-0 text-primary" />
 									<span className="min-w-0 flex-1">
 										<span className="block text-[15px] font-semibold">{name}</span>
-										<span className="block text-[13px] text-muted-foreground">{t(tellsPosition(kind) ? "player.follows" : "player.blind")}</span>
+										<span className="block text-[13px] text-muted-foreground">
+											{t(kind === "enten" ? "player.enten" : tellsPosition(kind) ? "player.follows" : "player.blind")}
+										</span>
 									</span>
 									<CaretRightIcon aria-hidden weight="bold" className="size-3.5 shrink-0 text-muted-foreground" />
 								</button>
