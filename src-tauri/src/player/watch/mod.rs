@@ -5,6 +5,8 @@ mod gpu;
 mod kinds;
 mod marks;
 mod opened;
+#[cfg_attr(not(windows), path = "surface_none.rs")]
+mod surface;
 mod tracks;
 
 pub use self::kinds::{KINDS as VIDEO_KINDS, is_video_name};
