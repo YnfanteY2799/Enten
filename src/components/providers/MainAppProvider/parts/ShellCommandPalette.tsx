@@ -4,6 +4,7 @@ import {
 	BooksIcon,
 	DesktopIcon,
 	EyeSlashIcon,
+	FilmStripIcon,
 	GearSixIcon,
 	LockKeyIcon,
 	MoonIcon,
@@ -20,10 +21,12 @@ import { useSidebarStore } from "@/stores/sidebarStore.ts";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { PALETTE_LABELS, type EntenPalette } from "@/utils/consts/palettes.ts";
 import { OPEN_PALETTE_EVENT, childHref, pathForId } from "@/utils/functions/helpers.ts";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useNavigate } from "react-router";
+import useOpenVideo from "@/components/session/utils/useOpenVideo.ts";
+import { WINDOWS } from "@/components/session/utils/players.ts";
 
 import type { CommandItem } from "@/components/ui/animated/overlay/palette/utils/utils.ts";
 import type { Theme } from "@/types/index.ts";
@@ -51,12 +54,17 @@ const APPEARANCE_BASES: ReadonlyArray<{ id: Theme; labelKey: string; icon: Comma
  * <ShellCommandPalette />
  */
 export default function ShellCommandPalette(): ReactNode {
+	// Refs
+	/** Of this render, so the list is not made again for it. */
+	const pickRef = useRef<() => void>(() => undefined);
+
 	// State
 	const [open, setOpen] = useState<boolean>(false);
 
 	// Hooks
 	const navigate = useNavigate();
 	const t = useT();
+	const openVideo = useOpenVideo();
 	const { mode, setMode, theme, setTheme, palette, setPalette, toggleCollapsed, nav } = useLayout();
 	// Only the open palette shows this, so a toggle with it closed changes nothing here
 	const collapsed = useSidebarStore((state) => open && state.collapsed);
@@ -157,6 +165,18 @@ export default function ShellCommandPalette(): ReactNode {
 				}),
 		];
 		const session = useSessionStore.getState();
+		const player: Array<CommandItem> = WINDOWS
+			? [
+					{
+						group: doIt,
+						icon: FilmStripIcon,
+						id: "act-open-video",
+						label: t("watch.open"),
+						keywords: ["play", "watch", "film", "movie", "file", ...words("video")],
+						onSelect: (): void => pickRef.current(),
+					},
+				]
+			: [];
 		const actions: Array<CommandItem> = [
 			{ id: "nav-notif", label: t("sidebar.notifications", { count: 0 }), icon: BellSimpleIcon, group: goTo, onSelect: (): void => session.setPanelOpen(true) },
 			{
@@ -186,7 +206,7 @@ export default function ShellCommandPalette(): ReactNode {
 				onSelect: session.lock,
 			},
 		];
-		return [...pages, ...shelves, settings, ...settingsGroups, ...actions, ...appearance];
+		return [...pages, ...shelves, settings, ...settingsGroups, ...player, ...actions, ...appearance];
 	}, [nav, navigate, mode, setMode, theme, setTheme, palette, setPalette, collapsed, toggleCollapsed, incognito, categories, t]);
 
 	// Functions
@@ -200,6 +220,9 @@ export default function ShellCommandPalette(): ReactNode {
 
 	// Effects
 	useEffect(bindOpenEvent, []);
+	useEffect(() => {
+		pickRef.current = (): void => void openVideo.pick();
+	});
 
 	return (
 		<CommandPalette
