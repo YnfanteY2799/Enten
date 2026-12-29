@@ -20,6 +20,7 @@ import SafetySection from "./sub-settings/SafetySection.tsx";
 import SecuritySection from "./sub-settings/SecuritySection.tsx";
 import DevicesSection from "./sub-settings/DevicesSection.tsx";
 import PlaybackSection from "./sub-settings/PlaybackSection.tsx";
+import AboutSection from "./sub-settings/AboutSection.tsx";
 import SettingsNav from "./parts/SettingsNav.tsx";
 
 /**
@@ -102,7 +103,7 @@ export default function SettingsPage(): ReactNode {
 							{group === "devices" ? <DevicesSection title={title} mark={mark} /> : null}
 							{group === "playback" ? <PlaybackSection title={title} mark={mark} /> : null}
 							{group === "reader" ? <PlaceholderSection title={title} mark={mark} hintKey="settings.reader.stub" /> : null}
-							{group === "about" ? <PlaceholderSection title={title} mark={mark} hintKey="settings.about.stub" /> : null}
+							{group === "about" ? <AboutSection title={title} mark={mark} /> : null}
 						</m.div>
 					</AnimatePresence>
 				</div>
