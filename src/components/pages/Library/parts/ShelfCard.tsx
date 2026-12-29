@@ -254,7 +254,7 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 				selecting && "isolate select-none",
 				selecting && row && "ps-12",
 				large && !open && "[contain-intrinsic-size:auto_18rem] [content-visibility:auto] [overflow-clip-margin:28px]",
-				row && "flex items-center gap-3 border-b border-border/60 py-2.5 last:border-0",
+				row && "flex items-center gap-3 border-b border-border/60 py-2.5 last:border-0 @max-2xl:pe-10",
 			)}
 		>
 			{selecting && <PickMark on={picked} row={row} />}

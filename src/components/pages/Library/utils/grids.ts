@@ -49,6 +49,6 @@ const COMPACT: Partial<Record<LibraryCard, string>> = {
 
 /** How the cards of a style stand beside each other. */
 export function gridClass(look: LibraryCard, layout: LibraryLayout, size: LibrarySize): string {
-	if (layout === "list") return "border-y border-border";
+	if (layout === "list") return "@container border-y border-border";
 	return layout === "compact" ? (COMPACT[look] ?? COVERS_SMALL) : GRID[look][size];
 }

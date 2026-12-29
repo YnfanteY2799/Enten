@@ -38,7 +38,7 @@ export default function RowFace({ item, look, show }: { item: LibraryItem; look:
 	const { title, note } = item;
 
 	return (
-		<span className="flex min-w-0 flex-1 items-center gap-4">
+		<span className="@container flex min-w-0 flex-1 items-center gap-4">
 			<RowMark item={item} look={look} />
 			<span className="min-w-0 flex-1">
 				<span className="flex min-w-0 items-baseline gap-2.5">
@@ -55,7 +55,8 @@ export default function RowFace({ item, look, show }: { item: LibraryItem; look:
 				<CardFacts line item={item} show={show} />
 			</span>
 			{show.includes("progress") && (
-				<span className="w-28 shrink-0 max-md:hidden">
+				// The name goes first.
+				<span className="hidden w-28 shrink-0 @md:block">
 					<ShelfProgress item={item} />
 				</span>
 			)}

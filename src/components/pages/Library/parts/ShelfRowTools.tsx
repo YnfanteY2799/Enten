@@ -22,7 +22,8 @@ type ShelfRowToolsProps = {
 };
 
 /**
- * Quick edit on a line of the *List*: the shelf it is on, the heart, the eye, its categories, the pencil, *Share* and the bin. They keep their room while hidden, so nothing moves.
+ * Quick edit on a line of the *List*: the shelf it is on, the heart, the eye, its categories, the pencil, *Share* and the bin. They keep their room while
+ * hidden, so nothing moves. On a narrow list that room is the name's: they come over the end of the line, and only the heart has a place there.
  *
  * @example
  * ```tsx
@@ -38,7 +39,13 @@ export default function ShelfRowTools({ item, edits, shown, onListClosed }: Shel
 	const choices = quickChoices(status);
 
 	return (
-		<div data-quick-edit className={cn("flex shrink-0 items-center gap-1", !shown && "invisible")}>
+		<div
+			data-quick-edit
+			className={cn(
+				"flex shrink-0 items-center gap-1 @max-2xl:absolute @max-2xl:end-0 @max-2xl:top-1/2 @max-2xl:-translate-y-1/2 @max-2xl:rounded-full @max-2xl:ps-1",
+				shown ? "@max-2xl:bg-popover @max-2xl:shadow-lg" : "invisible",
+			)}
+		>
 			<Select
 				value={status}
 				ariaLabel={t("library.status.legend", { name: title })}
@@ -46,7 +53,12 @@ export default function ShelfRowTools({ item, edits, shown, onListClosed }: Shel
 				options={choices.map((value) => ({ value, label: t(`library.status.${value}`, { mode }) }))}
 				className="max-md:hidden"
 			/>
-			<HeartButton title={title} on={favorite !== null} onChange={(on): void => edits.setFavorite(item, on)} className={cn(favorite !== null && "visible")} />
+			<HeartButton
+				title={title}
+				on={favorite !== null}
+				onChange={(on): void => edits.setFavorite(item, on)}
+				className={cn("@max-2xl:order-last", favorite !== null && "visible")}
+			/>
 			<button
 				type="button"
 				title={t("library.look.action")}
