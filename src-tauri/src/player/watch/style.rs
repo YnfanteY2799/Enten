@@ -13,6 +13,9 @@ pub struct Style {
     pub position: f64,
     /// Empty: mpv's own.
     pub font: String,
+    pub outline: bool,
+    /// A dark box behind the lines.
+    pub background: bool,
 }
 
 impl Default for Style {
@@ -21,6 +24,8 @@ impl Default for Style {
             size: 100.0,
             position: 100.0,
             font: String::new(),
+            outline: true,
+            background: false,
         }
     }
 }
@@ -45,6 +50,28 @@ impl Style {
                 format!("{:.0}", within(self.position, 0.0, 100.0)),
             ),
             ("sub-font", font.into()),
+            (
+                "sub-outline-size",
+                if self.outline { "1.65" } else { "0" }.into(),
+            ),
+            (
+                "sub-border-style",
+                if self.background {
+                    "background-box"
+                } else {
+                    "outline-and-shadow"
+                }
+                .into(),
+            ),
+            (
+                "sub-back-color",
+                if self.background {
+                    "#B0000000"
+                } else {
+                    "#00000000"
+                }
+                .into(),
+            ),
         ]
     }
 }
@@ -61,6 +88,16 @@ mod tests {
         options
             .iter()
             .any(|(key, now)| *key == name && now == value)
+    }
+
+    #[test]
+    fn an_outline_or_a_box_or_neither() {
+        let usual = read("{}");
+        assert!(has(&usual, "sub-outline-size", "1.65"));
+        assert!(has(&usual, "sub-border-style", "outline-and-shadow"));
+        let boxed = read(r#"{"outline":false,"background":true}"#);
+        assert!(has(&boxed, "sub-outline-size", "0"));
+        assert!(has(&boxed, "sub-border-style", "background-box"));
     }
 
     #[test]
