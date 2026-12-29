@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 
-import type { Watch } from "./useWatch.ts";
+import type { Live } from "./useLive.ts";
 
 /** Shorter is a press. */
 const HOLD_MS = 350;
@@ -24,7 +24,7 @@ export type Hold = {
  * onPointerDown={hold.press} onPointerUp={() => { if (hold.release()) toggle(); }}
  * ```
  */
-export default function useHold({ state, act }: Watch): Hold {
+export default function useHold({ state, act }: Live): Hold {
 	// Refs
 	const down = useRef<boolean>(false);
 	const timer = useRef<number | null>(null);

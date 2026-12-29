@@ -1,34 +1,24 @@
-import { playerAnime4k, playerDo, playerStart, playerState, playerStop, type PlayerAction, type WatchEvent, type WatchState } from "@/api/Player/index.ts";
 import { ipcCode, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { playerAnime4k, playerStart, playerStop } from "@/api/Player/index.ts";
+import { useEffect, useEffectEvent, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { useMotionValue, useReducedMotion, type MotionValue } from "motion/react";
-import { useSessionStore } from "@/stores/sessionStore.ts";
 import { usePlayerStore } from "@/stores/playerStore.ts";
-import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { showToast } from "@/stores/undoStore.ts";
+import { useReducedMotion } from "motion/react";
+import useLive, { type Live } from "./useLive.ts";
 
 /** What the page was opened for. `turn`: the same video again is another request. */
 export type WatchTarget = { fileId: number; startS?: number } | { path: string; turn: number };
 
-export type Watch = {
-	/** `null` until the video is there. */
-	state: WatchState | null;
+export type Watch = Live & {
 	problem: string | null;
-	/** In seconds. It moves without drawing the page again. */
-	position: MotionValue<number>;
-	act: (action: PlayerAction) => void;
-	seek: (toS: number) => void;
 	again: () => void;
 };
 
 const KNOWN: ReadonlySet<string> = new Set(["file_missing", "file_unsafe", "player_failed", "player_missing", "player_unsupported", "video_kind", "not_found"]);
 
-/** After a jump the old place may still be told once or twice. */
-const SETTLES_MS = 600;
-/** While the seek bar is dragged, the video follows this often. */
-const FOLLOWS_MS = 90;
+/** What changed before the page knew the video is told only once. */
+const LOOKS_AGAIN_MS = 600;
 
 function onWatch(): boolean {
 	return window.location.hash.startsWith("#/Watch");
@@ -46,102 +36,40 @@ function onWatch(): boolean {
  * ```
  */
 export default function useWatch(target: WatchTarget | null): Watch {
-	// Refs
-	const heldUntil = useRef<number>(0);
-	const next = useRef<{ toS: number; timer: number | null }>({ toS: 0, timer: null });
-
 	// State
-	const [state, setState] = useState<WatchState | null>(null);
 	const [problem, setProblem] = useState<string | null>(null);
 	const [tries, setTries] = useState<number>(0);
 
 	// Hooks
 	const t = useT();
 	const reduce = Boolean(useReducedMotion());
-	const position = useMotionValue<number>(0);
-	const locked = useSessionStore((session) => session.locked);
+	const { state, position, act, seek, take, ask } = useLive(() => setProblem(t("watch.error.closed")));
 
 	// Constants
-	const playing = state !== null && !state.paused;
 	const key = target === null ? null : "path" in target ? `${target.path}#${String(target.turn)}` : String(target.fileId);
 
 	// Functions
-	function take(now: WatchState): void {
-		setState(now);
-		if (Date.now() >= heldUntil.current) position.set(now.positionS);
-	}
-
 	function failed(cause: unknown): void {
 		const code = ipcCode(cause);
 		setProblem(code && KNOWN.has(code) ? t(`watch.error.${code}`) : ipcMessage(cause, t("watch.error.player_failed")));
 	}
 
-	function act(action: PlayerAction): void {
-		playerDo(action).catch((cause: unknown) => {
-			// It closed a moment ago; the page hears that by itself.
-			if (ipcCode(cause) !== "not_playing") showToast({ key: "player", tone: "error", text: ipcMessage(cause, t("watch.error.player_failed")) });
-		});
-	}
-
-	function seek(toS: number): void {
-		const place = Math.min(Math.max(0, toS), state?.durationS ?? toS);
-		heldUntil.current = Date.now() + SETTLES_MS;
-		position.set(place);
-		next.current.toS = place;
-		// The last place always arrives, and no more of them than the video can follow.
-		next.current.timer ??= window.setTimeout(() => {
-			next.current.timer = null;
-			act({ do: "seek", toS: next.current.toS });
-		}, FOLLOWS_MS);
-	}
-
-	const back = useEffectEvent(async (): Promise<void> => {
-		if (state === null || !isTauriRuntime()) return;
-		const now = await playerState().catch(() => null);
-		if (now) take(now);
-	});
-
 	const begin = useEffectEvent(async (isStale: () => boolean): Promise<void> => {
-		if (target === null) return;
-		if (!isTauriRuntime()) return;
+		if (target === null || !isTauriRuntime()) return;
 		setProblem(null);
-		setState(null);
+		take(null);
 		try {
 			const now = await playerStart("path" in target ? { path: target.path } : target);
 			if (isStale()) return;
 			take(now);
-			// What changed before the page knew the video is told only once: the picture's size, for example.
-			window.setTimeout(() => void back(), SETTLES_MS);
+			// The picture's size, for example.
+			window.setTimeout(() => {
+				if (!isStale()) void ask();
+			}, LOOKS_AGAIN_MS);
 			if (reduce && now.anime4k !== "off") await playerAnime4k("off");
 		} catch (cause) {
 			if (!isStale()) failed(cause);
 		}
-	});
-
-	// Dependant Hooks
-	useTauriEvent<WatchEvent>("enten:watch", (event) => {
-		if (event === null) {
-			// The one before it closed, or this one did. Only the second leaves the page without a video.
-			if (state !== null) {
-				setState(null);
-				setProblem(t("watch.error.closed"));
-			}
-			return;
-		}
-		if ("tracks" in event) {
-			if (state !== null) take(event);
-			return;
-		}
-		if ("positionS" in event) {
-			if (Date.now() >= heldUntil.current) position.set(event.positionS);
-			return;
-		}
-		showToast({
-			key: "watch",
-			tone: "info",
-			seconds: 7,
-			text: "anime4k" in event ? t(`watch.told.${event.reason}`, { preset: event.anime4k }) : t(`watch.told.${event.reason}`),
-		});
 	});
 
 	// Effects
@@ -156,15 +84,6 @@ export default function useWatch(target: WatchTarget | null): Watch {
 			window.clearTimeout(timer);
 		};
 	}, [key, tries]);
-
-	useEffect(() => {
-		if (!locked) void back();
-	}, [locked]);
-
-	useEffect(() => {
-		usePlayerStore.setState({ playing });
-		return (): void => usePlayerStore.setState({ playing: false });
-	}, [playing]);
 
 	useEffect(() => {
 		// The page and everything behind it let the video through (`app.css`).

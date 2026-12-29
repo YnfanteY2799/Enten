@@ -5,7 +5,7 @@ import { useMotionValueEvent } from "motion/react";
 
 import type { SkipMark } from "@/api/Player/index.ts";
 import type { Playable } from "./episodes.ts";
-import type { Watch } from "./useWatch.ts";
+import type { Live } from "./useLive.ts";
 
 /** What is left after an ending that is worth staying for. */
 const SCENE_S = 20;
@@ -46,7 +46,7 @@ function lastPart(marks: ReadonlyArray<SkipMark>, durationS: number): SkipMark |
  * const { card, play, cancel } = useAutoPlay(watch, next, missing, openUnit);
  * ```
  */
-export default function useAutoPlay({ state, position, act }: Watch, next: Playable | null, missing: number | null, open: (unit: Playable) => void): AutoPlay {
+export default function useAutoPlay({ state, position, act }: Live, next: Playable | null, missing: number | null, open: (unit: Playable) => void): AutoPlay {
 	// Refs
 	/** The next one is on its way. This page still shows its file until then. */
 	const gone = useRef<boolean>(false);

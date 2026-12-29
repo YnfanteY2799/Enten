@@ -5,7 +5,7 @@ import { showToast } from "@/stores/undoStore.ts";
 import { useRef, useState } from "react";
 
 import type { SkipMark } from "@/api/Player/index.ts";
-import type { Watch } from "./useWatch.ts";
+import type { Live } from "./useLive.ts";
 
 /** With less than this to go there is nothing worth skipping. */
 const WORTH_S = 2;
@@ -24,7 +24,7 @@ function nameOf({ type, startS }: SkipMark): string {
  * {mark && <button type="button" onClick={skip}>Skip opening</button>}
  * ```
  */
-export default function useSkip({ state, position, seek }: Watch, leaveEnding = false): { mark: SkipMark | null; skip: () => void } {
+export default function useSkip({ state, position, seek }: Live, leaveEnding = false): { mark: SkipMark | null; skip: () => void } {
 	// Refs
 	/** Brought back with Undo: watched this time. */
 	const wanted = useRef<Set<string>>(new Set());
