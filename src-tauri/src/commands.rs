@@ -23,7 +23,7 @@ use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
 use crate::platform::{self, PlatformInfo};
 use crate::player::watch::{self, PlayerAction, WatchState, Watching};
-use crate::player::{self, Launched, PlayerFound, PlayerKind, Players};
+use crate::player::{self, Capture, CaptureKind, Launched, PlayerFound, PlayerKind, Players};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::saved_searches::{self, SavedSearch};
 use crate::series::people::{self, Person, PersonDetail, PersonKind, SeriesCredit};
@@ -1883,6 +1883,69 @@ pub async fn player_do(
 pub async fn player_stop(app: AppHandle, watching: State<'_, Watching>) -> Result<(), IpcError> {
     watching.stop(&app).await;
     Ok(())
+}
+
+/// The picture of the moment, saved and copied (F45).
+#[tauri::command]
+pub async fn capture_still(
+    app: AppHandle,
+    watching: State<'_, Watching>,
+    lock: State<'_, LockService>,
+) -> Result<Capture, IpcError> {
+    lock.require_unlocked()?;
+    watching.still(&app).await
+}
+
+/// A clip or a GIF of what plays (F45).
+#[tauri::command]
+pub async fn capture_clip(
+    app: AppHandle,
+    watching: State<'_, Watching>,
+    lock: State<'_, LockService>,
+    gif: bool,
+    from_s: f64,
+    to_s: f64,
+) -> Result<Capture, IpcError> {
+    lock.require_unlocked()?;
+    let kind = if gif {
+        CaptureKind::Gif
+    } else {
+        CaptureKind::Clip
+    };
+    watching.clip(&app, kind, from_s, to_s).await
+}
+
+#[tauri::command]
+pub async fn captures_list(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    series_id: i64,
+) -> Result<Vec<Capture>, IpcError> {
+    lock.require_unlocked()?;
+    player::captures_of(&db, series_id).await
+}
+
+#[tauri::command]
+pub async fn capture_note(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    id: i64,
+    note: String,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    player::set_capture_note(&db, id, &note).await
+}
+
+/// Its file goes to the recycle bin.
+#[tauri::command]
+pub async fn capture_remove(
+    app: AppHandle,
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    id: i64,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    watch::remove_capture(&app, &db, id).await
 }
 
 /// The video in a part of the window, or in all of it (F165).
