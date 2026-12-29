@@ -142,7 +142,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 
 ## 6. Screens
 
-- **Library:** one design, with cards you can edit (D-79, instead of the three of F154). Tabs, find, filter, sort and view are worked out in the page from one `library_list`. Card styles (F172), quick edit, badge and *aired* sort (F167). Franchise cards and Collections are not shown until M21.
+- **Library:** one design, with cards you can edit (D-79, instead of the three of F154). Tabs, find, filter, sort and view are worked out in the page from one `library_list`. Card styles (F172), quick edit, badge and *aired* sort (F167). Franchise cards came with D-88 (§6.13-16). Collections are not shown until M21.
   Built 26 Dec 2026: §6.1, §6.5 and, how it looks now, §6.6 (D-80) §6.7 (D-82), §6.8 (D-83), §6.9 (D-84), §6.10 (D-85) and §6.11 (D-86).
 - **Order of the favorites (F157):** the Favorites tab opens in *My order*. *Change order* makes it a list: drag by the handle, Space and the arrows, or the arrow buttons.
 - **Series** `#/Series/:id`: SPEC-technical §3.4. A series card anywhere calls `series_open` first, which gives a series its id without adding it to the library. Built 26 Dec 2026: §6.2. Release options and *Get missing* use `search_query`; release comparison (F164) sets two or three of those results side by side, so neither needs a command.
@@ -919,6 +919,22 @@ How it works (added while building):
 - *My order* lets you drag them, and is kept. Films and extras can be hidden. Spin-offs and other versions are shown apart. It takes the place of *Related* for the parts it has.
 - AniList has no order by story, so Enten does not claim one.
 - Relations are asked 50 series at a time, up to three steps away, and kept 7 days. Without internet, what is known is used.
+
+How it works (added while building):
+
+- **What makes one story:** AniList's *prequel*, *sequel*, *side story*, *summary* and, for anime, *compilation*. A *parent* counts only when that one does not call this one a spin-off: AniList says *parent* in both cases. Manga compilations stay out, because they are collections of stories that have nothing to do with each other. A card of a story is called like its first part.
+- **The part it shows** is the one you are in, else the first that is not over, else the first. What the card says and what its buttons do is about that part. It stands where the first of its parts stands in the order you picked.
+- **Open**, the parts are in a tray under the row of the card, in the card style you have. The tray has *Watch order*, *Keep one apart* and *Put together*. Escape closes it, and the focus goes back to the card. The arrows go through the parts too.
+- **While *Select* is on** every series has its own card, because it picks series. The three large ones on top of *Favorites* stand by themselves too.
+- ***Keep it apart*** is in the tray, on the Series page under the line, and *Edit a series* has the way back. It has an Undo. A series that is kept apart still has its place in the line of its own page. On the pages of the others it is with the spin-offs.
+- **The line** says how far you are with a dot: done, begun, in the library, not in it. More than 14 parts show the ones around this series, and *Show all*. *Films and extras* are in sight until you hide them, and that is kept on this computer for every series. The last episodes of a story can be a special (*Attack on Titan: The Final Chapters*): those are not extras.
+- ***Plan the rest*** adds what is in sight, one after the other. Its Undo takes all of them out again.
+- ***My order*** is one for the story, whichever part you change it from. *By date again* goes back.
+- **When it is asked:** the series of the library in the background, and the one you open when its page is asked. Each time, AniList is asked up to three steps further than what is known. So a very long story is complete after a while, not at once.
+- **In a narrow *List*** the buttons of a line come over its end, so that the names have room.
+- **Without internet**, *Plan* and *Plan the rest* use what AniList said about a part before, however old.
+
+**Built 29 Dec 2026** (`series/relations.rs`, `library/franchise.rs`; `Library/utils/stacks.ts`, `Library/parts/stacks/`, `ShelfGrid.tsx`; `Series/parts/story/`, `Series/utils/useStory.ts`). Tests cover what joins and what does not, spin-offs that call the main story their parent, manga compilations, the seven days, three steps, a relation AniList takes back, *Keep it apart*, an order of your own, and planning a part without internet. In the running app, with the real AniList: the six other parts of *Mob Psycho 100* planned with one press were one card of seven, and eighteen series again with grouping off; one part kept apart and an order of one's own were still there after a restart and after AniList was asked again; *Trigun* and *Trigun Maximum* for manga, with two spin-offs beside them; the keyboard alone; without internet, the cards and the line from what was known. In the mocked preview: all twelve card styles, the List and Compact, 2 and 500 series, groups that arrive late, *Select*, filters and tabs, dark and light, English and Spanish, 900 px, reduced motion. Not tried for real: a story longer than three steps, macOS and Linux.
 
 **Commands and types** (24 commands, one event): [`ipc.md`](ipc.md) → *Library, sixteen more*.
 

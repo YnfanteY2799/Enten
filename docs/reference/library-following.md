@@ -40,6 +40,8 @@
 
 A franchise card (2 columns wide) with stacked covers, *N entries · M finished* and a chevron (`aria-expanded`). Open: every part in order (season, film, side story) with a done dot and length; parts in the library open their series. Source: F54 relation graph, ordered by F75. Turning grouping off shows the lead series as a normal card.
 
+**Built in M08 (D-88), and changed:** [`library.md`](library.md) §6.13-16. The card has the size of the others, and with grouping off every series has its own.
+
 ## 5. F116 · Following
 
 - **Next up** hero: banner on a High pre-blurred backdrop (F113), *Next up · Thu 00:26*, title + unit, release group / format line, a ticking `d hh:mm:ss` countdown (screen readers get "in 3 d 9 h").
@@ -83,7 +85,7 @@ Dialog listing the studios (anime) or authors / artists (manga) found in the lib
 
 | Command | Args | Returns | Milestone |
 |---|---|---|---|
-| `franchise_groups` | `{ mode: Mode }` | `{ id, leadSeriesId, title, parts: { seriesId?, label, units, done }[] }[]` | 21 |
+| `franchise_groups` | `{ mode: Mode }` | changed: `ipc.md` → *Library, sixteen more (D-88)* | 08 |
 | `following_overview` | `{ mode: Mode; since?: string }` | `{ slots: { seriesId, unit, at }[]; fresh: { seriesId, unit, releasedAt }[] }` | 09–10 |
 | `people_follows` / `people_follow_set` | `{ mode }` / `{ mode, kind, anilistId, name, follow }` | `PersonFollow[]` | 09 |
 

@@ -377,7 +377,7 @@ SeaDex (`releases.moe`) is a community-curated list of the best release per anim
 - Data: `season_picks(season, anime_id, pick, decided_at, outcome)`. Settings: `planner.autoFollow`, `planner.maybeCheckAfter` (3).
 - Acceptance: picking Keep on 3 shows and pressing *Send* adds exactly 3 plan rows in that order; with auto-follow on, an F5 rule appears within one poll of the premiere.
 
-#### F75 · Franchise watch order · Extends F54 · S · both · Polished 1.0 (Arc 11, after F54)
+#### F75 · Franchise watch order · Extends F54 · S · both · Built in M08 (D-88, `library.md` §6.13-16, which changes some of this)
 On the Series page (*Watch order* / *Reading order*), built from AniList `relations` (PREQUEL, SEQUEL, SIDE_STORY, SPIN_OFF, SUMMARY, ALTERNATIVE excluded by default): every entry with format, year, relation and the user's progress. Toggle **Release** ↔ **Chronological** (chronological comes from an optional signed community list or the user's own drag order; AniList has no chronology field). *Optional* toggles side stories/recaps. Overall progress across the franchise (units done / total). **Plan the rest** adds unfinished entries to Plan to Watch in the shown order. Anime and manga franchises stay separate (manga uses Reading order; cross-mode links remain F53).
 - Data: `franchise_order(root_id, mode, entry_id, release_pos, chrono_pos, optional, source)`. Settings: `franchise.defaultOrder` (`release`), `franchise.showOptional` (true).
 - Acceptance: a franchise of 4 entries with 1 finished shows "n of N" and *Plan the rest* adds exactly the 3 unfinished ones.
@@ -693,7 +693,7 @@ Yassett (t100u / t101u) approved the RC-18 delta. Screen contract with routes, h
 - **Mode:** both. **Phase:** Phase 1. **Extends:** F6, F39, F71. **Asked:** t100u / t101u.
 - **Settings:** `library.view` grid | list | compact (default grid). **IPC:** `library_list` (existing) + chips from F39. Design `#/Library`.
 
-#### F115 · Franchise grouping · v1.x · 21 (with F39) · S
+#### F115 · Franchise grouping · MVP · 08 (D-88, `library.md` §6.13-16) · S
 - **What:** seasons, films and side stories of one franchise collapse into one card that opens to its parts in order; switch to turn grouping off.
 - **Mode:** both. **Phase:** Phase 1. **Extends:** F54, F75. **Asked:** t100u (Anikku #155).
 - **Settings:** `library.groupFranchises` (default true). **IPC:** `franchise_groups`. Design `#/Library?franchise=jjk`.

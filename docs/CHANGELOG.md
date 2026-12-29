@@ -41,6 +41,7 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 - *Change the Library folder* and *Move files to…* are built (`library.md` §6.13-4): `library_folder_set`, `library_move`, `library_job`, `library_job_stop`, `library_job_resume`. Added while building: `drive` in `disk_status`, `leftCount` in `LibraryJob`, and the rules for subtitles and missing files.
 - A file whose name says nothing gets the series of its folder (`library.md` §6.13-5). No new command.
 - `ComicInfo.xml` is read from CBZ files (`library.md` §6.13-6). No new command. Between two AniList entries that match a name equally well, the one more people have in their lists goes first.
+- *Seasons as one card, and the watch order* are built (`library.md` §6.13-16), the last of the sixteen: `franchise_groups` and `franchise_set`. Added while building: `LibraryItem` has `apart`. F115 and F75 are done with it.
 - *Play from the keyboard* is built (`library.md` §6.13-15): `P` on a card or in *A look inside*, and a line with the keys under the shelf.
 - *Remember how much you shared* is built (`library.md` §6.13-14): `Torrent` has `uploadedBytes`, and the one in `TorrentStats` is the total too. No new command. Changed: a pause by hand no longer starts the ratio again.
 - *Covers that work offline* are built (`library.md` §6.13-13): the pictures of the library have an address of the app's own. No new command: `disk_status` says how much room they take, in `pictures`.

@@ -443,7 +443,7 @@ Error codes: `not_found`, `folder_offline` (the library folder cannot be reached
 
 ### Library, sixteen more (D-88)
 
-**Approved 27 Dec 2026, being built:** [`library.md`](library.md) §6.13 says which are there. `{ mode }` is `{ mode: Mode }`.
+**Approved 27 Dec 2026, built 29 Dec 2026:** [`library.md`](library.md) §6.13. `{ mode }` is `{ mode: Mode }`.
 
 | Command | Args | Result |
 |---|---|---|
@@ -472,7 +472,7 @@ Error codes: `not_found`, `folder_offline` (the library folder cannot be reached
 | `franchise_groups` | `{ mode }` | `{ id: number; title: string; seriesIds: number[] }[]`, two series or more each |
 | `franchise_set` | `{ seriesId; apart?: boolean; order?: number[] \| null }` | `null`. `order`: AniList numbers; `null` is by date again |
 
-`library_set` gains `note?: string | null`. `LibraryItem` gains `note` and `categories: { id: number; position: number }[]`. `SeriesDetail` gains `story: StoryPart[]`. `Duplicate` gains `within: number | null`: the volume that has this chapter. Then `keep` is the file of the volume, which is not one of `files`, and there can be only one of these. `Torrent.uploadedBytes` is the total of all sessions, up to 30 s behind while it runs, and `TorrentStats.uploadedBytes` is that total now.
+`library_set` gains `note?: string | null`. `LibraryItem` gains `note`, `categories: { id: number; position: number }[]` and `apart: boolean` (*Keep it apart*). `SeriesDetail` gains `story: StoryPart[]`, empty when AniList knows no other part, and `recommended` leaves out what is in it. `franchise_groups` answers with what is known, and `enten:library-changed` says when more is. `Duplicate` gains `within: number | null`: the volume that has this chapter. Then `keep` is the file of the volume, which is not one of `files`, and there can be only one of these. `Torrent.uploadedBytes` is the total of all sessions, up to 30 s behind while it runs, and `TorrentStats.uploadedBytes` is that total now.
 
 ```ts
 type Category = { id: number; mode: Mode; name: string; sort: string; takesNew: boolean; count: number };
@@ -493,6 +493,7 @@ type AddGroup = {
   guess: SeriesCard | null; candidates: SeriesCandidate[];
   units: { kind: UnitKind; number: number; have: boolean }[]; bytes: number;
 };
+// In order. relation: AniList's word, "" for the series itself. apart: a spin-off, another version, or one that is kept apart; they come last.
 type StoryPart = { relation: string; series: SeriesCard; apart: boolean };
 type LibraryJob = {
   kind: "move" | "tidy" | "add" | "rebuild"; mode: Mode; state: "running" | "done" | "stopped" | "failed" | "waiting";   // waiting: left half done by a crash
@@ -800,13 +801,12 @@ type PlatformInfo = {
 
 | Command | Args | Returns | Milestone |
 |---|---|---|---|
-| `franchise_groups` | `{ mode: Mode }` | `FranchiseGroup[]` | 21 (F115, data from F54 / F75) |
+| `franchise_groups` | see *Library, sixteen more (D-88)* | | 08 (F115, F75) |
 | `following_overview` | `{ mode: Mode; since?: string /* ISO, following.lastSeen */ }` | `{ slots: FollowSlot[]; fresh: FreshRelease[] }` | 09–10 (F116) |
 | `people_follows` | `{ mode: Mode }` | `PersonFollow[]` | 09 (F119) |
 | `people_follow_set` | `{ mode: Mode; kind: "studio" \| "author" \| "artist" \| "staff"; anilistId: number; name: string; follow: boolean }` | `PersonFollow[]` | 09 (F119) |
 
 ```ts
-type FranchiseGroup = { id: string; leadSeriesId: number; title: string; parts: { seriesId?: number; label: string; units: number; done: boolean }[] };
 type FollowSlot = { seriesId: number; unit: string; at: string /* ISO, local zone applied in UI */ };
 type FreshRelease = { seriesId: number; unit: string; releasedAt: string };
 type PersonFollow = { id: number; mode: Mode; kind: string; anilistId: number; name: string; inLibrary: number; createdAt: string };
