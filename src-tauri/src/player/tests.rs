@@ -271,6 +271,7 @@ async fn followed_from_where_it_was_left_to_the_ending(kind: PlayerKind, program
             title: "x",
             start_s: start,
             template: "",
+            options: "",
             dir: &rig.dir.path().join("ñ player"),
         };
         let (mut child, control) = launch::start(&launch).unwrap();

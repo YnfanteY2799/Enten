@@ -19,6 +19,8 @@ pub(super) struct Launch<'a> {
     pub start_s: f64,
     /// `player.external.args`, for a player Enten does not know.
     pub template: &'a str,
+    /// `player.external.options` of this one.
+    pub options: &'a str,
     /// What Enten keeps for players, in its own folder.
     pub dir: &'a Path,
 }
@@ -69,10 +71,16 @@ fn args(launch: &Launch<'_>, control: &Control) -> Vec<String> {
     let file = launch.file.to_string_lossy().into_owned();
     let start = launch.start_s;
     let begins = start > 0.0;
+    // Theirs come first where the last one counts, so nothing in them cuts Enten off.
+    let options = || {
+        let words = words(launch.options).into_iter();
+        words.filter(|word| word != "--")
+    };
     let mut args: Vec<String> = Vec::new();
     match (launch.kind, control) {
         // Nothing here changes what the user set in VLC: `--no-qt-recentplay`, for one, empties its list of recent files.
         (_, Control::Vlc(vlc)) => {
+            args.extend(options());
             args.extend([
                 "--no-one-instance".into(),
                 "--extraintf=http".into(),
@@ -88,6 +96,7 @@ fn args(launch: &Launch<'_>, control: &Control) -> Vec<String> {
             args.push(file);
         }
         (PlayerKind::Iina, Control::Mpv(address)) => {
+            args.extend(options());
             args.extend([
                 "--keep-running".into(),
                 format!("--mpv-input-ipc-server={address}"),
@@ -98,6 +107,7 @@ fn args(launch: &Launch<'_>, control: &Control) -> Vec<String> {
             args.push(file);
         }
         (_, Control::Mpv(address)) => {
+            args.extend(options());
             args.push(format!("--input-ipc-server={address}"));
             if begins {
                 args.push(format!("--start={start:.3}"));
@@ -111,18 +121,17 @@ fn args(launch: &Launch<'_>, control: &Control) -> Vec<String> {
         // Not their web page (`/webport`): it answers the whole network, and shows the folders of the disk.
         #[cfg(windows)]
         (_, Control::Mpc(host)) => {
-            args.extend([
-                file,
-                "/new".into(),
-                "/slave".into(),
-                host.number().to_string(),
-            ]);
+            args.push(file);
+            args.extend(options());
+            args.extend(["/new".into(), "/slave".into(), host.number().to_string()]);
             if begins {
                 args.extend(["/start".into(), format!("{:.0}", start * 1000.0)]);
             }
         }
         (PlayerKind::Potplayer, Control::None) => {
-            args.extend([file, "/new".into()]);
+            args.push(file);
+            args.extend(options());
+            args.push("/new".into());
             if begins {
                 args.push(format!("/seek={}", clock(start)));
             }
@@ -147,11 +156,11 @@ fn clock(seconds: f64) -> String {
     )
 }
 
-/// The user's own arguments. They are split first and filled in after, so a name with spaces or quotes stays one argument.
-fn fill(template: &str, file: &str, start_s: f64, title: &str) -> Vec<String> {
+/// Splits what the user wrote as a command line does: at spaces, but not between quotes.
+fn words(text: &str) -> Vec<String> {
     let mut parts: Vec<String> = Vec::new();
     let (mut part, mut quoted, mut begun) = (String::new(), false, false);
-    for letter in template.chars() {
+    for letter in text.chars() {
         match letter {
             '"' => {
                 quoted = !quoted;
@@ -172,6 +181,12 @@ fn fill(template: &str, file: &str, start_s: f64, title: &str) -> Vec<String> {
     if begun {
         parts.push(part);
     }
+    parts
+}
+
+/// The user's own arguments. They are split first and filled in after, so a name with spaces or quotes stays one argument.
+fn fill(template: &str, file: &str, start_s: f64, title: &str) -> Vec<String> {
+    let mut parts = words(template);
     if !parts.iter().any(|part| part.contains("{file}")) {
         parts.push("{file}".into());
     }
@@ -216,6 +231,7 @@ mod tests {
             title: "Show & Co - 1",
             start_s,
             template: "",
+            options: "",
             dir: Path::new("/data/player"),
         }
     }
@@ -253,6 +269,33 @@ mod tests {
             list[1..3],
             ["--mpv-input-ipc-server=pipe", "--mpv-start=12.500"]
         );
+    }
+
+    #[test]
+    fn the_user_s_options_never_cut_enten_off() {
+        let with = |kind, options| Launch {
+            options,
+            ..launch(kind, 0.0)
+        };
+        let mpv = args(
+            &with(
+                PlayerKind::Mpv,
+                r#"--fullscreen -- --input-ipc-server=x "--sub-font=My Font""#,
+            ),
+            &Control::mpv("pipe".into()),
+        );
+        assert_eq!(
+            mpv[..4],
+            [
+                "--fullscreen",
+                "--input-ipc-server=x",
+                "--sub-font=My Font",
+                "--input-ipc-server=pipe"
+            ]
+        );
+        assert_eq!(mpv[mpv.len() - 2], "--");
+        let pot = args(&with(PlayerKind::Potplayer, "/x"), &Control::None);
+        assert_eq!(pot[1..], ["/x", "/new"]);
     }
 
     #[test]

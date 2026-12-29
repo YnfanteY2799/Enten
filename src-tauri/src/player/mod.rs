@@ -97,6 +97,8 @@ struct Picked {
     args: String,
     /// The program the user showed Enten for each player, also for those that are not the picked one now.
     paths: HashMap<PlayerKind, PathBuf>,
+    /// What each player is started with besides what it needs, such as `--fullscreen`.
+    options: HashMap<PlayerKind, String>,
 }
 
 impl Picked {
@@ -125,6 +127,7 @@ fn picked(settings: &Settings) -> Picked {
             .map(|(kind, path)| (kind, PathBuf::from(path)))
             .filter(|(_, path)| path.is_absolute())
             .collect(),
+        options: texts(external, "options"),
     }
 }
 
@@ -396,13 +399,15 @@ impl Players {
         let started = dirs
             .map_err(|e| IpcError::new("player_failed", e.to_string()))
             .and_then(|dir| {
+                let picked = picked(&settings);
                 let launch = Launch {
                     kind,
                     program: &program,
                     file: &item.path,
                     title: &name_of(&item),
                     start_s: start,
-                    template: &picked(&settings).args,
+                    template: &picked.args,
+                    options: picked.options.get(&kind).map_or("", String::as_str),
                     dir: &dir.join("player"),
                 };
                 Ok((launch::start(&launch)?, dir))
