@@ -879,10 +879,21 @@ How it works (added while building):
 
 **Built 29 Dec 2026** (`series/pictures.rs`, `series/covers.rs`; `Settings/parts/library/PicturesRow.tsx`). Tests cover which series get the app's address, one picture asked for by several at once, one AniList does not have, a connection that is away, a file that is not whole, the 30 days, and the lock. In the running app, with 23 series and AniList's real pictures: all 46 came (7 MB) and the page asked AniList for none itself; started again with a proxy that does not answer and AniList blocked for the page, every kept cover was there and nothing went past the proxy; a missing one came by itself once the connection was back. In the mocked preview: the row in Settings, dark and light, English and Spanish, 900 px. Not tried for real: the 30 days (the tests move the clock), the lock with a real PIN, the media panel, macOS and Linux.
 
-**14. How much you shared.** The count goes on after a restart, in `torrents.uploaded_bytes`, written every 30 s and when Enten closes. *Stop sharing at 1.0* then means what it says. Today it starts from zero each time, so a torrent can share for ever.
+**14. How much you shared.** The count goes on after a restart, in `torrents.uploaded_bytes`, written every 30 s and when Enten closes. *Stop sharing at 1.0* then means what it says. Before, it started from zero each time, so a torrent could share for ever.
 
 - When you share a torrent again after it reached its goal, the goal counts from there, and remembers that too.
 - *What you share* and Downloads say the total: *4.2 GB, 1.3 times its size*. What was shared before this is not known and counts as zero.
+
+How it works (added while building):
+
+- **What counts.** librqbit counts from zero each time a torrent starts: after a restart, a pause, a new speed limit, or when the network adapter comes back. Enten looks once a second and adds up what each count grew by.
+- **When it is written.** Every 30 seconds, when Enten closes, and before a torrent stops, gets a new limit or leaves the session. When Enten is ended by force, or Windows shuts down, up to 30 seconds are lost.
+- **The goal counts everything,** also what was sent while the torrent was still downloading, as other clients do. A pause by hand does not start it again; before, it did.
+- **Shared again after its goal,** it counts from there (`torrents.seed_from`). So does one that is past its goal already when you share it again, because the goal was lowered or it was stopped by hand. The hours of the goal count from the moment you share it again, as before.
+- **Where the total is:** *What you share* (also for a paused one, and one you just stopped), the rows of Downloads that are shared or done, and the detail sheet, *Shared*. Under a tenth of its size only the bytes are shown.
+- **Not known:** what qBittorrent had sent of a torrent that was imported.
+
+**Built 29 Dec 2026** (`engine/sent.rs`, `engine/persist.rs`, `engine/net.rs`, `lib.rs`; `src/utils/functions/sentWords.ts`, `Library/parts/SharedRow.tsx`, `Downloads/parts/DownloadsRow.tsx`, `DownloadDetailSheet.tsx`). Tests cover a count that begins again, a restart, a goal reached over two sessions, sharing again after the goal and after a restart in between, a pause by hand, a goal that was lowered, a new limit, and *Remove* at the goal. In the running app, with a second client on the same computer: three downloads of a torrent counted three times its size, also when the window was closed within the 30 seconds; after a restart, with 2 as its goal, it stopped at once; shared again and ended by force, it stopped at exactly five times its size; a transfer of 26 MB whose limit was changed halfway lost nothing. In the mocked preview: both pages, dark and light, English and Spanish, 800 to 1280 px. Not tried for real: other people on the internet, a private tracker, Windows shutting down, macOS and Linux.
 
 **15. Play from the keyboard.** `P` on a card, focused or under the pointer, does what its button does: *Watch E12*, or *Find E12* when it is not here. Manga that is here opens its Series page until the reader exists (M10).
 

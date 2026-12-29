@@ -472,7 +472,7 @@ Error codes: `not_found`, `folder_offline` (the library folder cannot be reached
 | `franchise_groups` | `{ mode }` | `{ id: number; title: string; seriesIds: number[] }[]`, two series or more each |
 | `franchise_set` | `{ seriesId; apart?: boolean; order?: number[] \| null }` | `null`. `order`: AniList numbers; `null` is by date again |
 
-`library_set` gains `note?: string | null`. `LibraryItem` gains `note` and `categories: { id: number; position: number }[]`. `SeriesDetail` gains `story: StoryPart[]`. `Duplicate` gains `within: number | null`: the volume that has this chapter. Then `keep` is the file of the volume, which is not one of `files`, and there can be only one of these. `Torrent.uploadedBytes` is the total.
+`library_set` gains `note?: string | null`. `LibraryItem` gains `note` and `categories: { id: number; position: number }[]`. `SeriesDetail` gains `story: StoryPart[]`. `Duplicate` gains `within: number | null`: the volume that has this chapter. Then `keep` is the file of the volume, which is not one of `files`, and there can be only one of these. `Torrent.uploadedBytes` is the total of all sessions, up to 30 s behind while it runs, and `TorrentStats.uploadedBytes` is that total now.
 
 ```ts
 type Category = { id: number; mode: Mode; name: string; sort: string; takesNew: boolean; count: number };
