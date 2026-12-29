@@ -156,6 +156,24 @@ impl Rig {
     }
 }
 
+/// A player that hangs is given up; one that is slow is not.
+#[tokio::test]
+async fn a_player_that_hangs_is_noticed() {
+    let within = Duration::from_millis(40);
+    let slow = || std::thread::sleep(Duration::from_millis(60));
+    let watched = tokio::time::timeout(Duration::from_millis(900), silent(slow, within)).await;
+    assert!(watched.is_err(), "it still answers");
+
+    let (hold, held) = std::sync::mpsc::channel::<()>();
+    let held = Arc::new(parking_lot::Mutex::new(held));
+    let hangs = move || {
+        let _ = held.lock().recv();
+    };
+    let watched = tokio::time::timeout(Duration::from_secs(5), silent(hangs, within)).await;
+    drop(hold);
+    assert!(watched.is_ok(), "it has hung for long enough");
+}
+
 fn library() -> PathBuf {
     let folder = std::env::var("ENTEN_TEST_LIBMPV").expect("set ENTEN_TEST_LIBMPV");
     mpv::file(Path::new(&folder)).expect("no libmpv there")

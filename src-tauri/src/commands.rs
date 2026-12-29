@@ -1860,12 +1860,12 @@ pub async fn player_start(
 }
 
 #[tauri::command]
-pub fn player_state(
+pub async fn player_state(
     watching: State<'_, Watching>,
     lock: State<'_, LockService>,
 ) -> Result<Option<WatchState>, IpcError> {
     lock.require_unlocked()?;
-    Ok(watching.state())
+    Ok(watching.state().await)
 }
 
 #[tauri::command]
@@ -1915,13 +1915,13 @@ pub async fn player_forget_opened(
 }
 
 #[tauri::command]
-pub fn player_anime4k(
+pub async fn player_anime4k(
     watching: State<'_, Watching>,
     lock: State<'_, LockService>,
     preset: watch::Preset,
 ) -> Result<watch::Applied, IpcError> {
     lock.require_unlocked()?;
-    watching.anime4k(preset)
+    watching.anime4k(preset).await
 }
 
 #[tauri::command]

@@ -251,9 +251,20 @@ impl Mpv {
         }
     }
 
+    /// Trap: mpv answers when it can, and never when it hangs. A thread of the async runtime that waits for it can hold up
+    /// every timer and download of Enten, so its other work moves to another thread first.
     fn with<T>(&self, use_it: impl FnOnce(Raw) -> T) -> Option<T> {
-        let handle = self.handle.read();
-        handle.as_ref().map(|handle| use_it(handle.0))
+        let ask = || {
+            let handle = self.handle.read();
+            handle.as_ref().map(|handle| use_it(handle.0))
+        };
+        let shared = tokio::runtime::Handle::try_current()
+            .is_ok_and(|on| on.runtime_flavor() == tokio::runtime::RuntimeFlavor::MultiThread);
+        if shared {
+            tokio::task::block_in_place(ask)
+        } else {
+            ask()
+        }
     }
 
     pub fn command(&self, words: &[&str]) -> Result<(), IpcError> {

@@ -49,6 +49,10 @@ const OPENS_WITHIN: Duration = Duration::from_secs(20);
 const TICK: Duration = Duration::from_millis(250);
 /// How often a video outside the Library is written down, and the battery looked at.
 const SAVE_EVERY: Duration = Duration::from_secs(5);
+/// mpv is asked this often whether it still answers, and is given up after so many misses in a row. One alone means nothing:
+/// the computer may have slept in between.
+const ANSWERS_WITHIN: Duration = Duration::from_secs(3);
+const MISSES: u32 = 5;
 /// What a receiver can decode itself.
 const UNTOUCHED: &str = "ac3,eac3,dts,dts-hd,truehd";
 
@@ -317,10 +321,11 @@ impl Watching {
             let Some(session) = own.current() else { return };
             let app = handle.clone();
             tauri::async_runtime::spawn(async move {
-                if locked {
-                    let _ = session.mpv.set("pause", "yes");
-                }
+                // Hidden first: that does not wait for mpv.
                 session.surface.show(&app, !locked).await;
+                if locked {
+                    session.pause();
+                }
             });
         });
         self.opened_with(app, std::env::args().skip(1));
@@ -373,7 +378,7 @@ impl Watching {
     /// The window goes to the tray.
     pub fn pause(&self) {
         if let Some(session) = self.current() {
-            let _ = session.mpv.set("pause", "yes");
+            session.pause();
         }
     }
 
@@ -512,10 +517,24 @@ impl Watching {
         let ticks = tauri::async_runtime::spawn(Arc::clone(session).tick());
         let (own, session) = (self.clone(), Arc::clone(session));
         tauri::async_runtime::spawn(async move {
-            session.listen(signals).await;
-            // mpv has closed, by itself or because it was asked to.
-            session.end.send_replace(true);
-            let _ = kept.await;
+            let mpv = Arc::clone(&session.mpv);
+            let ask = move || {
+                mpv.is("pause");
+            };
+            tokio::select! {
+                // mpv has closed, by itself or because it was asked to.
+                () = session.listen(signals) => {
+                    session.end.send_replace(true);
+                    let _ = kept.await;
+                }
+                // It hangs, as when the graphics driver goes away. What it was in the middle of stays behind; where the
+                // video was is known to within `SAVE_EVERY`.
+                () = silent(ask, ANSWERS_WITHIN) => {
+                    tracing::warn!("libmpv does not answer any more, so the video is closed without it");
+                    session.end.send_replace(true);
+                    kept.abort();
+                }
+            }
             ticks.abort();
             session.surface.close(&session.app).await;
             own.0.now.lock().take();
@@ -539,8 +558,12 @@ impl Watching {
         self.finish().await;
     }
 
-    pub fn state(&self) -> Option<WatchState> {
-        self.current().map(|session| session.state())
+    /// Never on the main thread: mpv may take its time, and the window would stand still.
+    pub async fn state(&self) -> Option<WatchState> {
+        let session = self.current()?;
+        tokio::task::spawn_blocking(move || session.state())
+            .await
+            .ok()
     }
 
     pub async fn act(&self, action: PlayerAction) -> Result<(), IpcError> {
@@ -570,8 +593,11 @@ impl Watching {
         }
     }
 
-    pub fn anime4k(&self, preset: Preset) -> Result<Applied, IpcError> {
-        Ok(self.playing()?.upscale(preset))
+    pub async fn anime4k(&self, preset: Preset) -> Result<Applied, IpcError> {
+        let session = self.playing()?;
+        tokio::task::spawn_blocking(move || session.upscale(preset))
+            .await
+            .map_err(|e| IpcError::new("internal", e.to_string()))
     }
 
     /// The marks changed for an episode. What plays reads them again.
@@ -650,6 +676,21 @@ fn devices(mpv: &Mpv) -> Vec<AudioDevice> {
         .collect()
 }
 
+/// Until `ask` stays without an answer. Each question has a thread of its own, so it holds up nothing else.
+async fn silent(ask: impl Fn() + Clone + Send + 'static, within: Duration) {
+    loop {
+        let mut answer = tokio::task::spawn_blocking(ask.clone());
+        let mut missed = 0;
+        while tokio::time::timeout(within, &mut answer).await.is_err() {
+            missed += 1;
+            if missed == MISSES {
+                return;
+            }
+        }
+        tokio::time::sleep(within).await;
+    }
+}
+
 async fn loaded(
     mpv: &Mpv,
     path: &Path,
@@ -710,6 +751,14 @@ impl Inside {
 }
 
 impl Session {
+    /// Does not wait for it.
+    fn pause(&self) {
+        let mpv = Arc::clone(&self.mpv);
+        tauri::async_runtime::spawn_blocking(move || {
+            let _ = mpv.set("pause", "yes");
+        });
+    }
+
     fn unit(&self) -> Option<i64> {
         self.item.as_ref()?.units.first().copied()
     }
