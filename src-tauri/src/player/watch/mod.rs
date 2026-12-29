@@ -26,6 +26,7 @@ use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::watch;
 
 pub use self::kinds::{KINDS as VIDEO_KINDS, is_video_name};
+pub use self::marks::{MarkType, SkipMark};
 use self::mpv::{Mpv, Signal};
 use self::surface::Surface;
 use self::tracks::{Choice, Pick};
@@ -60,6 +61,7 @@ pub struct WatchState {
     pub muted: bool,
     pub speed: f64,
     pub tracks: Vec<Track>,
+    pub marks: Vec<SkipMark>,
     pub video: Option<Video>,
 }
 
@@ -112,6 +114,7 @@ struct Session {
     name: String,
     /// `None`: a video outside the Library.
     item: Option<Item>,
+    marks: Mutex<Vec<SkipMark>>,
     /// `true` once it should end.
     end: watch::Sender<bool>,
     /// `true` once all of it is over.
@@ -374,6 +377,7 @@ impl Watching {
             path,
             name,
             item,
+            marks: Mutex::default(),
             end: watch::Sender::new(false),
             over: watch::Sender::new(false),
             changed: AtomicBool::new(false),
@@ -386,6 +390,7 @@ impl Watching {
             &prefer("subtitles/preferAudio", "ja"),
             &prefer("subtitles/preferSubs", "en"),
         );
+        session.read_marks().await;
         *self.0.now.lock() = Some(Arc::clone(&session));
         self.run(&session, signals, &settings, mark, start);
         let _ = session.mpv.set("pause", "no");
@@ -458,6 +463,40 @@ impl Watching {
             PlayerAction::Audio { track } => session.pick(TrackKind::Audio, track).await,
             PlayerAction::Subs { track } => session.pick(TrackKind::Subs, track).await,
         }
+    }
+
+    /// The marks changed for an episode. What plays reads them again.
+    async fn marks_of(&self, db: &Db, unit_id: i64) -> Result<Vec<SkipMark>, IpcError> {
+        if let Some(session) = self.current()
+            && session.unit() == Some(unit_id)
+        {
+            session.read_marks().await;
+            session.tell();
+            return Ok(session.marks.lock().clone());
+        }
+        marks::of_user(db, unit_id).await
+    }
+
+    pub async fn set_mark(
+        &self,
+        db: &Db,
+        unit_id: i64,
+        kind: MarkType,
+        start_s: f64,
+        end_s: f64,
+    ) -> Result<Vec<SkipMark>, IpcError> {
+        marks::set(db, unit_id, kind, start_s, end_s).await?;
+        self.marks_of(db, unit_id).await
+    }
+
+    pub async fn clear_mark(
+        &self,
+        db: &Db,
+        unit_id: i64,
+        kind: MarkType,
+    ) -> Result<Vec<SkipMark>, IpcError> {
+        marks::clear(db, unit_id, kind).await?;
+        self.marks_of(db, unit_id).await
     }
 }
 
@@ -541,6 +580,7 @@ impl Session {
             muted: mpv.is("mute"),
             speed: number("speed").unwrap_or(1.0),
             tracks: self.tracks(),
+            marks: self.marks.lock().clone(),
             video: size.map(|(width, height)| Video {
                 width: width as i64,
                 height: height as i64,
@@ -633,6 +673,20 @@ impl Session {
             Some(_) => Ok(()),
             None => opened::picked(&self.db, &self.path, kind, &pick).await,
         }
+    }
+
+    async fn read_marks(&self) {
+        let duration = self.mpv.number("duration").unwrap_or(0.0);
+        let chapters = self.mpv.get("chapter-list").unwrap_or_default();
+        let user = match self.unit() {
+            Some(unit) => marks::of_user(&self.db, unit).await.unwrap_or_else(|e| {
+                tracing::warn!(error = %e.message, "reading the marks of an episode failed");
+                Vec::new()
+            }),
+            None => Vec::new(),
+        };
+        *self.marks.lock() =
+            marks::joined(marks::from_chapters(&chapters, duration), user, duration);
     }
 
     /// Until mpv has closed. It is asked to once the session should end.

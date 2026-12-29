@@ -215,6 +215,8 @@ pub fn run() {
             commands::player_state,
             commands::player_do,
             commands::player_stop,
+            commands::skip_mark_set,
+            commands::skip_mark_clear,
             commands::series_set_player,
             commands::units_mark_upto,
             commands::units_set_done,

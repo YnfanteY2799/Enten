@@ -1885,6 +1885,34 @@ pub async fn player_stop(watching: State<'_, Watching>) -> Result<(), IpcError> 
     Ok(())
 }
 
+#[tauri::command]
+pub async fn skip_mark_set(
+    db: State<'_, Db>,
+    watching: State<'_, Watching>,
+    lock: State<'_, LockService>,
+    unit_id: i64,
+    r#type: watch::MarkType,
+    start_s: f64,
+    end_s: f64,
+) -> Result<Vec<watch::SkipMark>, IpcError> {
+    lock.require_unlocked()?;
+    watching
+        .set_mark(&db, unit_id, r#type, start_s, end_s)
+        .await
+}
+
+#[tauri::command]
+pub async fn skip_mark_clear(
+    db: State<'_, Db>,
+    watching: State<'_, Watching>,
+    lock: State<'_, LockService>,
+    unit_id: i64,
+    r#type: watch::MarkType,
+) -> Result<Vec<watch::SkipMark>, IpcError> {
+    lock.require_unlocked()?;
+    watching.clear_mark(&db, unit_id, r#type).await
+}
+
 /// F124 *Open with*: the player for one series.
 #[tauri::command]
 pub async fn series_set_player(
