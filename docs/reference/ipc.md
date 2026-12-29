@@ -456,8 +456,8 @@ Error codes: `not_found`, `folder_offline` (the library folder cannot be reached
 | `tidy_list` | `{ mode; seriesIds?: number[] }` | `{ files: TidyFile[]; undo: { files: number; mode: Mode; at: number } \| null }`: only names that would change, and the last tidy while something of it can be put back |
 | `tidy_run` | `{ fileIds: number[] }` | `null`, when it has started. Reads each name again first. Files of one mode. `job_running`, also while a move waits to go on |
 | `tidy_undo` | none | `{ restored: number; left: number }`, when it is done. `left`: could not go back now, and can be tried again. `job_running` |
-| `library_add_look` | `{ mode; paths: string[] }` | `AddGroup[]` |
-| `library_add` | `{ mode; groups: { paths: string[]; anilistId: number \| null }[]; how: "copy" \| "move" }` | `null`, when it has started |
+| `library_add_look` | `{ mode; paths: string[] }` | `AddLook`. Changes nothing. A new one ends the one before (`cancelled`); with no `paths` it does only that. Errors: `too_many` (over 50,000 files) |
+| `library_add` | `{ mode; groups: { paths: string[]; anilistId: number \| null }[]; how: "copy" \| "move" }` | `null`, when it has started. Files that are in the library already only get their series, without a job. Errors: `disk_reserve`, `folder_offline`, `job_running`, also while a move waits to go on |
 | `franchise_groups` | `{ mode }` | `{ id: number; title: string; seriesIds: number[] }[]`, two series or more each |
 | `franchise_set` | `{ seriesId; apart?: boolean; order?: number[] \| null }` | `null`. `order`: AniList numbers; `null` is by date again |
 
@@ -469,7 +469,19 @@ type LibraryFolder = { mode: Mode; path: string; main: boolean; online: boolean;
 type LibraryNames = { episode: string; film: string; volume: string; chapter: string };
 type NamePreview = { kind: keyof LibraryNames; paths: string[]; error: "no_title" | "no_number" | "bad_path" | "not_read_back" | "unknown_piece" | null };
 type TidyFile = { fileId: number; seriesId: number; title: string; from: string; to: string; ticked: boolean; locked: "qbittorrent" | "folder_offline" | null; along: number; count: number };   // from, to: below the library folder; along: its subtitles; count: more than 1 for the extras of a series, which are one line
-type AddGroup = { paths: string[]; inLibrary: boolean; guess: SeriesCard | null; units: { kind: UnitKind; number: number }[]; bytes: number; refused: string[] };
+type AddLook = {
+  groups: AddGroup[];
+  refused: { path: string; reason: string }[];   // what does not go in; at most 200
+  refusedCount: number;                          // all of it
+  otherMode: number;                             // how many of those are for the other mode
+};
+type AddGroup = {
+  paths: string[];                               // the files, a chapter made of images as its folder, and the subtitles that go along
+  files: number;                                 // without the subtitles
+  inLibrary: boolean; title: string;             // title: the name the files say
+  guess: SeriesCard | null; candidates: SeriesCandidate[];
+  units: { kind: UnitKind; number: number; have: boolean }[]; bytes: number;
+};
 type StoryPart = { relation: string; series: SeriesCard; apart: boolean };
 type LibraryJob = {
   kind: "move" | "tidy" | "add" | "rebuild"; mode: Mode; state: "running" | "done" | "stopped" | "failed" | "waiting";   // waiting: left half done by a crash
@@ -481,7 +493,9 @@ type LibraryJob = {
 type JobSpot = { series: string; kind: UnitKind | null; number: number | null; to: number | null };   // of a file with another series or episode now
 ```
 
-One event: `enten:library-job` with a `LibraryJob`, at most twice a second. `reason` is `in_use`, `changed`, `no_permission`, `disk_full`, `folder_offline`, `qbittorrent`, `unknown` (not of the library), or what the system said. *Tidy names* also has `taken` (something else has that name). A rebuild has its own: `other_series`, `other_episode`, `needs_series`, `folder_offline`, `unsure` (nothing says its series, so it kept the one it had), `not_asked` (AniList did not answer, so it kept it). New error codes: `name_taken`, `folder_overlaps`, `folder_refused`, `job_running`.
+Two more events. `enten:add-look` with `{ done: number; total: number }`: the files `library_add_look` has looked at. Only on Windows, `enten:drop-paths` with `{ id: number; paths: (string | null)[] }`, where dropped files are. The page asks for it by handing the files to WebView2 with the text `enten-drop:<id>`; `paths` is in the order of the files, `null` for one that has no place.
+
+The long jobs have `enten:library-job` with a `LibraryJob`, at most twice a second. `reason` is `in_use`, `changed`, `no_permission`, `disk_full`, `folder_offline`, `qbittorrent`, `unknown` (not of the library), or what the system said. *Tidy names* also has `taken` (something else has that name). *Drop to add* also has `already_there`, `type_mismatch`, `threat`, `not_checked` (no scan at *Strict*), `file_missing` and `not_deleted` (it is in, and the old one could not be deleted). What `library_add_look` leaves out has `not_media`, `other_mode`, `type_mismatch`, `no_video` (a subtitle alone), `no_permission`, `file_missing` or `own` (Enten's own data). A rebuild has its own: `other_series`, `other_episode`, `needs_series`, `folder_offline`, `unsure` (nothing says its series, so it kept the one it had), `not_asked` (AniList did not answer, so it kept it). New error codes: `name_taken`, `folder_overlaps`, `folder_refused`, `job_running`.
 
 ### Rules
 

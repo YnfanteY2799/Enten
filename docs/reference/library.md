@@ -819,7 +819,23 @@ How it is told (added while building):
 - They pass the same checks as a download, and are filed and named like one. What is not a video, manga or subtitle is left out and listed.
 - Files that are already in a library folder are not copied: only their series is asked.
 - *Add files…* in the Library does the same with a picker, for the keyboard. A torrent in the same drop goes to Downloads, as before.
-- **To be proven first:** today the page gets the content of a dropped file and not its place, which is no good for 2 GB. On Windows, WebView2 can say the place (`ICoreWebView2File::Path`). On Linux the drop says it. On macOS only *Add files…* will work.
+- **Where a dropped file is:** the page only gets its content, which is no good for 2 GB. On Windows, WebView2 says the place (`ICoreWebView2File::Path`, proved 29 Dec 2026). On Linux the drop says it. On macOS only *Add files…* works.
+
+How it is told (added while building):
+
+- **The dialog** has one line per series: its cover, *Episodes 1–12, 14*, how many files, their size, how many of those you have already, and *Another series*. A line can be unticked. Names Enten does not know come first, with *Pick series*; without one they wait in *Unsorted*.
+- **It looks at one mode.** When a drop only has things for the other mode, it turns to that one by itself. When it has both, it says so and one press turns it.
+- **What is left out** is one closed line with a count. Opened, it says why: not a video, manga or subtitle; not what its name says; subtitles without their video; no permission; for the other library.
+- **A subtitle** goes in with the video it is named after, and gets its name. A chapter made of images comes whole or not at all.
+- **The checks** are those of a download (§1, Safety): the type by its content, then the scan of the system, once per file or per folder of images. A file with a threat stays out and in its place, and is in the Safety log. At *Strict* one that could not be scanned stays out too.
+- **The same file twice:** what is in the library already, byte for byte, is not added again, wherever it is.
+- **It runs as the one long job**, with *Stop* and *Go on*, also after Enten was closed in the middle. A file is copied under a hidden name first and gets its own when it is whole, so half a file is never in the library.
+- **Move** renames on the same drive. Between drives it copies, and deletes the old one only after the new one was compared with it. Folders of the drop left empty go.
+- **What you pick is remembered**, as with *Pick series*.
+- **Names AniList has to be asked about** take about two seconds each, which is its limit. The dialog says how many files it has looked at, and closing it stops the asking.
+- More than 50,000 files in one drop is refused.
+
+**Built 29 Dec 2026** (`src-tauri/src/drop_paths.rs`, `library/adding.rs`, `library/adding/bring.rs`, `library/sorting/added.rs`, `library/service/adding.rs`; `src/utils/functions/dropPlaces.ts`, `src/components/session/parts/add/`, `Library/parts/AddFilesMenu.tsx`). Tests cover what goes in and what stays out, subtitles, chapters of images, the same file twice, *Copy* and *Move* on one drive and between two, a stop, a crash, a folder that is away, and what a pick remembers. In the running app, with made-up files dropped on the window: a 2 GB video without its content passing through the page, a folder, and a name with special characters; the app was ended by force in the middle of the 2 GB, *Go on* did the rest, and what was dropped had not changed; the same drop again added nothing and said why; manga dropped while on anime was moved to the manga library with a chapter of images; a file from *Unsorted* got its series; a torrent in the same drop went to Downloads. In the mocked preview: errors, 40 series at once, the keyboard, Spanish and light, 900 px, manga. Not tried for real: the picker of *Add files…* (it is the one Settings uses), a file with a threat, *Move* between two physical drives, macOS and Linux.
 
 **12. Manga files.**
 
