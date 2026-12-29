@@ -481,6 +481,18 @@ pub async fn lacks_a_file(db: &Db, id: i64) -> Result<bool, IpcError> {
     Ok(lacks)
 }
 
+/// True when Enten packed images of this torrent into a CBZ: it does not have what the torrent promises any more.
+pub async fn is_packed(db: &Db, id: i64) -> Result<bool, IpcError> {
+    let packed = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM files f LEFT JOIN torrent_files tf ON tf.id = f.torrent_file_id \
+                        WHERE f.torrent_id = ?1 AND tf.torrent_id IS NOT ?1 AND f.path LIKE '%.cbz')",
+    )
+    .bind(id)
+    .fetch_one(&db.reader)
+    .await?;
+    Ok(packed)
+}
+
 /// Sharing ended. When it finished stays the same.
 pub async fn set_shared_no_more(db: &Db, id: i64) -> Result<(), IpcError> {
     let query = sqlx::query(

@@ -117,7 +117,10 @@ impl TorrentEngine {
         let original = first
             .torrent_id
             .filter(|id| !whole.partial.contains(id))
-            .filter(|id| listed.iter().all(|file| file.torrent_id == Some(*id)))
+            .filter(|id| {
+                let from_it = |file: &&WholeFile| file.torrent_id == Some(*id) && !file.packed;
+                listed.iter().all(from_it)
+            })
             .and_then(|id| torrents.get(&id)?.as_ref());
         if let Some(torrent) = original {
             let magnet = persist::magnet(db, torrent.id).await?;

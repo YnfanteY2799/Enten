@@ -33,7 +33,11 @@ use super::progress::{self, Progress, Step};
 use super::scan::{Report, Root, is_hidden, scan};
 use super::sorting::{Desk, Matched, TidyFile, UnsortedFile, tidy, unsorted};
 use super::tidying::{Log, Renamer, TidyUndo, Untidied};
-use super::{emit_changed, modes_of, names_to_file, naming, paths_of, places, roots};
+use super::volumes;
+use super::{
+    emit_changed, modes_of, names_to_file, naming, paths_of, places, roots, tell_changed,
+    volumes_came,
+};
 use crate::clock::now_ms;
 use crate::db::{Db, json_ids};
 use crate::engine::{TorrentEngine, disk};
@@ -948,6 +952,7 @@ impl Library {
         app.state::<TorrentEngine>()
             .library_changed(Some(app), db, &[])
             .await?;
+        Self::arrived(app, db, ids).await?;
         let mut series = matched.left.clone();
         series.push(matched.series_id);
         emit_changed(app, mode, &series);
@@ -1159,10 +1164,25 @@ impl Library {
         db: &Db,
         file_ids: &[i64],
     ) -> Result<Cleaned, IpcError> {
-        let engine = app.state::<TorrentEngine>();
         // As in `remove`.
         let _scanning = self.0.scanning.lock().await;
+        let engine = app.state::<TorrentEngine>();
         let _moving = engine.filing_lock().lock().await;
+        let (cleaned, series) = Self::bin_copies(app, db, file_ids).await?;
+        for mode in modes_of(db, &series).await? {
+            emit_changed(app, mode, &series);
+        }
+        cleaned
+    }
+
+    /// Sends files to the bin that have another copy, and says whose they were. Caller holds `scanning` and the filing
+    /// lock.
+    async fn bin_copies(
+        app: &AppHandle,
+        db: &Db,
+        file_ids: &[i64],
+    ) -> Result<(Result<Cleaned, IpcError>, Vec<i64>), IpcError> {
+        let engine = app.state::<TorrentEngine>();
         let (folders, _) = places(Some(app), Path::new("")).await?;
         let roots = paths_of(&folders);
         let plan = duplicates::plan(db, file_ids).await?;
@@ -1175,10 +1195,72 @@ impl Library {
             trash::delete_all(paths).map_err(|e| e.to_string())
         })
         .await;
-        for mode in modes_of(db, &plan.series).await? {
-            emit_changed(app, mode, &plan.series);
+        Ok((binned.map(|()| cleaned), plan.series))
+    }
+
+    /// *Prefer volumes*, for units that got a file just now.
+    pub(super) async fn prefer_volumes(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        units: &[i64],
+    ) -> Result<(), IpcError> {
+        let settings = app.state::<SettingsStore>().get().await?;
+        if !settings.library.prefer_volumes {
+            return Ok(());
         }
-        binned.map(|()| cleaned)
+        let _scanning = self.0.scanning.lock().await;
+        let engine = app.state::<TorrentEngine>();
+        let _moving = engine.filing_lock().lock().await;
+        let roots = paths_of(&settings.folders);
+        let spare = settings.storage.favourites;
+        for (series, volume, files) in volumes::going(db, units, &roots, spare).await? {
+            let count = files.len();
+            let title: String = sqlx::query_scalar(
+                "SELECT COALESCE(NULLIF(title_user, ''), NULLIF(title_english, ''), title_romaji) FROM series WHERE id = ?1",
+            )
+            .bind(series)
+            .fetch_one(&db.reader)
+            .await?;
+            // One that is open in a program stays, and the others wait for nobody.
+            let binned = Self::bin_copies(app, db, &files)
+                .await
+                .and_then(|(done, _)| done);
+            match binned {
+                Ok(_) => tell_changed(
+                    app,
+                    json!({
+                        "mode": Mode::Manga,
+                        "seriesIds": [series],
+                        "binned": { "seriesId": series, "title": title, "volume": volume, "chapters": count },
+                    }),
+                ),
+                Err(e) => {
+                    tracing::warn!(series, volume, error = %e.message, "loose chapters did not go");
+                    emit_changed(app, Mode::Manga, &[series]);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// The downloads that wait for a series.
+    async fn waiting(db: &Db) -> Result<Vec<i64>, IpcError> {
+        let ids = sqlx::query_scalar(
+            "SELECT id FROM files WHERE series_id IS NULL AND origin = 'download' AND missing_at IS NULL",
+        );
+        Ok(ids.fetch_all(&db.reader).await?)
+    }
+
+    /// These files have a series now, those that do: a volume among them has arrived.
+    async fn arrived(app: &AppHandle, db: &Db, files: &[i64]) -> Result<(), IpcError> {
+        let units = sqlx::query_scalar(
+            "SELECT DISTINCT unit_id FROM files WHERE unit_id IS NOT NULL AND origin = 'download' \
+               AND id IN (SELECT value FROM json_each(?1))",
+        );
+        let units = units.bind(json_ids(files)).fetch_all(&db.reader).await?;
+        volumes_came(app, db, units);
+        Ok(())
     }
 
     /// `duplicates_keep`.
@@ -1403,6 +1485,7 @@ impl Library {
     async fn sort(&self, app: &AppHandle, db: &Db, only: Option<&[i64]>) -> Result<(), IpcError> {
         let _sorting = self.0.sorting.lock().await;
         let (folders, storage) = places(Some(app), Path::new("")).await?;
+        let waiting = Self::waiting(db).await?;
         let mut news = Linked::new(app);
         let sorted = with_desk(app, db, &roots(&folders), &storage, async |desk| {
             desk.sort(only, |mode, id| news.add(mode, id)).await
@@ -1417,6 +1500,7 @@ impl Library {
             app.state::<TorrentEngine>()
                 .library_changed(Some(app), db, &[])
                 .await?;
+            Self::arrived(app, db, &waiting).await?;
         }
         sorted
     }

@@ -28,6 +28,8 @@ pub struct WholeFile {
     pub path: PathBuf,
     /// The torrent that brought it, while that one is still in the list.
     pub torrent_id: Option<i64>,
+    /// Enten packed it: that torrent has its images, and cannot share this file.
+    pub packed: bool,
     /// A line of the list. The other pages of its chapter and its subtitles come along with it.
     pub listed: bool,
     /// Folders and name in the torrent. Never where this computer has it.
@@ -51,9 +53,10 @@ pub async fn whole(
     let (mode, title) =
         series.ok_or_else(|| IpcError::new("not_found", "that series is not there"))?;
     let mode = Mode::from_label(&mode);
-    type Row = (i64, String, Option<i64>, Option<i64>);
+    type Row = (i64, String, Option<i64>, Option<i64>, bool);
     let rows: Vec<Row> = sqlx::query_as(
-        "SELECT f.id, f.path, f.unit_id, tf.torrent_id FROM files f \
+        "SELECT f.id, f.path, f.unit_id, COALESCE(tf.torrent_id, f.torrent_id), \
+                tf.id IS NULL AND f.torrent_id IS NOT NULL FROM files f \
          LEFT JOIN torrent_files tf ON tf.id = f.torrent_file_id \
          WHERE f.series_id = ?1 AND f.missing_at IS NULL AND f.size_bytes > 0 ORDER BY f.id",
     )
@@ -69,7 +72,7 @@ pub async fn whole(
     let mut units: HashSet<i64> = HashSet::new();
     let mut chapters: HashSet<String> = HashSet::new();
     let mut found = 0;
-    for (id, path, unit, _) in &rows {
+    for (id, path, unit, ..) in &rows {
         if wanted.contains(id) {
             found += 1;
             units.extend(unit);
@@ -88,7 +91,7 @@ pub async fn whole(
     let mut taken: HashSet<String> = HashSet::new();
     let mut partial: HashSet<i64> = HashSet::new();
     let mut files = Vec::new();
-    for (id, path, unit, torrent_id) in rows {
+    for (id, path, unit, torrent_id, packed) in rows {
         let subtitle = is_subtitle(&path);
         let along = match folder_of(&path) {
             Some(folder) => chapters.contains(&folder),
@@ -107,6 +110,7 @@ pub async fn whole(
             id,
             path: PathBuf::from(path),
             torrent_id,
+            packed,
             listed,
             inside: free(inside, &mut taken),
         });

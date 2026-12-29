@@ -35,6 +35,9 @@ impl Library {
             .map_err(|e| IpcError::new("internal", e.to_string()))?;
         let known = roots.clone();
         let mut found = blocking(move || Ok(gather(mode, &paths, &known, &own))).await??;
+        if app.state::<SettingsStore>().get().await?.library.pack_cbz {
+            found.told_along();
+        }
         let files = std::mem::take(&mut found.files);
         let told = parking_lot::Mutex::new(None::<Instant>);
         let tell = |done: usize, total: usize| {
@@ -119,6 +122,7 @@ impl Library {
             names: &names.now,
             meter,
             filing: engine.filing_lock(),
+            pack: settings.library.pack_cbz,
             #[cfg(test)]
             crosses: false,
         };
@@ -256,6 +260,7 @@ impl Library {
             names: &naming.now,
             meter: meter.clone(),
             filing: engine.filing_lock(),
+            pack: settings.library.pack_cbz,
             #[cfg(test)]
             crosses: false,
         };
@@ -264,6 +269,11 @@ impl Library {
             .run(plan, adding, |id| news.add(plan.mode(), id))
             .await;
         news.send();
+        let units = sqlx::query_scalar(
+            "SELECT DISTINCT unit_id FROM files WHERE id > ?1 AND unit_id IS NOT NULL AND missing_at IS NULL",
+        );
+        let units = units.bind(adding.after).fetch_all(&db.reader).await?;
+        volumes_came(app, db, units);
         state
     }
 }

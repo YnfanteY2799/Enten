@@ -602,7 +602,9 @@ impl TorrentEngine {
         if self.guard.lock().await.is_holding() || self.power_paused() {
             return false;
         }
-        if persist::lacks_a_file(db, torrent.id).await.unwrap_or(true) {
+        if persist::lacks_a_file(db, torrent.id).await.unwrap_or(true)
+            || persist::is_packed(db, torrent.id).await.unwrap_or(true)
+        {
             return false;
         }
         let saved = PathBuf::from(&torrent.save_path);

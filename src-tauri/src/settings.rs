@@ -975,6 +975,10 @@ pub struct LibraryView {
     /// D-88: `.enten/series.json` in the folder of each series.
     pub series_file: bool,
     pub names: LibraryNames,
+    /// D-88: a chapter that arrives as images is filed as one CBZ.
+    pub pack_cbz: bool,
+    /// D-88: loose chapters that a new volume has inside go to the recycle bin.
+    pub prefer_volumes: bool,
 }
 
 /// D-88: how filed files are named (`library/naming.rs`). One that does not hold is not used.
@@ -1014,6 +1018,8 @@ impl Default for LibraryView {
             group_franchises: true,
             series_file: true,
             names: LibraryNames::default(),
+            pack_cbz: false,
+            prefer_volumes: false,
         }
     }
 }
@@ -1499,9 +1505,6 @@ mod tests {
         }
     }
 
-    /// Approved, in the schema, and not built yet (D-88). One that is built leaves this list.
-    const TO_BUILD: [&str; 2] = ["packCbz", "preferVolumes"];
-
     /// What the schema offers, and what it starts with, is what Rust reads and writes.
     #[test]
     fn the_page_settings_are_the_ones_of_the_schema() {
@@ -1514,15 +1517,11 @@ mod tests {
             more: Default::default(),
         };
         let whole = serde_json::to_value(parse(defaults(&folders)).unwrap()).unwrap();
-        for (page, count) in [("library", 19), ("home", 4)] {
+        for (page, count) in [("library", 21), ("home", 4)] {
             let saved = &whole[page];
             let properties = &schema["properties"][page]["properties"];
             let mut fields: Vec<(String, &Value)> = Vec::new();
             for (key, field) in properties.as_object().unwrap() {
-                if TO_BUILD.contains(&key.as_str()) {
-                    assert_eq!(saved.get(key), None, "{key} is built");
-                    continue;
-                }
                 match field["properties"].as_object() {
                     Some(modes) => fields.extend(
                         modes

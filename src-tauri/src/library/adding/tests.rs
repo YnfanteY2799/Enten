@@ -22,6 +22,7 @@ struct Rig {
     names: Names,
     filing: Mutex<()>,
     crosses: bool,
+    pack: bool,
 }
 
 impl Rig {
@@ -49,6 +50,7 @@ impl Rig {
             names: Names::default(),
             filing: Mutex::new(()),
             crosses: false,
+            pack: false,
             dir,
         };
         rig.run(
@@ -138,6 +140,7 @@ impl Rig {
             meter: meter.clone(),
             filing: &self.filing,
             crosses: self.crosses,
+            pack: self.pack,
         };
         let plan = Kept {
             job: meter.job(),
@@ -309,6 +312,16 @@ async fn images_are_a_chapter_or_the_cover_of_a_book() {
             pair("drop/Berserk/cover.jpg", "not_media"),
         ]
     );
+    // Packed, a chapter takes along what it says about itself. Beside a book it stays out.
+    rig.put("drop/Berserk/One Shot/ComicInfo.xml");
+    rig.put("drop/Berserk/Volumes/ComicInfo.xml");
+    let mut found = rig.look(Mode::Manga, &["drop/Berserk"]);
+    assert_eq!(rig.refused(&found).len(), 4);
+    found.told_along();
+    let left = rig.refused(&found);
+    assert_eq!(left.len(), 3);
+    assert!(!left.contains(&pair("drop/Berserk/One Shot/ComicInfo.xml", "not_media")));
+    std::fs::remove_file(rig.at("drop/Berserk/One Shot/ComicInfo.xml")).unwrap();
     // Only a manga: the page offers to look at it as one.
     let found = rig.look(Mode::Anime, &["drop/Berserk/One Shot"]);
     assert_eq!(
@@ -433,6 +446,53 @@ async fn a_chapter_made_of_images_comes_in_whole_and_apart() {
         assert!(rows.iter().all(|row| row.2 == Some(12.0) && row.3));
         let stayed = [rig.disk("a").len(), rig.disk("b").len()];
         assert_eq!(stayed, if how == AddHow::Copy { [3, 4] } else { [0, 1] });
+    }
+}
+
+#[tokio::test]
+async fn a_chapter_made_of_images_is_packed_when_asked() {
+    for how in [AddHow::Copy, AddHow::Move] {
+        let mut rig = Rig::new().await;
+        rig.pack = true;
+        let lay = |rig: &Rig, pages: std::ops::Range<i32>| {
+            for page in pages {
+                rig.put(&format!("a/Chapter 12/{page}.png"));
+            }
+        };
+        lay(&rig, 1..4);
+        rig.fill("a/Chapter 12/ComicInfo.xml", b"<ComicInfo></ComicInfo>");
+        let paths = ["a/Chapter 12"];
+        let mut adding = rig.adding(how, Some(2), &paths);
+        let job = rig.add(Mode::Manga, &adding).await;
+        assert_eq!(
+            (job.state, job.done, job.left_count),
+            (JobState::Done, 1, 0)
+        );
+        let there = ["Manga/Berserk/Chapters/Berserk c012.cbz"];
+        assert_eq!(rig.disk("Manga"), there);
+        let rows = [(there[0].to_string(), Some(2), Some(12.0), true)];
+        assert_eq!(rig.rows().await, rows);
+        assert_eq!(rig.disk("a").len(), if how == AddHow::Copy { 4 } else { 0 });
+        let book = std::fs::File::open(rig.at(there[0])).unwrap();
+        assert_eq!(zip::ZipArchive::new(book).unwrap().len(), 4);
+
+        // Going on after Enten closed, with some of the images deleted already.
+        adding.again = true;
+        lay(&rig, 2..4);
+        let job = rig.add(Mode::Manga, &adding).await;
+        assert_eq!((job.done, job.left_count), (1, 0));
+        assert_eq!(rig.rows().await, rows);
+        assert_eq!(rig.disk("a").len(), if how == AddHow::Copy { 4 } else { 0 });
+
+        // The same chapter another day.
+        lay(&rig, 1..4);
+        rig.fill("a/Chapter 12/ComicInfo.xml", b"<ComicInfo></ComicInfo>");
+        adding = rig.adding(how, Some(2), &paths);
+        adding.after = 1;
+        let job = rig.add(Mode::Manga, &adding).await;
+        assert_eq!(rig.left(&job), [pair(paths[0], "already_there")]);
+        assert_eq!(rig.disk("Manga"), there);
+        assert_eq!(rig.disk("a").len(), 4);
     }
 }
 

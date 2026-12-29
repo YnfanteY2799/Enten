@@ -1505,6 +1505,8 @@ impl TorrentEngine {
                 }
                 persist::get(db, torrent.id).await?;
                 if let Some(app) = app {
+                    // Only now is it known which chapters are shared.
+                    crate::library::volumes_came(app, db, filed.unit_ids.clone());
                     let _ = app.emit(
                         "enten:download-completed",
                         json!({ "id": torrent.id, "seriesId": filed.series_id, "unitIds": filed.unit_ids }),

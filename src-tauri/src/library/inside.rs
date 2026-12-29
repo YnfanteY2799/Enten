@@ -12,8 +12,10 @@ use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
 
 use super::filing::blocking;
-use super::layout::{UnitKind, UnitRef, base_of, ext_of};
+use super::job::{keep, kept};
+use super::layout::{UnitKind, UnitRef, base_of, ext_of, is_page};
 use super::scan::is_away;
+use super::volumes::{in_bookmarks, in_names};
 use crate::db::{Db, Priority, json_ids};
 use crate::error::IpcError;
 use crate::parse::normalize_title;
@@ -22,6 +24,8 @@ use crate::settings::Mode;
 /// A `ComicInfo.xml` that is larger is not one.
 const MOST: u64 = 1024 * 1024;
 const MOST_CHARS: usize = 300;
+/// `app_state`: the volumes of older versions were read again for the chapters they have.
+const CHAPTERS_READ: &str = "library:chapters";
 /// Files that are read before the next write.
 const CHUNK: usize = 32;
 
@@ -42,6 +46,9 @@ pub struct Inside {
     pub title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub anilist: Option<i64>,
+    /// The chapters it has, when it is a volume that says so.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub chapters: Vec<f64>,
 }
 
 impl Inside {
@@ -101,6 +108,23 @@ struct ComicInfo {
     number: Option<String>,
     volume: Option<String>,
     web: Option<String>,
+    pages: Option<Pages>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Pages {
+    #[serde(rename = "Page")]
+    all: Vec<Page>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Page {
+    #[serde(rename = "@Image")]
+    image: Option<String>,
+    #[serde(rename = "@Bookmark")]
+    bookmark: Option<String>,
 }
 
 /// One line without control characters. `None` for an empty one.
@@ -174,8 +198,8 @@ fn text_of(bytes: &[u8]) -> Option<String> {
     }
 }
 
-/// `None` for one that is broken.
-fn parse(bytes: &[u8]) -> Option<Inside> {
+/// `None` for one that is broken. `pages`: how many images there are beside it.
+fn parse(bytes: &[u8], pages: usize) -> Option<Inside> {
     let info: ComicInfo = quick_xml::de::from_str(&text_of(bytes)?).ok()?;
     let numbers = info.number.as_deref().and_then(|text| {
         if let Some(number) = count(text, 10_000.0) {
@@ -186,6 +210,18 @@ fn parse(bytes: &[u8]) -> Option<Inside> {
         (from < to).then_some((from, Some(to)))
     });
     let volume = info.volume.as_deref().and_then(|text| count(text, 1000.0));
+    let marks = info.pages.unwrap_or_default().all.into_iter().enumerate();
+    let marks: Vec<(usize, String)> = marks
+        .filter_map(|(at, page)| {
+            let image = page.image.as_deref().and_then(|at| at.trim().parse().ok());
+            Some((image.unwrap_or(at), line(page.bookmark)?))
+        })
+        .collect();
+    let mut chapters = in_bookmarks(&marks, pages);
+    if let (true, Some((from, Some(to)))) = (chapters.is_empty(), numbers) {
+        let whole = (from.ceil() as u32)..=(to.floor() as u32);
+        chapters = whole.map(f64::from).collect();
+    }
     Some(Inside {
         series: line(info.series),
         number: numbers.map(|(number, _)| number),
@@ -195,12 +231,15 @@ fn parse(bytes: &[u8]) -> Option<Inside> {
             .map(|volume| volume as i64),
         title: line(info.title).as_deref().and_then(chapter_title),
         anilist: info.web.as_deref().and_then(anilist_id),
+        chapters,
     })
 }
 
 fn is_zip(path: &str) -> bool {
     matches!(ext_of(path).as_str(), "cbz" | "zip")
 }
+
+type Archive = zip::ZipArchive<std::io::BufReader<File>>;
 
 /// `None` when it cannot be opened now, or reading it would download it.
 pub(super) fn look_inside(path: &Path) -> Option<Inside> {
@@ -210,25 +249,48 @@ pub(super) fn look_inside(path: &Path) -> Option<Inside> {
     let file = File::open(path).ok()?;
     let found = || {
         let mut archive = zip::ZipArchive::new(std::io::BufReader::new(file)).ok()?;
-        let name = archive
+        let names: Vec<String> = archive
             .file_names()
             .filter_map(Result::ok)
+            .map(|name| name.into_owned())
+            .collect();
+        let pages = names.iter().filter(|name| is_page(name)).count();
+        let chapters = in_names(names.iter().map(String::as_str));
+        let told = names
+            .iter()
             .filter(|name| base_of(name).eq_ignore_ascii_case("ComicInfo.xml"))
-            .min_by_key(|name| name.len())?
-            .into_owned();
-        let mut bytes = Vec::new();
-        // Counted as it comes out: what the archive says about its size can be a lie.
-        archive
-            .by_name(&name)
-            .ok()?
-            .take(MOST + 1)
-            .read_to_end(&mut bytes)
-            .ok()?;
-        (bytes.len() as u64 <= MOST)
-            .then(|| parse(&bytes))
-            .flatten()
+            .min_by_key(|name| name.len());
+        let said = told.and_then(|name| said_in(&mut archive, name, pages));
+        let mut inside = said.unwrap_or_default();
+        // The pages know best.
+        if !chapters.is_empty() {
+            inside.chapters = chapters;
+        }
+        Some(inside)
     };
     Some(found().unwrap_or_default())
+}
+
+fn said_in(archive: &mut Archive, name: &str, pages: usize) -> Option<Inside> {
+    let mut bytes = Vec::new();
+    // Counted as it comes out: what the archive says about its size can be a lie.
+    archive
+        .by_name(name)
+        .ok()?
+        .take(MOST + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    let whole = bytes.len() as u64 <= MOST;
+    whole.then(|| parse(&bytes, pages)).flatten()
+}
+
+/// What a `ComicInfo.xml` that lies in a folder of images says about them.
+pub(super) fn said_beside(info: &Path, pages: usize) -> Option<Inside> {
+    let mut bytes = Vec::new();
+    let file = File::open(info).ok()?;
+    file.take(MOST + 1).read_to_end(&mut bytes).ok()?;
+    let whole = bytes.len() as u64 <= MOST;
+    whole.then(|| parse(&bytes, pages)).flatten()
 }
 
 /// What each file of a release says, before it is filed. Empty for anime.
@@ -254,12 +316,15 @@ pub(super) async fn of_release(
 
 /// Reads the files that were not read yet: these, or all. Answers with the series whose chapters got a title.
 pub(super) async fn read(db: &Db, only: Option<&[i64]>) -> Result<Vec<i64>, IpcError> {
+    let again = only.is_none() && kept::<bool>(db, CHAPTERS_READ).await?.is_none();
     let files: Vec<(i64, String)> = sqlx::query_as(
-        "SELECT id, path FROM files WHERE inside IS NULL AND missing_at IS NULL \
+        "SELECT id, path FROM files WHERE missing_at IS NULL \
+           AND (inside IS NULL OR ?2 AND unit_id IN (SELECT id FROM units WHERE kind = 'volume')) \
            AND (path LIKE '%.cbz' OR path LIKE '%.zip') \
            AND (?1 IS NULL OR id IN (SELECT value FROM json_each(?1))) ORDER BY path",
     )
     .bind(only.map(json_ids))
+    .bind(again)
     .fetch_all(&db.reader)
     .await?;
     let mut series = Vec::new();
@@ -298,6 +363,9 @@ pub(super) async fn read(db: &Db, only: Option<&[i64]>) -> Result<Vec<i64>, IpcE
             })
             .await?;
         series.extend(named);
+    }
+    if again {
+        keep(db, CHAPTERS_READ, &true).await?;
     }
     series.sort_unstable();
     series.dedup();
@@ -345,7 +413,7 @@ pub(super) mod tests {
     }
 
     fn info(text: &str) -> Option<Inside> {
-        parse(format!("<ComicInfo>{text}</ComicInfo>").as_bytes())
+        parse(format!("<ComicInfo>{text}</ComicInfo>").as_bytes(), 30)
     }
 
     #[test]
@@ -364,6 +432,7 @@ pub(super) mod tests {
                 volume: Some(3),
                 title: Some("The Rain".into()),
                 anilist: Some(105398),
+                chapters: Vec::new(),
             })
         );
         // The year of a comic, "none", an anime, and two entries.
@@ -378,6 +447,13 @@ pub(super) mod tests {
         }
         let several = info("<Number>4-6</Number>").unwrap();
         assert_eq!((several.number, several.to), (Some(4.0), Some(6.0)));
+        assert_eq!(several.chapters, [4.0, 5.0, 6.0]);
+        // Each goes on until the next bookmark, and two pages are no chapter.
+        let marked = info(
+            "<Number>5</Number><Pages><Page Image=\"0\" Type=\"FrontCover\"/><Page Image=\"2\" Bookmark=\"Chapter 41\"/>\
+             <Page Image=\"20\" Bookmark=\"Ch. 41.5\"/><Page Image=\"22\" Bookmark=\"Chapter 42: Rain\"/><Page Image=\"29\" Bookmark=\"Afterword\"/></Pages>",
+        );
+        assert_eq!(marked.unwrap().chapters, [41.0, 42.0]);
         // Broken ones.
         assert_eq!(info("<Series>Half"), None);
         assert_eq!(info("<Series>&unknown;</Series>"), None);
@@ -389,7 +465,7 @@ pub(super) mod tests {
                     .flat_map(u16::to_le_bytes),
             )
             .collect();
-        assert_eq!(parse(&wide).unwrap().series.as_deref(), Some("魔女"));
+        assert_eq!(parse(&wide, 0).unwrap().series.as_deref(), Some("魔女"));
     }
 
     #[test]

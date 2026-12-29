@@ -19,11 +19,13 @@ mod moving;
 mod names;
 mod naming;
 mod order;
+mod packing;
 mod progress;
 mod scan;
 mod service;
 mod sorting;
 mod tidying;
+mod volumes;
 mod whole;
 
 use std::path::{Path, PathBuf};
@@ -77,6 +79,9 @@ pub async fn file_release(
     let mode = release.mode;
     leave_infos(&mut release, true);
     let (folders, storage) = places(app, app_data).await?;
+    if release.pack && mode == Mode::Manga {
+        packing::pack_release(&mut release, &storage).await;
+    }
     let told = told_by(&release).await;
     let series = match series_id {
         Some(id) => series_name(db, id).await?,
@@ -100,6 +105,23 @@ pub async fn file_release(
         emit_changed(app, mode, filed.series_id.as_slice());
     }
     Ok(filed)
+}
+
+/// *Prefer volumes*: units that got a file just now. What a volume among them has inside goes to the bin, when the
+/// setting is on. Not waited for: it needs the locks its caller can have.
+pub fn volumes_came(app: &AppHandle, db: &Db, units: Vec<i64>) {
+    let Some(library) = app.try_state::<Library>() else {
+        return;
+    };
+    if units.is_empty() {
+        return;
+    }
+    let (library, app, db) = (library.inner().clone(), app.clone(), db.clone());
+    tauri::async_runtime::spawn(async move {
+        if let Err(e) = library.prefer_volumes(&app, &db, &units).await {
+            tracing::warn!(error = %e.message, "the chapters of a volume stay");
+        }
+    });
 }
 
 /// Which series a release is of, when Enten is sure.
@@ -332,11 +354,12 @@ pub async fn duplicates(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<Duplica
 
 /// `enten:library-changed`. No ids: ask for the whole library again.
 pub fn emit_changed(app: &AppHandle, mode: Mode, series_ids: &[i64]) {
+    tell_changed(app, json!({ "mode": mode, "seriesIds": series_ids }));
+}
+
+fn tell_changed(app: &AppHandle, what: serde_json::Value) {
     if library_events_allowed(app) {
-        let _ = app.emit(
-            "enten:library-changed",
-            json!({ "mode": mode, "seriesIds": series_ids }),
-        );
+        let _ = app.emit("enten:library-changed", what);
     }
     if let Some(library) = app.try_state::<Library>() {
         library.infos_due();
@@ -353,7 +376,9 @@ pub async fn first_file(db: &Db, torrent_id: i64) -> Result<Option<String>, IpcE
     let path = sqlx::query_scalar(
         "SELECT f.path FROM files f JOIN torrent_files tf ON tf.id = f.torrent_file_id \
              OR tf.id IN (SELECT torrent_file_id FROM shared_files WHERE file_id = f.id) \
-         WHERE tf.torrent_id = ?1 AND f.missing_at IS NULL ORDER BY f.path LIMIT 1",
+         WHERE tf.torrent_id = ?1 AND f.missing_at IS NULL \
+         UNION SELECT path FROM files WHERE torrent_id = ?1 AND torrent_file_id IS NULL AND missing_at IS NULL \
+         ORDER BY 1 LIMIT 1",
     )
     .bind(torrent_id)
     .fetch_optional(&db.reader)
@@ -498,6 +523,8 @@ pub struct Shareable {
     pub mode: Mode,
     /// The torrent it came from, while that one is still in the list.
     pub torrent_id: Option<i64>,
+    /// That torrent for a chapter Enten packed: it has the images, and cannot share this file.
+    pub packed_from: Option<i64>,
 }
 
 pub async fn shareable(
@@ -505,16 +532,22 @@ pub async fn shareable(
     db: &Db,
     file_id: i64,
 ) -> Result<Shareable, IpcError> {
-    type Row = (String, Option<i64>, Option<String>, Option<i64>);
+    type Row = (
+        String,
+        Option<i64>,
+        Option<String>,
+        Option<i64>,
+        Option<i64>,
+    );
     let row: Option<Row> = sqlx::query_as(
-        "SELECT f.path, f.missing_at, s.mode, tf.torrent_id FROM files f \
+        "SELECT f.path, f.missing_at, s.mode, tf.torrent_id, f.torrent_id FROM files f \
          LEFT JOIN series s ON s.id = f.series_id LEFT JOIN torrent_files tf ON tf.id = f.torrent_file_id \
          WHERE f.id = ?1",
     )
     .bind(file_id)
     .fetch_optional(&db.reader)
     .await?;
-    let (path, missing_at, mode, torrent_id) =
+    let (path, missing_at, mode, torrent_id, brought_by) =
         row.ok_or_else(|| IpcError::new("not_found", "that file is not in the library"))?;
     let path = PathBuf::from(path);
     if missing_at.is_some() || !path.is_file() {
@@ -543,5 +576,6 @@ pub async fn shareable(
         path: whole,
         mode,
         torrent_id,
+        packed_from: brought_by.filter(|_| torrent_id.is_none()),
     })
 }

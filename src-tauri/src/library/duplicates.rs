@@ -13,6 +13,7 @@ use super::filing::blocking;
 use super::layout::{base_of, is_main, is_page, is_subtitle, strip_ext};
 use super::scan::drive_is_there;
 use super::sorting::LibraryFile;
+use super::volumes::{Within, loose};
 use crate::clock::now_ms;
 use crate::db::{Db, Priority, json_ids, path_key};
 use crate::error::IpcError;
@@ -32,6 +33,8 @@ pub struct Duplicate {
     pub keep_both: bool,
     /// The best first.
     pub files: Vec<DuplicateFile>,
+    /// The volume that has this chapter. Then `keep` is that volume, and is not one of `files`.
+    pub within: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -60,8 +63,8 @@ struct Part {
 
 /// A whole episode, chapter or volume: a file, or all the pages in one folder.
 #[derive(Debug, Clone)]
-struct Whole {
-    file: LibraryFile,
+pub(super) struct Whole {
+    pub file: LibraryFile,
     shared: bool,
     resolution: Option<u32>,
     version: i64,
@@ -72,16 +75,24 @@ struct Whole {
 }
 
 #[derive(Debug, Clone)]
-struct Held {
-    series_id: i64,
-    unit_id: i64,
+pub(super) struct Held {
+    pub series_id: i64,
+    pub unit_id: i64,
     kind: String,
     number: f64,
-    keep_both: bool,
-    copies: Vec<Whole>,
+    pub keep_both: bool,
+    pub copies: Vec<Whole>,
 }
 
-enum Which {
+impl Whole {
+    /// Without being asked: nobody else uses it, and it is in one of these folders.
+    pub fn may_go(&self, roots: &[PathBuf]) -> bool {
+        let in_library = |part: &Part| roots.iter().any(|root| part.path.starts_with(root));
+        !self.shared && self.file.origin != "import" && self.parts.iter().all(in_library)
+    }
+}
+
+pub(super) enum Which {
     /// Those with more than one row, in the library of a mode.
     Several {
         mode: Mode,
@@ -91,16 +102,34 @@ enum Which {
 }
 
 pub(super) async fn list(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<Duplicate>, IpcError> {
-    let held = held(db, Which::Several { mode, hide18 }).await?;
-    Ok(held
+    let mut units = held(db, Which::Several { mode, hide18 }).await?;
+    units.retain(|unit| unit.copies.len() > 1);
+    let within = match mode {
+        Mode::Manga => within(db, hide18).await?,
+        Mode::Anime => HashMap::new(),
+    };
+    if !within.is_empty() {
+        units.retain(|unit| !within.contains_key(&unit.unit_id));
+        let chapters = within.keys().copied().collect();
+        units.extend(held(db, Which::Units(chapters)).await?);
+        units.retain(|unit| !unit.copies.is_empty());
+        units.sort_by(|a, b| {
+            let key = |unit: &Held| (unit.series_id, unit.kind.clone());
+            key(a).cmp(&key(b)).then(a.number.total_cmp(&b.number))
+        });
+    }
+    Ok(units
         .into_iter()
-        .filter(|held| held.copies.len() > 1)
         .map(|held| Duplicate {
+            keep: match within.get(&held.unit_id) {
+                Some(volume) => volume.file,
+                None => held.copies[0].file.id,
+            },
+            within: within.get(&held.unit_id).map(|volume| volume.volume),
             series_id: held.series_id,
             unit_id: held.unit_id,
             kind: held.kind,
             number: held.number,
-            keep: held.copies[0].file.id,
             keep_both: held.keep_both,
             files: held
                 .copies
@@ -112,6 +141,20 @@ pub(super) async fn list(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<Duplic
                 .collect(),
         })
         .collect())
+}
+
+/// The loose chapters of the library that a volume has too.
+async fn within(db: &Db, hide18: bool) -> Result<HashMap<i64, Within>, IpcError> {
+    let series: Vec<i64> = sqlx::query_scalar(
+        "SELECT s.id FROM series s WHERE s.mode = 'manga' AND NOT (?1 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) \
+           AND EXISTS (SELECT 1 FROM library_items li WHERE li.series_id = s.id AND li.deleted_at IS NULL) \
+           AND EXISTS (SELECT 1 FROM units u JOIN files f ON f.unit_id = u.id \
+                       WHERE u.series_id = s.id AND u.kind = 'volume' AND f.missing_at IS NULL)",
+    )
+    .bind(hide18)
+    .fetch_all(&db.reader)
+    .await?;
+    loose(db, &series).await
 }
 
 /// *Keep both*, or offer them again.
@@ -128,7 +171,7 @@ pub(super) async fn keep(db: &Db, unit_id: i64, keep: bool) -> Result<(), IpcErr
 }
 
 /// Every whole file of the units, the best first.
-async fn held(db: &Db, which: Which) -> Result<Vec<Held>, IpcError> {
+pub(super) async fn held(db: &Db, which: Which) -> Result<Vec<Held>, IpcError> {
     let (mode, hide18, only) = match which {
         Which::Several { mode, hide18 } => (Some(mode.as_str()), hide18, None),
         Which::Units(ids) => (None, false, Some(json_ids(&ids))),
@@ -318,14 +361,33 @@ pub(super) async fn plan(db: &Db, file_ids: &[i64]) -> Result<Plan, IpcError> {
     .await?;
     // A file of no episode has no other copy.
     let units: Option<Vec<i64>> = known.iter().map(|(_, unit)| *unit).collect();
-    let units = held(db, Which::Units(units.ok_or_else(last_copy)?)).await?;
+    let mut units = held(db, Which::Units(units.ok_or_else(last_copy)?)).await?;
     let picked: HashSet<i64> = known.into_iter().map(|(id, _)| id).collect();
+    let mut series: Vec<i64> = units.iter().map(|unit| unit.series_id).collect();
+    series.dedup();
+    // A volume that has a chapter is another copy of it.
+    let within = loose(db, &series).await?;
+    let volumes = units.iter().filter_map(|unit| within.get(&unit.unit_id));
+    let volumes: Vec<i64> = volumes
+        .flat_map(|within| within.all.iter().map(|(unit, _)| *unit))
+        .collect();
+    let volumes = held(db, Which::Units(volumes)).await?;
+    for unit in &mut units {
+        let Some(within) = within.get(&unit.unit_id) else {
+            continue;
+        };
+        let has = |copy: &&Whole| {
+            within.all.iter().any(|(_, file)| *file == copy.file.id)
+                && !copy.parts.iter().any(|part| picked.contains(&part.id))
+        };
+        let copies = volumes.iter().flat_map(|volume| &volume.copies);
+        unit.copies.extend(copies.filter(has).cloned());
+    }
     let mut plan = Plan {
         gone: Vec::new(),
         stay: Vec::new(),
-        series: units.iter().map(|unit| unit.series_id).collect(),
+        series,
     };
-    plan.series.dedup();
     let mut found = 0;
     for unit in units {
         let (gone, stay): (Vec<_>, Vec<_>) = unit

@@ -45,6 +45,10 @@ impl TorrentEngine {
         folder: &Path,
         partly: bool,
     ) -> Result<Filed, IpcError> {
+        let settings = match app {
+            Some(app) => net::load_settings(app).await,
+            None => None,
+        };
         let rows = persist::placed_files(db, torrent.id).await?;
         let files = torrent
             .files
@@ -64,6 +68,12 @@ impl TorrentEngine {
             from: From::Torrent(torrent.id),
             folder,
             files,
+            // Others need the images as they were.
+            pack: !partly
+                && settings.is_some_and(|settings| {
+                    settings.library.pack_cbz
+                        && !Self::wants_share(torrent, Some(&settings.downloads))
+                }),
         };
         let series = persist::series_id(db, torrent.id).await?;
         let _filing = self.filing.lock().await;
@@ -135,6 +145,7 @@ impl TorrentEngine {
             from: From::Torrent(torrent.id),
             folder: Path::new(&torrent.save_path),
             files,
+            pack: false,
         };
         let _filing = self.filing.lock().await;
         let linked = library::link_release(app, db, series, release).await?;
@@ -407,6 +418,7 @@ impl TorrentEngine {
                 from,
                 folder,
                 files,
+                pack: false,
             };
             let _filing = self.filing.lock().await;
             library::file_release(app, db, &self.app_data, series, release).await?;
@@ -425,6 +437,13 @@ impl TorrentEngine {
         file_id: i64,
     ) -> Result<ShareLink, IpcError> {
         let file = library::shareable(app, db, file_id).await?;
+        if let Some(id) = file.packed_from
+            && self
+                .is_from_private(db, &persist::get(db, id).await?)
+                .await?
+        {
+            return Err(private());
+        }
         let (torrent, kind, made) = match file.torrent_id {
             Some(id) => (persist::get(db, id).await?, ShareKind::Original, false),
             None if !downloads.dht => {
@@ -506,10 +525,7 @@ impl TorrentEngine {
                 )
             })?;
         if self.is_private(&torrent.infohash, &source).await? {
-            return Err(IpcError::new(
-                "share_private",
-                "This file is from a private tracker. Its link does not work outside it.",
-            ));
+            return Err(private());
         }
         let options = TransferOptions {
             share: Some(true),
@@ -635,6 +651,13 @@ impl TorrentEngine {
         self.shared.load(db).await?;
         Ok((persist::get(db, id).await?, true))
     }
+}
+
+fn private() -> IpcError {
+    IpcError::new(
+        "share_private",
+        "This file is from a private tracker. Its link does not work outside it.",
+    )
 }
 
 /// Shared now, or paused while it was.

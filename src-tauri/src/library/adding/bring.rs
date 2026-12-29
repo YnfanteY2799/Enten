@@ -14,9 +14,9 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
-use super::super::filing::{Settled, admit, blocking, copy_checked, free_path, look_at};
+use super::super::filing::{Seen, Settled, admit, blocking, copy_checked, free_path, look_at};
 use super::super::folders::home;
-use super::super::inside::{Inside, look_inside};
+use super::super::inside::{Inside, look_inside, said_beside};
 use super::super::job::{JOB, JobState, Meter, PART, forget, keep, kept};
 use super::super::layout::{
     Place, base_of, folders_of, is_book, is_main, is_page, is_subtitle, layout_told, strip_ext,
@@ -26,6 +26,7 @@ use super::super::moving::{
 };
 use super::super::names::called;
 use super::super::naming::Names;
+use super::super::packing::{holds, is_comic_info, pack};
 use super::super::scan::{Root, is_hidden, is_there};
 use super::super::sorting::numbered;
 use super::super::tidying::with_stem_of;
@@ -62,6 +63,8 @@ struct Thing {
     folder: bool,
     series: Option<i64>,
     root: PathBuf,
+    /// The pages go in as one CBZ, and all of them have its place.
+    packed: bool,
     /// The file and its subtitles, or the pages.
     files: Vec<Source>,
 }
@@ -88,6 +91,8 @@ pub(in crate::library) struct Adder<'a> {
     pub meter: Arc<Meter>,
     /// Held while a file gets its name, so downloads are filed in between.
     pub filing: &'a Mutex<()>,
+    /// `library.packCbz`.
+    pub pack: bool,
     /// Copies also what could be renamed, as between two drives.
     #[cfg(test)]
     pub crosses: bool,
@@ -242,7 +247,8 @@ impl Adder<'_> {
         };
         let series = name.as_ref().map(|name| name.id);
         let given: Vec<PathBuf> = paths.iter().map(PathBuf::from).collect();
-        let read = blocking(move || Ok(expand(mode, given))).await?;
+        let pack = self.pack;
+        let read = blocking(move || Ok(expand(mode, given, pack))).await?;
 
         // By the folder they are in: what its name says is true of all of them.
         let mut releases: BTreeMap<String, Vec<usize>> = BTreeMap::new();
@@ -270,8 +276,12 @@ impl Adder<'_> {
             let mut files: Vec<String> = Vec::new();
             let mut told: Vec<Option<Inside>> = Vec::new();
             for &at in &members {
-                for (n, (path, _)) in read[at].files.iter().enumerate() {
-                    files.push(base_of(&path.to_string_lossy()).to_string());
+                let own = read[at].files.iter().take(read[at].places());
+                for (n, (path, _)) in own.enumerate() {
+                    files.push(match read[at].packed {
+                        true => format!("{}.cbz", base_of(&read[at].path.to_string_lossy())),
+                        false => base_of(&path.to_string_lossy()).to_string(),
+                    });
                     told.push(read[at].told.clone().filter(|_| n == 0));
                 }
             }
@@ -286,7 +296,7 @@ impl Adder<'_> {
             )
             .into_iter();
             for at in members {
-                places[at] = found.by_ref().take(read[at].files.len()).collect();
+                places[at] = found.by_ref().take(read[at].places()).collect();
             }
         }
         Ok(read
@@ -294,12 +304,17 @@ impl Adder<'_> {
             .zip(places)
             .map(|(one, places)| {
                 let own = base_of(&one.path.to_string_lossy()).to_string();
+                let places: Vec<Place> = match one.packed {
+                    true => places.into_iter().cycle().take(one.files.len()).collect(),
+                    false => places,
+                };
                 let files = one.files.into_iter().zip(places);
                 Thing {
                     files: files
                         .map(|((path, size), mut place)| {
                             // Pages without a number go with the extras, and are still one thing there.
-                            if let (true, true, None) = (one.folder, series.is_some(), place.unit) {
+                            let page = one.folder && !one.packed;
+                            if let (true, true, None) = (page, series.is_some(), place.unit) {
                                 let page = place.path.file_name().map(PathBuf::from);
                                 place.path.set_file_name(&own);
                                 place.path.push(page.unwrap_or_default());
@@ -309,6 +324,7 @@ impl Adder<'_> {
                         .collect(),
                     path: one.path,
                     folder: one.folder,
+                    packed: one.packed,
                     series,
                     root: root.to_path_buf(),
                 }
@@ -353,6 +369,9 @@ impl Adder<'_> {
         }
         self.check(&thing.path, thing.files.iter().map(|file| &file.path))
             .await?;
+        if thing.packed {
+            return self.bring_packed(adding, thing).await;
+        }
         if thing.folder {
             return self.bring_folder(adding.how, thing).await;
         }
@@ -449,20 +468,10 @@ impl Adder<'_> {
         let seen = blocking(move || Ok(look_at(&first).map_err(|e| why(&e))))
             .await?
             .map_err(Halt::Stays)?;
-        let rows: Vec<(i64, String)> = sqlx::query_as(
-            "SELECT id, path FROM files WHERE hash = ?1 AND size_bytes = ?2 AND missing_at IS NULL ORDER BY id",
-        )
-        .bind(seen.hash)
-        .bind(seen.size)
-        .fetch_all(&self.db.reader)
-        .await
-        .map_err(IpcError::from)?;
+        let rows = self.known(&seen).await?;
         let pages = thing.folder.then_some(thing.files.len());
         let twin = blocking(move || {
-            let mut rows = rows.into_iter().map(|(id, path)| Twin {
-                id,
-                path: PathBuf::from(path),
-            });
+            let mut rows = rows.into_iter();
             // Two chapters can start with the same page.
             Ok(rows.find(|twin| {
                 twin.path.is_file()
@@ -531,7 +540,7 @@ impl Adder<'_> {
             }
         }
         let part = wanted.with_file_name(PART_NAME);
-        self.copy(how, thing, &[(file.path.clone(), part.clone())], file.size)
+        self.copy(how, thing, &[(file.path.clone(), part.clone())])
             .await?;
         let to = {
             let _filing = self.filing.lock().await;
@@ -593,7 +602,7 @@ impl Adder<'_> {
             .zip(&thing.files)
             .map(|(to, file)| (file.path.clone(), to.path))
             .collect();
-        self.copy(how, thing, &copies, thing.bytes()).await?;
+        self.copy(how, thing, &copies).await?;
         {
             let _filing = self.filing.lock().await;
             let to = free_folder(&wanted);
@@ -607,52 +616,171 @@ impl Adder<'_> {
         self.let_go(how, &old).await
     }
 
+    /// A chapter made of images, as one file.
+    async fn bring_packed(
+        &self,
+        adding: &Adding,
+        thing: &Thing,
+    ) -> Result<Vec<(PathBuf, String)>, Halt> {
+        let place = &thing.files[0].place;
+        let old: Vec<PathBuf> = thing.files.iter().map(|file| file.path.clone()).collect();
+        let moves = adding.how == AddHow::Move;
+        if adding.again && moves && self.came_packed(adding, thing.series, &old).await? {
+            return self.let_go(adding.how, &old).await;
+        }
+        let wanted = path_in(&thing.root, &place.path);
+        make_parent(&wanted).await?;
+        let part = wanted.with_file_name(PART_NAME);
+        let pages = old.clone();
+        self.write(thing, part.clone(), move |part, on| {
+            for page in pages.iter().filter(|_| moves) {
+                can_delete(page)?;
+            }
+            pack(&pages, part, on)
+        })
+        .await?;
+        // The same images make the same file: one that came in before is known by it.
+        match self.packed_twin(&part).await {
+            Ok(None) => {}
+            Ok(Some(twin)) => {
+                discard(&part).await;
+                if !adding.again || twin.id <= adding.after {
+                    return Err(Halt::Stays("already_there".into()));
+                }
+                return self.let_go(adding.how, &old).await;
+            }
+            Err(e) => {
+                discard(&part).await;
+                return Err(e);
+            }
+        }
+        {
+            let _filing = self.filing.lock().await;
+            let to = free_path(wanted);
+            self.name(&part, &to).await?;
+            let settled = Settled {
+                path: to.clone(),
+                unit: place.unit,
+                quality: place.quality.clone(),
+            };
+            if let Err(e) = admit(self.db, thing.series, vec![settled]).await {
+                discard(&to).await;
+                return Err(e.into());
+            }
+        }
+        self.let_go(adding.how, &old).await
+    }
+
+    /// It ended while the images were being deleted: those that are left are in a file of this job.
+    async fn came_packed(
+        &self,
+        adding: &Adding,
+        series: Option<i64>,
+        left: &[PathBuf],
+    ) -> Result<bool, Halt> {
+        let books: Vec<String> = sqlx::query_scalar(
+            "SELECT path FROM files WHERE id > ?1 AND series_id IS ?2 AND missing_at IS NULL AND path LIKE '%.cbz'",
+        )
+        .bind(adding.after)
+        .bind(series)
+        .fetch_all(&self.db.reader)
+        .await
+        .map_err(IpcError::from)?;
+        let left = left.to_vec();
+        let came = blocking(move || {
+            let mut books = books.iter();
+            Ok(books.any(|book| holds(Path::new(book), &left).unwrap_or(false)))
+        });
+        Ok(came.await?)
+    }
+
+    /// Another file of the library with all of its bytes.
+    async fn packed_twin(&self, part: &Path) -> Result<Option<Twin>, Halt> {
+        let path = part.to_path_buf();
+        let seen = blocking(move || look_at(&path)).await?;
+        let rows = self.known(&seen).await?;
+        let part = part.to_path_buf();
+        let twin = blocking(move || {
+            let mut rows = rows.into_iter();
+            Ok(rows.find(|twin| same_bytes(&part, &twin.path).unwrap_or(false)))
+        });
+        Ok(twin.await?)
+    }
+
+    /// The files of the library that look the same.
+    async fn known(&self, seen: &Seen) -> Result<Vec<Twin>, IpcError> {
+        let rows: Vec<(i64, String)> = sqlx::query_as(
+            "SELECT id, path FROM files WHERE hash = ?1 AND size_bytes = ?2 AND missing_at IS NULL ORDER BY id",
+        )
+        .bind(&seen.hash)
+        .bind(seen.size)
+        .fetch_all(&self.db.reader)
+        .await?;
+        let twins = rows.into_iter().map(|(id, path)| Twin {
+            id,
+            path: PathBuf::from(path),
+        });
+        Ok(twins.collect())
+    }
+
     /// Copies one file, or the pages of a chapter, to the hidden name. Nothing is left of it after an error.
     async fn copy(
         &self,
         how: AddHow,
         thing: &Thing,
         copies: &[(PathBuf, PathBuf)],
-        size: u64,
     ) -> Result<(), Halt> {
-        disk::check_space(&thing.root, size as i64, self.storage).map_err(|e| {
-            Halt::Ends(if e.code == "disk_reserve" {
-                "disk_full".into()
-            } else {
-                e.message
-            })
-        })?;
         let Some(part) = copies.first().map(|(_, to)| match thing.folder {
             true => to.parent().unwrap_or(to).to_path_buf(),
             false => to.clone(),
         }) else {
             return Ok(());
         };
+        let (copies, folder) = (copies.to_vec(), thing.folder);
+        self.write(thing, part, move |part, on| {
+            if folder {
+                std::fs::create_dir(part)?;
+            }
+            for (from, to) in &copies {
+                // Before the whole of it is copied for nothing.
+                if how == AddHow::Move {
+                    can_delete(from)?;
+                }
+                copy_checked(from, to, on)?;
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    /// Makes `part` with `work`, which says every piece it wrote and every piece it read back. Nothing is left of it
+    /// after an error.
+    async fn write(
+        &self,
+        thing: &Thing,
+        part: PathBuf,
+        work: impl FnOnce(&Path, &mut dyn FnMut(u64) -> bool) -> std::io::Result<()> + Send + 'static,
+    ) -> Result<(), Halt> {
+        disk::check_space(&thing.root, thing.bytes() as i64, self.storage).map_err(|e| {
+            Halt::Ends(if e.code == "disk_reserve" {
+                "disk_full".into()
+            } else {
+                e.message
+            })
+        })?;
         keep(self.db, PART, &(&part, &thing.root)).await?;
-        let (copies, meter, folder) = (copies.to_vec(), self.meter.clone(), thing.folder);
+        let meter = self.meter.clone();
         let base = meter.job().bytes;
         let copied = blocking(move || {
             remove_part(&part);
             let mut passed = 0;
-            let mut copy = || -> std::io::Result<()> {
-                if folder {
-                    std::fs::create_dir(&part)?;
-                }
-                for (from, to) in &copies {
-                    // Before the whole of it is copied for nothing.
-                    if how == AddHow::Move {
-                        can_delete(from)?;
-                    }
-                    copy_checked(from, to, &mut |n| {
-                        // Written and read back: each is half of the work.
-                        passed += n;
-                        meter.count(|job| job.bytes = base + passed / 2);
-                        !meter.stopping()
-                    })?;
-                }
-                Ok(())
-            };
-            Ok(copy().map_err(|e| {
+            let made = work(&part, &mut |n| {
+                // Written and read back: each is half of the work.
+                passed += n;
+                meter.count(|job| job.bytes = base + passed / 2);
+                !meter.stopping()
+            });
+            Ok(made.map_err(|e| {
                 remove_part(&part);
                 match e.kind() {
                     ErrorKind::Interrupted => None,
@@ -713,7 +841,7 @@ impl Adder<'_> {
         }
         let old = old.to_vec();
         let left = blocking(move || {
-            let stays = old.into_iter().filter(|file| delete(file).is_err());
+            let stays = old.into_iter().rev().filter(|file| delete(file).is_err());
             Ok(stays.map(|file| (file, "not_deleted".into())).collect())
         });
         Ok(left.await?)
@@ -755,10 +883,23 @@ struct Read {
     folder: bool,
     /// With the size of each. The file itself comes first.
     files: Vec<(PathBuf, u64)>,
+    /// A folder that goes in as one CBZ. What it says about itself is the last of its files.
+    packed: bool,
     told: Option<Inside>,
 }
 
-fn expand(mode: Mode, given: Vec<PathBuf>) -> Vec<Read> {
+impl Read {
+    /// How many files it is in the library.
+    fn places(&self) -> usize {
+        if self.packed {
+            self.files.len().min(1)
+        } else {
+            self.files.len()
+        }
+    }
+}
+
+fn expand(mode: Mode, given: Vec<PathBuf>, pack: bool) -> Vec<Read> {
     let size = |path: &Path| std::fs::metadata(path).map(|meta| meta.len()).unwrap_or(0);
     let (beside, given): (Vec<PathBuf>, Vec<PathBuf>) = given
         .into_iter()
@@ -767,15 +908,22 @@ fn expand(mode: Mode, given: Vec<PathBuf>) -> Vec<Read> {
         .into_iter()
         .map(|path| {
             let folder = path.is_dir() || !is_main(mode, &path.to_string_lossy());
-            let files = if folder {
+            let mut files = if folder {
                 pages_in(&path)
             } else {
                 vec![(path.clone(), size(&path))]
             };
+            let mut told = (!folder && is_book(&path.to_string_lossy()))
+                .then(|| look_inside(&path))
+                .flatten();
+            let packed = pack && folder && !files.is_empty();
+            if let Some(info) = packed.then(|| info_in(&path)).flatten() {
+                told = said_beside(&info, files.len());
+                files.push((info.clone(), size(&info)));
+            }
             Read {
-                told: (!folder && is_book(&path.to_string_lossy()))
-                    .then(|| look_inside(&path))
-                    .flatten(),
+                told,
+                packed,
                 path,
                 folder,
                 files,
@@ -790,6 +938,13 @@ fn expand(mode: Mode, given: Vec<PathBuf>) -> Vec<Read> {
         }
     }
     found
+}
+
+/// The `ComicInfo.xml` of a folder of images.
+fn info_in(folder: &Path) -> Option<PathBuf> {
+    let mut entries = std::fs::read_dir(folder).ok()?.flatten();
+    let info = entries.find(|entry| is_comic_info(&entry.file_name().to_string_lossy()))?;
+    info.metadata().ok()?.is_file().then(|| info.path())
 }
 
 /// The images right in a folder, as they are read.

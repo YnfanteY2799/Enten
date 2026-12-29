@@ -35,6 +35,7 @@ pub enum From {
 pub struct Incoming {
     /// Its path inside the release.
     pub path: String,
+    /// `None` for a direct download, and for a chapter Enten packed: the torrent has its images, not this file.
     pub torrent_file_id: Option<i64>,
 }
 
@@ -45,6 +46,8 @@ pub struct Release<'a> {
     /// Where the files are now.
     pub folder: &'a Path,
     pub files: Vec<Incoming>,
+    /// Chapters made of images go in as one CBZ each.
+    pub pack: bool,
 }
 
 #[derive(Debug, Default, PartialEq)]
@@ -214,13 +217,18 @@ async fn file_one(
     place: Place,
 ) -> Result<Vec<i64>, IpcError> {
     let here = source.is_file();
-    let (file_id, target, unit_ids) = match started(db, from, incoming.torrent_file_id).await? {
+    // Through its parts, so the path has the separators of this OS.
+    let wanted: PathBuf = root.join(&place.path).components().collect();
+    let started = match (from, incoming.torrent_file_id) {
+        (From::Torrent(id), None) if here => packed_before(db, id, source, &wanted).await?,
+        (_, torrent_file_id) => started(db, from, torrent_file_id).await?,
+    };
+    let (file_id, target, unit_ids) = match started {
         Some(row) if row.there => return units_of(db, row.id).await,
         Some(row) => (row.id, PathBuf::from(row.path), None),
         None if !here => return Err(failed("file_missing")),
         None => {
-            // Through its parts, so the path has the separators of this OS.
-            let target = free_path(root.join(&place.path).components().collect());
+            let target = free_path(wanted);
             let row = Reserve {
                 path: target.to_string_lossy().into_owned(),
                 from,
@@ -290,6 +298,32 @@ async fn started(
         }
         _ => None,
     };
+    Ok(row.map(|(id, path, missing_at)| Started {
+        id,
+        path,
+        there: missing_at.is_none(),
+    }))
+}
+
+/// The row of a chapter that an earlier try packed: it is there with the same content, or it was on its way to `wanted`.
+async fn packed_before(
+    db: &Db,
+    torrent_id: i64,
+    source: &Path,
+    wanted: &Path,
+) -> Result<Option<Started>, IpcError> {
+    let path = source.to_path_buf();
+    let seen = blocking(move || look_at(&path)).await?;
+    let row: Option<(i64, String, Option<i64>)> = sqlx::query_as(
+        "SELECT id, path, missing_at FROM files WHERE torrent_id = ?1 AND torrent_file_id IS NULL \
+           AND (missing_at IS NULL AND hash = ?2 OR missing_at IS NOT NULL AND size_bytes = 0 AND path = ?3) \
+         ORDER BY missing_at IS NOT NULL LIMIT 1",
+    )
+    .bind(torrent_id)
+    .bind(seen.hash)
+    .bind(wanted.to_string_lossy().into_owned())
+    .fetch_optional(&db.reader)
+    .await?;
     Ok(row.map(|(id, path, missing_at)| Started {
         id,
         path,
@@ -810,6 +844,7 @@ mod tests {
                     path: "a.mkv".into(),
                     torrent_file_id: None,
                 }],
+                pack: false,
             };
             file(&db, &root, &storage, None, release, &[], &Names::default())
                 .await
@@ -873,6 +908,7 @@ mod tests {
                 path: "x9.cbz".into(),
                 torrent_file_id: None,
             }],
+            pack: false,
         };
         let storage = Storage {
             reserve_gb: 5,

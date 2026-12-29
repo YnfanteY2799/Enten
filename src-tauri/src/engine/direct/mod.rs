@@ -730,6 +730,7 @@ impl DirectEngine {
                 path: row.name.clone(),
                 torrent_file_id: None,
             }],
+            pack: false,
         };
         let series = store::series_id(db, id).await?;
         let filed = {
@@ -737,8 +738,11 @@ impl DirectEngine {
             library::file_release(app, db, &self.app_data, series, release).await
         };
         match filed {
-            Ok(_) => {
+            Ok(filed) => {
                 let _ = std::fs::remove_dir_all(&root);
+                if let Some(app) = app {
+                    library::volumes_came(app, db, filed.unit_ids);
+                }
                 store::set_completed(db, id).await
             }
             Err(e) => {

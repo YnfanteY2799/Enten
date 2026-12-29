@@ -12,6 +12,7 @@ use super::info;
 use super::layout::{base_of, is_book, is_main, is_page, is_subtitle, mode_of, strip_ext};
 use super::moving::made_by_system;
 use super::names::called;
+use super::packing::is_comic_info;
 use super::scan::{FEWEST_PAGES, Root, inside, is_away, is_hidden};
 use super::sorting::{AddUnit, Batch, Fresh};
 use crate::db::path_key;
@@ -93,6 +94,20 @@ impl Gathered {
         self.refused.push(Refused {
             path: path.to_string_lossy().into_owned(),
             reason: reason.into(),
+        });
+    }
+
+    /// With `library.packCbz`, what a folder of images says about itself goes in with them.
+    pub fn told_along(&mut self) {
+        let folder = |path: &str| Path::new(path).parent().map(Path::to_path_buf);
+        let packed: HashSet<PathBuf> = self
+            .files
+            .iter()
+            .filter(|file| !file.here && is_page(&file.path))
+            .filter_map(|file| folder(&file.path))
+            .collect();
+        self.refused.retain(|one| {
+            !is_comic_info(&one.path) || folder(&one.path).is_none_or(|of| !packed.contains(&of))
         });
     }
 
