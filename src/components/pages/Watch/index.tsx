@@ -64,6 +64,8 @@ export default function WatchPage(): ReactNode {
 	const restRef = useRef<number | null>(null);
 	const lastSubs = useRef<number | null>(null);
 	const saveRef = useRef<number | null>(null);
+	/** The volume that was asked for last. */
+	const asLoud = useRef<{ percent: number; at: number }>({ percent: 0, at: 0 });
 
 	// State
 	/** From when it came in: a page that is going already has the next address. */
@@ -130,6 +132,7 @@ export default function WatchPage(): ReactNode {
 		const volume = Math.min(state.loudest, Math.max(0, percent));
 		if (state.muted && volume > 0) act({ do: "mute", on: false });
 		act({ do: "volume", percent: volume });
+		asLoud.current = { percent: volume, at: Date.now() };
 		// Once it rests: the settings are a file.
 		if (saveRef.current !== null) window.clearTimeout(saveRef.current);
 		saveRef.current = window.setTimeout(() => saveSlice("player", { volume: Math.round(volume) }), 600);
@@ -138,9 +141,12 @@ export default function WatchPage(): ReactNode {
 	/** Past 100 % only on purpose: a held key stops there. */
 	function louder(by: number, held: boolean): void {
 		if (!state) return;
-		const next = state.volume + by;
-		const stops = state.volume < 100 || held;
-		setVolume(next > 100 && state.volume <= 100 && stops ? 100 : next);
+		// Keys come faster than the video tells how loud it is.
+		const { percent, at } = asLoud.current;
+		const now = Date.now() - at < 600 ? percent : state.volume;
+		const next = now + by;
+		const stops = now < 100 || held;
+		setVolume(next > 100 && now <= 100 && stops ? 100 : next);
 	}
 
 	function setDialogue(level: Dialogue): void {
