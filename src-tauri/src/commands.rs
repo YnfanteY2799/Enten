@@ -1886,6 +1886,16 @@ pub async fn player_stop(watching: State<'_, Watching>) -> Result<(), IpcError> 
 }
 
 #[tauri::command]
+pub async fn player_audio_devices(
+    app: AppHandle,
+    watching: State<'_, Watching>,
+    lock: State<'_, LockService>,
+) -> Result<Vec<watch::AudioDevice>, IpcError> {
+    lock.require_unlocked()?;
+    watching.audio_devices(&app).await
+}
+
+#[tauri::command]
 pub async fn skip_mark_set(
     db: State<'_, Db>,
     watching: State<'_, Watching>,

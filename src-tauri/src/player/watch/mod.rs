@@ -46,6 +46,8 @@ const OPENS_WITHIN: Duration = Duration::from_secs(20);
 const TICK: Duration = Duration::from_millis(250);
 /// How often a video outside the Library is written down.
 const SAVE_EVERY: Duration = Duration::from_secs(5);
+/// What a receiver can decode itself.
+const UNTOUCHED: &str = "ac3,eac3,dts,dts-hd,truehd";
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -63,6 +65,7 @@ pub struct WatchState {
     pub tracks: Vec<Track>,
     pub marks: Vec<SkipMark>,
     pub video: Option<Video>,
+    pub sound: Sound,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -72,6 +75,20 @@ pub struct Video {
     pub codec: String,
     pub hardware: bool,
     pub hdr: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Sound {
+    /// Empty: the usual one.
+    pub device: String,
+    /// It goes to the receiver as it is in the file.
+    pub untouched: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct AudioDevice {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -85,6 +102,7 @@ pub enum PlayerAction {
     Speed { rate: f64 },
     Audio { track: Option<i64> },
     Subs { track: Option<i64> },
+    Device { id: String },
 }
 
 /// What to play: a file of the Library, or any video by its path.
@@ -115,6 +133,7 @@ struct Session {
     /// `None`: a video outside the Library.
     item: Option<Item>,
     marks: Mutex<Vec<SkipMark>>,
+    rules: Rules,
     /// `true` once it should end.
     end: watch::Sender<bool>,
     /// `true` once all of it is over.
@@ -122,6 +141,20 @@ struct Session {
     changed: AtomicBool,
     /// What the page was told last, without the position.
     told: Mutex<Value>,
+    /// The page knows that the receiver does not take the sound as it is.
+    decoded: AtomicBool,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Rules {
+    /// Sound should go to the receiver as it is.
+    untouched: bool,
+}
+
+fn flag(settings: &Settings, path: &str, default: bool) -> bool {
+    look(settings, path)
+        .and_then(Value::as_bool)
+        .unwrap_or(default)
 }
 
 fn word(settings: &Settings, path: &str) -> String {
@@ -160,7 +193,8 @@ fn options(settings: &Settings) -> Vec<(&'static str, String)> {
     } else {
         "auto"
     };
-    vec![
+    let device = word(settings, "audioDevice");
+    let mut options = vec![
         ("idle", "yes".into()),
         ("keep-open", "yes".into()),
         ("pause", "yes".into()),
@@ -170,9 +204,22 @@ fn options(settings: &Settings) -> Vec<(&'static str, String)> {
         ("volume-max", "100".into()),
         ("volume", volume.to_string()),
         ("target-colorspace-hint", hint.into()),
+        (
+            "audio-device",
+            if device.is_empty() {
+                "auto".into()
+            } else {
+                device
+            },
+        ),
         ("audio-fallback-to-null", "yes".into()),
         ("audio-client-name", "Enten".into()),
-    ]
+    ];
+    if flag(settings, "audioUntouched", false) {
+        options.push(("audio-spdif", UNTOUCHED.into()));
+        options.push(("audio-exclusive", "yes".into()));
+    }
+    options
 }
 
 fn resources(app: &AppHandle) -> Result<PathBuf, IpcError> {
@@ -378,10 +425,14 @@ impl Watching {
             name,
             item,
             marks: Mutex::default(),
+            rules: Rules {
+                untouched: flag(&settings, "audioUntouched", false),
+            },
             end: watch::Sender::new(false),
             over: watch::Sender::new(false),
             changed: AtomicBool::new(false),
             told: Mutex::default(),
+            decoded: AtomicBool::new(false),
         });
         let prefer = |path, default| languages(&settings, path, default);
         session.pick_tracks(
@@ -462,6 +513,9 @@ impl Watching {
             PlayerAction::Speed { rate } => mpv.set("speed", &sane(rate, 0.5, 2.0)?),
             PlayerAction::Audio { track } => session.pick(TrackKind::Audio, track).await,
             PlayerAction::Subs { track } => session.pick(TrackKind::Subs, track).await,
+            PlayerAction::Device { id } => {
+                mpv.set("audio-device", if id.is_empty() { "auto" } else { &id })
+            }
         }
     }
 
@@ -498,6 +552,42 @@ impl Watching {
         marks::clear(db, unit_id, kind).await?;
         self.marks_of(db, unit_id).await
     }
+
+    pub async fn audio_devices(&self, app: &AppHandle) -> Result<Vec<AudioDevice>, IpcError> {
+        if let Some(session) = self.current() {
+            return Ok(devices(&session.mpv));
+        }
+        let library = resources(app)?;
+        tokio::task::spawn_blocking(move || {
+            let (mpv, _signals) =
+                Mpv::new(&library, &[("vo", "null".into()), ("idle", "yes".into())])?;
+            let found = devices(&mpv);
+            mpv.close();
+            Ok(found)
+        })
+        .await
+        .map_err(|e| IpcError::new("internal", e.to_string()))?
+    }
+}
+
+fn devices(mpv: &Mpv) -> Vec<AudioDevice> {
+    #[derive(Deserialize)]
+    struct Listed {
+        name: String,
+        description: String,
+    }
+    let listed: Vec<Listed> = mpv
+        .get("audio-device-list")
+        .and_then(|list| serde_json::from_str(&list).ok())
+        .unwrap_or_default();
+    listed
+        .into_iter()
+        .filter(|one| one.name.starts_with("wasapi/"))
+        .map(|one| AudioDevice {
+            id: one.name,
+            name: one.description,
+        })
+        .collect()
 }
 
 async fn loaded(
@@ -590,6 +680,15 @@ impl Session {
                     .is_some_and(|by| !by.is_empty() && by != "no"),
                 hdr: self.hdr(),
             }),
+            sound: Sound {
+                device: mpv
+                    .get("audio-device")
+                    .filter(|id| id != "auto")
+                    .unwrap_or_default(),
+                untouched: mpv
+                    .get("audio-out-params/format")
+                    .is_some_and(|format| format.starts_with("spdif")),
+            },
         }
     }
 
@@ -711,6 +810,7 @@ impl Session {
             turns.tick().await;
             let paused = self.mpv.is("pause");
             if self.changed.swap(false, Ordering::Relaxed) {
+                self.keep_sound();
                 self.tell();
             } else if !paused && library_events_allowed(&self.app) {
                 let position = self.mpv.number("time-pos").unwrap_or(0.0).max(0.0);
@@ -718,6 +818,34 @@ impl Session {
                     .app
                     .emit(EVENT, serde_json::json!({ "positionS": position }));
             }
+        }
+    }
+
+    /// The device went away, or does not take the sound as it is. mpv then plays to nothing, or decodes it itself.
+    fn keep_sound(&self) {
+        let picked = self.mpv.get("audio-device").is_some_and(|id| id != "auto");
+        if picked && self.mpv.get("current-ao").as_deref() == Some("null") {
+            let _ = self.mpv.set("audio-device", "auto");
+            // Changed while mpv still gets ready, the picture would stand still until the next jump.
+            let _ = self.mpv.command(&["seek", "0", "relative+exact"]);
+            self.warn("device");
+        }
+        let out = self.mpv.get("audio-out-params/format");
+        let codec = self.mpv.get("audio-codec-name").unwrap_or_default();
+        if self.rules.untouched
+            && out.is_some_and(|format| !format.starts_with("spdif"))
+            && UNTOUCHED.split(',').any(|one| one == codec)
+            && !self.decoded.swap(true, Ordering::Relaxed)
+        {
+            self.warn("untouched");
+        }
+    }
+
+    fn warn(&self, reason: &str) {
+        if library_events_allowed(&self.app) {
+            let _ = self
+                .app
+                .emit(EVENT, serde_json::json!({ "reason": reason }));
         }
     }
 
