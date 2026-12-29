@@ -32,6 +32,10 @@ fn the_page_and_rust_use_the_same_words() {
             to_s: None
         })
     ));
+    assert!(matches!(
+        read(r#"{"do":"frame","forward":false}"#),
+        Ok(PlayerAction::Frame { forward: false })
+    ));
     // Kept, unless it says that it is only for now.
     assert!(matches!(
         read(r#"{"do":"speed","rate":1.5}"#),

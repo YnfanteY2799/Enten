@@ -148,6 +148,10 @@ pub enum PlayerAction {
         of: TrackKind,
         ms: i64,
     },
+    /// One picture on or back. It stands still after that.
+    Frame {
+        forward: bool,
+    },
     /// Plays from A to B again and again. Without both ends it goes on as usual.
     Loop {
         from_s: Option<f64>,
@@ -658,6 +662,16 @@ impl Watching {
                 };
                 mpv.set(property, &seconds(ms))?;
                 session.habit(Habit::Delay(of, ms)).await
+            }
+            PlayerAction::Frame { forward } => {
+                mpv.command(&[if forward {
+                    "frame-step"
+                } else {
+                    "frame-back-step"
+                }])?;
+                // While it stands still, nothing else tells where it is.
+                session.changed.store(true, Ordering::Relaxed);
+                Ok(())
             }
             PlayerAction::Loop { from_s, to_s } => {
                 let end = mpv.number("duration").unwrap_or(f64::MAX);
