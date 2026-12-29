@@ -20,6 +20,7 @@ import { createPortal } from "react-dom";
 import useMediaSession from "./utils/useMediaSession.ts";
 import useWatch, { type WatchTarget } from "./utils/useWatch.ts";
 import { around, playable, type Playable } from "./utils/episodes.ts";
+import useHold from "./utils/useHold.ts";
 import useWatchKeys from "./utils/useWatchKeys.ts";
 import { chapterBeside, speedAfter } from "./utils/words.ts";
 import useSkip from "./utils/useSkip.ts";
@@ -90,6 +91,7 @@ export default function WatchPage(): ReactNode {
 	const watch = useWatch(target);
 	const { state, problem, position, act, seek } = watch;
 	const { mark, skip } = useSkip(watch);
+	const hold = useHold(watch);
 	const { data: detail } = useQuery({ ...seriesDetailOptions("anime", state?.seriesId ?? 0), enabled: typeof state?.seriesId === "number" });
 
 	// Constants
@@ -110,6 +112,10 @@ export default function WatchPage(): ReactNode {
 
 	function toggle(): void {
 		if (state) act({ do: state.paused ? "play" : "pause" });
+	}
+
+	function letGo(): void {
+		if (hold.release()) toggle();
 	}
 
 	function jump(by: number): void {
@@ -251,7 +257,8 @@ export default function WatchPage(): ReactNode {
 		if (shown) drawn.set(now);
 	});
 	useWatchKeys({
-		toggle,
+		press: hold.press,
+		release: letGo,
 		jump,
 		louder: (by) => setVolume((state?.volume ?? 100) + by),
 		mute: () => state && act({ do: "mute", on: !state.muted }),
@@ -310,9 +317,16 @@ export default function WatchPage(): ReactNode {
 						: t("watch.opening")}
 			</p>
 			{state && (
-				// biome-ignore lint/a11y/useKeyWithClickEvents: Space and F do the same everywhere on the page.
-				// biome-ignore lint/a11y/noStaticElementInteractions: the same.
-				<div className="absolute inset-0" onClick={toggle} onDoubleClick={(): void => void setFull(!fullscreen)} />
+				// biome-ignore lint/a11y/noStaticElementInteractions: Space and F do the same everywhere on the page.
+				<div
+					data-watch-picture
+					className="absolute inset-0"
+					onPointerLeave={hold.release}
+					onPointerCancel={hold.release}
+					onDoubleClick={(): void => void setFull(!fullscreen)}
+					onPointerDown={({ button }): void => (button === 0 ? hold.press() : undefined)}
+					onPointerUp={({ button }): void => (button === 0 ? letGo() : undefined)}
+				/>
 			)}
 			{!state && !problem && (
 				<div className="absolute inset-0 grid place-items-center text-[14px] text-white/75">
@@ -386,6 +400,16 @@ export default function WatchPage(): ReactNode {
 					</div>
 				)}
 			</m.div>
+			{hold.on && (
+				<p
+					role="status"
+					data-watch-hold
+					className="pointer-events-none absolute top-20 left-1/2 z-10 m-0 inline-flex h-9 -translate-x-1/2 items-center gap-1.5 rounded-full bg-black/75 px-4 text-[14px] font-semibold tabular-nums"
+				>
+					<FastForwardIcon aria-hidden weight="fill" className="size-4" />
+					{hold.rate}×
+				</p>
+			)}
 			<AnimatePresence>
 				{mark && (
 					<m.div

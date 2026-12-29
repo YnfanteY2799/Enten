@@ -501,6 +501,13 @@
      "default": false,
      "description": "F37 (M18). Enten is in the 'Open with' list of Windows for this user. Never the default program."
     },
+    "holdSpeed": {
+     "type": "number",
+     "minimum": 1.25,
+     "maximum": 4,
+     "default": 2,
+     "description": "F123. The speed while Space or the picture is held."
+    },
     "skip": {
      "type": "object",
      "additionalProperties": false,

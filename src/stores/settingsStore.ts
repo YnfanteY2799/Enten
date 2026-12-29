@@ -105,6 +105,8 @@ export type PlayerPrefs = {
 	/** Surround sound goes to a receiver as it is. */
 	audioUntouched: boolean;
 	openWith: boolean;
+	/** F123: while Space or the picture is held. */
+	holdSpeed: number;
 };
 
 export type SkipPrefs = { mode: "off" | "button" | "auto"; types: Array<string> };
@@ -315,7 +317,7 @@ const SLICE_DEFAULTS: SliceMap = {
 		trayFirstClose: true,
 		shortcuts: { enabled: true, show: "CommandOrControl+Alt+E", pauseAll: "CommandOrControl+Alt+P" },
 	},
-	player: { watchedAt: 85, builtin: false, volume: 100, hdr: "auto", audioDevice: "", audioUntouched: false, openWith: false },
+	player: { watchedAt: 85, builtin: false, volume: 100, hdr: "auto", audioDevice: "", audioUntouched: false, openWith: false, holdSpeed: 2 },
 	"player.skip": { mode: "button", types: ["op", "ed", "recap"] },
 	"player.subtitles": { preferAudio: ["ja"], preferSubs: ["en"] },
 	"player.anime4k": { preset: "off", offOnBattery: true, offOnDrops: true, toggleKey: true },

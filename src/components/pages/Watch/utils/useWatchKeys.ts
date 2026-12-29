@@ -1,8 +1,10 @@
 import { useSessionStore } from "@/stores/sessionStore.ts";
-import { useEffect, useEffectEvent } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 
 export type WatchKeys = {
-	toggle: () => void;
+	/** Space went down, and up again: a press, or it was held. */
+	press: () => void;
+	release: () => void;
 	/** Seconds, forward or back. */
 	jump: (by: number) => void;
 	louder: (by: number) => void;
@@ -31,16 +33,20 @@ function isTaken(event: KeyboardEvent): boolean {
 }
 
 /**
- * The keys of the Watch page: Space, ← → 10 s, ↑ ↓ volume, + − speed, Page Up and Down chapters, F, M, C, N, L repeat, comma and dot one picture, Ctrl+4 and Esc.
+ * The keys of the Watch page: Space (held: faster), ← → 10 s, ↑ ↓ volume, + − speed, Page Up and Down chapters, F, M, C, N, L repeat, comma and dot one picture, Ctrl+4 and Esc.
  *
  * They rest while a dialog is open or Enten is locked. A slider that has the focus keeps its arrows.
  *
  * @example
  * ```ts
- * useWatchKeys({ toggle, jump, louder, mute, subtitles, fullscreen, next, anime4k, faster, chapter, frame, loop, escape, wake });
+ * useWatchKeys({ press, release, jump, louder, mute, subtitles, fullscreen, next, anime4k, faster, chapter, frame, loop, escape, wake });
  * ```
  */
 export default function useWatchKeys(keys: WatchKeys): void {
+	// Refs
+	/** Space went down here, and not on a button. */
+	const pressed = useRef<boolean>(false);
+
 	// Memoized Functions
 	const onKey = useEffectEvent((event: KeyboardEvent): void => {
 		if (event.defaultPrevented || useSessionStore.getState().locked || isTaken(event)) return;
@@ -48,8 +54,16 @@ export default function useWatchKeys(keys: WatchKeys): void {
 		const run = actionOf(event);
 		if (!run) return;
 		event.preventDefault();
+		if (event.key === " ") pressed.current = true;
 		run();
 		keys.wake();
+	});
+
+	const onKeyUp = useEffectEvent((event: KeyboardEvent): void => {
+		if (event.key !== " " || !pressed.current) return;
+		pressed.current = false;
+		event.preventDefault();
+		keys.release();
 	});
 
 	// Functions
@@ -58,7 +72,7 @@ export default function useWatchKeys(keys: WatchKeys): void {
 		if (event.ctrlKey) return event.key === "4" ? keys.anime4k : null;
 		switch (event.key) {
 			case " ":
-				return event.repeat ? null : keys.toggle;
+				return event.repeat ? null : keys.press;
 			case "ArrowLeft":
 				return () => keys.jump(-10);
 			case "ArrowRight":
@@ -106,6 +120,10 @@ export default function useWatchKeys(keys: WatchKeys): void {
 	// Effects
 	useEffect(() => {
 		window.addEventListener("keydown", onKey);
-		return (): void => window.removeEventListener("keydown", onKey);
+		window.addEventListener("keyup", onKeyUp);
+		return (): void => {
+			window.removeEventListener("keydown", onKey);
+			window.removeEventListener("keyup", onKeyUp);
+		};
 	}, []);
 }
