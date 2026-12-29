@@ -32,7 +32,7 @@ pub(super) fn start(launch: &Launch<'_>) -> Result<(Child, Control), IpcError> {
         PlayerKind::Vlc => Control::vlc(free_port()?, secret(), launch.dir).map_err(failed)?,
         PlayerKind::Mpv | PlayerKind::Iina => Control::mpv(control::mpv_address(&secret())),
         PlayerKind::MpcHc => Control::mpc().map_err(failed)?,
-        // Enten itself is no program, and never comes here.
+        // PotPlayer is asked once it runs. Enten itself is no program, and never comes here.
         PlayerKind::Potplayer | PlayerKind::Custom | PlayerKind::Enten => Control::None,
     };
     let mut command = Command::new(launch.program);
@@ -46,7 +46,13 @@ pub(super) fn start(launch: &Launch<'_>) -> Result<(Child, Control), IpcError> {
     }
     // It goes on playing when Enten closes.
     let child = command.kill_on_drop(false).spawn().map_err(failed)?;
-    Ok((child, control))
+    Ok(match launch.kind {
+        PlayerKind::Potplayer => {
+            let control = Control::pot(child.id());
+            (child, control)
+        }
+        _ => (child, control),
+    })
 }
 
 fn free_port() -> Result<u16, IpcError> {
@@ -123,6 +129,8 @@ fn args(launch: &Launch<'_>, control: &Control) -> Vec<String> {
         }
         // Enten itself is started another way (`watch`).
         (_, Control::Enten(_)) => {}
+        #[cfg(windows)]
+        (_, Control::Pot(_)) => {}
         (_, Control::None) => args = fill(launch.template, &file, start, launch.title),
     }
     args

@@ -10,9 +10,12 @@ use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
 use url::Url;
 
-#[cfg(windows)]
-use super::slave::{Host, Told};
 use super::watch::Inside;
+#[cfg(windows)]
+use super::{
+    pot::{self, Pot},
+    slave::{Host, Told},
+};
 use crate::db::path_key;
 
 /// A player that does not answer within this is asked again at the next turn.
@@ -26,6 +29,9 @@ pub(super) enum Control {
     /// MPC-HC and MPC-BE: the window they talk to.
     #[cfg(windows)]
     Mpc(Arc<Host>),
+    /// PotPlayer: its own window is asked.
+    #[cfg(windows)]
+    Pot(Arc<Pot>),
     /// Enten's own.
     Enten(Inside),
     /// It cannot be asked.
@@ -107,6 +113,16 @@ impl Control {
         Ok(Self::None)
     }
 
+    /// `process`: the one that was started. It is only for Windows.
+    pub fn pot(process: Option<u32>) -> Self {
+        #[cfg(windows)]
+        if let Some(process) = process {
+            return Self::Pot(Arc::new(Pot::new(process)));
+        }
+        let _ = process;
+        Self::None
+    }
+
     pub async fn look(&self, file: &Path) -> Seen {
         match self {
             Self::Vlc(vlc) => vlc
@@ -129,6 +145,15 @@ impl Control {
                 let told = tokio::task::spawn_blocking(move || host.ask()).await;
                 match told {
                     Ok(Some(told)) => seen_by_mpc(&told, file),
+                    _ => Seen::Silent,
+                }
+            }
+            #[cfg(windows)]
+            Self::Pot(pot) => {
+                let (pot, file) = (Arc::clone(pot), file.to_path_buf());
+                let told = tokio::task::spawn_blocking(move || pot.ask(&file)).await;
+                match told {
+                    Ok(Some(told)) => seen_by_pot(told),
                     _ => Seen::Silent,
                 }
             }
@@ -157,7 +182,7 @@ impl Control {
             }
             Self::Enten(inside) => inside.picture(folder.join("frame.jpg")).await?,
             #[cfg(windows)]
-            Self::Mpc(_) => return None,
+            Self::Mpc(_) | Self::Pot(_) => return None,
             Self::None => return None,
         }
         let folder = folder.to_path_buf();
@@ -248,6 +273,18 @@ fn seen_by_mpc(told: &Told, file: &Path) -> Seen {
         }),
         _ => Seen::Elsewhere,
     }
+}
+
+#[cfg(windows)]
+fn seen_by_pot(told: pot::Told) -> Seen {
+    if !told.ours || told.duration_s <= 0.0 {
+        return Seen::Elsewhere;
+    }
+    Seen::At(Now {
+        position_s: told.position_s.clamp(0.0, told.duration_s),
+        duration_s: told.duration_s,
+        paused: told.paused,
+    })
 }
 
 fn seen_by_mpv(values: &[Value], file: &Path) -> Seen {
@@ -392,6 +429,24 @@ mod tests {
             Seen::Elsewhere
         );
         assert_eq!(seen_by_mpc(&Told::default(), file), Seen::Elsewhere);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn potplayer_counts_only_while_it_is_on_the_file() {
+        let told = |ours, position_s, duration_s| pot::Told {
+            ours,
+            position_s,
+            duration_s,
+            paused: true,
+        };
+        assert_eq!(seen_by_pot(told(true, 61.5, 120.0)), at(61.5, 120.0, true));
+        assert_eq!(
+            seen_by_pot(told(true, 121.0, 120.0)),
+            at(120.0, 120.0, true)
+        );
+        assert_eq!(seen_by_pot(told(false, 61.5, 120.0)), Seen::Elsewhere);
+        assert_eq!(seen_by_pot(told(true, 0.0, 0.0)), Seen::Elsewhere);
     }
 
     /// A stand-in for mpv: it answers out of order, and says other things in between.

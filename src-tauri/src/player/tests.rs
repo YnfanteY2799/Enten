@@ -200,8 +200,8 @@ async fn followed_from_where_it_was_left_to_the_ending(kind: PlayerKind, program
     let (Ok(program), Ok(clip)) = (std::env::var(program), std::env::var("ENTEN_TEST_CLIP")) else {
         panic!("set {program} and ENTEN_TEST_CLIP");
     };
-    // MPC-HC gives no picture.
-    let pictured = kind != PlayerKind::MpcHc;
+    // These two give no picture.
+    let pictured = !matches!(kind, PlayerKind::MpcHc | PlayerKind::Potplayer);
     let rig = Rig::new().await;
     let bytes = std::fs::read(&clip).unwrap();
     let path = rig
@@ -305,6 +305,12 @@ async fn vlc_is_followed() {
 #[ignore = "opens mpv"]
 async fn mpv_is_followed() {
     followed_from_where_it_was_left_to_the_ending(PlayerKind::Mpv, "ENTEN_TEST_MPV").await;
+}
+
+#[tokio::test]
+#[ignore = "opens PotPlayer"]
+async fn potplayer_is_followed() {
+    followed_from_where_it_was_left_to_the_ending(PlayerKind::Potplayer, "ENTEN_TEST_POT").await;
 }
 
 #[tokio::test]

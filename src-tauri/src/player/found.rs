@@ -168,7 +168,7 @@ mod tests {
             place(PlayerKind::Vlc, "/b/vlc"),
             place(PlayerKind::Vlc, "/c/vlc"),
             place(PlayerKind::Mpv, "/a/mpv"),
-            place(PlayerKind::Potplayer, "/a/pot"),
+            place(PlayerKind::Custom, "/a/pot"),
         ];
         let found = first_of_each(places, |path| {
             !path.starts_with("/a") || path.ends_with("pot")
@@ -181,7 +181,7 @@ mod tests {
             found,
             [
                 (PlayerKind::Vlc, "/b/vlc", true),
-                (PlayerKind::Potplayer, "/a/pot", false)
+                (PlayerKind::Custom, "/a/pot", false)
             ]
         );
     }
