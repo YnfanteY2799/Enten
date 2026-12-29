@@ -64,7 +64,7 @@ impl Rig {
     }
 }
 
-async fn settings(player: serde_json::Value) -> Settings {
+pub(super) async fn settings(player: serde_json::Value) -> Settings {
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().to_string_lossy().into_owned();
     let folders = crate::settings::Folders {
