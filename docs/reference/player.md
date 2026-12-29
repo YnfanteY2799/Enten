@@ -99,10 +99,17 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - **Picture in picture:** `P` makes Enten's window small (its longer side 480 px), without a frame and over all others, at the bottom right of its screen. The picture moves it and its edges change its size. It goes on with the next episode. The window is put back with `P`, when the video is closed, when Enten locks and when something goes wrong.
 - **Not built:** Discord Rich Presence.
 
+### Louder, and clearer voices (F147)
+
+- **Past 100 %:** up to `player.volumeBoostMax` (100, 150 or 200; 150 at first). 150 % is 7 dB more than the file, 200 % 12 dB. A limiter at −0.4 dB holds back the loudest parts. mpv puts its own volume after its filters, so it stays at 100 % and a filter before the limiter does the rest.
+- **On purpose:** the key ↑ stops at 100 %, also when it is held; the next press goes on. The number is amber above it, in the panel and beside the clock.
+- **Clearer voices:** off, more, most, with `D` or in the panel *Sound*; `player.dialogue`, for everything that is watched. Stereo: less rumble, more of 2 to 4 kHz, and quiet and loud closer together. Measured on a real episode, 30 s: a loudness range of 7.1 LU became 5.5 and 4.3. Surround sound: its middle channel, where the voices are, goes up and the others down.
+- Nothing of it works on sound that goes to a receiver untouched. The volume stops at 100 % then, and the panel says why.
+
 ### After M18
 
 1. **Subtitle tools (F44):** size, font and position.
-2. The countdown to the next episode (F43), clips (F45), the mini-player (F165), streaming (F120), AniSkip and detection (F42), watch party, casting and volume boost.
+2. The countdown to the next episode (F43), clips (F45), the mini-player (F165), streaming (F120), AniSkip and detection (F42), watch party and casting.
 
 **Not planned:** Blu-ray and DVD in any form other than an ordinary video file, `.iso` files, and a Library for films and series that are not anime. Enten is built around two modes and AniList, so that last one is a decision of its own. macOS and Linux keep external players until someone can test there.
 
@@ -126,7 +133,8 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 type PlayerAction =
   | { do: "play" | "pause" }
   | { do: "seek"; toS: number }
-  | { do: "volume"; percent: number }        // 0–100
+  | { do: "volume"; percent: number }        // 0 to state.loudest; over 100 it is louder than the file
+  | { do: "dialogue"; level: "off" | "more" | "most" }
   | { do: "mute"; on: boolean }
   | { do: "speed"; rate: number; once?: boolean }                     // 0.25–4. once: the series does not keep it
   | { do: "delay"; of: "audio" | "subs"; ms: number }                 // more: later than the picture; at most a minute
@@ -139,7 +147,7 @@ type WatchState = {
   fileId: number | null;                     // null: a video outside the Library
   name: string; unitId: number | null; seriesId: number | null;
   paused: boolean; positionS: number; durationS: number | null;
-  volume: number; muted: boolean; speed: number;
+  volume: number; loudest: number; muted: boolean; speed: number;
   tracks: { id: number; kind: "audio" | "subs"; lang: string | null; title: string | null; selected: boolean }[];
   delays: { audio: number; subs: number };
   loop: { fromS: number | null; toS: number | null };
@@ -147,7 +155,7 @@ type WatchState = {
   chapters: { title: string; startS: number }[];   // title is empty when it has none
   anime4k: "off" | "fast" | "balanced" | "quality";
   video: { width: number; height: number; codec: string; hardware: boolean; hdr: boolean } | null;
-  sound: { device: string; untouched: boolean };
+  sound: { device: string; untouched: boolean; dialogue: "off" | "more" | "most" };
 };
 ```
 
@@ -187,7 +195,9 @@ CREATE TABLE opened_videos (  -- videos outside the Library; only the 200 opened
 
 | Key | Values | Default |
 |---|---|---|
-| `player.volume` | 0–100 | 100 |
+| `player.volume` | 0–200 | 100 |
+| `player.volumeBoostMax` | `"100"`, `"150"`, `"200"` | `"150"` |
+| `player.dialogue` | `off`, `more`, `most` | `off` |
 | `player.hdr` | `auto`, `sdr` | `auto` |
 | `player.audioDevice` | an id, empty for the usual one | empty |
 | `player.audioUntouched` | on, off | off |
