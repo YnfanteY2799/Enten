@@ -866,6 +866,19 @@ How it is told (added while building):
 - They are not in the backup: Enten can fetch them again. Settings says how much room they take.
 - While Enten is locked, the address answers nothing.
 
+How it works (added while building):
+
+- **The address** is `enten-cover…/<series>/cover` or `/banner`, and only series of the library have it. After `v` it has the name AniList gave the picture, so a new picture is a new address and a new file.
+- **One that is not here yet** is fetched when a page asks for it, and those come before the ones in the background, up to six at once. The background starts 15 seconds after Enten and looks again when the library changes and every six hours: covers first, then the wide pictures, the series used last first.
+- **Without a connection** Enten asks once, and then not again for 30 seconds, so a shelf does not wait for each cover. The background tries again after ten minutes. What did not come shows as today: the colour of the series and its first letter.
+- **The 30 days** count from the last day a series of the library needed the picture, also for one that AniList changed. They are read from the date of the file.
+- **Only AniList's own picture address is fetched,** at most 10 MB, and only a JPEG, PNG, WebP or GIF by its content is kept.
+- **Not kept:** pictures of people, of related series and of what you search for.
+- **The media panel of the system** cannot open the app's own addresses, so it gets the file.
+- **Where:** Settings › Library › *Upkeep*, *Covers that work without internet*. There is nothing to turn on.
+
+**Built 29 Dec 2026** (`series/pictures.rs`, `series/covers.rs`; `Settings/parts/library/PicturesRow.tsx`). Tests cover which series get the app's address, one picture asked for by several at once, one AniList does not have, a connection that is away, a file that is not whole, the 30 days, and the lock. In the running app, with 23 series and AniList's real pictures: all 46 came (7 MB) and the page asked AniList for none itself; started again with a proxy that does not answer and AniList blocked for the page, every kept cover was there and nothing went past the proxy; a missing one came by itself once the connection was back. In the mocked preview: the row in Settings, dark and light, English and Spanish, 900 px. Not tried for real: the 30 days (the tests move the clock), the lock with a real PIN, the media panel, macOS and Linux.
+
 **14. How much you shared.** The count goes on after a restart, in `torrents.uploaded_bytes`, written every 30 s and when Enten closes. *Stop sharing at 1.0* then means what it says. Today it starts from zero each time, so a torrent can share for ever.
 
 - When you share a torrent again after it reached its goal, the goal counts from there, and remembers that too.
