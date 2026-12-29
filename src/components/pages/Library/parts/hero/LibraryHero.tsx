@@ -18,6 +18,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import { sizeOf } from "../../utils/space.ts";
 import UnsortedPill from "./UnsortedPill.tsx";
 import HeroOverview from "./HeroOverview.tsx";
+import QueuePill from "./QueuePill.tsx";
 import SharingPill from "./SharingPill.tsx";
 import HeroSpace from "./HeroSpace.tsx";
 import HeroWeek from "./HeroWeek.tsx";
@@ -168,6 +169,7 @@ export default function LibraryHero({ mode, items, edits, follows, onSort, onSha
 						{t("library.hero.series", { count: items.length })}
 						{bytes > 0 && ` · ${t("library.hero.size", { size: formatSizeBytes(bytes) })}`}
 					</p>
+					{mode === "anime" && <QueuePill onOpen={(): void => patchParams({ queue: "1" })} />}
 					<SharingPill count={sharing} onOpen={onShared} />
 					<UnsortedPill mode={mode} onSort={onSort} />
 					{views.length > 1 && (

@@ -1,6 +1,6 @@
 import { MENU_ITEM, MENU_POPUP, MenuItem, MenuRule } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
 import CategoryPopover from "../categories/CategoryPopover.tsx";
-import { ArrowBendUpRightIcon, BooksIcon, FolderSimpleIcon, HeartIcon, TagSimpleIcon, TextAaIcon, TrashIcon } from "@phosphor-icons/react";
+import { ArrowBendUpRightIcon, BooksIcon, FolderSimpleIcon, HeartIcon, QueueIcon, TagSimpleIcon, TextAaIcon, TrashIcon } from "@phosphor-icons/react";
 import { MOTION_EASE_OUT } from "@/components/ui/animated/shared/motion-presets.ts";
 import { GLYPHS } from "../StatusPicks.tsx";
 import { usePicked } from "../../utils/picked.ts";
@@ -11,6 +11,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import MoveDialog from "../MoveDialog.tsx";
 import TidyDialog from "../tidy/TidyDialog.tsx";
+import useQueue from "@/components/session/utils/useQueue.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { showToast } from "@/stores/undoStore.ts";
 import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
@@ -64,6 +65,7 @@ export default function SelectBar({ mode, items, shown, edits }: SelectBarProps)
 	const t = useT();
 	const { data: folders = [] } = useQuery({ ...libraryFoldersOptions(mode), enabled: isTauriRuntime() });
 	const { ids, pick, stop } = usePicked();
+	const { add } = useQueue();
 
 	// Memoized Constants
 	const picked = useMemo(() => shown.filter(({ seriesId }) => ids.has(seriesId)), [shown, ids]);
@@ -72,6 +74,7 @@ export default function SelectBar({ mode, items, shown, edits }: SelectBarProps)
 
 	// Constants
 	const none = picked.length === 0;
+	const ready = mode === "anime" ? picked.flatMap(({ next }) => (next && next.fileId !== null ? [next.unitId] : [])) : [];
 	const onDisk = picked.some(({ bytes }) => bytes > 0);
 	const all = !none && picked.length === shown.length;
 	const loved = !none && picked.every(({ favorite }) => favorite !== null);
@@ -217,6 +220,19 @@ export default function SelectBar({ mode, items, shown, edits }: SelectBarProps)
 				<HeartIcon aria-hidden weight={loved ? "fill" : "bold"} className={cn("size-4", loved && "text-rose-600 dark:text-rose-400")} />
 				<span className={BAR_WORDS}>{t(loved ? "library.several.unlove" : "library.several.love")}</span>
 			</button>
+			{mode === "anime" && (
+				<button
+					type="button"
+					data-queue-all
+					disabled={ready.length === 0}
+					title={t("queue.add.next")}
+					onClick={(): void => add(ready, false, t("queue.count", { count: ready.length }))}
+					className={BAR_BUTTON}
+				>
+					<QueueIcon aria-hidden weight="bold" className="size-4" />
+					<span className={BAR_WORDS}>{t("queue.add.next")}</span>
+				</button>
+			)}
 			{folders.length > 1 && (
 				<button type="button" data-move-files disabled={!onDisk} onClick={(): void => setMoving(true)} title={t("library.move.action")} className={BAR_BUTTON}>
 					<FolderSimpleIcon aria-hidden weight="bold" className="size-4" />

@@ -3,6 +3,12 @@ import type { SeriesDetail, Unit } from "@/api/Library/index.ts";
 /** An episode that is on this computer. */
 export type Playable = Unit & { file: NonNullable<Unit["file"]> };
 
+/** What comes next: an episode of the series that plays, or, with `of`, one of another series or of the play queue (D-93). */
+export type NextUp = Pick<Unit, "kind" | "number" | "title"> & {
+	file: { id: number; path: string | null };
+	of?: { seriesId: number; title: string; cover: string | null; queued?: boolean };
+};
+
 /** The episodes in order. Two of them can be in one file. */
 export function playable(detail: SeriesDetail | undefined): Array<Playable> {
 	return (detail?.units ?? [])
@@ -11,9 +17,10 @@ export function playable(detail: SeriesDetail | undefined): Array<Playable> {
 }
 
 /** The first episode that is not on this computer between the file that plays and the one after it. */
-export function gapBefore(units: ReadonlyArray<Playable>, fileId: number | null, next: Playable | null): number | null {
+export function gapBefore(units: ReadonlyArray<Playable>, fileId: number | null, next: NextUp | null): number | null {
 	const [last] = units.filter(({ file }) => file.id === fileId).slice(-1);
-	if (!last || !next) return null;
+	// What the user put there leaves nothing out.
+	if (!last || !next || next.of || next.kind !== last.kind) return null;
 	const wanted = Math.floor(last.number) + 1;
 	return next.number > wanted ? wanted : null;
 }

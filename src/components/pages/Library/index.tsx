@@ -24,6 +24,7 @@ import UnsortedDialog from "./parts/UnsortedDialog.tsx";
 import DuplicatesDialog from "./parts/duplicates/DuplicatesDialog.tsx";
 import LostDialog from "./parts/lost/LostDialog.tsx";
 import SpaceDialog from "./parts/space/SpaceDialog.tsx";
+import QueueDialog from "./parts/queue/QueueDialog.tsx";
 import CleanupDialog from "./parts/cleanup/CleanupDialog.tsx";
 import SharedDialog from "./parts/SharedDialog.tsx";
 import ShareSeries from "./parts/ShareSeries.tsx";
@@ -41,7 +42,7 @@ import type { LibraryItem } from "@/api/Library/index.ts";
  * Trap: what is on the shelf lives in the address, so Back undoes it and other screens can link to it: the tab (`?tab=`, `cat-<id>` for a
  * category, or `own-<id>` for a shelf of the user's own), the filter (see `readFilter`), the order (`?sort= &group=`), the settings sheet (`?settings=1`), the series that is edited
  * (`?edit=<id>`), shared (`?share=<id>`) or looked into (`?look=<id>`), what the hero shows (`?hero=`), *What you share* (`?shared=1`), *Duplicates* (`?duplicates=1`), the
- * lost files (`?lost=1`), *Free up space* (`?space=1`), *Cleanup rules* (`?clean=1`, `cat-<id>` for one of a category) and *Unsorted* (`?unsorted=1`). How the cards look is a setting.
+ * lost files (`?lost=1`), *Free up space* (`?space=1`), the play queue (`?queue=1`), *Cleanup rules* (`?clean=1`, `cat-<id>` for one of a category) and *Unsorted* (`?unsorted=1`). How the cards look is a setting.
  *
  * @example
  * ```tsx
@@ -166,6 +167,7 @@ export default function LibraryPage(): ReactNode {
 				only={shelf ? { seriesId: null, collectionId: shelf.id, name: shelf.name } : null}
 				onOpenChange={(open): void => patchParams({ clean: open ? "1" : null })}
 			/>
+			<QueueDialog open={params.get("queue") === "1" && mode === "anime"} onOpenChange={(open): void => patchParams({ queue: open ? "1" : null })} />
 			<ShareSeries item={named("share")} onClose={closeShare} />
 			<BinDialog item={binning} onClose={closeBin} onBin={(item): void => void bin(item)} />
 		</PageShell>

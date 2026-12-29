@@ -12,6 +12,7 @@ import ShelfPicture from "./ShelfPicture.tsx";
 import { useState, type ReactNode } from "react";
 import HeartButton from "./HeartButton.tsx";
 import GoOnButton from "./GoOnButton.tsx";
+import QueueButton from "./queue/QueueButton.tsx";
 import ShareButton from "./ShareButton.tsx";
 import EditButton from "./EditButton.tsx";
 import NoteField from "./NoteField.tsx";
@@ -181,6 +182,7 @@ export default function LookInside({ item, shelf, edits, onLook }: LookInsidePro
 							<FinishField key={`finish-${shown.seriesId}`} item={shown} onSave={(finishBy): void => edits.change(shown, { finishBy })} className="mt-5" />
 							<div className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-2">
 								<GoOnButton keyed item={shown} onGo={(): void => onLook(null)} />
+								<QueueButton item={shown} />
 								<Link to={shelfPath(shown)} className={cn(LINK, "inline-flex items-center")}>
 									{t("library.look.open")}
 								</Link>

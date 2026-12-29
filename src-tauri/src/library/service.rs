@@ -38,6 +38,7 @@ use super::moving::{self, Kept, Mover, What};
 use super::order;
 use super::placing::{self, Piece};
 use super::progress::{self, Progress, Step};
+use super::queue;
 use super::scan::{Report, Root, is_hidden, scan};
 use super::sorting::{Desk, Matched, TidyFile, UnsortedFile, tidy, unsorted};
 use super::tidying::{Log, Renamer, TidyUndo, Untidied};
@@ -1060,6 +1061,32 @@ impl Library {
         let saved = categories::save(db, id, mode, change).await?;
         emit_changed(app, mode, &[]);
         Ok(saved)
+    }
+
+    /// `queue_add`.
+    pub async fn queue_add(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        unit_ids: &[i64],
+        first: bool,
+    ) -> Result<(), IpcError> {
+        queue::add(db, unit_ids, first).await?;
+        emit_changed(app, Mode::Anime, &[]);
+        Ok(())
+    }
+
+    /// `queue_set`.
+    pub async fn queue_set(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        unit_ids: &[i64],
+        hide18: bool,
+    ) -> Result<(), IpcError> {
+        queue::set(db, unit_ids, hide18).await?;
+        emit_changed(app, Mode::Anime, &[]);
+        Ok(())
     }
 
     /// `placement_set`.

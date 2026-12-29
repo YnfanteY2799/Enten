@@ -9,6 +9,7 @@ import ShareButton from "./ShareButton.tsx";
 import StatusPicks from "./StatusPicks.tsx";
 import EditButton from "./EditButton.tsx";
 import GoOnButton from "./GoOnButton.tsx";
+import QueueButton from "./queue/QueueButton.tsx";
 import StarScore from "./StarScore.tsx";
 import GapsLink from "./GapsLink.tsx";
 import { m } from "motion/react";
@@ -137,7 +138,7 @@ export default function QuickEdit({ item, edits, onArt = false, heading, onListC
 			className={cn(
 				"flex flex-col",
 				onArt
-					? "gap-1.5 rounded-b-(--lib-round) bg-linear-to-t from-black/92 from-65% to-transparent p-2 pt-12 text-white"
+					? "@container gap-1.5 rounded-b-(--lib-round) bg-linear-to-t from-black/92 from-65% to-transparent p-2 pt-12 text-white"
 					: "gap-2.5 rounded-[20px] border border-foreground/14 bg-popover p-3 text-popover-foreground shadow-xl",
 				className,
 			)}
@@ -153,6 +154,7 @@ export default function QuickEdit({ item, edits, onArt = false, heading, onListC
 							{t("library.look.action")}
 						</button>
 					)}
+					<QueueButton item={item} className={onArt ? "hidden border-white/25 bg-black/70 text-white hover:bg-black/85 @min-[11rem]:grid" : undefined} />
 					{!onArt && renderHeart()}
 				</div>
 			)}

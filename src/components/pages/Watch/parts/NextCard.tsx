@@ -31,7 +31,8 @@ export default function NextCard({ unit, missing, leftS, asks, small = false, on
 
 	// Constants
 	const seconds = leftS === null ? null : Math.ceil(leftS);
-	const name = unitLabel(unit, t);
+	const label = unitLabel(unit, t);
+	const name = unit.of ? `${unit.of.title} · ${label}` : label;
 
 	return (
 		<m.section
@@ -44,7 +45,7 @@ export default function NextCard({ unit, missing, leftS, asks, small = false, on
 		>
 			{/* Said once: the seconds change all the time. */}
 			<p role="status" className="m-0 text-[12.5px] text-white/75">
-				{asks ? t("watch.next.still") : t("watch.next.is")}
+				{asks ? t("watch.next.still") : t(unit.of?.queued ? "queue.next.is" : "watch.next.is")}
 			</p>
 			<p className={cn("m-0 mt-0.5 font-semibold", small ? "text-[13px]" : "text-[15px]")}>
 				{name}

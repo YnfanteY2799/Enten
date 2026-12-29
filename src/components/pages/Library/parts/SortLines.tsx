@@ -8,7 +8,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import { Reorder } from "motion/react-m";
 
 /** `picture`: what stands in front of the name, 56 px high. */
-export type SortLine = { id: number; title: string; facts: string; picture: ReactNode };
+export type SortLine = { id: number; title: string; facts: string; picture: ReactNode /** After the arrows. */; actions?: ReactNode };
 
 type SortLinesProps = {
 	/** In the order they are in now. */
@@ -69,7 +69,7 @@ export default function SortLines({ lines, hint, label, onReorder }: SortLinesPr
 				{order.ids.map((id, index) => {
 					const line = lines.find((one) => String(one.id) === id);
 					if (!line) return null;
-					const { title, facts, picture } = line;
+					const { title, facts, picture, actions } = line;
 					return (
 						<SortableItem
 							key={id}
@@ -116,6 +116,7 @@ export default function SortLines({ lines, hint, label, onReorder }: SortLinesPr
 											</button>
 										);
 									})}
+									{actions}
 								</>
 							)}
 						</SortableItem>

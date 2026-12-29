@@ -7,6 +7,9 @@ import {
 	ListChecksIcon,
 	ListPlusIcon,
 	PlayIcon,
+	QueueIcon,
+	SkipForwardIcon,
+	XIcon,
 	RewindIcon,
 	ShareNetworkIcon,
 } from "@phosphor-icons/react";
@@ -14,6 +17,8 @@ import { MenuItem, MenuRule } from "@/components/pages/Downloads/parts/RowMenuKi
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
 import { clockText } from "@/components/session/utils/players.ts";
 import usePlay from "@/components/session/utils/usePlay.ts";
+import useQueue from "@/components/session/utils/useQueue.ts";
+import { unitName } from "@/components/pages/Library/utils/words.ts";
 import { leftAt, targetOf } from "../utils/play.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
@@ -35,6 +40,7 @@ export default function UnitMenu({ page, unit, onShare }: UnitMenuProps): ReactN
 	// Hooks
 	const t = useT();
 	const play = usePlay();
+	const { has, add, remove } = useQueue();
 
 	// Constants
 	const { setWatched, markUpto, getUnit, compare, releasesState, detail, place } = page;
@@ -44,6 +50,8 @@ export default function UnitMenu({ page, unit, onShare }: UnitMenuProps): ReactN
 	const watched = state === "watched";
 	const target = targetOf(detail, file, unit);
 	const at = leftAt(unit);
+	const queued = has(unit.id);
+	const name = `${detail.series.title} ${unitName(unit, t)}`;
 
 	return (
 		<>
@@ -57,7 +65,17 @@ export default function UnitMenu({ page, unit, onShare }: UnitMenuProps): ReactN
 					{t("series.menu.again")}
 				</MenuItem>
 			)}
-			{target && <MenuRule />}
+			{mode === "anime" && (target ?? unit.download) && (
+				<>
+					<MenuItem icon={SkipForwardIcon} onClick={(): void => add([unit.id], true, name)}>
+						{t("queue.next")}
+					</MenuItem>
+					<MenuItem icon={queued ? XIcon : QueueIcon} onClick={(): void => (queued ? remove(unit.id, name) : add([unit.id], false, name))}>
+						{t(queued ? "queue.remove" : "queue.add")}
+					</MenuItem>
+				</>
+			)}
+			{(target ?? (mode === "anime" && unit.download)) && <MenuRule />}
 			{!here && !unit.download && state !== "upcoming" && (
 				<MenuItem icon={DownloadSimpleIcon} onClick={(): void => void getUnit(unit)}>
 					{t("series.menu.get")}

@@ -471,6 +471,9 @@ Error codes: `not_found`, `folder_offline` (the library folder cannot be reached
 | `cleanup_look` | `{ mode, seriesId: number \| null, collectionId: number \| null, rule: CleanupRule }` | `CleanupLook`: what it would take now. Nothing is saved |
 | `cleanup_set` | `{ mode, seriesId, collectionId, rule: CleanupRule \| null }` | `null`. Both `null`: the one for the whole mode. `rule: null` takes it away. Errors: `not_found`, `invalid_args` |
 | `cleanup_told` | `{ mode }` | `null`. The weekly note was seen |
+| `queue_list` | none | `Queued[]` in order. Without adult series while they are hidden, and without hidden categories |
+| `queue_add` | `{ unitIds: number[], first: boolean }` | `null`. One that is in it moves. Errors: `not_found`, `queue_full` (500) |
+| `queue_set` | `{ unitIds: number[] }` | `null`. The whole queue in its new order; what is left out leaves it |
 <!--rows-->
 
 ```ts
@@ -505,6 +508,8 @@ type Cleanup = {
   note: { files: number; bytes: number; since: number } | null;
 };
 type CleanupLook = { files: number; bytes: number; series: { seriesId: number; files: number; bytes: number }[] };
+type Queued = { unitId: number; seriesId: number; series: string; cover: string | null; coverColor: string | null; kind: UnitKind; number: number; title: string | null; fileId: number | null; fraction: number; positionS: number | null; durationS: number | null };
+// Placed also has `next: NextUnit | null`: what of it waits here to be watched.
 <!--types-->
 ```
 

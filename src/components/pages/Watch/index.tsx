@@ -19,7 +19,7 @@ import { createPortal } from "react-dom";
 
 import useMediaSession from "./utils/useMediaSession.ts";
 import useWatch, { type WatchTarget } from "./utils/useWatch.ts";
-import { around, gapBefore, playable, type Playable } from "./utils/episodes.ts";
+import { around, gapBefore, playable, type NextUp } from "./utils/episodes.ts";
 import useAutoPlay from "./utils/useAutoPlay.ts";
 import useHold from "./utils/useHold.ts";
 import useWatchKeys from "./utils/useWatchKeys.ts";
@@ -29,6 +29,7 @@ import useSkip from "./utils/useSkip.ts";
 
 import Anime4kPanel from "./parts/panels/Anime4kPanel.tsx";
 import ElsewherePanel from "./parts/panels/ElsewherePanel.tsx";
+import QueueList from "./parts/panels/QueueList.tsx";
 import EpisodesPanel from "./parts/panels/EpisodesPanel.tsx";
 import InfoPanel from "./parts/panels/InfoPanel.tsx";
 import MarksEditor from "./parts/panels/MarksEditor.tsx";
@@ -107,7 +108,7 @@ export default function WatchPage(): ReactNode {
 	const units = playable(detail);
 	const unit = units.find(({ id }) => id === state?.unitId) ?? null;
 	const { previous } = around(units, state?.fileId ?? null);
-	const next = useNext(units, state?.fileId ?? null);
+	const next = useNext(units, state?.fileId ?? null, detail);
 	const title = detail?.series.title ?? asked?.series ?? state?.name ?? "";
 	const subtitle = unit ? [unitLabel(unit, t), unit.title].filter(Boolean).join(" · ") : asked?.unit ? unitLabel(asked.unit, t) : null;
 	const cover = detail?.series.cover ?? asked?.cover ?? null;
@@ -251,10 +252,18 @@ export default function WatchPage(): ReactNode {
 		}
 	}
 
-	function openUnit({ file, title: name, kind, number }: Playable): void {
+	function openUnit({ file, title: name, kind, number, of }: NextUp): void {
 		if (file.id === state?.fileId) return;
 		usePlayerStore.setState({
-			watching: { fileId: file.id, seriesId: state?.seriesId ?? null, series: title, cover, unit: { kind, number }, name, path: file.path },
+			watching: {
+				fileId: file.id,
+				seriesId: of?.seriesId ?? state?.seriesId ?? null,
+				series: of?.title ?? title,
+				cover: of ? of.cover : cover,
+				unit: { kind, number },
+				name,
+				path: file.path,
+			},
 		});
 		// Back leads to where watching began, not through every episode.
 		void navigate(`/Watch/${String(file.id)}`, { replace: true });
@@ -566,7 +575,7 @@ export default function WatchPage(): ReactNode {
 				{state && panel && (
 					<WatchPanel key={panel} title={t(`watch.panel.${panel}`)} onClose={(): void => setPanel(null)}>
 						{panel === "episodes" && (
-							<EpisodesPanel units={units} fileId={state.fileId} onOpen={openUnit}>
+							<EpisodesPanel units={units} fileId={state.fileId} onOpen={openUnit} before={<QueueList fileId={state.fileId} onOpen={openUnit} />}>
 								{state.unitId !== null && <MarksEditor unitId={state.unitId} marks={state.marks} position={position} />}
 							</EpisodesPanel>
 						)}

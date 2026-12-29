@@ -120,7 +120,7 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - **It counts as watched** when the next one starts, also when that is at the ending.
 - **Still watching?** comes instead of the countdown after `stillWatchingAfter` episodes in a row (4; 0 is never) without a key or a click.
 - **An episode that is missing** in between is named, and nothing starts by itself. With auto-play off the card comes at the very end and only offers.
-- One place decides what is next (`useNext.ts`), for the card, the button, `N` and the media keys.
+- One place decides what is next (`useNext.ts`; the play queue goes first, `library.md` §6.14.12), for the card, the button, `N` and the media keys.
 - **Not built:** only canon (F27) and downloading the next episodes ahead.
 
 ### The mini-player (F165)

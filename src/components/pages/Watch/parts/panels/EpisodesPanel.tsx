@@ -11,6 +11,8 @@ type EpisodesPanelProps = {
 	units: ReadonlyArray<Playable>;
 	fileId: number | null;
 	onOpen: (unit: Playable) => void;
+	/** Above the list. */
+	before?: ReactNode;
 	/** Below the list. */
 	children?: ReactNode;
 };
@@ -23,7 +25,7 @@ type EpisodesPanelProps = {
  * <EpisodesPanel units={units} fileId={12} onOpen={open} />
  * ```
  */
-export default function EpisodesPanel({ units, fileId, onOpen, children }: EpisodesPanelProps): ReactNode {
+export default function EpisodesPanel({ units, fileId, onOpen, before, children }: EpisodesPanelProps): ReactNode {
 	// Refs
 	const nowRef = useRef<HTMLLIElement>(null);
 
@@ -38,6 +40,7 @@ export default function EpisodesPanel({ units, fileId, onOpen, children }: Episo
 
 	return (
 		<>
+			{before}
 			<ol className="m-0 flex list-none flex-col gap-0.5 p-0">
 				{units.map((unit) => {
 					const now = unit.file.id === fileId;

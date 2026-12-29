@@ -28,7 +28,7 @@ export type NextUnit = {
 export type Guest = { seriesId: number; title: string };
 
 /** Something that goes after a number: a special of the series by its unit, or another series. */
-export type Placed = { id: number; after: number; unitId: number | null; series: Guest | null; done: boolean };
+export type Placed = { id: number; after: number; unitId: number | null; series: Guest | null; done: boolean; next: NextUnit | null };
 
 /** A series of the library (`docs/reference/ipc.md`). Times are Unix milliseconds. */
 export type LibraryItem = {
@@ -525,6 +525,39 @@ export function spaceOptions(mode: Mode) {
 		queryFn: () => invoke<ReadonlyArray<SeenFiles>>("space_list", { mode }),
 		retry: false,
 	});
+}
+
+/** An episode of the play queue (D-93). `fileId`: `null` while it is not on this computer. */
+export type Queued = {
+	unitId: number;
+	seriesId: number;
+	series: string;
+	cover: string | null;
+	coverColor: string | null;
+	kind: UnitKind;
+	number: number;
+	title: string | null;
+	fileId: number | null;
+	fraction: number;
+	positionS: number | null;
+	durationS: number | null;
+};
+
+/** Only anime has one. */
+export const queueOptions = queryOptions({
+	queryKey: [LIBRARY_KEY, "anime", "queue"] as const,
+	queryFn: () => invoke<ReadonlyArray<Queued>>("queue_list"),
+	retry: false,
+});
+
+/** At the end, or `first`: before all the others. One that is in it moves. Errors: `queue_full`. */
+export function queueAdd(unitIds: ReadonlyArray<number>, first: boolean): Promise<null> {
+	return invoke<null>("queue_add", { unitIds, first });
+}
+
+/** The whole queue in its new order. What is left out leaves it. */
+export function queueSet(unitIds: ReadonlyArray<number>): Promise<null> {
+	return invoke<null>("queue_set", { unitIds });
 }
 
 /** When what was watched goes to the recycle bin (D-93). `keep`: so many of the last ones stay. `never`: nothing goes, whatever a wider rule says. */

@@ -277,7 +277,7 @@ pub(super) async fn get(
         .filter_map(|unit| unit.file.as_ref())
         .chain(&extras)
         .find(|file| !file.missing);
-    let (placed, placed_in) = placing::of_series(db, id).await?;
+    let (placed, placed_in) = placing::of_series(db, id, hide18).await?;
     Ok(Found {
         page: SeriesDetail {
             mode,

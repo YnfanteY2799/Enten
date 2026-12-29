@@ -1,4 +1,4 @@
-import { LIBRARY_KEY, libraryListOptions } from "@/api/Library/index.ts";
+import { LIBRARY_KEY, libraryListOptions, queueOptions } from "@/api/Library/index.ts";
 import { notePlayer, usePlayerStore } from "@/stores/playerStore.ts";
 import { targetOfItem } from "@/components/pages/Library/utils/play.ts";
 import { unitName } from "@/components/pages/Library/utils/words.ts";
@@ -8,6 +8,7 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQueryClient } from "@tanstack/react-query";
 import { showToast } from "@/stores/undoStore.ts";
 import usePlay from "../../utils/usePlay.ts";
+import { firstOf, targetOfQueued } from "../../utils/useQueue.ts";
 import useOpenVideo from "../../utils/useOpenVideo.ts";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
@@ -61,17 +62,24 @@ export default function PlayerSession(): ReactNode {
 	}, [locked]);
 
 	// Functions
-	async function sayWatched({ seriesId, title, unit }: PlayerEvent): Promise<void> {
+	async function sayWatched({ seriesId, title, unit, fileId }: PlayerEvent): Promise<void> {
 		if (!unit) return;
+		// The play queue goes first (D-93).
+		const queued = firstOf(await client.fetchQuery({ ...queueOptions, staleTime: 0 }).catch(() => []), fileId);
 		const items = await client.fetchQuery({ ...libraryListOptions("anime"), staleTime: 0 }).catch(() => []);
 		const item = items.find((one) => one.seriesId === seriesId);
-		const target = item ? targetOfItem(item) : null;
+		const target = queued ? targetOfQueued(queued) : item ? targetOfItem(item) : null;
 		showToast({
 			key: "player",
 			tone: "done",
 			seconds: target ? 12 : undefined,
 			text: t("player.watched", { unit: unitLabel(unit, t), title: title ?? "" }),
-			action: target?.unit ? { label: t("player.watch", { unit: unitName(target.unit, t) }), run: () => play(target) } : undefined,
+			action: target?.unit
+				? {
+						label: t("player.watch", { unit: queued || item?.next?.of ? `${target.series} ${unitName(target.unit, t)}` : unitName(target.unit, t) }),
+						run: () => play(target),
+					}
+				: undefined,
 		});
 	}
 

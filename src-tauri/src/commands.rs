@@ -2483,6 +2483,45 @@ pub async fn space_list(
 }
 
 #[tauri::command]
+pub async fn queue_list(
+    db: State<'_, Db>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+) -> Result<Vec<library::Queued>, IpcError> {
+    lock.require_unlocked()?;
+    library::queue_list(&db, store.get().await?.hide18()).await
+}
+
+/// Episodes into the play queue: at its end, or before all the others.
+#[tauri::command]
+pub async fn queue_add(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    unit_ids: Vec<i64>,
+    first: bool,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.queue_add(&app, &db, &unit_ids, first).await
+}
+
+/// The whole queue in its new order. What is left out leaves it.
+#[tauri::command]
+pub async fn queue_set(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    unit_ids: Vec<i64>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    let hide18 = store.get().await?.hide18();
+    library.queue_set(&app, &db, &unit_ids, hide18).await
+}
+
+#[tauri::command]
 pub async fn cleanup_list(
     db: State<'_, Db>,
     store: State<'_, SettingsStore>,

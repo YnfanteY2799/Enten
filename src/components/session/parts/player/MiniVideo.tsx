@@ -1,5 +1,5 @@
 import { ArrowsClockwiseIcon, ArrowsOutSimpleIcon, PauseIcon, PlayIcon, XIcon } from "@phosphor-icons/react";
-import { around, gapBefore, playable, type Playable } from "@/components/pages/Watch/utils/episodes.ts";
+import { around, gapBefore, playable, type NextUp } from "@/components/pages/Watch/utils/episodes.ts";
 import { playerStart, playerState, playerStop, type WatchState } from "@/api/Player/index.ts";
 import useMediaSession from "@/components/pages/Watch/utils/useMediaSession.ts";
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
@@ -58,7 +58,7 @@ export default function MiniVideo({ playing, onMove }: MiniVideoProps): ReactNod
 		if (isTauriRuntime()) void playerStop().catch(() => undefined);
 	}
 
-	function open({ file }: Playable): void {
+	function open({ file }: Pick<NextUp, "file">): void {
 		usePlayerStore.setState({ mini: { fileId: file.id } });
 	}
 
@@ -72,7 +72,7 @@ export default function MiniVideo({ playing, onMove }: MiniVideoProps): ReactNod
 	const fileId = state?.fileId ?? null;
 	const units = playable(detail);
 	const unit = units.find(({ id }) => id === state?.unitId) ?? null;
-	const next = useNext(units, fileId);
+	const next = useNext(units, fileId, detail);
 	const series = detail?.series.title ?? state?.name ?? "";
 	const label = unit ? unitLabel(unit, t) : null;
 

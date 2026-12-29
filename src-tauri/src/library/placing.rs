@@ -20,6 +20,8 @@ pub struct Guest {
 /// Something in its place that is here and not done.
 #[derive(Debug, Clone)]
 pub(super) struct Waiting {
+    /// The place.
+    pub id: i64,
     pub after: f64,
     pub next: NextUnit,
 }
@@ -63,6 +65,7 @@ pub(super) async fn waiting(
             })
             .transpose()?;
         out.entry(row.try_get("host")?).or_default().push(Waiting {
+            id: place,
             after: row.try_get("after")?,
             next: NextUnit {
                 unit_id: row.try_get("id")?,
@@ -100,6 +103,8 @@ pub struct Placed {
     pub series: Option<Guest>,
     /// All of it is done.
     pub done: bool,
+    /// What of it waits here to be watched. `None`: it is done, or not on this computer.
+    pub next: Option<NextUnit>,
 }
 
 /// `PlacedIn` in `ipc.md`: the place this series has in another.
@@ -112,6 +117,7 @@ pub struct PlacedIn {
 pub(super) async fn of_series(
     db: &Db,
     series_id: i64,
+    hide18: bool,
 ) -> Result<(Vec<Placed>, Option<PlacedIn>), IpcError> {
     let rows = sqlx::query_as::<_, (i64, f64, Option<i64>, Option<i64>, Option<String>, bool)>(
         "SELECT pl.id, pl.after, pl.unit_id, g.id, COALESCE(NULLIF(g.title_user, ''), NULLIF(g.title_english, ''), g.title_romaji), \
@@ -125,6 +131,14 @@ pub(super) async fn of_series(
     .bind(series_id)
     .fetch_all(&db.reader)
     .await?;
+    let mut waits: HashMap<i64, NextUnit> =
+        waiting(&mut *db.reader.acquire().await?, Some(series_id), hide18)
+            .await?
+            .remove(&series_id)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|one| (one.id, one.next))
+            .collect();
     let placed = rows
         .into_iter()
         .map(|(id, after, unit_id, guest, title, done)| Placed {
@@ -135,6 +149,7 @@ pub(super) async fn of_series(
                 .zip(title)
                 .map(|(series_id, title)| Guest { series_id, title }),
             done,
+            next: waits.remove(&id),
         })
         .collect();
     let host: Option<(f64, i64, String)> = sqlx::query_as(
@@ -269,12 +284,12 @@ mod tests {
         seen(&db, 1, 3).await;
         // Finished, and there is something after it.
         assert_eq!(next(&db).await, Some((5, Some("OVA".into()))));
-        let (placed, _) = of_series(&db, 1).await.unwrap();
+        let (placed, _) = of_series(&db, 1, true).await.unwrap();
         let done: Vec<bool> = placed.iter().map(|one| one.done).collect();
         assert_eq!(done, [true, false]);
         seen(&db, 2, 5).await;
         assert_eq!(next(&db).await, None);
-        let host = of_series(&db, 2).await.unwrap().1.unwrap();
+        let host = of_series(&db, 2, true).await.unwrap().1.unwrap();
         assert_eq!((host.after, host.series.series_id), (3.0, 1));
     }
 
@@ -296,7 +311,7 @@ mod tests {
         .unwrap();
         assert_eq!(next(&db).await, Some((3, None)));
         put(&db, 1, Piece::Unit(4), None).await.unwrap();
-        assert!(of_series(&db, 1).await.unwrap().0.is_empty());
+        assert!(of_series(&db, 1, true).await.unwrap().0.is_empty());
         for (piece, code) in [
             (Piece::Unit(2), "not_found"),
             (Piece::Series(3), "not_found"),

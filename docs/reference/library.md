@@ -1160,6 +1160,17 @@ Settings → Library → *Your list as a file*.
 - **The weekly note** is a line at the top of the Library: how many files and how much since the last one, with *See what went*. The list has the last 90 days.
 - One rule is for one mode. Hidden categories and their series are not in the lists while they are out of sight; their rules are still followed.
 
+### 12. Play queue
+
+What to watch tonight, one after the other, from any series. It is not *Plan to Watch*: that one is a list of series, this one of episodes.
+
+- **Into it:** *Play next* (before all the others) and *Add to queue* (at the end) with a right click on an episode; the queue button beside *Watch* in quick edit and in *A look inside*, for the next episode of a series; and *Next one to queue* in *Select*, for all that are picked. An episode that is still being downloaded can be in it.
+- **The queue** opens from its line at the top of the Library (`#/Library?queue=1`): how long it is and when it ends if you start now. Drag it into order, take one out, start any of them, or empty it. Every change has *Undo*.
+- **What plays next** is decided in one place, `Watch/utils/useNext.ts`: first the queue; then, in the series that plays, what has its place there (section 8) or the next episode; after an OVA the series it goes in goes on. The button *Next*, the keys, the media keys and auto-play follow it. What the user put in the queue is no gap, so auto-play does not stop for a missing episode before it. The *Episodes* panel of the player shows the queue on top.
+- With a player outside Enten, the note that an episode was watched offers the first of the queue.
+- An episode leaves the queue when it is watched, also when it is marked by hand. The queue stays when Enten closes. At most 500.
+- Only anime. The reader (M10) can use the same table for chapters.
+
 ## 7. Not in M08
 
 | What | Waits for |
