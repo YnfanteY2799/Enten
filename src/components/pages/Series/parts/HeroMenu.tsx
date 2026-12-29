@@ -7,6 +7,7 @@ import {
 	DotsThreeCircleIcon,
 	IntersectIcon,
 	ScissorsIcon,
+	ListPlusIcon,
 	FolderOpenIcon,
 	FolderSimpleIcon,
 	MagnifyingGlassIcon,
@@ -166,6 +167,11 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 							{page.item && !inside && (
 								<MenuItem icon={IntersectIcon} onClick={(): void => setParting("join")}>
 									{t("series.part.join.action")}
+								</MenuItem>
+							)}
+							{page.item && !inside && (
+								<MenuItem icon={ListPlusIcon} onClick={(): void => page.place("series")}>
+									{t("series.place.series.action")}
 								</MenuItem>
 							)}
 							{file && !inside && units.length > 1 && (

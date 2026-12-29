@@ -35,6 +35,7 @@ use super::lost::{self, Lost, LostFile, Restored};
 use super::many::{self, ManyChange};
 use super::moving::{self, Kept, Mover, What};
 use super::order;
+use super::placing::{self, Piece};
 use super::progress::{self, Progress, Step};
 use super::scan::{Report, Root, is_hidden, scan};
 use super::sorting::{Desk, Matched, TidyFile, UnsortedFile, tidy, unsorted};
@@ -1054,6 +1055,21 @@ impl Library {
         let saved = categories::save(db, id, mode, change).await?;
         emit_changed(app, mode, &[]);
         Ok(saved)
+    }
+
+    /// `placement_set`.
+    pub async fn place(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        host: i64,
+        piece: Piece,
+        after: Option<f64>,
+    ) -> Result<(), IpcError> {
+        let mode = edit::mode_of(db, host).await?;
+        placing::put(db, host, piece, after).await?;
+        emit_changed(app, mode, &[]);
+        Ok(())
     }
 
     /// `category_remove`.

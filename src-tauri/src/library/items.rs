@@ -9,6 +9,7 @@ use sqlx::sqlite::SqliteRow;
 use super::categories::{self, InCategory};
 use super::media;
 use super::merging::landed;
+use super::placing::{self, Guest};
 use crate::clock::now_ms;
 use crate::db::Db;
 use crate::error::IpcError;
@@ -155,6 +156,8 @@ pub struct NextUnit {
     pub fraction: f64,
     pub position_s: Option<f64>,
     pub duration_s: Option<i64>,
+    /// Another series that goes in this place (`placing.rs`).
+    pub of: Option<Guest>,
 }
 
 /// What has come out of a series, from what AniList says about it.
@@ -338,6 +341,7 @@ async fn read(
     .fetch_all(&mut *tx)
     .await?;
     let rules = Rules::read(&mut tx).await?;
+    let mut waiting = placing::waiting(&mut tx, only, hide18).await?;
     tx.commit().await?;
 
     let mut by_series: HashMap<i64, Vec<Unit>> = HashMap::new();
@@ -353,7 +357,25 @@ async fn read(
         .map(|row| {
             let id: i64 = row.try_get("id")?;
             let units = by_series.remove(&id).unwrap_or_default();
+            let done = units
+                .iter()
+                .filter(|unit| unit.completed && unit.kind != "special")
+                .map(|unit| (unit.kind.clone(), unit.number))
+                .collect::<Vec<_>>();
             let mut item = item(row, units, now)?;
+            // What is in the middle goes on first.
+            if item.next.as_ref().is_none_or(|next| next.fraction == 0.0)
+                && let Some(waiting) = waiting.remove(&id)
+            {
+                let last = done
+                    .iter()
+                    .filter(|(kind, _)| *kind == item.counted)
+                    .fold(0.0, |last: f64, (_, number)| last.max(*number));
+                if let Some(next) = placing::turn(waiting, last) {
+                    item.ready = 1;
+                    item.next = Some(next);
+                }
+            }
             item.shares = shares.remove(&id).unwrap_or_default();
             item.categories = categories.remove(&id).unwrap_or_default();
             item.marks = marks.remove(&id).unwrap_or_default();
@@ -659,6 +681,7 @@ fn next_unit_of(unit: Unit) -> NextUnit {
         fraction: unit.fraction,
         position_s: unit.position_s,
         duration_s: unit.duration_s,
+        of: None,
     }
 }
 

@@ -1,3 +1,4 @@
+import { seriesPath } from "@/components/pages/Series/utils/paths.ts";
 import { findPath, shelfPath } from "./shelf.ts";
 
 import type { LibraryItem } from "@/api/Library/index.ts";
@@ -14,7 +15,10 @@ import type { PlayTarget } from "@/stores/playerStore.ts";
  */
 export function targetOfItem({ mode, next, seriesId, title, cover }: LibraryItem): PlayTarget | null {
 	if (mode !== "anime" || !next || next.fileId === null) return null;
-	return { fileId: next.fileId, seriesId, series: title, cover, unit: { kind: next.kind, number: next.number }, name: next.title, path: null };
+	// Another series that goes in this place has a cover of its own, which is not known here.
+	const { of } = next;
+	const whose = of ? { seriesId: of.seriesId, series: of.title, cover: null } : { seriesId, series: title, cover };
+	return { ...whose, fileId: next.fileId, unit: { kind: next.kind, number: next.number }, name: next.title, path: null };
 }
 
 /** How a series goes on: the next one is here and plays, is here to read, or is looked for. */
@@ -34,5 +38,7 @@ export function goOnOf(item: LibraryItem): GoOn | null {
 	if (!item.next) return null;
 	const target = targetOfItem(item);
 	if (target) return { kind: "play", target };
-	return item.next.fileId === null ? { kind: "find", path: findPath(item) } : { kind: "here", path: shelfPath(item) };
+	return item.next.fileId === null
+		? { kind: "find", path: findPath(item) }
+		: { kind: "here", path: item.next.of ? seriesPath(item.next.of.seriesId) : shelfPath(item) };
 }

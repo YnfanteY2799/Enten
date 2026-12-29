@@ -13,7 +13,13 @@ import type { SeriesCard } from "@/api/Search/index.ts";
  * <SeriesCover series={series} className="aspect-2/3 rounded-2xl" />
  * ```
  */
-export default function SeriesCover({ series, className }: { series: SeriesCard; className?: string }): ReactNode {
+export default function SeriesCover({
+	series,
+	className,
+}: {
+	series: Pick<SeriesCard, "cover" | "coverColor" | "title" | "titleNative">;
+	className?: string;
+}): ReactNode {
 	// State
 	/** The address that failed: another cover gets its own try. */
 	const [broken, setBroken] = useState<string | null>(null);

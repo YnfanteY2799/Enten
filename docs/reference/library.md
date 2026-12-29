@@ -1137,6 +1137,16 @@ Settings → Library → *Your list as a file*.
 - *Times watched again* in *Edit* is for the times before Enten. *Detailed info* shows it.
 - The JSON of §6.14.4 has every date (`times`), and an import puts back the ones that are not there.
 
+### 8. Specials and OVAs in their place
+
+- *Comes after…* in the menu of a special gives it a place between the episodes: after E12, or 0 for before the first. *Place in another series…* (*More* on the Series page) does it for an OVA or a film that is an entry of its own; the other series is picked from your library.
+- Once the last episode you have done is the one before that place, it is what comes next: on the card, in the hero, in *A look inside*, in *Pick for me* and on the Series page. Of another series the button says its name.
+- **It never stands in the way.** An episode you are in the middle of goes first, one that is not on this computer is not suggested, and once you watched something after the place it is not asked for again.
+- A place after the last episode makes it come next when the series is finished.
+- One thing has one place. It keeps its own progress, status and page: only the suggestion changes. The Series page lists what has a place, with *Take out*, and the other one says where it goes.
+- A dropped, hidden or adult series (while *Hide 18+* is on) is not suggested through another one.
+- Home's shelves do not use places.
+
 ## 7. Not in M08
 
 | What | Waits for |

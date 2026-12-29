@@ -10,9 +10,11 @@ import type { Mode } from "@/types/common.ts";
 
 type Words = Pick<IntlState, "t" | "intl">;
 
-/** `E28`, `Ch 172`, `Vol 3`: as the prototype writes units on the shelf. */
-export function unitName({ kind, number }: Pick<NextUnit, "kind" | "number">, t: IntlState["t"]): string {
-	return t(`library.unit.${kind}`, { n: number });
+/** `E28`, `Ch 172`, `Vol 3`: as the prototype writes units on the shelf. Of another series that comes in between, its name (and `E2` after the first). */
+export function unitName({ kind, number, of }: Pick<NextUnit, "kind" | "number"> & Partial<Pick<NextUnit, "of">>, t: IntlState["t"]): string {
+	const unit = t(`library.unit.${kind}`, { n: number });
+	if (!of) return unit;
+	return number > 1 ? `${of.title} ${unit}` : of.title;
 }
 
 /** The button that opens it: "Watch E28", "Resume E28 at 12:30". */

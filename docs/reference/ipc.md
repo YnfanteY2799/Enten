@@ -466,6 +466,7 @@ Error codes: `not_found`, `folder_offline` (the library folder cannot be reached
 | `hidden_hide` | none | `null` |
 | `space_list` | `{ mode }` | `SeenFiles[]`, the most bytes first. `files_bin` and `library_move` do the rest |
 | `series_history` | `{ seriesId }` | `SeriesHistory` |
+| `placement_set` | `{ hostId, unitId: number \| null, guestId: number \| null, after: number \| null }` | `null`. One of the two. `after: null` takes it out, `0` is before the first. Errors: `not_found` (no special of that series, or a series of the other mode), `invalid_args` |
 <!--rows-->
 
 ```ts
@@ -490,6 +491,9 @@ type SeenFiles = { seriesId: number; fileIds: number[]; bytes: number; at: numbe
 type SeenAt = { kind: UnitKind; number: number; at: number; marked: boolean; player: string | null };
 type SeriesHistory = { rewatches: { startedAt: number; finishedAt: number | null }[]; seen: SeenAt[] };
 // LibraryItem also has `repeats: number` and `againSince: number | null`. library_set takes `repeats?: number`, 0 to 999.
+type Guest = { seriesId: number; title: string };
+type Placed = { id: number; after: number; unitId: number | null; series: Guest | null; done: boolean };
+// NextUnit also has `of: Guest | null`: another series that goes in this place. SeriesDetail has `placed: Placed[]` and `placedIn: { after: number; series: Guest } | null`.
 <!--types-->
 ```
 

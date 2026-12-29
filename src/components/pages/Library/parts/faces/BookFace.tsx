@@ -26,7 +26,7 @@ export default function BookFace({ item, compact, show, badge }: FaceProps): Rea
 						<b className="line-clamp-3">{title}</b>
 						<span className="line-clamp-2">{[factsText(item, t), studio].filter(Boolean).join(" · ")}</span>
 						<span className="line-clamp-2">{genresText(item, t)}</span>
-						<strong>{drawnProgress(item) === 1 ? "済" : next ? unitName(next, t) : ""}</strong>
+						<strong>{drawnProgress(item) === 1 ? "済" : next ? unitName({ kind: next.kind, number: next.number }, t) : ""}</strong>
 						<span>{countText(item, t)}</span>
 					</span>
 					<span className="lib-binding">

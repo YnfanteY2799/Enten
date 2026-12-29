@@ -5,6 +5,7 @@ import {
 	DownloadSimpleIcon,
 	FolderOpenIcon,
 	ListChecksIcon,
+	ListPlusIcon,
 	PlayIcon,
 	RewindIcon,
 	ShareNetworkIcon,
@@ -36,7 +37,7 @@ export default function UnitMenu({ page, unit, onShare }: UnitMenuProps): ReactN
 	const play = usePlay();
 
 	// Constants
-	const { setWatched, markUpto, getUnit, compare, releasesState, detail } = page;
+	const { setWatched, markUpto, getUnit, compare, releasesState, detail, place } = page;
 	const { mode } = detail;
 	const { state, file } = unit;
 	const here = file && !file.missing ? file : null;
@@ -73,6 +74,11 @@ export default function UnitMenu({ page, unit, onShare }: UnitMenuProps): ReactN
 			{!watched && (
 				<MenuItem icon={ListChecksIcon} onClick={(): void => markUpto(unit)}>
 					{t("series.upto", { mode })}
+				</MenuItem>
+			)}
+			{unit.kind === "special" && (
+				<MenuItem icon={ListPlusIcon} onClick={(): void => place(unit)}>
+					{t("series.place.action")}
 				</MenuItem>
 			)}
 			{here && (

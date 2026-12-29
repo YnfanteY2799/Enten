@@ -20,7 +20,15 @@ export type NextUnit = {
 	fraction: number;
 	positionS: number | null;
 	durationS: number | null;
+	/** Another series that goes in this place of this one (D-93). */
+	of: Guest | null;
 };
+
+/** A series that has a place in another, or the other one. */
+export type Guest = { seriesId: number; title: string };
+
+/** Something that goes after a number: a special of the series by its unit, or another series. */
+export type Placed = { id: number; after: number; unitId: number | null; series: Guest | null; done: boolean };
 
 /** A series of the library (`docs/reference/ipc.md`). Times are Unix milliseconds. */
 export type LibraryItem = {
@@ -288,6 +296,10 @@ export type SeriesDetail = {
 	extras: Array<LibraryFile>;
 	/** The entries that are one series with this one here, and the numbers of it that are another one (D-93). */
 	parts: Array<SeriesPart>;
+	/** What goes after one of its numbers, in order (D-93). */
+	placed: Array<Placed>;
+	/** The place this one has in another series. */
+	placedIn: { after: number; series: Guest } | null;
 	/** The whole story in the order to watch or read it, then what is apart from it. Empty when there is only this one. */
 	story: Array<StoryPart>;
 	/** Same mode. Also has the ones next to it in `story`. */
@@ -699,6 +711,11 @@ export function seriesSplit(seriesId: number, anilistId: number, range: { first:
 /** Takes one of the two back, with what came later. */
 export function seriesPartUndo(partId: number): Promise<Parted> {
 	return invoke("series_part_undo", { partId });
+}
+
+/** Puts a special (`unitId`) or another series (`guestId`) after a number of a series, or takes it out with `null`. 0: before the first. */
+export function placementSet(hostId: number, piece: { unitId: number } | { guestId: number }, after: number | null): Promise<void> {
+	return invoke("placement_set", { hostId, unitId: null, guestId: null, ...piece, after });
 }
 
 /** `json` keeps everything, `csv` opens in a spreadsheet, `mal` is the XML of MyAnimeList, with one mode a file. */

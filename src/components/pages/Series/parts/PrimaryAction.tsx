@@ -1,5 +1,6 @@
 import { CheckCircleIcon, DownloadSimpleIcon, FolderOpenIcon, PlayIcon, SpinnerGapIcon, WaveformIcon } from "@phosphor-icons/react";
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
+import GoOnButton from "@/components/pages/Library/parts/GoOnButton.tsx";
 import { unitName } from "@/components/pages/Library/utils/words.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { clockText } from "@/components/session/utils/players.ts";
@@ -37,6 +38,7 @@ export default function PrimaryAction({ page, compact = false }: { page: SeriesP
 	const { next, finding, getUnit, units, detail } = page;
 	const size = compact && "h-9 px-4 text-[13.5px]";
 
+	if (page.between) return <GoOnButton item={page.between} className={cn(PRIMARY, "max-w-80", size)} />;
 	if (!next) {
 		return units.length > 0 && page.done > 0 ? (
 			<span className={cn("inline-flex h-11 items-center gap-2 text-[14.5px] font-semibold", size)}>

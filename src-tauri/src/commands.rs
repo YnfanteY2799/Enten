@@ -2438,6 +2438,28 @@ pub async fn health_list(
     library.health(&app, &db, mode, hide18).await
 }
 
+/// Puts a special or another series after an episode, chapter or volume. No `after` takes it out again.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn placement_set(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    host_id: i64,
+    unit_id: Option<i64>,
+    guest_id: Option<i64>,
+    after: Option<f64>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    let piece = match (unit_id, guest_id) {
+        (Some(id), None) => library::Piece::Unit(id),
+        (None, Some(id)) => library::Piece::Series(id),
+        _ => return Err(IpcError::new("invalid_args", "a special or a series")),
+    };
+    library.place(&app, &db, host_id, piece, after).await
+}
+
 /// Every time something of a series was watched or read.
 #[tauri::command]
 pub async fn series_history(

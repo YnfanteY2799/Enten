@@ -186,13 +186,12 @@ export function waitingDone(hidden: ReadonlySet<string>): ReadonlyMap<number, nu
 /** A series as it will be with `done` of it watched. Which file is next is only known once it is saved. */
 export function withDone(item: LibraryItem, done: number | undefined): LibraryItem {
 	if (done === undefined || done === item.done) return item;
-	const { totalUnits, mode, next } = item;
-	const kind = next?.kind ?? (mode === "anime" ? "episode" : "chapter");
+	const { totalUnits, counted: kind } = item;
 	const ended = totalUnits !== null && done >= totalUnits;
 	return {
 		...item,
 		done,
-		next: ended ? null : { unitId: 0, kind, number: done + 1, title: null, fileId: null, fraction: 0, positionS: null, durationS: null },
+		next: ended ? null : { unitId: 0, kind, number: done + 1, title: null, fileId: null, fraction: 0, positionS: null, durationS: null, of: null },
 	};
 }
 

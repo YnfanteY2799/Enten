@@ -15,6 +15,7 @@ use super::layout::{
 use super::media::{self, Media, media_columns, media_join};
 use super::merging::{self, SeriesPart, landed};
 use super::naming::{Homes, Naming};
+use super::placing::{self, Placed, PlacedIn};
 use super::progress::Progress;
 use super::series_name;
 use super::sorting::LibraryFile;
@@ -57,6 +58,10 @@ pub struct SeriesDetail {
     pub extras: Vec<LibraryFile>,
     /// The entries that are one series with this one here, or the numbers of it that are another one (D-93).
     pub parts: Vec<SeriesPart>,
+    /// Specials and other series that go after one of its numbers (D-93).
+    pub placed: Vec<Placed>,
+    /// The place this one has in another series.
+    pub placed_in: Option<PlacedIn>,
     /// The parts of its story, in the order to watch or read them.
     pub story: Vec<StoryPart>,
     pub related: Vec<Relation>,
@@ -272,6 +277,7 @@ pub(super) async fn get(
         .filter_map(|unit| unit.file.as_ref())
         .chain(&extras)
         .find(|file| !file.missing);
+    let (placed, placed_in) = placing::of_series(db, id).await?;
     Ok(Found {
         page: SeriesDetail {
             mode,
@@ -291,6 +297,8 @@ pub(super) async fn get(
             units,
             extras,
             parts: merging::parts(db, id).await?,
+            placed,
+            placed_in,
             story,
             related,
             adaptations,

@@ -25,6 +25,8 @@ import { cn } from "@/utils/functions/helpers.ts";
 import { useScroll } from "motion/react";
 
 import PartsStrip from "./parts/joining/PartsStrip.tsx";
+import PlaceDialog from "./parts/placing/PlaceDialog.tsx";
+import PlacedStrip from "./parts/placing/PlacedStrip.tsx";
 import WrongSeriesDialog from "./parts/WrongSeriesDialog.tsx";
 import GetMissingDialog from "./parts/GetMissingDialog.tsx";
 import CompareDialog from "./parts/CompareDialog.tsx";
@@ -158,6 +160,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 			>
 				{previously && <PreviouslyCard detail={detail} previously={previously} />}
 				<PartsStrip page={page} />
+				<PlacedStrip page={page} />
 				<FactsStrip page={page} onEdit={(): void => setTracking(true)} />
 				<Synopsis detail={detail} />
 				<UnitTabs page={page} onShare={onShare} />
@@ -179,6 +182,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 			<GetMissingDialog page={page} only={only} open={getting || (only?.length ?? 0) > 0} onClose={closeGetting} />
 			<CompareDialog page={page} comparison={comparison} />
 			<ProgressDialog page={page} open={tracking} onClose={(): void => setTracking(false)} />
+			<PlaceDialog page={page} />
 			<WrongSeriesDialog detail={detail} files={files} open={moving} onClose={(): void => setMoving(false)} />
 			<ShareDialog seriesId={series.seriesId ?? 0} name={series.title} files={shared} shares={shares} first={sharing} onClose={(): void => setSharing(null)} />
 			<SeriesEditor item={page.editing ? page.item : null} edits={page.edits} onClose={page.closeEditor} />

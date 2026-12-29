@@ -48,8 +48,10 @@ export type SeriesPageModel = {
 	specials: ReadonlyArray<Unit>;
 	/** How many are watched or read. */
 	done: number;
-	/** The first that is out and not watched. */
+	/** The first that is out and not watched, or a special whose place is here. */
 	next: Unit | null;
+	/** Another series goes in this place, and is next (D-93). */
+	between: LibraryItem | null;
 	/** Out, not watched, not here, not on its way. */
 	missing: ReadonlyArray<Unit>;
 	/** The missing ones between the first and the last that is here or done (D-93). */
@@ -85,6 +87,9 @@ export type SeriesPageModel = {
 	/** Another count. The next ones are marked, or the last ones are not any more. */
 	setDone: (done: number) => void;
 	markUpto: (unit: Unit) => void;
+	/** *Comes after…* is open for this special, or for the whole series in another one. */
+	placing: Unit | "series" | null;
+	place: (what: Unit | "series" | null) => void;
 };
 
 const LEAST_ASKING_MS = 900;
@@ -125,6 +130,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 	const [quality, setQuality] = useState<ReleaseQuality>("all");
 	const [finding, setFinding] = useState<number | null>(null);
 	const [asking, setAsking] = useState<boolean>(false);
+	const [placing, place] = useState<Unit | "series" | null>(null);
 
 	// Hooks
 	const { t } = useIntl();
@@ -164,7 +170,12 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 	const done = waits ?? units.filter((unit) => unit.state === "watched").length;
 	const total = (counted === "volume" ? series.volumes : (series.episodes ?? series.chapters)) ?? (mode === "anime" && units.length > 0 ? units.length : null);
 	const item = hidden.has(`series-${seriesId}`) || inLibrary === null ? null : withDone(inLibrary, waits);
-	const next = units.find((unit) => unit.state !== "watched" && unit.state !== "upcoming") ?? null;
+	const special = item && waits === undefined && item.next?.kind === "special" && !item.next.of ? item.next.unitId : null;
+	const next =
+		specials.find((unit) => unit.id === special && unit.state !== "watched") ??
+		units.find((unit) => unit.state !== "watched" && unit.state !== "upcoming") ??
+		null;
+	const between = item && waits === undefined && item.next?.of ? item : null;
 	const missing = units.filter((unit) => unit.state === "missing");
 	const gaps = missing.filter((unit) => inLibrary?.gaps.includes(unit.number));
 	const kind = params.get("kind") ?? counted;
@@ -355,6 +366,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		volumes,
 		specials,
 		next,
+		between,
 		missing,
 		gaps,
 		selected,
@@ -377,5 +389,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		total,
 		setDone,
 		saveProgress,
+		placing,
+		place,
 	};
 }
