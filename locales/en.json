@@ -3497,6 +3497,8 @@
 	"watch.panel.elsewhere": "Open in another player",
 	"watch.panel.safety": "Safety checks",
 	"watch.panel.info": "File info",
+	"watch.episodes.now": "Playing now",
+	"watch.episodes.done": "Watched",
 	"watch.subs": "Subtitles",
 	"watch.subs.off": "Off",
 	"watch.subs.none": "This file has none.",
