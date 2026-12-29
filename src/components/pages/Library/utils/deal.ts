@@ -8,6 +8,15 @@ export function sideOf(deal: Deal): number {
 	return deal === "left" ? -1 : deal === "right" ? 1 : 0;
 }
 
+/**
+ * Whether two shelves hold the same cards in the same order.
+ *
+ * Trap: React can read a list twice for one change, and the second one is another array. By identity, a filter would lose its wave to it.
+ */
+export function isSameShelf<T>(one: ReadonlyArray<T>, other: ReadonlyArray<T>): boolean {
+	return one === other || (one.length === other.length && one.every((item, index) => item === other[index]));
+}
+
 /** The deal from one place on the bar to another. */
 export function dealBetween(from: number, to: number): Deal {
 	return to < from ? "left" : to > from ? "right" : "below";

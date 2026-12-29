@@ -8,7 +8,7 @@ import useShelfFilter from "../utils/useShelfFilter.ts";
 import useOwnShelves from "../utils/useOwnShelves.ts";
 import useShelfOrder from "../utils/useShelfOrder.ts";
 import { filterName } from "../utils/drawerWords.ts";
-import { dealBetween, type Deal } from "../utils/deal.ts";
+import { dealBetween, isSameShelf, type Deal } from "../utils/deal.ts";
 import { bringUp } from "../utils/bringUp.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useShallow } from "zustand/react/shallow";
@@ -112,7 +112,7 @@ export default function Shelf({ mode, items, prefs, onPrefs, edits }: ShelfProps
 	// State
 	/** How the cards that are new come: from the side of the tab you went to, out of the wave of a filter, or up from below. */
 	const [last, setLast] = useState<{ place: string; picks: string; shown: ReadonlyArray<LibraryItem>; deal: Deal }>({ place, picks, shown, deal: "below" });
-	if (last.shown !== shown || last.place !== place || last.picks !== picks) {
+	if (!isSameShelf(last.shown, shown) || last.place !== place || last.picks !== picks) {
 		const at = (value: string): number => tabs.findIndex((one) => one.value === value);
 		setLast({ place, picks, shown, deal: last.place !== place ? dealBetween(at(last.place), at(place)) : last.picks !== picks ? "wave" : "below" });
 	}
