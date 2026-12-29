@@ -24,6 +24,12 @@ type PlayerState = {
 	starting: number | null;
 	/** The small dialog that says what happens. */
 	launch: { target: PlayTarget; player: PlayerKind } | null;
+	/** What the Watch page was opened for: where to start, and what to show until the video says it. */
+	watching: PlayTarget | null;
+	/** A video outside the Library that Watch plays. `turn` tells the same one opened again from the first time. */
+	video: { path: string; turn: number } | null;
+	/** Enten's own player is playing, not paused: the idle time of the lock waits. */
+	playing: boolean;
 	/** Waits until a player is picked. `lost`: the one that was picked is gone. */
 	picking: { target: PlayTarget; lost: boolean } | null;
 	/** Closed without saying where it was. One question at a time. */
@@ -31,7 +37,16 @@ type PlayerState = {
 };
 
 /** What plays now, and what the user is asked about it. `session/parts/player` shows it. */
-export const usePlayerStore = create<PlayerState>(() => ({ open: new Map(), starting: null, launch: null, picking: null, asking: [] }));
+export const usePlayerStore = create<PlayerState>(() => ({
+	open: new Map(),
+	starting: null,
+	launch: null,
+	watching: null,
+	video: null,
+	playing: false,
+	picking: null,
+	asking: [],
+}));
 
 /**
  * Takes in what a player tells.
