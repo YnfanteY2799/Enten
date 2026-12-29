@@ -11,7 +11,10 @@ use crate::db::{Db, Priority};
 use crate::error::IpcError;
 use crate::series::covers::cover_base;
 
-const LONGEST_NOTE: usize = 500;
+/// As the note of a series.
+const LONGEST_NOTE: usize = 2000;
+/// What the page may get in one piece.
+const MOST_BYTES: u64 = 64 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -150,6 +153,19 @@ pub async fn of_series(db: &Db, series_id: i64) -> Result<Vec<Capture>, IpcError
     Ok(all)
 }
 
+/// The still or the GIF itself, for the page. A clip is played, not shown.
+pub async fn whole(db: &Db, id: i64) -> Option<PathBuf> {
+    let path: Option<String> =
+        sqlx::query_scalar("SELECT path FROM captures WHERE id = ?1 AND kind <> 'clip'")
+            .bind(id)
+            .fetch_optional(&db.reader)
+            .await
+            .ok()?;
+    let path = PathBuf::from(path?);
+    let file = tokio::fs::metadata(&path).await.ok()?;
+    (file.is_file() && file.len() <= MOST_BYTES).then_some(path)
+}
+
 /// An empty note is none.
 pub async fn set_note(db: &Db, id: i64, note: &str) -> Result<(), IpcError> {
     let note: String = note.trim().chars().take(LONGEST_NOTE).collect();
@@ -247,6 +263,8 @@ mod tests {
         let two = add(&db, taken(Some(1), dir.path().join("gone.gif")))
             .await
             .unwrap();
+        assert_eq!(whole(&db, one.id.unwrap()).await, Some(file.clone()));
+        assert_eq!(whole(&db, two.id.unwrap()).await, None);
         // Of a video outside the Library: a file, and nothing more.
         let other = add(&db, taken(None, file.clone())).await.unwrap();
         assert_eq!((other.id, other.picture), (None, None));

@@ -17,7 +17,7 @@ use crate::db::{Db, Priority};
 use crate::error::IpcError;
 use crate::library::Frames;
 use crate::lock::LockService;
-use crate::player::watch::small_of;
+use crate::player::{watch::small_of, whole_capture};
 use crate::sources::SourceEngine;
 
 /// The scheme of the addresses. `tauri.conf.json` allows it under `img-src`.
@@ -196,6 +196,18 @@ async fn picture(
     // Nothing of the library is given out while Enten is locked.
     lock.require_unlocked().map_err(|_| StatusCode::FORBIDDEN)?;
     if let Some(id) = path.strip_prefix("/capture/") {
+        // `/capture/12/whole` is what was captured, not its small picture.
+        if let Some(id) = id.strip_suffix("/whole").and_then(|id| id.parse().ok()) {
+            let file = whole_capture(db, id).await.ok_or(StatusCode::NOT_FOUND)?;
+            let bytes = tokio::fs::read(file)
+                .await
+                .map_err(|_| StatusCode::NOT_FOUND)?;
+            // Whatever stands in that place now: only a picture is given out.
+            return kind_of(&bytes)
+                .is_some()
+                .then_some(bytes)
+                .ok_or(StatusCode::NOT_FOUND);
+        }
         let file = id
             .parse()
             .ok()

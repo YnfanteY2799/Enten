@@ -27,6 +27,7 @@ use tauri::{AppHandle, Emitter, Manager};
 
 pub use self::captures::{
     Capture, CaptureKind, of_series as captures_of, set_note as set_capture_note,
+    whole as whole_capture,
 };
 pub use self::found::{PlayerFound, detect};
 use self::launch::Launch;
