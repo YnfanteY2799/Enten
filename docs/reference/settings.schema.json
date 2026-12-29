@@ -599,6 +599,13 @@
        "maximum": 250,
        "default": 100
       },
+      "position": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 100,
+       "default": 100,
+       "description": "F44. Percent of the height of the picture. 100: at the bottom."
+      },
       "font": {
        "type": "string",
        "default": ""

@@ -114,7 +114,23 @@ export type PlayerAction =
 	/** Without both ends it goes on as usual. */
 	| { do: "loop"; fromS: number | null; toS: number | null }
 	| { do: "audio" | "subs"; track: number | null }
+	| { do: "style"; style: SubtitleStyle }
 	| { do: "device"; id: string };
+
+/** How subtitles look (F44), as `player.subtitles` keeps it. */
+export type SubtitleStyle = {
+	/** Percent, 50–250. */
+	size: number;
+	/** Percent of the height of the picture. 100: at the bottom. */
+	position: number;
+	/** Empty: the usual one. */
+	font: string;
+	outline: boolean;
+	/** A dark box behind the lines. */
+	background: boolean;
+	/** Also for subtitles that bring their own look. */
+	forceStyle: boolean;
+};
 
 export type AudioDevice = { id: string; name: string };
 

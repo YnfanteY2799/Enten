@@ -4,7 +4,7 @@ import { create } from "zustand";
 
 import type { WhenDoneAction } from "@/api/Desktop/index.ts";
 import type { SafetyPrefs } from "@/api/Settings/index.ts";
-import type { Anime4kPreset, Dialogue, PlayerKind } from "@/api/Player/index.ts";
+import type { Anime4kPreset, Dialogue, PlayerKind, SubtitleStyle } from "@/api/Player/index.ts";
 import type { Mode } from "@/types/common.ts";
 
 /** Only the keys the Settings panes edit; the backend owns the rest of each object. */
@@ -115,10 +115,12 @@ export type PlayerPrefs = {
 
 export type SkipPrefs = { mode: "off" | "button" | "auto"; types: Array<string> };
 
-export type TrackPrefs = {
+export type TrackPrefs = SubtitleStyle & {
 	/** The languages of the first episode of a series; after that it goes by what was picked. */
 	preferAudio: Array<string>;
 	preferSubs: Array<string>;
+	/** With all the dialogue, not only signs and songs. */
+	preferFull: boolean;
 	/** One press of Z or X. */
 	stepMs: number;
 };
@@ -339,7 +341,18 @@ const SLICE_DEFAULTS: SliceMap = {
 		dialogue: "off",
 	},
 	"player.skip": { mode: "button", types: ["op", "ed", "recap"] },
-	"player.subtitles": { preferAudio: ["ja"], preferSubs: ["en"], stepMs: 100 },
+	"player.subtitles": {
+		size: 100,
+		position: 100,
+		font: "",
+		outline: true,
+		background: false,
+		forceStyle: false,
+		preferAudio: ["ja"],
+		preferSubs: ["en"],
+		preferFull: true,
+		stepMs: 100,
+	},
 	"player.anime4k": { preset: "off", offOnBattery: true, offOnDrops: true, toggleKey: true },
 	"player.external": { kind: "none", path: "", args: "{file}" },
 	"player.mediaControls": { enabled: true, showTitles: true },
