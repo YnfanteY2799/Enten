@@ -10,6 +10,7 @@ import {
 	ClosedCaptioningIcon,
 	CornersInIcon,
 	CornersOutIcon,
+	GaugeIcon,
 	InfoIcon,
 	MagicWandIcon,
 	PauseIcon,
@@ -26,12 +27,13 @@ import type { WatchState } from "@/api/Player/index.ts";
 import type { MotionValue } from "motion/react";
 import type { ReactNode } from "react";
 
-export type PanelId = "episodes" | "subs" | "sound" | "anime4k" | "elsewhere" | "safety" | "info";
+export type PanelId = "episodes" | "subs" | "sound" | "playback" | "anime4k" | "elsewhere" | "safety" | "info";
 
 /** In the order of RC-19. *Sound* opens from the volume. */
 const TOOLS: ReadonlyArray<[PanelId, Icon]> = [
 	["episodes", QueueIcon],
 	["subs", ClosedCaptioningIcon],
+	["playback", GaugeIcon],
 	["anime4k", MagicWandIcon],
 	["elsewhere", ArrowSquareOutIcon],
 	["safety", ShieldCheckIcon],

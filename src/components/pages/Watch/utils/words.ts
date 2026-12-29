@@ -22,6 +22,15 @@ export function trackName({ lang, title, id }: WatchTrack, { t, locale }: Pick<I
 	return parts.length > 0 ? parts.join(" · ") : t("watch.track", { n: id });
 }
 
+/** The ones to pick from. */
+export const SPEEDS: ReadonlyArray<number> = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 3];
+
+/** The next one up or down the list. */
+export function speedAfter(now: number, faster: boolean): number {
+	const beyond = SPEEDS.filter((rate) => (faster ? rate > now + 0.01 : rate < now - 0.01));
+	return beyond[faster ? 0 : beyond.length - 1] ?? now;
+}
+
 export const MARK_SHORT: Record<MarkType, string> = { op: "OP", ed: "ED", recap: "…" };
 
 const CODECS: Record<string, string> = {

@@ -21,6 +21,7 @@ import useMediaSession from "./utils/useMediaSession.ts";
 import useWatch, { type WatchTarget } from "./utils/useWatch.ts";
 import { around, playable, type Playable } from "./utils/episodes.ts";
 import useWatchKeys from "./utils/useWatchKeys.ts";
+import { speedAfter } from "./utils/words.ts";
 import useSkip from "./utils/useSkip.ts";
 
 import Anime4kPanel from "./parts/panels/Anime4kPanel.tsx";
@@ -28,6 +29,7 @@ import ElsewherePanel from "./parts/panels/ElsewherePanel.tsx";
 import EpisodesPanel from "./parts/panels/EpisodesPanel.tsx";
 import InfoPanel from "./parts/panels/InfoPanel.tsx";
 import MarksEditor from "./parts/panels/MarksEditor.tsx";
+import PlaybackPanel from "./parts/panels/PlaybackPanel.tsx";
 import SafetyPanel from "./parts/panels/SafetyPanel.tsx";
 import SoundPanel from "./parts/panels/SoundPanel.tsx";
 import TracksPanel from "./parts/panels/TracksPanel.tsx";
@@ -122,6 +124,13 @@ export default function WatchPage(): ReactNode {
 		// Once it rests: the settings are a file.
 		if (saveRef.current !== null) window.clearTimeout(saveRef.current);
 		saveRef.current = window.setTimeout(() => saveSlice("player", { volume: Math.round(volume) }), 600);
+	}
+
+	function changeSpeed(faster: boolean): void {
+		if (!state || state.sound.untouched) return;
+		const rate = speedAfter(state.speed, faster);
+		act({ do: "speed", rate });
+		showToast({ key: "watch-value", tone: "info", seconds: 2, text: t("watch.speed.now", { rate }) });
 	}
 
 	function subtitles(): void {
@@ -232,6 +241,7 @@ export default function WatchPage(): ReactNode {
 		fullscreen: () => void setFull(!fullscreen),
 		next: () => next && openUnit(next),
 		anime4k: toggleAnime4k,
+		faster: changeSpeed,
 		escape: leave,
 		wake,
 	});
@@ -386,6 +396,7 @@ export default function WatchPage(): ReactNode {
 						)}
 						{panel === "subs" && <TracksPanel tracks={state.tracks} inSeries={state.seriesId !== null} act={act} />}
 						{panel === "sound" && <SoundPanel state={state} act={act} onVolume={setVolume} />}
+						{panel === "playback" && <PlaybackPanel state={state} act={act} />}
 						{panel === "anime4k" && <Anime4kPanel preset={state.anime4k} onPick={setAnime4k} />}
 						{panel === "elsewhere" && <ElsewherePanel onOpen={(kind): void => void openIn(kind)} />}
 						{panel === "safety" && <SafetyPanel />}

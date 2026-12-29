@@ -14,10 +14,8 @@ type SoundPanelProps = {
 	onVolume: (percent: number) => void;
 };
 
-const SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
-
 /**
- * *Sound*: volume, speed, and where it is heard.
+ * *Sound*: volume, and where it is heard.
  *
  * @example
  * ```tsx
@@ -25,7 +23,7 @@ const SPEEDS = [0.75, 1, 1.25, 1.5, 2] as const;
  * ```
  */
 export default function SoundPanel({ state, act, onVolume }: SoundPanelProps): ReactNode {
-	const { volume, speed, sound } = state;
+	const { volume, sound } = state;
 
 	// Hooks
 	const t = useT();
@@ -50,21 +48,6 @@ export default function SoundPanel({ state, act, onVolume }: SoundPanelProps): R
 				onChange={(event): void => onVolume(Number(event.target.value))}
 				className={`${RING} mt-2 w-full cursor-pointer rounded-full accent-white disabled:cursor-default disabled:opacity-50`}
 			/>
-			<PanelTitle>{t("watch.speed")}</PanelTitle>
-			<fieldset disabled={sound.untouched} className="m-0 flex gap-1 border-0 p-0 disabled:opacity-50">
-				<legend className="sr-only">{t("watch.speed")}</legend>
-				{SPEEDS.map((rate) => (
-					<button
-						key={rate}
-						type="button"
-						aria-pressed={speed === rate}
-						onClick={(): void => act({ do: "speed", rate })}
-						className={`${RING} h-9 flex-1 rounded-full tabular-nums ${speed === rate ? "bg-white font-semibold text-black" : "hover:bg-white/10"}`}
-					>
-						{rate}×
-					</button>
-				))}
-			</fieldset>
 			{sound.untouched && <p className="mt-3 mb-0 text-[12.5px] text-pretty text-white/70">{t("watch.sound.untouched")}</p>}
 			<PanelTitle>{t("watch.device")}</PanelTitle>
 			<PanelChoices
