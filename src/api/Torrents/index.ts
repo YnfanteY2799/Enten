@@ -48,6 +48,8 @@ export type Torrent = {
 	queuePos: number | null;
 	sizeBytes: number | null;
 	doneBytes: number;
+	/** Shared with others until now, in every session. Up to 30 s behind while it runs. */
+	uploadedBytes: number;
 	error: string | null;
 	addedAt: number;
 	completedAt: number | null;
@@ -108,6 +110,7 @@ export type TorrentStats = {
 	state: TorrentState;
 	progressBytes: number;
 	totalBytes: number;
+	/** The total, not only of this session. */
 	uploadedBytes: number;
 	doneFraction: number;
 	downloadBps: number;

@@ -4,6 +4,7 @@ import { cn, formatSizeBytes, formatSpeed } from "@/utils/functions/helpers.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { CheckCircleIcon, WarningCircleIcon } from "@phosphor-icons/react";
 import DitherProgress from "./DitherProgress.tsx";
+import { sentWords } from "@/utils/functions/sentWords.ts";
 import { rowCopy } from "../utils/rowCopy.ts";
 import RowActions from "./RowActions.tsx";
 import SeriesTile from "./SeriesTile.tsx";
@@ -36,18 +37,20 @@ type DownloadsRowProps = {
 
 const INK_MOTION: Partial<Record<TorrentState, InkMotion>> = { downloading: "flow", metadata: "scan", scanning: "scan" };
 
-function statsLine(torrent: Torrent, state: TorrentState, stats: TorrentStats | undefined, t: IntlState["t"]): Array<string> {
+function statsLine(torrent: Torrent, state: TorrentState, stats: TorrentStats | undefined, { t, locale }: Pick<IntlState, "t" | "locale">): Array<string> {
 	const { total, done, fraction } = progressOf(torrent, stats);
 	const size = formatSizeBytes(total);
 	const peers = t("downloads.row.peers", { count: stats?.peers ?? 0 });
+	const sent = sentWords(torrent, stats, locale, t);
 	const amount = fraction > 0 && fraction < 1 ? t("downloads.row.ofTotal", { done: formatSizeBytes(done), total: size }) : size;
 
 	if (state === "metadata") return [peers];
 	if (state === "downloading") return [amount, formatSpeed(stats?.downloadBps ?? 0), peers];
-	if (state === "seeding") return [size, peers];
+	if (state === "seeding") return sent ? [size, peers, sent] : [size, peers];
 	// Why, after the sentence that says what it means.
 	if (state === "error" && torrent.error) return [size, errorText(torrent.error, t)];
-	return [amount];
+	// Of one that is still arriving, only the detail sheet says it.
+	return sent && fraction >= 1 ? [amount, sent] : [amount];
 }
 
 /** The line of ink, while not all of it is here. A queued one that has nothing yet gets none. */
@@ -121,7 +124,8 @@ export default function DownloadsRow(props: DownloadsRowProps): ReactNode {
 	const fullName = fullTitle(name, torrent.name);
 	const { sentence, figure, status } = rowCopy({ torrent, stats, ahead, locale, t });
 	// In a series the waiting rows are one line of text and nothing else, so twelve episodes still fit on the screen.
-	const hasStats = !inSeries || INK_MOTION[state] !== undefined || state === "seeding" || state === "error";
+	const isShared = state === "seeding" || (state === "paused" && torrent.completedAt !== null);
+	const hasStats = !inSeries || INK_MOTION[state] !== undefined || isShared || state === "error";
 
 	return (
 		<RowContextMenu
@@ -162,7 +166,9 @@ export default function DownloadsRow(props: DownloadsRowProps): ReactNode {
 				</div>
 				{!inSeries && <p className="text-[13.5px] leading-snug text-foreground/85">{sentence}</p>}
 				<RowInk torrent={torrent} stats={stats} state={state} label={fullName} />
-				{hasStats && <p className="text-[12.5px] leading-snug text-muted-foreground tabular-nums">{statsLine(torrent, state, stats, t).join(" · ")}</p>}
+				{hasStats && (
+					<p className="text-[12.5px] leading-snug text-muted-foreground tabular-nums">{statsLine(torrent, state, stats, { t, locale }).join(" · ")}</p>
+				)}
 			</div>
 			<RowFigure figure={figure} status={status} state={state} />
 			<RowActions torrent={torrent} state={state} name={fullName} busy={busy} commands={commands}>

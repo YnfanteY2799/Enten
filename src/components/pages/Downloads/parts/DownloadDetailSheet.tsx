@@ -8,6 +8,7 @@ import useTorrentDetails from "../utils/useTorrentDetails.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import FormError from "@/components/ui/FormError.tsx";
 import DitherProgress from "./DitherProgress.tsx";
+import { sentWords } from "@/utils/functions/sentWords.ts";
 import { rowCopy } from "../utils/rowCopy.ts";
 import DetailTrackers from "./DetailTrackers.tsx";
 import DetailOptions from "./DetailOptions.tsx";
@@ -47,9 +48,9 @@ const DETAIL_TABS: ReadonlyArray<DetailTab> = ["files", "options", "pieces", "pe
 
 const BUTTON = "h-9 rounded-full px-4 text-[13px]";
 
-function Stat({ label, children }: { label: string; children: ReactNode }): ReactNode {
+function Stat({ label, className, children }: { label: string; className?: string; children: ReactNode }): ReactNode {
 	return (
-		<div className="min-w-0">
+		<div className={cn("min-w-0", className)}>
 			<dt className="text-[12px] text-muted-foreground">{label}</dt>
 			<dd className="m-0 mt-0.5 truncate text-[14px] font-semibold tabular-nums">{children}</dd>
 		</div>
@@ -94,6 +95,7 @@ function DetailProgress({
 	const { sentence, status } = rowCopy({ torrent, stats, ahead, locale, t });
 	const moving = state === "downloading";
 	const scanning = state === "scanning" || state === "metadata";
+	const sent = sentWords(torrent, stats, locale, t);
 
 	return (
 		<div className="flex flex-col gap-2.5 px-1">
@@ -119,6 +121,11 @@ function DetailProgress({
 				<Stat label={t("downloads.detail.peers")}>
 					{stats?.peers ?? 0} / {stats?.seeds ?? 0}
 				</Stat>
+				{sent && (
+					<Stat label={t("downloads.detail.sent")} className="col-span-full">
+						{sent}
+					</Stat>
+				)}
 			</dl>
 		</div>
 	);

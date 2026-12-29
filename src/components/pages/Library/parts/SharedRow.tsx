@@ -1,7 +1,8 @@
-import { cn, formatSizeBytes, formatSpeed } from "@/utils/functions/helpers.ts";
+import { cn, formatSpeed } from "@/utils/functions/helpers.ts";
 import { useTransfersStore } from "@/stores/transfersStore.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { sentWords } from "@/utils/functions/sentWords.ts";
+import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { shelfPath } from "../utils/shelf.ts";
 import ShelfPicture from "./ShelfPicture.tsx";
 import { Link } from "react-router";
@@ -21,7 +22,7 @@ type SharedRowProps = {
 };
 
 /**
- * One thing you share: which series, whether it is your own link or the torrent it came from, how it goes now, and *Stop*. One that is
+ * One thing you share: which series, whether it is your own link or the torrent it came from, how it goes now, how much others got, and *Stop*. One that is
  * stopped has *Share again* in the same place, so the focus stays on it.
  *
  * @example
@@ -31,13 +32,15 @@ type SharedRowProps = {
  */
 export default function SharedRow({ item, share, stopped, busy, onStop, onAgain }: SharedRowProps): ReactNode {
 	// Hooks
-	const t = useT();
+	const { t, locale } = useIntl();
+	const torrent = useTransfersStore((state) => state.torrents.find(({ id }) => id === share.torrentId));
 	const stats = useTransfersStore((state) => state.stats[share.torrentId]);
 
 	// Constants
 	const { title } = item;
 	const { name, made, paused, fileIds } = share;
 	const people = stats?.peers ?? 0;
+	const sent = sentWords(torrent, stats, locale, t);
 	const live = !paused && !stopped && (stats?.uploadBps ?? 0) > 0;
 	const now = stopped
 		? t("library.shared.ended")
@@ -61,9 +64,7 @@ export default function SharedRow({ item, share, stopped, busy, onStop, onAgain 
 					<span aria-hidden className={cn("size-1.5 rounded-full", paused || stopped ? "bg-foreground/35" : "bg-primary")} />
 					<span className="font-medium">{now}</span>
 					{live && <span>{`↑ ${formatSpeed(stats?.uploadBps ?? 0)}`}</span>}
-					{!stopped && (stats?.uploadedBytes ?? 0) > 0 && (
-						<span className="text-muted-foreground">{t("library.shared.sent", { size: formatSizeBytes(stats?.uploadedBytes) })}</span>
-					)}
+					{sent && <span className="text-muted-foreground">{sent}</span>}
 					{!stopped && <span className="text-muted-foreground">{t(made ? "library.shared.made" : "library.shared.original", { count: fileIds.length })}</span>}
 				</p>
 			</div>
