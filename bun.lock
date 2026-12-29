@@ -8,13 +8,13 @@
         "@base-ui/react": "^1.10.0",
         "@base-ui/utils": "^0.6.0",
         "@floating-ui/react": "^0.27.20",
-        "@fontsource-variable/m-plus-1": "^6.0.0",
-        "@fontsource-variable/m-plus-1-code": "^6.0.0",
-        "@fontsource/shippori-mincho": "^6.0.0",
+        "@fontsource-variable/m-plus-1": "^6.0.1",
+        "@fontsource-variable/m-plus-1-code": "^6.0.1",
+        "@fontsource/shippori-mincho": "^6.0.1",
         "@formatjs/intl": "^6.2.3",
         "@phosphor-icons/react": "^2.1.10",
         "@tailwindcss/vite": "^4.3.5",
-        "@tanstack/react-query": "^5.108.10",
+        "@tanstack/react-query": "^5.109.0",
         "@tauri-apps/api": "^2.13.0",
         "@tauri-apps/plugin-dialog": "^2.9.0",
         "@tauri-apps/plugin-notification": "^2",
@@ -139,11 +139,11 @@
 
     "@floating-ui/utils": ["@floating-ui/utils@0.2.12", "", {}, "sha512-HpCo8tmWzLVad5s2d19EhAz5zqrrQ6s69qd6moPMQvkOuSwDT1YgRfWSVuc4ennqrgv3OHppiOGMQ7oC13yIww=="],
 
-    "@fontsource-variable/m-plus-1": ["@fontsource-variable/m-plus-1@6.0.0", "", {}, "sha512-b1gL3HCix0iQWwylcYe8DnwDYDMLyltDlsihLcDFxx18/WvKvp0MTk0D8/Wwm2q3OP/GwU3eEf04oEURW0/grg=="],
+    "@fontsource-variable/m-plus-1": ["@fontsource-variable/m-plus-1@6.0.1", "", {}, "sha512-qyyomIoFScYjk9xEqJnGHx2idGPJ7FWMvOcwTdDLdqSt1Qe0cX+owofrK/vR7l+D1833iqP0rhW6h/ahly2tGQ=="],
 
-    "@fontsource-variable/m-plus-1-code": ["@fontsource-variable/m-plus-1-code@6.0.0", "", {}, "sha512-6ViCGlIAh7QQgeyiTVJr1aXnDcIbN9aByCb4nee8CQG+Vfhd3BLYu4hfIPYsuErebg12I5tvaEjYxvZkUfIi4A=="],
+    "@fontsource-variable/m-plus-1-code": ["@fontsource-variable/m-plus-1-code@6.0.1", "", {}, "sha512-kpb97EP4/PErRLPLxcBP3yXpIewhHr4edD8o9NIWKgdlFG/5dOHboSVbGYJqjIrdmzvr9nhr2Q5MsFIlz/vvtw=="],
 
-    "@fontsource/shippori-mincho": ["@fontsource/shippori-mincho@6.0.0", "", {}, "sha512-WnhdDNzIG83lh6IEYbU9XKwOAXj+6ZrVqM1vHQrFIUE+2pgxTxX2l1NBVkLo/ak7GfQWDmjp4tFH/ric8XT22Q=="],
+    "@fontsource/shippori-mincho": ["@fontsource/shippori-mincho@6.0.1", "", {}, "sha512-UyVgwfTmNaI6RKTjC8gCE0RA8utRHkbw0NgT+bWaQJwa08G4VHqalaCg/g4rmud+FLryYY85AIeyvNi5qK/o6Q=="],
 
     "@formatjs/fast-memoize": ["@formatjs/fast-memoize@3.1.8", "", {}, "sha512-Y9YFFfeBDkAWmLWD3LVNHbHlyELsP2lYRNoY6+QhtPh1/ujCiX5QYBzAqe0cWdkCxKVezHLt0qjWz1veEUV7UA=="],
 
@@ -251,9 +251,9 @@
 
     "@tailwindcss/vite": ["@tailwindcss/vite@4.3.5", "", { "dependencies": { "@tailwindcss/node": "4.3.5", "@tailwindcss/oxide": "4.3.5", "tailwindcss": "4.3.5" }, "peerDependencies": { "vite": "^5.2.0 || ^6 || ^7 || ^8" } }, "sha512-BCNiY0a1ZjdOHVqw7kyb7U72BwfMF3dfUuN+tQsLWky/J5JOI/r7abibglXfygrZhVO/3u3V+E25kkKTeMkXaQ=="],
 
-    "@tanstack/query-core": ["@tanstack/query-core@5.108.10", "", {}, "sha512-/zvNRtTcdAwooC1zwUYbKBGS+/hEb2cBDqYK7fNjVIa4MiNlURN6LL4Eagb3ZQexJoIGcgSq8j2rW4SyFMFGEg=="],
+    "@tanstack/query-core": ["@tanstack/query-core@5.109.0", "", {}, "sha512-D4HU6uqb2+PQfew0sr2nPJNrN3r10DNohrrlRoqaPXu8UznIt0VlIpfVRAlihfnmt3J0clIc/inD5qja5c2Weg=="],
 
-    "@tanstack/react-query": ["@tanstack/react-query@5.108.10", "", { "dependencies": { "@tanstack/query-core": "5.108.10" }, "peerDependencies": { "@types/react": "^18 || ^19", "react": "^18 || ^19" }, "optionalPeers": ["@types/react"] }, "sha512-HkZpBMJxoi8ueAC2Zyz3QjcOIB6I0S6F2fkF07tH4M0SigD84rr+5VrIcavhfXgP9ihm67RE8WOiP53EpgzM6w=="],
+    "@tanstack/react-query": ["@tanstack/react-query@5.109.0", "", { "dependencies": { "@tanstack/query-core": "5.109.0" }, "peerDependencies": { "@types/react": "^18 || ^19", "react": "^18 || ^19" }, "optionalPeers": ["@types/react"] }, "sha512-qjyRLMe2kAm2yfoKdj+epKcQ/OcFggVDvDAr1MHxrOnoRKTx9oHqdynnVXjuIG8NsP861td1QvwD4OTesUSdwg=="],
 
     "@tauri-apps/api": ["@tauri-apps/api@2.13.0", "", {}, "sha512-O0uLpOZcFxbHMtkSv8sE6WNTuoUu4pOHtKQn0R6GPAFNJaOgaFa+LrR3emw1jRWA9ebVC8PZUS3Q2p881yFNrA=="],
 
