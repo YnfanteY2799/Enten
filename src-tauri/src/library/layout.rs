@@ -473,7 +473,7 @@ pub(super) fn strip_ext(name: &str) -> &str {
 }
 
 /// One name that every OS accepts.
-pub(super) fn clean(name: &str) -> String {
+pub(crate) fn clean(name: &str) -> String {
     let name = clean_tail(&name.replace(": ", " - "));
     let words: Vec<&str> = name.split_whitespace().collect();
     let name = words.join(" ");

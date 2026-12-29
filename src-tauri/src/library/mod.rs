@@ -75,6 +75,7 @@ pub use self::info::Cleared;
 use self::inside::Inside;
 pub use self::items::{LibraryItem, ListStatus};
 pub use self::job::LibraryJob;
+pub(crate) use self::layout::clean as plain_name;
 use self::layout::{SeriesName, UnitKind};
 pub use self::lists::{ListExported, ListFormat, ListImported, ListLook};
 pub use self::lost::{LostFile, Restored};

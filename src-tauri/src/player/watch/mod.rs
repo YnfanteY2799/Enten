@@ -4,6 +4,8 @@
 //! kept the same way. Any other video only remembers where it was left.
 
 mod anime4k;
+mod capture;
+mod encode;
 mod gpu;
 mod kinds;
 mod marks;
@@ -31,6 +33,7 @@ use tokio::sync::watch;
 
 pub use self::anime4k::{Applied, Preset};
 use self::anime4k::{Drops, Facts};
+pub use self::capture::{remove as remove_capture, small_of};
 pub use self::kinds::{KINDS as VIDEO_KINDS, is_video_name};
 pub use self::marks::{Chapter, MarkType, SkipMark};
 use self::mpv::{Mpv, Signal};
@@ -42,7 +45,7 @@ use self::tracks::{Choice, Pick};
 pub use self::tracks::{Track, TrackKind};
 use super::control::{Control, Now, Seen};
 use super::session::{Kept, Sitting};
-use super::{Item, PlayerKind, check, frames, item, name_of, start_of, watched_at};
+use super::{Item, PlayerKind, captures, check, frames, item, name_of, start_of, watched_at};
 use crate::db::Db;
 use crate::error::IpcError;
 use crate::library::emit_changed;
@@ -238,6 +241,8 @@ struct Inner {
     waiting: Mutex<Option<String>>,
     /// Where the mini-player is (F165). `None`: the video has the whole window.
     place: Mutex<Option<Place>>,
+    /// A clip or a GIF is on its way.
+    writes: tokio::sync::Mutex<()>,
     /// How the window was before picture in picture.
     pip: tokio::sync::Mutex<Option<pip::Before>>,
 }
@@ -1451,6 +1456,11 @@ impl Session {
             }
             if let (Some(_), Some(images)) = (&self.item, images) {
                 frames::sweep(&self.db, &images).await;
+                if let Some(images) = images.parent()
+                    && let Err(e) = captures::sweep(&self.db, images).await
+                {
+                    tracing::warn!(error = %e.message, "tidying the pictures of captures failed");
+                }
             }
             self.mpv.close();
         }

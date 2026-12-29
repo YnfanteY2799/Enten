@@ -200,7 +200,6 @@ impl Rig {
     }
 }
 
-/// A player that hangs is given up; one that is slow is not.
 #[test]
 fn the_mini_player_has_a_place_that_makes_sense() {
     let place = |json: Value| serde_json::from_value::<Place>(json);
@@ -213,6 +212,7 @@ fn the_mini_player_has_a_place_that_makes_sense() {
     assert!(place(serde_json::json!({ "x": 0.5, "y": 0, "width": 320, "height": 180 })).is_err());
 }
 
+/// A player that hangs is given up; one that is slow is not.
 #[tokio::test]
 async fn a_player_that_hangs_is_noticed() {
     let within = Duration::from_millis(40);
