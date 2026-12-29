@@ -15,9 +15,31 @@ A small Tauri app with the crate versions of Enten's `Cargo.lock`, on Windows 11
 | CPU, 17 s side by side with the page idle | 8.1 % of one core, against 8.8 % for mpv alone. The target is at most 10 % extra |
 | Anime4K, 1080p to 2200 × 1240 | Presets switch without a restart. In the 5 s after a switch, 4 frames were dropped with Fast, 3 with Balanced and 15 with Quality |
 
+**The same with the finished page** (optimized build, two rounds of 18 s beside mpv alone, a game running on the same computer): 7.0 % and 6.3 % of one core against 7.4 % and 8.1 %. The page itself uses less than 1 %.
+
 The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and AAC, FLAC, Opus, AC-3, E-AC-3, DTS and TrueHD sound.
 
-**Not tested:** integrated graphics (Windows did not offer the AMD chip), HDR, sound sent to a receiver, picture subtitles (PGS, VobSub), battery, more than one screen scale, macOS and Linux.
+**On the laptop's own HDR screen** (29 Dec 2026, made-up videos, light measured from Enten's window with Windows' capture):
+
+| Question | Result |
+|---|---|
+| HDR10 with HDR on in Windows, brightness slider at 30 % | 100, 203, 400 and 1000 nits asked: 100, 205, 401 and 981 shown |
+| HDR10 and HLG with HDR off, and *Always convert* | Converted, all ten steps of grey apart from each other, the colours right |
+| HDR switched on or off in Windows while it plays | Followed at once |
+| The brightness slider moved while it plays | **Not followed** until the video is opened again. Windows gives a laptop screen less room above white the higher the slider is (160 nits at 100 %, 1748 at 30 %), and mpv reads that only when it starts or HDR is switched |
+| Picture subtitles, PGS and VobSub | Shown, also after a jump into the middle of a line. The language is remembered for the next episode |
+| Screen scale 100, 125, 150, 200 and 250 %, changed while it plays | The video fills the window and no control is cut off |
+
+**On integrated graphics** (AMD Radeon 860M, the same day, with Windows' *Power saving* choice for the test app; the chip then does the decoding and the drawing):
+
+| Question | Result |
+|---|---|
+| 1080p, and 4K HEVC 10-bit at 60 frames | No dropped frames. The 4K one uses 56 % of the chip's decoder |
+| Anime4K, 1080p to 2538 × 1484 | *Fast* drops no frames and uses about 19 % of the chip. *Quality* is held at *Fast* |
+| HDR10 and HLG | The same light as on the NVIDIA chip |
+| The chip switched off while a video plays | A decoding thread of libmpv waits for ever, and mpv with it. Enten used to hang along; now §3 *When libmpv hangs* |
+
+**Not tested:** sound sent to a receiver, battery, moving the window between an HDR screen and another one, Dolby Vision, macOS and Linux.
 
 ## 2. libmpv
 
@@ -25,7 +47,7 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - **Size:** 30 MB packed, 104 MB unpacked.
 - **How it gets here:** a script downloads one pinned version and checks its SHA-256. The DLL is not committed. That project deletes old releases, so a copy has to be kept somewhere before Enten is distributed.
 - **How it is used:** loaded from its own file the first time something plays, never linked in, so anyone can replace it. The license texts and where the source is go in About. Anime4K's shaders (MIT) ship with their license.
-- **Closed in:** no config files, no scripts, no `yt-dlp` and no network. Only the video and the subtitle files beside it are opened, so playlists (`m3u`, `cue`, `edl` and the like) are refused.
+- **Closed in:** no config files, no scripts (its built-in ones too), no `yt-dlp` and no network. Only the video and the subtitle files beside it are opened, so playlists (`m3u`, `cue`, `edl` and the like) are refused.
 
 ### What Enten does not do, for legal reasons
 
@@ -38,8 +60,8 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 
 - **The rule (D-92):** Enten plays video files that are already on the computer. It does not play discs, copies of a disc as a folder, or `.iso` files, and mpv's own ways to open a disc are never used.
 - **Two ways in, one player.** A file of the Library plays with everything below. Any other video plays too: it does not join the Library, is not looked up on AniList, and is in no list, history or statistic of either mode. A path that belongs to a file of the Library plays as that file.
-- **How it is opened:** *Open a video…* in the Library and in ⌘K; dropping it on the window; and *Open with Enten* in Windows. The last one is a switch in Settings → Playback, off by default. It adds Enten to the *Open with* list for this user and never makes it the default program.
-- **Dropping:** the page gets a dropped file as bytes without its path, which cannot work for a whole film. WebView2 can hand the path to Rust (`postMessageWithAdditionalObjects`). This is tested first; if it does not work, a dropped video opens the file dialog.
+- **How it is opened:** *Open a video…* in the Library and in ⌘K; dropping it on the window (*Only play it* in the dialog of *Drop to add*, D-88; on the Watch page it plays at once); and *Open with Enten* in Windows. The last one is a switch in Settings → Playback, off by default. It adds Enten to the *Open with* list for this user and never makes it the default program.
+- **Dropping:** *Drop to add* (D-88) gives the real path of a dropped file, so a whole film plays from where it is.
 - **What it remembers:** where it was left, and its audio and subtitles, for the 200 opened last. *Forget opened videos* in Settings → Playback deletes that.
 - **Kinds:** `mkv mp4 m4v mov webm avi m2ts mts ts wmv flv mpg mpeg vob ogv ogm 3gp`, also on a network share. The Safety Check of the file type runs first. While Enten is locked nothing opens; it waits for the unlock.
 
@@ -48,7 +70,7 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - **HDR:** `auto` sends HDR to a screen that has it on in Windows and converts it for one that does not. `sdr` always converts.
 - **Sound device:** any the computer has, changed while it plays. When it goes away, sound moves to the usual one and Enten says so.
 - **To a receiver:** AC-3, E-AC-3, DTS, DTS-HD and TrueHD untouched, off by default. Volume and speed do nothing then, so their controls say why. When the device refuses, Enten decodes the sound itself and says so.
-- HDR and the receiver need real equipment to check. Until someone has tried them, Settings calls them *not tested yet*.
+- The receiver needs real equipment to check. Until someone has tried one, Settings calls it *not tested yet*. HDR was measured on a real screen (§1).
 
 ### Watching
 
@@ -61,7 +83,10 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - **Anime4K:** Off, Fast, Balanced, Quality; `Ctrl+4`. Off on battery and for HDR or 4K. When frames keep dropping it goes one preset down, then off, and says so; the first 2 s after a switch do not count. Integrated graphics get Fast at most. Off when Enten starts with reduced motion.
 - **Media keys (F99):** play, pause, next, previous and stop work, and the system panel shows the episode.
 - **Keys:** Space, ← → 10 s, ↑ ↓ volume, F, M, C, N next, Esc. Every control has a name and a focus ring.
-- **Lock:** playback pauses and the video is hidden.
+- **Lock:** playback pauses and the video is hidden. While a video plays, the idle time of `security.autoLock` does not run: nobody touches anything during an episode. It starts once the video is paused or over.
+- **When libmpv hangs,** as when the graphics driver goes away: nothing asks it from the main thread or holds up a shared one, so Enten goes on. After about 15 s without an answer the video is closed without it, and the page says *The video stopped* with *Try again*, which goes on from the last place written down (every 5 s). What it was in the middle of stays in memory until Enten closes. Locking hides the video before it pauses it.
+- **Secure screen:** with `security.secureScreen` on, the curtain also covers a playing video when the window loses focus. That is what the setting is for; whoever watches beside other work turns it off.
+- **The shell behind it** stops while Watch is open (`<Activity>` in `ShellFrame`), so nothing hidden costs the video its time.
 
 ### After M18
 
@@ -108,7 +133,7 @@ type WatchState = {
 };
 ```
 
-`enten:watch` sends `WatchState` on every change, and `positionS` four times a second while it plays. `enten:open-video` (`{ path: string }`) says that a video was dropped, or opened from Windows while Enten runs. `PlayerKind` gains `"enten"`.
+`enten:watch` sends `WatchState` on every change, and only `{ positionS }` four times a second while it plays; the other forms are in `ipc.md`. `player_open` takes an optional `player`: *Open in another player* uses it for one time. `enten:open-video` (`{ path: string }`) says that a video was opened from Windows while Enten runs. `PlayerKind` gains `"enten"`.
 
 ## 5. Database and settings
 
@@ -158,4 +183,5 @@ The others exist in `settings.schema.json`: `player.builtin`, `skip.mode`, `skip
 - That a playlist, a web address, a disc and an `.iso` are refused, and that the player makes no connection.
 - The real app beside Yassett's, with its own data and on the second monitor.
 - The CPU comparison again, with the real page.
-- By people, not by a test: an HDR screen, a receiver, and integrated graphics.
+- That Enten goes on when libmpv hangs: its decoding threads held in the real app, then *Try again*, the lock, and closing Enten.
+- By people, not by a test: a receiver.
