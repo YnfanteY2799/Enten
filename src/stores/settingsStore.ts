@@ -113,6 +113,9 @@ export type PlayerPrefs = {
 	holdSpeed: number;
 };
 
+/** F43. `stillWatchingAfter`: episodes in a row that nobody touched, 0 for never. */
+export type AutoPlayPrefs = { enabled: boolean; countdownSec: number; stillWatchingAfter: number };
+
 export type SkipPrefs = { mode: "off" | "button" | "auto"; types: Array<string> };
 
 export type TrackPrefs = SubtitleStyle & {
@@ -278,6 +281,7 @@ export type SliceMap = {
 	notifications: NotificationsPrefs;
 	player: PlayerPrefs;
 	"player.skip": SkipPrefs;
+	"player.autoplay": AutoPlayPrefs;
 	"player.subtitles": TrackPrefs;
 	"player.anime4k": Anime4kPrefs;
 	"player.external": ExternalPlayerPrefs;
@@ -341,6 +345,7 @@ const SLICE_DEFAULTS: SliceMap = {
 		dialogue: "off",
 	},
 	"player.skip": { mode: "button", types: ["op", "ed", "recap"] },
+	"player.autoplay": { enabled: true, countdownSec: 8, stillWatchingAfter: 4 },
 	"player.subtitles": {
 		size: 100,
 		position: 100,
