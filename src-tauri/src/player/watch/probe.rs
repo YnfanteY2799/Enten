@@ -81,6 +81,12 @@ pub(crate) fn library(app: &AppHandle) -> Option<PathBuf> {
     resources(app).ok()
 }
 
+/// The same, for a test that says where it is.
+#[cfg(test)]
+pub(crate) fn in_folder(folder: &Path) -> Option<PathBuf> {
+    super::mpv::file(folder)
+}
+
 /// The languages the user wants to hear and to read, the first one first.
 pub(crate) fn preferred(settings: &Settings) -> (Vec<String>, Vec<String>) {
     (
@@ -115,6 +121,7 @@ impl Prober {
             ("vd-lavc-threads", "2"),
             ("demuxer-max-bytes", "16MiB"),
             ("demuxer-readahead-secs", "0"),
+            ("screenshot-jpeg-quality", "72"),
         ];
         let options = options.map(|(name, value)| (name, value.to_owned()));
         let (mpv, signals) = Mpv::new(library, &options)?;
@@ -171,6 +178,50 @@ impl Prober {
         // Nothing is kept open: the file may have to move.
         let _ = self.mpv.command(&["stop"]);
         looked
+    }
+
+    /// Opens a video to take pictures of this width out of it, and says how long it is.
+    pub async fn open_for_frames(&mut self, path: &Path, wide: u32) -> Result<f64, String> {
+        self.open(path).await?;
+        let shown = |mpv: &Mpv| mpv.number("video-params/w").is_some();
+        if !self.until(PICTURE_WITHIN, shown).await {
+            return Err("the picture cannot be read".into());
+        }
+        let hdr = matches!(
+            self.mpv.get("video-params/gamma").as_deref(),
+            Some("pq" | "hlg")
+        );
+        // Without the second, HDR is grey and pale on a normal screen.
+        let filter = if hdr {
+            format!(
+                "lavfi=[scale={wide}:-2,zscale=t=linear:npl=203,format=gbrpf32le,tonemap=hable:desat=0,\
+                 zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p]"
+            )
+        } else {
+            format!("scale={wide}:-2")
+        };
+        self.mpv.set("vf", &filter).map_err(|e| e.message)?;
+        self.mpv
+            .number("duration")
+            .filter(|&length| length > 0.0)
+            .ok_or_else(|| "nobody knows how long it is".into())
+    }
+
+    /// Writes the picture nearest to a moment.
+    pub async fn frame(&self, at: f64, to: &Path) -> bool {
+        if self.go(at).await.is_none() {
+            return false;
+        }
+        self.mpv
+            .command(&["screenshot-to-file", &to.to_string_lossy(), "video"])
+            .is_ok()
+            && to.is_file()
+    }
+
+    /// Nothing is kept open: the file may have to move.
+    pub fn shut(&self) {
+        let _ = self.mpv.command(&["stop"]);
+        let _ = self.mpv.set("vf", "");
     }
 
     async fn look_into(&mut self, path: &Path) -> Looked {

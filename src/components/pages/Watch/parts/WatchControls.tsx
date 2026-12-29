@@ -84,7 +84,7 @@ export default function WatchControls(props: WatchControlsProps): ReactNode {
 	return (
 		<div className="px-6 pt-10 pb-5">
 			{durationS !== null && durationS > 0 && (
-				<SeekBar position={position} durationS={durationS} marks={marks} chapters={chapters} loop={loop} onSeek={onSeek} />
+				<SeekBar position={position} durationS={durationS} fileId={fileId} marks={marks} chapters={chapters} loop={loop} onSeek={onSeek} />
 			)}
 			<div className="flex items-center gap-1">
 				<button

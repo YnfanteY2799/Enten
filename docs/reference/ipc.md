@@ -474,7 +474,7 @@ Error codes: `not_found`, `folder_offline` (the library folder cannot be reached
 | `queue_list` | none | `Queued[]` in order. Without adult series while they are hidden, and without hidden categories |
 | `queue_add` | `{ unitIds: number[], first: boolean }` | `null`. One that is in it moves. Errors: `not_found`, `queue_full` (500) |
 | `queue_set` | `{ unitIds: number[] }` | `null`. The whole queue in its new order; what is left out leaves it |
-<!--rows-->
+| `frames_ask` | `{ fileId }` | `BarFrames \| null`. Also begins to make them. `null`: `library.seekPreviews` is off, or there is no libmpv. Errors: `not_found` |
 
 ```ts
 // LibraryFile gains `marks: string[]` and `problem: "broken" | "cut" | "holes" | null` (from series_get and health_list), LibraryItem gains `marks: string[]`.
@@ -510,7 +510,8 @@ type Cleanup = {
 type CleanupLook = { files: number; bytes: number; series: { seriesId: number; files: number; bytes: number }[] };
 type Queued = { unitId: number; seriesId: number; series: string; cover: string | null; coverColor: string | null; kind: UnitKind; number: number; title: string | null; fileId: number | null; fraction: number; positionS: number | null; durationS: number | null };
 // Placed also has `next: NextUnit | null`: what of it waits here to be watched.
-<!--types-->
+// LibraryFile gains `still: string | null` (only from series_get): the address of a picture out of the video.
+type BarFrames = { base: string; stepS: number; count: number };   // the picture of a moment: base + floor(seconds / stepS). count 0: the length is not known yet
 ```
 
 ### Library, sixteen more (D-88)

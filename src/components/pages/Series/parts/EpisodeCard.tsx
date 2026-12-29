@@ -3,8 +3,8 @@ import { MoreButton, RightClickMenu } from "@/components/pages/Downloads/parts/R
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
 import usePlay from "@/components/session/utils/usePlay.ts";
 import useUnitFraction from "../utils/useUnitFraction.ts";
+import useStill from "../utils/still.ts";
 import { usePlayerStore } from "@/stores/playerStore.ts";
-import { scatter } from "@/components/ui/dither/dither.ts";
 import { unitFacts, unitLabel } from "../utils/words.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
@@ -18,7 +18,6 @@ import UnitMenu from "./UnitMenu.tsx";
 import type { CSSProperties, PointerEvent, ReactNode } from "react";
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 import type { LibraryFile, Unit } from "@/api/Library/index.ts";
-import type { SeriesCard } from "@/api/Search/index.ts";
 
 /** A picture that is not here is printed in dots. */
 const DOTS: CSSProperties = {
@@ -28,24 +27,6 @@ const DOTS: CSSProperties = {
 
 /** The first cards come in one after the other; the rest of them are under the window anyway. */
 const STAGGERED = 16;
-
-/**
- * A piece of the series' art, another one for each episode: AniList has no stills. Some are from the cover, and each is as near as chance
- * has it, so two that stand side by side are never the same picture.
- */
-function still({ banner, cover }: SeriesCard, number: number): CSSProperties | undefined {
-	const upright = cover !== null && (banner === null || scatter(number * 5 + 2) < 0.36);
-	const art = upright ? cover : banner;
-	if (!art) return undefined;
-	const x = Math.round(scatter(number * 7 + 3) * 100);
-	const y = Math.round(12 + scatter(number * 13 + 5) * 62);
-	const near = Math.round(scatter(number * 17 + 11) * 70);
-	return {
-		backgroundImage: `url("${encodeURI(art)}")`,
-		backgroundPosition: `${String(x)}% ${String(y)}%`,
-		backgroundSize: upright ? `${String(108 + near * 1.6)}% auto` : `auto ${String(140 + near)}%`,
-	};
-}
 
 type EpisodeCardProps = {
 	page: SeriesPageModel;
@@ -73,6 +54,7 @@ export default function EpisodeCard({ page, unit, index, stop, onStop, onShare }
 	const words = useIntl();
 	const play = usePlay();
 	const coming = useUnitFraction(unit.download);
+	const { picture, hidden } = useStill(page.detail.series, unit);
 	const reduce = Boolean(useReducedMotion());
 	const on = usePlayerStore((state) => unit.file !== null && state.open.has(unit.file.id));
 
@@ -91,7 +73,6 @@ export default function EpisodeCard({ page, unit, index, stop, onStop, onShare }
 	const tabIndex = stop ? 0 : -1;
 	// Watched and gone is no gap: it stays whole, only quieter.
 	const printed = here || state === "watched" ? 1 : state === "downloading" ? coming : 0;
-	const picture = still(series, number);
 	const action =
 		"pointer-events-auto grid size-9 place-items-center rounded-full shadow-md transition-[background-color,scale] hover:scale-108 motion-reduce:transition-none";
 
@@ -132,7 +113,10 @@ export default function EpisodeCard({ page, unit, index, stop, onStop, onShare }
 					>
 						<span
 							aria-hidden
-							className="absolute -inset-2 -z-10 transition-[scale,translate] duration-500 ease-out group-hover/ep:translate-x-[calc(var(--lean-x)*7px)] group-hover/ep:translate-y-[calc(var(--lean-y)*5px)] group-hover/ep:scale-106 motion-reduce:transition-none"
+							className={cn(
+								"absolute -inset-2 -z-10 transition-[scale,translate] duration-500 ease-out group-hover/ep:translate-x-[calc(var(--lean-x)*7px)] group-hover/ep:translate-y-[calc(var(--lean-y)*5px)] group-hover/ep:scale-106 motion-reduce:transition-none",
+								hidden && "blur-lg",
+							)}
 						>
 							<span
 								style={{ ...picture, ...DOTS }}

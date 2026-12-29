@@ -14,6 +14,7 @@ use crate::error::IpcError;
 use crate::library::duplicates::Cleaned;
 use crate::library::edit::{self, Files};
 use crate::library::filing::blocking;
+use crate::library::frames::{self, Frames};
 use crate::library::media::{self, Due, Health, Wants};
 use crate::library::scan::is_away;
 use crate::library::{emit_changed, modes_of, paths_of, places};
@@ -45,16 +46,22 @@ impl Library {
 
     async fn look_at_files(&self, app: &AppHandle, db: &Db) -> Result<(), IpcError> {
         let library = probe::library(app);
+        let frames = app.state::<Frames>();
+        frames.tidy(db).await?;
+        let now = app.state::<SettingsStore>().get().await?.library.clone();
+        let asked = self.0.asked.load(Ordering::Acquire);
         let mut prober = None;
         let mut seen: BTreeSet<(bool, i64)> = BTreeSet::new();
         let mut told = Instant::now();
-        let mut left: Vec<Due> = media::due(db).await?;
+        let mut left: Vec<Due> = media::due(db, asked || now.check_files, now.stills).await?;
         left.reverse();
         while let Some(due) = left.pop() {
             let asked = self.0.asked.load(Ordering::Acquire);
             let settings = app.state::<SettingsStore>().get().await?;
-            if !asked && !settings.library.check_files {
-                break;
+            let look = due.look && (asked || settings.library.check_files);
+            let frame = due.frame && settings.library.stills;
+            if !look && !frame {
+                continue;
             }
             while app.state::<Watching>().is_playing() {
                 prober = None;
@@ -80,16 +87,30 @@ impl Library {
                         Some(one) => one,
                         None => probe::Prober::new(library)?,
                     };
-                    let looked = prober.insert(one).look(&due.path).await;
+                    let one = prober.insert(one);
+                    let looked = if look {
+                        Some(one.look(&due.path).await)
+                    } else {
+                        None
+                    };
+                    let broken = |looked: &probe::Looked| looked.whole == probe::Whole::Broken;
+                    let broken = looked.as_ref().is_some_and(broken);
+                    let this = (due.id, due.size, due.mtime);
+                    let found = frame && !broken && frames.still(one, &due.path, this).await;
                     // One that was moved or replaced meanwhile says nothing about itself.
-                    if looked.whole == probe::Whole::Broken && !due.path.exists() {
+                    if (broken || (frame && !found)) && !due.path.exists() {
                         continue;
                     }
-                    Some(looked)
+                    if frame {
+                        frames::keep(db, this, found).await?;
+                    }
+                    looked
                 }
                 (Mode::Anime, None) => continue,
             };
-            media::keep(db, &due, looked).await?;
+            if look {
+                media::keep(db, &due, looked).await?;
+            }
             seen.insert((due.mode == Mode::Manga, due.series_id));
             if told.elapsed() > TELL_EVERY {
                 tell(app, &mut seen);

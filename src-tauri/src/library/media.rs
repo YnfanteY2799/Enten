@@ -34,20 +34,28 @@ pub(super) struct Due {
     pub mtime: i64,
     pub series_id: i64,
     pub mode: Mode,
+    /// It was not looked at yet.
+    pub look: bool,
+    /// Nor was a picture taken out of it.
+    pub frame: bool,
 }
 
 /// The main files of the library that were not looked at as they are now, the newest first.
-pub(super) async fn due(db: &Db) -> Result<Vec<Due>, IpcError> {
-    let rows: Vec<(i64, String, i64, i64, i64, String)> = sqlx::query_as(
-        "SELECT f.id, f.path, f.size_bytes, f.mtime, f.series_id, s.mode FROM files f JOIN series s ON s.id = f.series_id \
+pub(super) async fn due(db: &Db, look: bool, frames: bool) -> Result<Vec<Due>, IpcError> {
+    let rows = sqlx::query_as::<_, (i64, String, i64, i64, i64, String, bool, bool)>(
+        "SELECT f.id, f.path, f.size_bytes, f.mtime, f.series_id, s.mode, ?1 AND m.file_id IS NULL AS look, \
+           ?2 AND s.mode = 'anime' AND p.file_id IS NULL AS frame FROM files f JOIN series s ON s.id = f.series_id \
          LEFT JOIN file_media m ON m.file_id = f.id AND m.size_bytes = f.size_bytes AND m.mtime = f.mtime \
-         WHERE f.missing_at IS NULL AND m.file_id IS NULL ORDER BY f.id DESC",
+         LEFT JOIN file_frames p ON p.file_id = f.id AND p.size_bytes = f.size_bytes AND p.mtime = f.mtime \
+         WHERE f.missing_at IS NULL AND (look OR frame) ORDER BY f.id DESC",
     )
+    .bind(look)
+    .bind(frames)
     .fetch_all(&db.reader)
     .await?;
     Ok(rows
         .into_iter()
-        .filter_map(|(id, path, size, mtime, series_id, mode)| {
+        .filter_map(|(id, path, size, mtime, series_id, mode, look, frame)| {
             let mode = Mode::from_label(&mode);
             is_main(mode, &path).then(|| Due {
                 id,
@@ -56,6 +64,8 @@ pub(super) async fn due(db: &Db) -> Result<Vec<Due>, IpcError> {
                 mtime,
                 series_id,
                 mode,
+                look,
+                frame,
             })
         })
         .collect())
@@ -454,6 +464,7 @@ pub(super) async fn list(
                 infohash: None,
                 marks: media.marks(),
                 problem: Some(first.kind),
+                still: None,
             },
             problems,
             duration_s: media.duration_s,
@@ -729,7 +740,7 @@ mod tests {
         .await
         .unwrap();
         let ids = |list: &[Due]| -> Vec<i64> { list.iter().map(|one| one.id).collect() };
-        let waiting = due(&db).await.unwrap();
+        let waiting = due(&db, true, false).await.unwrap();
         assert_eq!(ids(&waiting), [2, 1], "not the subtitles");
         let looked = |whole| Looked {
             duration_s: Some(600.0),
@@ -743,7 +754,7 @@ mod tests {
         keep(&db, &waiting[1], Some(looked(Whole::Cut)))
             .await
             .unwrap();
-        assert!(due(&db).await.unwrap().is_empty());
+        assert!(due(&db, true, false).await.unwrap().is_empty());
 
         let wants = Wants::default();
         let health = list(&db, Mode::Anime, true, &wants).await.unwrap();
@@ -760,7 +771,7 @@ mod tests {
         fine(&db, &[1], true).await.unwrap();
         assert!(list(&db, Mode::Anime, true, &wants).await.unwrap().files[0].fine);
         forget(&db, Mode::Anime).await.unwrap();
-        assert_eq!(ids(&due(&db).await.unwrap()), [2, 1]);
+        assert_eq!(ids(&due(&db, true, false).await.unwrap()), [2, 1]);
         assert_eq!(
             list(&db, Mode::Anime, true, &wants).await.unwrap().checked,
             0

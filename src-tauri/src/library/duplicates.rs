@@ -269,6 +269,7 @@ pub(super) async fn held(db: &Db, which: Which) -> Result<Vec<Held>, IpcError> {
                 infohash: None,
                 marks: Vec::new(),
                 problem: None,
+                still: None,
             },
             parts: vec![part],
             along: Vec::new(),

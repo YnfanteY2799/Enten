@@ -1171,6 +1171,19 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
 - An episode leaves the queue when it is watched, also when it is marked by hand. The queue stays when Enten closes. At most 500.
 - Only anime. The reader (M10) can use the same table for chapters.
 
+### 10. Pictures of the episodes, and previews on the seek bar
+
+- **On the Series page** each episode of an anime shows a picture out of its own video. One without a file, or whose video gave none, shows a piece of the series' art, as before.
+- The picture is taken at about a third of the video. When that moment is of a single colour (a black frame), three others are tried and the best one stays. HDR is brought to normal colours.
+- It is made by the same background work as *Check files* (§2): one file at a time, the newest first, never while Enten's player plays, and never for a file that is only in the cloud.
+- *Settings → Library → Pictures from the videos*: *A picture for each episode* (`library.stills`, on), *Blur what you haven't watched* (`library.blurStills`, off; the picture gets clear once the episode is begun) and *Preview on the seek bar* (`library.seekPreviews`, on).
+- **On the seek bar** of Enten's player, pointing shows the time, and for a file of the Library a small picture of that moment, one every ten seconds. They begin to be made three seconds after the video opens, coarse to fine: until one is there, the nearest one before it that is there is shown.
+- They are files in `images/frames`, in a folder for each file with its size and date in the name. A video that was replaced gets new ones. The pictures along the bar stay for the 40 videos that were opened last; all of a video goes when Enten no longer knows the file. Nothing of it is in a backup: it can be made again.
+- They are given out under the scheme of the covers, `/frame/…`, and not while Enten is locked.
+- Not: pictures for manga, for films in Home, or with a player that is not Enten's. They need the bundled libmpv, so for now only Windows.
+
+**Done when:** (1) a new episode has its own picture a moment after it is filed; (2) with the blur on, an episode that was not begun is blurred, and one that was is not; (3) pointing at the bar shows the time and that moment; (4) both are off with their switch; (5) deleting the folder `images/frames` brings the pictures back after the next look.
+
 ## 7. Not in M08
 
 | What | Waits for |

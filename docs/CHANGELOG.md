@@ -22,7 +22,7 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 - **Specials and OVAs in their place.** *After E12*, and it comes next at the right time. Migration 0030 (`placements`), `placement_set`.
 - **Cleanup rules.** What was watched goes to the recycle bin after some days, by series, category or mode, with a weekly note. Migration 0031 (`cleanup_rules`, `cleaned_files`, `files.added_at`), `cleanup_list`, `cleanup_look`, `cleanup_set`, `cleanup_told`.
 - **Play queue.** Episodes of any series, one after the other; Enten's player and auto-play follow it. Migration 0032 (`play_queue`), `queue_list`, `queue_add`, `queue_set`.
-<!--log-->
+- **Pictures of the episodes.** Out of the video itself on the Series page, blurred if wanted, and small ones on the seek bar of Enten's player. Migration 0033 (`file_frames`), `frames_ask`, `library.stills`, `library.blurStills`, `library.seekPreviews`.
 
 ---
 

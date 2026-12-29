@@ -172,6 +172,7 @@ pub(super) async fn list(
                     infohash: None,
                     marks: Vec::new(),
                     problem: None,
+                    still: None,
                 },
             },
             rows: vec![id],

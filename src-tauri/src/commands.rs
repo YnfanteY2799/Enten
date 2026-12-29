@@ -2482,6 +2482,22 @@ pub async fn space_list(
     library::space(&db, mode, store.get().await?.hide18()).await
 }
 
+/// The small pictures along the bar of the player. `None`: they are off, or this copy of Enten cannot make them.
+#[tauri::command]
+pub async fn frames_ask(
+    app: AppHandle,
+    db: State<'_, Db>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    file_id: i64,
+) -> Result<Option<library::BarFrames>, IpcError> {
+    lock.require_unlocked()?;
+    if !store.get().await?.library.seek_previews {
+        return Ok(None);
+    }
+    library::frames_ask(&app, &db, file_id).await
+}
+
 #[tauri::command]
 pub async fn queue_list(
     db: State<'_, Db>,

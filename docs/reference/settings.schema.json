@@ -2331,6 +2331,9 @@
     "packCbz": { "type": "boolean", "default": false, "description": "D-88: a chapter that arrives as images is filed as one CBZ. Rust: LibraryView.pack_cbz." },
     "preferVolumes": { "type": "boolean", "default": false, "description": "D-88: chapters that a new volume has inside go to the recycle bin. Rust: LibraryView.prefer_volumes." },
     "checkFiles": { "type": "boolean", "default": true, "description": "D-93: new files are looked at in the background, once each: length, languages, quality, and whether all of it is there. Rust: LibraryView.check_files." },
+    "stills": { "type": "boolean", "default": true, "description": "D-93: a picture out of each video, for its episode on the Series page. Rust: LibraryView.stills." },
+    "blurStills": { "type": "boolean", "default": false, "description": "D-93: the picture of an episode that was not begun is blurred. Rust: LibraryView.blur_stills." },
+    "seekPreviews": { "type": "boolean", "default": true, "description": "D-93: small pictures along the bar of the player in Enten. Rust: LibraryView.seek_previews." },
     "group": {
      "type": "object",
      "additionalProperties": false,

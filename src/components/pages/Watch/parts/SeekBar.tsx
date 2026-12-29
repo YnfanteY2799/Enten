@@ -3,12 +3,15 @@ import { clockText } from "@/components/session/utils/players.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useRef, type ReactNode } from "react";
 import { MARK_SHORT } from "../utils/words.ts";
+import SeekPreview from "./SeekPreview.tsx";
 
 import type { Chapter, SkipMark, WatchState } from "@/api/Player/index.ts";
 
 type SeekBarProps = {
 	position: MotionValue<number>;
 	durationS: number;
+	/** `null`: it is not in the Library. */
+	fileId: number | null;
 	marks: ReadonlyArray<SkipMark>;
 	chapters: ReadonlyArray<Chapter>;
 	/** The part that plays again and again. */
@@ -23,10 +26,10 @@ type SeekBarProps = {
  *
  * @example
  * ```tsx
- * <SeekBar position={position} durationS={1440} marks={marks} chapters={chapters} loop={loop} onSeek={seek} />
+ * <SeekBar position={position} durationS={1440} fileId={12} marks={marks} chapters={chapters} loop={loop} onSeek={seek} />
  * ```
  */
-export default function SeekBar({ position, durationS, marks, chapters, loop, onSeek }: SeekBarProps): ReactNode {
+export default function SeekBar({ position, durationS, fileId, marks, chapters, loop, onSeek }: SeekBarProps): ReactNode {
 	// Refs
 	const inputRef = useRef<HTMLInputElement>(null);
 
@@ -105,6 +108,7 @@ export default function SeekBar({ position, durationS, marks, chapters, loop, on
 				}}
 				className="absolute inset-0 m-0 size-full cursor-pointer opacity-0"
 			/>
+			<SeekPreview fileId={fileId} durationS={durationS} />
 		</div>
 	);
 }

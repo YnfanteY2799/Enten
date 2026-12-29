@@ -14,6 +14,7 @@ use super::pictures::{Miss, Pictures, asked_for, kind_of, url_of};
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
+use crate::library::Frames;
 use crate::lock::LockService;
 use crate::sources::SourceEngine;
 
@@ -214,6 +215,15 @@ async fn picture(
         .ok_or(StatusCode::NOT_FOUND)
 }
 
+/// `/frame/<video>/<which>`: a picture out of a video.
+async fn frame(lock: &LockService, frames: &Frames, path: &str) -> Result<Vec<u8>, StatusCode> {
+    lock.require_unlocked().map_err(|_| StatusCode::FORBIDDEN)?;
+    let file = frames.file_of(path).ok_or(StatusCode::NOT_FOUND)?;
+    tokio::fs::read(file)
+        .await
+        .map_err(|_| StatusCode::NOT_FOUND)
+}
+
 /// What the app answers under its own scheme.
 pub async fn answer(app: &AppHandle, path: &str) -> Response<Vec<u8>> {
     let states = (
@@ -223,6 +233,10 @@ pub async fn answer(app: &AppHandle, path: &str) -> Response<Vec<u8>> {
         app.try_state::<SourceEngine>(),
     );
     let found = match states {
+        (Some(lock), ..) if path.starts_with("/frame/") => match app.try_state::<Frames>() {
+            Some(frames) => frame(&lock, &frames, path).await,
+            None => Err(StatusCode::SERVICE_UNAVAILABLE),
+        },
         (Some(lock), Some(db), Some(pictures), Some(sources)) => {
             let client = sources.http().client();
             picture(&lock, &db, (&pictures, &client), path).await

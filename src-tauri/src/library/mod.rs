@@ -19,6 +19,7 @@ mod duplicates;
 mod edit;
 mod filing;
 mod folders;
+mod frames;
 mod franchise;
 mod hidden;
 mod info;
@@ -64,6 +65,7 @@ pub use self::duplicates::{Cleaned, Duplicate};
 pub use self::edit::Change;
 pub use self::filing::{Filed, From, Incoming, Release};
 pub use self::folders::LibraryFolder;
+pub use self::frames::{BarFrames, Frames, ask as frames_ask};
 pub use self::franchise::{Franchise, StoryChange, StoryPart};
 pub use self::hidden::{
     HiddenStatus, settle as settle_hidden, settle_now as settle_hidden_now,

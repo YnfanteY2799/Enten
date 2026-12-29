@@ -202,6 +202,7 @@ pub fn run() {
             commands::health_check,
             commands::space_list,
             commands::series_history,
+            commands::frames_ask,
             commands::queue_list,
             commands::queue_add,
             commands::queue_set,
@@ -355,6 +356,7 @@ pub fn run() {
             app.manage(series::SeriesMatcher::default());
             let pictures = series::pictures::Pictures::new(&dir);
             app.manage(pictures.clone());
+            app.manage(library::Frames::new(&dir));
             let library = library::Library::default();
             app.manage(library.clone());
             if let Some(window) = app.get_webview_window("main") {

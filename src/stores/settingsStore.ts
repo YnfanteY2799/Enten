@@ -230,6 +230,12 @@ export type LibraryPrefs = {
 	preferVolumes: boolean;
 	/** D-93: files are looked at in the background, once each. */
 	checkFiles: boolean;
+	/** D-93: a picture out of each episode on the Series page. */
+	stills: boolean;
+	/** D-93: blurred until the episode is begun. */
+	blurStills: boolean;
+	/** D-93: small pictures along the bar of the player. */
+	seekPreviews: boolean;
 	names: LibraryNames;
 };
 
@@ -314,6 +320,9 @@ const SLICE_DEFAULTS: SliceMap = {
 		packCbz: false,
 		preferVolumes: false,
 		checkFiles: true,
+		stills: true,
+		blurStills: false,
+		seekPreviews: true,
 		names: NAMES,
 	},
 	home: { design: { anime: "original", manga: "original" }, continueFrames: true, tonight: true },

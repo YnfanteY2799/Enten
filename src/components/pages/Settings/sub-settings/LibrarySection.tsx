@@ -9,6 +9,7 @@ import ListExportRow from "../parts/library/ListExportRow.tsx";
 import ListImportRow from "../parts/library/ListImportRow.tsx";
 import CleanupRow from "../parts/library/CleanupRow.tsx";
 import HealthRow from "../parts/library/HealthRow.tsx";
+import StillsRows from "../parts/library/StillsRows.tsx";
 import RebuildRow from "../parts/library/RebuildRow.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
@@ -44,6 +45,12 @@ export default function LibrarySection({ title, mark }: LibrarySectionProps): Re
 			<CleanupRow key={`cleanup-${mode}`} mode={mode} />
 			<RebuildRow key={`rebuild-${mode}`} mode={mode} />
 			<PicturesRow />
+			{mode === "anime" && (
+				<>
+					<SettingGroupTitle>{t("settings.stills.group")}</SettingGroupTitle>
+					<StillsRows />
+				</>
+			)}
 			<SettingGroupTitle>{t("settings.list.group")}</SettingGroupTitle>
 			<ListExportRow key={`list-${mode}`} mode={mode} />
 			<ListImportRow />

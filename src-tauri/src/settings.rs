@@ -981,6 +981,12 @@ pub struct LibraryView {
     pub prefer_volumes: bool,
     /// D-93: files are looked at in the background, once each.
     pub check_files: bool,
+    /// D-93: a picture out of each episode, for its card on the Series page.
+    pub stills: bool,
+    /// D-93: blurred until the episode is watched.
+    pub blur_stills: bool,
+    /// D-93: small pictures along the bar of the player.
+    pub seek_previews: bool,
 }
 
 /// D-88: how filed files are named (`library/naming.rs`). One that does not hold is not used.
@@ -1023,6 +1029,9 @@ impl Default for LibraryView {
             pack_cbz: false,
             prefer_volumes: false,
             check_files: true,
+            stills: true,
+            blur_stills: false,
+            seek_previews: true,
         }
     }
 }
@@ -1522,7 +1531,7 @@ mod tests {
             more: Default::default(),
         };
         let whole = serde_json::to_value(parse(defaults(&folders)).unwrap()).unwrap();
-        for (page, count) in [("library", 22), ("home", 4)] {
+        for (page, count) in [("library", 25), ("home", 4)] {
             let saved = &whole[page];
             let properties = &schema["properties"][page]["properties"];
             let mut fields: Vec<(String, &Value)> = Vec::new();

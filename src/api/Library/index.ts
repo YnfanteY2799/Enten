@@ -151,6 +151,8 @@ export type LibraryFile = {
 	marks: ReadonlyArray<string>;
 	/** What stops it from playing to its end. */
 	problem: "broken" | "cut" | "holes" | null;
+	/** The address of a picture out of the video (D-93). Only on the page of a series. */
+	still: string | null;
 };
 
 /** What the check of the files can say of one (D-93). */
@@ -542,6 +544,18 @@ export type Queued = {
 	positionS: number | null;
 	durationS: number | null;
 };
+
+/** The small pictures along the bar of the player (D-93): the one of a moment is at `base` and the number of its step. */
+export type BarFrames = { base: string; stepS: number; count: number };
+
+/** Asking also begins to make them, coarse to fine. `null`: they are off. Errors: `not_found`. */
+export const barFramesOptions = (fileId: number) =>
+	queryOptions({
+		queryKey: ["bar-frames", fileId] as const,
+		queryFn: () => invoke<BarFrames | null>("frames_ask", { fileId }),
+		staleTime: 0,
+		retry: false,
+	});
 
 /** Only anime has one. */
 export const queueOptions = queryOptions({

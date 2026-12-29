@@ -7,6 +7,7 @@ use serde::Serialize;
 use serde_json::Value;
 use sqlx::Row;
 
+use super::frames;
 use super::franchise::{self, StoryPart};
 use super::items::{self, LibraryItem, Released, counted_kind};
 use super::layout::{
@@ -363,7 +364,8 @@ async fn files(
         "SELECT f.id, f.path, f.size_bytes, f.missing_at IS NOT NULL AS missing, f.origin, f.unit_id, f.unit_to, t.infohash, \
                 json_extract(f.quality, '$.res') AS res, json_extract(f.quality, '$.group') AS grp, ",
         media_columns!(),
-        " FROM files f LEFT JOIN torrents t ON t.id = f.torrent_id ",
+        ", f.mtime, EXISTS (SELECT 1 FROM file_frames p WHERE p.file_id = f.id AND p.size_bytes = f.size_bytes AND p.mtime = f.mtime AND p.found = 1) AS still \
+          FROM files f LEFT JOIN torrents t ON t.id = f.torrent_id ",
         media_join!(),
         "WHERE f.series_id = ?1 ORDER BY missing, f.superseded_by IS NOT NULL, f.id",
     ))
@@ -397,10 +399,16 @@ async fn files(
             folders.insert(key, all.len());
         }
         let (marks, problem) = media::told(Media::read(row)?.as_ref());
+        let id: i64 = row.try_get("id")?;
+        let still = if row.try_get("still")? {
+            Some(frames::still_url(id, size, row.try_get("mtime")?))
+        } else {
+            None
+        };
         all.push((
             row.try_get("unit_id")?,
             LibraryFile {
-                id: row.try_get("id")?,
+                id,
                 name: base_of(&path).to_string(),
                 path,
                 bytes: size,
@@ -412,6 +420,7 @@ async fn files(
                 infohash: row.try_get("infohash")?,
                 marks,
                 problem,
+                still,
             },
         ));
     }
