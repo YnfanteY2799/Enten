@@ -3531,6 +3531,7 @@
 	"watch.info.tracks": "{count, plural, =0 {None} one {# track} other {# tracks}}",
 	"watch.info.length": "Length",
 	"watch.info.size": "Size",
+	"watch.skipped": "{type, select, op {Opening skipped} ed {Ending skipped} other {Recap skipped}}",
 	"watch.told.battery": "Anime4K is off while the computer runs on battery.",
 	"watch.told.drops": "{preset, select, off {Anime4K is off: the computer could not keep up.} fast {Anime4K is on Fast now: the computer could not keep up.} other {Anime4K is on Balanced now: the computer could not keep up.}}",
 	"watch.told.unsupported": "{preset, select, off {Anime4K does nothing for HDR and 4K videos, so it stays off.} other {This graphics card gets Fast at most.}}",

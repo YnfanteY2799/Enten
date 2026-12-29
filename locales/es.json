@@ -3531,6 +3531,7 @@
 	"watch.info.tracks": "{count, plural, =0 {Ninguno} one {# pista} other {# pistas}}",
 	"watch.info.length": "Duración",
 	"watch.info.size": "Tamaño",
+	"watch.skipped": "{type, select, op {Opening saltado} ed {Ending saltado} other {Resumen saltado}}",
 	"watch.told.battery": "Anime4K se quita mientras el ordenador usa la batería.",
 	"watch.told.drops": "{preset, select, off {Anime4K se quitó: el ordenador no daba abasto.} fast {Anime4K está ahora en Rápido: el ordenador no daba abasto.} other {Anime4K está ahora en Equilibrado: el ordenador no daba abasto.}}",
 	"watch.told.unsupported": "{preset, select, off {Anime4K no hace nada en vídeos HDR y 4K, así que se queda quitado.} other {Esta tarjeta gráfica llega como mucho a Rápido.}}",
