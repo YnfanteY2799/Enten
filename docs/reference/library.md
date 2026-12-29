@@ -1040,7 +1040,9 @@ The job that is running and the last tidy are kept in `app_state`, which is ther
 | 11 | Language and quality badges and filters |
 | 12 | Play queue across series |
 
-**1. Missing episode gaps.** A card says *E7, E10 missing*; numbers in a row are one, *E7–9*. The Series page says it above the episodes, quick edit and *A look inside* under the title. *Find* opens *Get missing* with only those numbers (`/Series/:id?get=gaps`). *Yours* in the filter has *Gaps in the middle*.
+### 1. Missing episode gaps
+
+A card says *E7, E10 missing*; numbers in a row are one, *E7–9*. The Series page says it above the episodes, quick edit and *A look inside* under the title. *Find* opens *Get missing* with only those numbers (`/Series/:id?get=gaps`). *Yours* in the filter has *Gaps in the middle*.
 
 - A gap is a whole number that is out, not here, not watched and not on its way, **between** the first and the last one that is here or watched. What comes after the last one is *Get missing*, as before; what comes before the first one was never wanted. Halves and specials are never a gap.
 - A dropped series has none.
@@ -1049,7 +1051,9 @@ The job that is running and the last tidy are kept in `app_state`, which is ther
 
 **Built 29 Dec 2026** (`library/items.rs`, `series/units.rs`, `Library/parts/GapsLink.tsx`, `Series/parts/GapStrip.tsx`). Tests, and the pages in the mocked preview.
 
-**2. File health check.** Settings › Library › *Upkeep* › *Check files*. Enten looks at each file once, in the background, and again when its size or date changes. The list says by series what is wrong, and *Find another*, *It is fine* and *Recycle bin* are what can be done.
+### 2. File health check
+
+Settings › Library › *Upkeep* › *Check files*. Enten looks at each file once, in the background, and again when its size or date changes. The list says by series what is wrong, and *Find another*, *It is fine* and *Recycle bin* are what can be done.
 
 | It says | When |
 |---|---|
@@ -1069,16 +1073,6 @@ The job that is running and the last tidy are kept in `app_state`, which is ther
 - On the Series page a file has its badges (11), and one that does not play to its end says so.
 
 **Built 29 Dec 2026** (`library/media.rs`, `library/service/health.rs`, `player/watch/probe.rs`, `Library/parts/health/`, `Settings/parts/library/HealthRow.tsx`; migration 0026). The probe was run on real files: a good one, one cut in half (MKV and MP4), one with zeros in the middle, one of only zeros, one in HDR.
-
-**11. Language and quality badges and filters.** *Dual*, *Dub*, *Soft subs*, *Hardsubs*, *4K*, *1080p*, *720p*, *SD*, *HEVC*, *AV1*, *HDR* and *10-bit*, read from the files by the check of 2, never from their names.
-
-- On a card, up to three, the ones that tell releases apart first. *Quality and language* in the gear turns them off or on; new installations have them on. A library whose card choices were saved before has to turn them on once. *Detailed info* on the Series page has them all.
-- A series has a badge when more than half of its videos do.
-- *Files* is a drawer of the filter: language and subtitles, picture, and format of the video, with *with* and *without*, so a shelf of your own can use them. Only for anime.
-- *Dual*: Japanese and another language. *Dub*: no Japanese, and every track says its language. *Hardsubs* is a video without a subtitle track that is not a dub: they are in the picture, or there are none, and Enten cannot tell which.
-- An episode whose file does not play to its end says so under its picture.
-
-**Built 29 Dec 2026** (`library/media.rs`, `Library/parts/MarkChips.tsx`, `Library/parts/drawers/Tray.tsx`).
 
 ### 3. Join and split
 
@@ -1160,17 +1154,6 @@ Settings → Library → *Your list as a file*.
 - **The weekly note** is a line at the top of the Library: how many files and how much since the last one, with *See what went*. The list has the last 90 days.
 - One rule is for one mode. Hidden categories and their series are not in the lists while they are out of sight; their rules are still followed.
 
-### 12. Play queue
-
-What to watch tonight, one after the other, from any series. It is not *Plan to Watch*: that one is a list of series, this one of episodes.
-
-- **Into it:** *Play next* (before all the others) and *Add to queue* (at the end) with a right click on an episode; the queue button beside *Watch* in quick edit and in *A look inside*, for the next episode of a series; and *Next one to queue* in *Select*, for all that are picked. An episode that is still being downloaded can be in it.
-- **The queue** opens from its line at the top of the Library (`#/Library?queue=1`): how long it is and when it ends if you start now. Drag it into order, take one out, start any of them, or empty it. Every change has *Undo*.
-- **What plays next** is decided in one place, `Watch/utils/useNext.ts`: first the queue; then, in the series that plays, what has its place there (section 8) or the next episode; after an OVA the series it goes in goes on. The button *Next*, the keys, the media keys and auto-play follow it. What the user put in the queue is no gap, so auto-play does not stop for a missing episode before it. The *Episodes* panel of the player shows the queue on top.
-- With a player outside Enten, the note that an episode was watched offers the first of the queue.
-- An episode leaves the queue when it is watched, also when it is marked by hand. The queue stays when Enten closes. At most 500.
-- Only anime. The reader (M10) can use the same table for chapters.
-
 ### 10. Pictures of the episodes, and previews on the seek bar
 
 - **On the Series page** each episode of an anime shows a picture out of its own video. One without a file, or whose video gave none, shows a piece of the series' art, as before.
@@ -1184,6 +1167,29 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
 
 **Done when:** (1) a new episode has its own picture a moment after it is filed; (2) with the blur on, an episode that was not begun is blurred, and one that was is not; (3) pointing at the bar shows the time and that moment; (4) both are off with their switch; (5) deleting the folder `images/frames` brings the pictures back after the next look.
 
+### 11. Language and quality badges and filters
+
+*Dual*, *Dub*, *Soft subs*, *Hardsubs*, *4K*, *1080p*, *720p*, *SD*, *HEVC*, *AV1*, *HDR* and *10-bit*, read from the files by the check of 2, never from their names.
+
+- On a card, up to three, the ones that tell releases apart first. *Quality and language* in the gear turns them off or on; new installations have them on. A library whose card choices were saved before has to turn them on once. *Detailed info* on the Series page has them all.
+- A series has a badge when more than half of its videos do.
+- *Files* is a drawer of the filter: language and subtitles, picture, and format of the video, with *with* and *without*, so a shelf of your own can use them. Only for anime.
+- *Dual*: Japanese and another language. *Dub*: no Japanese, and every track says its language. *Hardsubs* is a video without a subtitle track that is not a dub: they are in the picture, or there are none, and Enten cannot tell which.
+- An episode whose file does not play to its end says so under its picture.
+
+**Built 29 Dec 2026** (`library/media.rs`, `Library/parts/MarkChips.tsx`, `Library/parts/drawers/Tray.tsx`).
+
+### 12. Play queue
+
+What to watch tonight, one after the other, from any series. It is not *Plan to Watch*: that one is a list of series, this one of episodes.
+
+- **Into it:** *Play next* (before all the others) and *Add to queue* (at the end) with a right click on an episode; the queue button beside *Watch* in quick edit and in *A look inside*, for the next episode of a series; and *Next one to queue* in *Select*, for all that are picked. An episode that is still being downloaded can be in it.
+- **The queue** opens from its line at the top of the Library (`#/Library?queue=1`): how long it is and when it ends if you start now. Drag it into order, take one out, start any of them, or empty it. Every change has *Undo*.
+- **What plays next** is decided in one place, `Watch/utils/useNext.ts`: first the queue; then, in the series that plays, what has its place there (section 8) or the next episode; after an OVA the series it goes in goes on. The button *Next*, the keys, the media keys and auto-play follow it. What the user put in the queue is no gap, so auto-play does not stop for a missing episode before it. The *Episodes* panel of the player shows the queue on top.
+- With a player outside Enten, the note that an episode was watched offers the first of the queue.
+- An episode leaves the queue when it is watched, also when it is marked by hand. The queue stays when Enten closes. At most 500.
+- Only anime. The reader (M10) can use the same table for chapters.
+
 ## 7. Not in M08
 
 | What | Waits for |
@@ -1192,8 +1198,7 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
 | Reader | M10 |
 | Follow, rules, people's alerts | M09 |
 | Tracker status, favourites sync | M11 |
-| Auto-delete, *Free up space* (F21), History page, incognito | M13 |
+| History page, incognito. *Free up space* (F21) and cleanup rules are built here (§6.14) | M13 |
 | Collections that fill themselves by a rule, and the ones of trackers (rest of F39, F132, F140) | M21, M11 |
-| Mini-player (F165) | M18 |
 | `#/Favorites` with characters, studios, staff and music (rest of F157) | After M08; music needs F81 |
 | Hardlink / reflink filing (F61) | Post-MVP. Sharing no longer needs it |

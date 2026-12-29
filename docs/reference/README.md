@@ -43,6 +43,7 @@ These files are normative for a coding agent. The friendly docs in `docs/human/`
 | [ipc.md](ipc.md) | Tauri command and event names, shared types; which commands are registered today |
 | [settings.schema.json](settings.schema.json) | `settings.json` |
 | [schema-v15-player.sql](schema-v15-player.sql) | Built as migration `0023_player.sql` (M18): `series_prefs` again with Enten and the tracks, `skip_markers`, `opened_videos` |
+| [schema-v16-library-twelve.sql](schema-v16-library-twelve.sql) | Built as migrations `0026`–`0033` (M08, D-93): what is in each file, series parts, hidden categories, rewatches, placements, cleanup rules, the play queue, pictures out of the videos |
 | `0024_player_extras.sql` | No draft here: three columns each for `series_prefs` and `opened_videos` (F123, `player.md` §5) |
 | [schema-v1.sql](schema-v1.sql) | Built as migration `0001_init.sql` (small differences: sqlx owns the migrations table, some tables are `STRICT`; **the migration in `src-tauri/migrations/` is the source of truth**) |
 | [schema-v2-safety.sql](schema-v2-safety.sql) | Built as migration `0002_safety.sql` (small differences: sqlx owns the migrations table, some tables are `STRICT`; **the migration in `src-tauri/migrations/` is the source of truth**) |

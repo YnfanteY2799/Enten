@@ -19,7 +19,7 @@ Finished, safe downloads are filed into the library, show up in Library and Seri
 
 **Added 27 Dec 2026 (D-88):** the sixteen things of `library.md` §6.13, with categories, more folders, name templates and the watch order.
 
-**Out:** see `library.md` §7. In short: *watchable now* and streaming, reader, Follow and rules, trackers, auto-delete, collections that fill themselves by a rule, mini-player.
+**Out:** see `library.md` §7. In short: *watchable now* and streaming, reader, Follow and rules, trackers, collections that fill themselves by a rule.
 
 ## Tasks
 
@@ -33,6 +33,9 @@ Finished, safe downloads are filed into the library, show up in Library and Seri
 8. **What was waiting.** Home, Search, Plan, sidebar, qBittorrent matching, Tonight, then Continue frames. *(Built 26 Dec 2026: `library.md` §6.4.)*
 
 9. **Seven more things** (D-87, `library.md` §6.12): select several, *How long do you have?*, own covers, finish by a date, duplicates, lost files, sharing a whole series. *(Built 27 Dec 2026.)*
+
+10. **Sixteen more** (D-88, `library.md` §6.13). *(Built 29 Dec 2026.)*
+11. **Twelve more** (D-93, `library.md` §6.14): gaps, *Check files*, join and split, export and import, hidden categories, *Free up space*, watched again, places, cleanup rules, pictures from the videos, badges, play queue. *(Built 29 Dec 2026.)*
 
 ## Acceptance criteria
 
