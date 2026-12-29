@@ -22,6 +22,7 @@ use crate::library::{
 use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
 use crate::platform::{self, PlatformInfo};
+use crate::player::watch::{self, PlayerAction, WatchState, Watching};
 use crate::player::{self, Launched, PlayerFound, PlayerKind, Players};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::saved_searches::{self, SavedSearch};
@@ -1836,6 +1837,52 @@ pub async fn player_open(
 ) -> Result<Launched, IpcError> {
     lock.require_unlocked()?;
     players.open(&app, &db, file_id, start_s, player).await
+}
+
+/// Plays a file of the Library, or any video by its path, in Enten itself (M18).
+#[tauri::command]
+pub async fn player_start(
+    app: AppHandle,
+    db: State<'_, Db>,
+    watching: State<'_, Watching>,
+    lock: State<'_, LockService>,
+    file_id: Option<i64>,
+    path: Option<String>,
+    start_s: Option<f64>,
+) -> Result<WatchState, IpcError> {
+    lock.require_unlocked()?;
+    let target = match (file_id, path) {
+        (Some(id), None) => watch::Target::File(id),
+        (None, Some(path)) => watch::Target::Path(path.into()),
+        _ => return Err(IpcError::new("invalid_args", "one file, please")),
+    };
+    watching.start(&app, &db, target, start_s).await
+}
+
+#[tauri::command]
+pub fn player_state(
+    watching: State<'_, Watching>,
+    lock: State<'_, LockService>,
+) -> Result<Option<WatchState>, IpcError> {
+    lock.require_unlocked()?;
+    Ok(watching.state())
+}
+
+#[tauri::command]
+pub async fn player_do(
+    watching: State<'_, Watching>,
+    lock: State<'_, LockService>,
+    action: PlayerAction,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    watching.act(action).await
+}
+
+/// Allowed while locked: it only closes something.
+#[tauri::command]
+pub async fn player_stop(watching: State<'_, Watching>) -> Result<(), IpcError> {
+    watching.stop().await;
+    Ok(())
 }
 
 /// F124 *Open with*: the player for one series.

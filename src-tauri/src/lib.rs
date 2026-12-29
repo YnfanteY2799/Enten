@@ -211,6 +211,10 @@ pub fn run() {
             commands::progress_set,
             commands::player_detect,
             commands::player_open,
+            commands::player_start,
+            commands::player_state,
+            commands::player_do,
+            commands::player_stop,
             commands::series_set_player,
             commands::units_mark_upto,
             commands::units_set_done,
@@ -319,6 +323,7 @@ pub fn run() {
                 drop_paths::listen(&window);
             }
             app.manage(player::Players::default());
+            app.manage(player::watch::Watching::default());
             // These finish what the last run left in the Safety Check, and filing asks the state above for the
             // folders and the series.
             torrent_engine.start_stats_loop(app.handle().clone(), db.clone());
