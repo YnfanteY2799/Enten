@@ -21,21 +21,26 @@ export function proposed({ files, keep, keepBoth }: Duplicate, spared: boolean):
 	return new Set(files.filter((file) => file.id !== keep && !isInUse(file)).map(({ id }) => id));
 }
 
-/** The files of an episode that go to the bin. Never all of them, also when the list changed since they were marked. */
+/** How many of the files can go: one has to stay, unless a volume has the chapter. */
+function mostToGo({ files, within }: Duplicate): number {
+	return within === null ? files.length - 1 : files.length;
+}
+
+/** The files of an episode that go to the bin. Never all there is of it, also when the list changed since they were marked. */
 export function markedOf(unit: Duplicate, marks: Marks, spared: boolean): ReadonlySet<number> {
 	const own = marks.get(unit.unitId);
 	if (unit.keepBoth || !own) return proposed(unit, spared);
 	const there = unit.files.filter(({ id }) => own.has(id));
-	return there.length < unit.files.length ? new Set(there.map(({ id }) => id)) : proposed(unit, spared);
+	return there.length <= mostToGo(unit) ? new Set(there.map(({ id }) => id)) : proposed(unit, spared);
 }
 
 /** Marks a file, or takes the mark away. When it was the last one that stays, the best of the others stays instead. */
-export function toggleMark({ files }: Duplicate, marked: ReadonlySet<number>, fileId: number): ReadonlySet<number> {
+export function toggleMark(unit: Duplicate, marked: ReadonlySet<number>, fileId: number): ReadonlySet<number> {
 	const next = new Set(marked);
 	if (next.delete(fileId)) return next;
 	next.add(fileId);
-	const instead = files.find(({ id }) => id !== fileId);
-	if (next.size === files.length && instead) next.delete(instead.id);
+	const instead = unit.files.find(({ id }) => id !== fileId);
+	if (next.size > mostToGo(unit) && instead) next.delete(instead.id);
 	return next;
 }
 

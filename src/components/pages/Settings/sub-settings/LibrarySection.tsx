@@ -1,6 +1,7 @@
 import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
 import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 import FoldersGroup from "../parts/library/FoldersGroup.tsx";
+import MangaFilesGroup from "../parts/library/MangaFilesGroup.tsx";
 import InfoFilesRow from "../parts/library/InfoFilesRow.tsx";
 import NamesGroup from "../parts/library/NamesGroup.tsx";
 import RebuildRow from "../parts/library/RebuildRow.tsx";
@@ -14,7 +15,7 @@ import type { ReactNode } from "react";
 type LibrarySectionProps = { title: string; mark: string };
 
 /**
- * Settings → Library (D-88): where the files are, how they are called, what Enten writes beside them, and reading them all again. How the shelf looks stays under Appearance.
+ * Settings → Library (D-88): where the files are, how they are called, how manga is kept, what Enten writes beside them, and reading them all again. How the shelf looks stays under Appearance.
  *
  * @example
  * ```tsx
@@ -30,6 +31,7 @@ export default function LibrarySection({ title, mark }: LibrarySectionProps): Re
 		<SettingSection title={title} mark={mark}>
 			<FoldersGroup key={mode} mode={mode} />
 			<NamesGroup key={`names-${mode}`} mode={mode} />
+			{mode === "manga" && <MangaFilesGroup />}
 			<SettingGroupTitle>{t("settings.info.group")}</SettingGroupTitle>
 			<InfoFilesRow />
 			<SettingGroupTitle>{t("settings.rebuild.group")}</SettingGroupTitle>

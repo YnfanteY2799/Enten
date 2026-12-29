@@ -185,6 +185,10 @@ export type LibraryPrefs = {
 	unwatchedBadge: boolean;
 	/** D-88: `.enten/series.json` in the folder of each series. Of both modes. */
 	seriesFile: boolean;
+	/** A chapter that arrives as images is filed as one CBZ. */
+	packCbz: boolean;
+	/** Loose chapters that a new volume has inside go to the recycle bin. */
+	preferVolumes: boolean;
 	names: LibraryNames;
 };
 
@@ -261,6 +265,8 @@ const SLICE_DEFAULTS: SliceMap = {
 		shelves: [],
 		unwatchedBadge: true,
 		seriesFile: true,
+		packCbz: false,
+		preferVolumes: false,
 		names: NAMES,
 	},
 	home: { design: { anime: "original", manga: "original" }, continueFrames: true, tonight: true },

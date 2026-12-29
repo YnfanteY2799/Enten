@@ -127,18 +127,20 @@ export type LibraryFile = {
 /** A file of an episode that is here more than once. `shared`: now, or when sharing was paused. */
 export type DuplicateFile = LibraryFile & { shared: boolean };
 
-/** An episode, a chapter or a volume with more than one file (F40). */
+/** An episode, a chapter or a volume with more than one file (F40), or a chapter that a volume has too. */
 export type Duplicate = {
 	seriesId: number;
 	unitId: number;
 	kind: UnitKind;
 	number: number;
-	/** The file it proposes to keep. */
+	/** The file it proposes to keep. For a chapter that a volume has, that volume: it is not one of `files`. */
 	keep: number;
 	/** The user said that all of them stay. */
 	keepBoth: boolean;
 	/** The best first. */
 	files: Array<DuplicateFile>;
+	/** The volume that has this chapter inside. */
+	within: number | null;
 };
 
 /** A file that is not where it was (F60). `from`: the download that brought it, or a release that has to be found. */
@@ -297,6 +299,13 @@ export type JobSpot = { series: string; kind: UnitKind | null; number: number | 
 
 /** `moved`: of another series or episode now. `kept`: nothing said their series again, so they have the one they had. */
 export type JobFound = { files: number; series: number; moved: number; unsorted: number; kept: number };
+
+/** `enten:library-changed`. `binned`: a volume that arrived, and how many loose chapters it took the place of. */
+export type LibraryChanged = {
+	mode: Mode;
+	seriesIds: Array<number>;
+	binned?: { seriesId: number; title: string; volume: number; chapters: number };
+};
 
 /** Everything the library answers is under this key, by mode. `enten:library-changed` makes it stale. */
 export const LIBRARY_KEY = "library";

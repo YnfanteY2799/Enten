@@ -72,26 +72,31 @@ function DuplicateGroup({ series: { item, units }, marks, spared, busy, onToggle
 			</div>
 			<ul className="m-0 mt-2 list-none p-0">
 				{units.map((unit) => {
-					const { unitId, files, keepBoth } = unit;
+					const { unitId, files, keepBoth, within } = unit;
+					// The volume is one more.
+					const count = files.length + (within === null ? 0 : 1);
 					const name = unitName(unit, t);
 					const marked = markedOf(unit, marks, spared);
 					return (
 						<li key={unitId} data-duplicate={unitId} className="flex items-start gap-2 py-1.5 max-sm:flex-col max-sm:gap-0">
 							<div className="flex w-26 shrink-0 flex-col items-start gap-0.5 px-1 pt-2 max-sm:w-full max-sm:flex-row max-sm:items-baseline max-sm:gap-3">
 								<b className="font-heading text-[15px] tabular-nums">{name}</b>
+								{within !== null && (
+									<span className="text-[12.5px] text-pretty text-muted-foreground tabular-nums">{t("library.duplicates.within", { volume: within })}</span>
+								)}
 								<button
 									type="button"
 									disabled={busy}
 									data-keep-both={keepBoth}
 									onClick={(): void => void onKeep(unit, !keepBoth)}
 									aria-label={t(keepBoth ? "library.duplicates.again.label" : "library.duplicates.keep.label", {
-										count: files.length,
+										count,
 										unit: name,
 										name: title,
 									})}
 									className={LINK}
 								>
-									{t(keepBoth ? "library.duplicates.again" : "library.duplicates.keep", { count: files.length })}
+									{t(keepBoth ? "library.duplicates.again" : "library.duplicates.keep", { count })}
 								</button>
 							</div>
 							<ul className="m-0 min-w-0 flex-1 list-none p-0 max-sm:w-full">
