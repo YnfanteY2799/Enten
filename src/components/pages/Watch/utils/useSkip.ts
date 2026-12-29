@@ -16,14 +16,15 @@ function nameOf({ type, startS }: SkipMark): string {
 
 /**
  * The part that plays now and can be skipped (F42). With `player.skip.mode` on *auto* it is skipped by itself, with an Undo.
+ * `leaveEnding`: the next episode starts there, so the ending is not skipped too.
  *
  * @example
  * ```tsx
- * const { mark, skip } = useSkip(watch);
+ * const { mark, skip } = useSkip(watch, takesEnding);
  * {mark && <button type="button" onClick={skip}>Skip opening</button>}
  * ```
  */
-export default function useSkip({ state, position, seek }: Watch): { mark: SkipMark | null; skip: () => void } {
+export default function useSkip({ state, position, seek }: Watch, leaveEnding = false): { mark: SkipMark | null; skip: () => void } {
 	// Refs
 	/** Brought back with Undo: watched this time. */
 	const wanted = useRef<Set<string>>(new Set());
@@ -47,7 +48,10 @@ export default function useSkip({ state, position, seek }: Watch): { mark: SkipM
 
 	// Dependant Hooks
 	useMotionValueEvent(position, "change", (now) => {
-		const here = prefs.mode === "off" ? undefined : marks.find(({ type, startS, endS }) => prefs.types.includes(type) && now >= startS && now < endS - WORTH_S);
+		const here =
+			prefs.mode === "off"
+				? undefined
+				: marks.find(({ type, startS, endS }) => !(leaveEnding && type === "ed") && prefs.types.includes(type) && now >= startS && now < endS - WORTH_S);
 		if (!here) {
 			if (mark) setMark(null);
 			return;
