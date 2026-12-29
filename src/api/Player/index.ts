@@ -57,6 +57,9 @@ export type MarkType = "op" | "ed" | "recap";
 /** Where the opening, the ending or the recap is, in seconds. */
 export type SkipMark = { type: MarkType; startS: number; endS: number; origin: "chapters" | "user" };
 
+/** `title` is empty when it has none. */
+export type Chapter = { title: string; startS: number };
+
 export type WatchTrack = { id: number; kind: "audio" | "subs"; lang: string | null; title: string | null; selected: boolean };
 
 /** What Enten's own player shows and plays (`docs/reference/player.md` §4). */
@@ -72,8 +75,13 @@ export type WatchState = {
 	volume: number;
 	muted: boolean;
 	speed: number;
+	/** In milliseconds. More: later than the picture. */
+	delays: { audio: number; subs: number };
+	/** The part that plays again and again. With only A, B is still to come. */
+	loop: { fromS: number | null; toS: number | null };
 	tracks: Array<WatchTrack>;
 	marks: Array<SkipMark>;
+	chapters: Array<Chapter>;
 	anime4k: Anime4kPreset;
 	video: { width: number; height: number; codec: string; hardware: boolean; hdr: boolean } | null;
 	/** `device` is empty for the usual one. `untouched`: the receiver decodes it. */
@@ -92,7 +100,12 @@ export type PlayerAction =
 	| { do: "seek"; toS: number }
 	| { do: "volume"; percent: number }
 	| { do: "mute"; on: boolean }
-	| { do: "speed"; rate: number }
+	/** `once`: only for now, as while a key is held. Otherwise the series keeps it. */
+	| { do: "speed"; rate: number; once?: boolean }
+	| { do: "delay"; of: "audio" | "subs"; ms: number }
+	| { do: "frame"; forward: boolean }
+	/** Without both ends it goes on as usual. */
+	| { do: "loop"; fromS: number | null; toS: number | null }
 	| { do: "audio" | "subs"; track: number | null }
 	| { do: "device"; id: string };
 
@@ -114,6 +127,11 @@ export function playerDo(action: PlayerAction): Promise<null> {
 /** Settles once the position is written. */
 export function playerStop(): Promise<null> {
 	return invoke<null>("player_stop");
+}
+
+/** Picture in picture: Enten's window becomes small and stays over the others. `playerStop` puts it back too. */
+export function playerPip(on: boolean): Promise<null> {
+	return invoke<null>("player_pip", { on });
 }
 
 export const audioDevicesOptions = queryOptions({
