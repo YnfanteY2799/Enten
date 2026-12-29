@@ -173,6 +173,13 @@ impl Mpv {
         let closed = [
             ("config", "no"),
             ("load-scripts", "no"),
+            // Its built-in ones are not part of that.
+            ("load-stats-overlay", "no"),
+            ("load-console", "no"),
+            ("load-select", "no"),
+            ("load-positioning", "no"),
+            ("load-commands", "no"),
+            ("drag-and-drop", "no"),
             ("ytdl", "no"),
             ("osc", "no"),
             ("terminal", "no"),
