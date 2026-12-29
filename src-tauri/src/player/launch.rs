@@ -32,7 +32,8 @@ pub(super) fn start(launch: &Launch<'_>) -> Result<(Child, Control), IpcError> {
         PlayerKind::Vlc => Control::vlc(free_port()?, secret(), launch.dir).map_err(failed)?,
         PlayerKind::Mpv | PlayerKind::Iina => Control::mpv(control::mpv_address(&secret())),
         PlayerKind::MpcHc => Control::mpc().map_err(failed)?,
-        PlayerKind::Potplayer | PlayerKind::Custom => Control::None,
+        // Enten itself is no program, and never comes here.
+        PlayerKind::Potplayer | PlayerKind::Custom | PlayerKind::Enten => Control::None,
     };
     let mut command = Command::new(launch.program);
     command

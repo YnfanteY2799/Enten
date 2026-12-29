@@ -38,6 +38,8 @@ use crate::settings::{Mode, Settings, SettingsStore};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum PlayerKind {
+    /// The one in Enten (M18).
+    Enten,
     Mpv,
     Vlc,
     MpcHc,
@@ -50,6 +52,7 @@ impl PlayerKind {
     /// The text in the database, in `settings.json` and over IPC.
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Enten => "enten",
             Self::Mpv => "mpv",
             Self::Vlc => "vlc",
             Self::MpcHc => "mpc-hc",
@@ -61,6 +64,7 @@ impl PlayerKind {
 
     fn from_label(label: &str) -> Option<Self> {
         [
+            Self::Enten,
             Self::Mpv,
             Self::Vlc,
             Self::MpcHc,
