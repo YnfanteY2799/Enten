@@ -192,7 +192,7 @@ async fn execute(app: &AppHandle, action: WhenDoneAction, once: bool) {
     match action {
         WhenDoneAction::None => {}
         WhenDoneAction::Quit => {
-            app.exit(0);
+            super::quit(app).await;
         }
         WhenDoneAction::Sleep => run_sleep(),
         WhenDoneAction::Shutdown => run_shutdown(),

@@ -259,6 +259,10 @@ impl Watching {
         });
     }
 
+    pub fn is_playing(&self) -> bool {
+        self.current().is_some()
+    }
+
     fn current(&self) -> Option<Arc<Session>> {
         self.0.now.lock().clone()
     }
@@ -274,6 +278,13 @@ impl Watching {
             && let (Ok(width), Ok(height)) = (width.try_into(), height.try_into())
         {
             session.surface.fit(width, height);
+        }
+    }
+
+    /// The window goes to the tray.
+    pub fn pause(&self) {
+        if let Some(session) = self.current() {
+            let _ = session.mpv.set("pause", "yes");
         }
     }
 

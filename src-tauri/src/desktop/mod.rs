@@ -212,6 +212,16 @@ pub fn apply_settings_side_effects(app: &AppHandle, settings: &crate::settings::
     media_session::sync_enabled(app, media_on);
 }
 
+/// Closes what plays, then Enten.
+pub async fn quit(app: &AppHandle) {
+    if let Some(watching) = app.try_state::<crate::player::watch::Watching>() {
+        let stopped = watching.stop();
+        // Never held up by a player that hangs.
+        let _ = tokio::time::timeout(std::time::Duration::from_secs(4), stopped).await;
+    }
+    app.exit(0);
+}
+
 /// CloseRequested: hide to tray when enabled, else let the window close (quit).
 pub fn handle_window_event(window: &Window, event: &WindowEvent) {
     let WindowEvent::CloseRequested { api, .. } = event else {
@@ -222,12 +232,20 @@ pub fn handle_window_event(window: &Window, event: &WindowEvent) {
         .try_state::<DesktopService>()
         .is_some_and(|s| s.tray_active());
     if !tray_ok {
+        // The video closes before the window it is in, and where it was is written down.
+        if app
+            .try_state::<crate::player::watch::Watching>()
+            .is_some_and(|watching| watching.is_playing())
+        {
+            api.prevent_close();
+            tauri::async_runtime::spawn(async move { quit(&app).await });
+        }
         return;
     }
     api.prevent_close();
     tauri::async_runtime::spawn(async move {
         let Ok(settings) = app.state::<SettingsStore>().get().await else {
-            app.exit(0);
+            quit(&app).await;
             return;
         };
         let desktop = &settings.desktop;
@@ -235,7 +253,7 @@ pub fn handle_window_event(window: &Window, event: &WindowEvent) {
             .try_state::<DesktopService>()
             .is_some_and(|s| s.tray_active());
         if !(desktop.tray && desktop.close_to_tray && still_ok) {
-            app.exit(0);
+            quit(&app).await;
             return;
         }
         hide_to_tray(&app, desktop.tray_first_close).await;
@@ -396,7 +414,8 @@ fn on_menu(app: &AppHandle, id: &str) {
     match id {
         "open" => show_main(app),
         "quit" => {
-            app.exit(0);
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move { quit(&app).await });
         }
         "pause_all" => {
             let app = app.clone();
@@ -462,6 +481,9 @@ fn sync_when_checks(inner: &DesktopInner, action: WhenDoneAction) {
 }
 
 async fn hide_to_tray(app: &AppHandle, first_close: bool) {
+    if let Some(watching) = app.try_state::<crate::player::watch::Watching>() {
+        watching.pause();
+    }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.hide();
     }
