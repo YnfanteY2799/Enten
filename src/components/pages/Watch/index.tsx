@@ -22,7 +22,7 @@ import useWatch, { type WatchTarget } from "./utils/useWatch.ts";
 import { around, playable, type Playable } from "./utils/episodes.ts";
 import useHold from "./utils/useHold.ts";
 import useWatchKeys from "./utils/useWatchKeys.ts";
-import { chapterBeside, delayText, speedAfter } from "./utils/words.ts";
+import { DIALOGUE, chapterBeside, delayText, speedAfter } from "./utils/words.ts";
 import useSkip from "./utils/useSkip.ts";
 
 import Anime4kPanel from "./parts/panels/Anime4kPanel.tsx";
@@ -146,6 +146,13 @@ export default function WatchPage(): ReactNode {
 	function setDialogue(level: Dialogue): void {
 		act({ do: "dialogue", level });
 		saveSlice("player", { dialogue: level });
+	}
+
+	function nextDialogue(): void {
+		if (!state || state.sound.untouched) return;
+		const level = DIALOGUE[(DIALOGUE.indexOf(state.sound.dialogue) + 1) % DIALOGUE.length] ?? "off";
+		setDialogue(level);
+		showToast({ key: "watch-value", tone: "info", seconds: 2, text: t("watch.dialogue.now", { level: t(`watch.dialogue.${level}`) }) });
 	}
 
 	function changeSpeed(faster: boolean): void {
@@ -301,6 +308,7 @@ export default function WatchPage(): ReactNode {
 		jump,
 		louder,
 		mute: () => state && act({ do: "mute", on: !state.muted }),
+		voices: nextDialogue,
 		subtitles,
 		fullscreen: () => void setFull(!fullscreen),
 		next: () => next && openUnit(next),
