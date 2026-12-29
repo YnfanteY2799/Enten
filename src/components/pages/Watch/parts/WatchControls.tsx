@@ -1,0 +1,118 @@
+import { clockText } from "@/components/session/utils/players.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import RoundButton, { RING } from "./RoundButton.tsx";
+import { m, useTransform } from "motion/react";
+import SeekBar from "./SeekBar.tsx";
+import {
+	ArrowClockwiseIcon,
+	ArrowCounterClockwiseIcon,
+	ArrowSquareOutIcon,
+	ClosedCaptioningIcon,
+	CornersInIcon,
+	CornersOutIcon,
+	InfoIcon,
+	MagicWandIcon,
+	PauseIcon,
+	PlayIcon,
+	QueueIcon,
+	ShieldCheckIcon,
+	SkipForwardIcon,
+	SpeakerHighIcon,
+	SpeakerXIcon,
+	type Icon,
+} from "@phosphor-icons/react";
+
+import type { WatchState } from "@/api/Player/index.ts";
+import type { MotionValue } from "motion/react";
+import type { ReactNode } from "react";
+
+export type PanelId = "episodes" | "subs" | "sound" | "anime4k" | "elsewhere" | "safety" | "info";
+
+/** In the order of RC-19. *Sound* opens from the volume. */
+const TOOLS: ReadonlyArray<[PanelId, Icon]> = [
+	["episodes", QueueIcon],
+	["subs", ClosedCaptioningIcon],
+	["anime4k", MagicWandIcon],
+	["elsewhere", ArrowSquareOutIcon],
+	["safety", ShieldCheckIcon],
+	["info", InfoIcon],
+];
+
+type WatchControlsProps = {
+	state: WatchState;
+	position: MotionValue<number>;
+	panel: PanelId | null;
+	/** `null`: there is no next one here. */
+	onNext: (() => void) | null;
+	fullscreen: boolean;
+	onSeek: (toS: number) => void;
+	onJump: (by: number) => void;
+	onToggle: () => void;
+	onPanel: (panel: PanelId) => void;
+	onFullscreen: () => void;
+};
+
+/**
+ * The bottom of the Watch page: the seek bar and the buttons.
+ *
+ * @example
+ * ```tsx
+ * <WatchControls state={state} position={position} panel={null} fullscreen={false} onNext={next} onSeek={seek} onJump={jump} onToggle={toggle} onPanel={open} onFullscreen={full} />
+ * ```
+ */
+export default function WatchControls(props: WatchControlsProps): ReactNode {
+	// Props
+	const { state, position, panel, onNext, fullscreen, onSeek, onJump, onToggle, onPanel, onFullscreen } = props;
+	const { paused, durationS, volume, muted, marks, seriesId, fileId } = state;
+
+	// Hooks
+	const t = useT();
+	const clock = useTransform(position, (now) => clockText(now));
+
+	// Constants
+	const silent = muted || volume === 0;
+	const tools = TOOLS.filter(([id]) => (id === "episodes" ? seriesId !== null : id === "elsewhere" ? fileId !== null : true));
+
+	return (
+		<div className="px-6 pt-10 pb-5">
+			{durationS !== null && durationS > 0 && <SeekBar position={position} durationS={durationS} marks={marks} onSeek={onSeek} />}
+			<div className="flex items-center gap-1">
+				<button
+					type="button"
+					onClick={onToggle}
+					title={t(paused ? "watch.play" : "watch.pause")}
+					aria-label={t(paused ? "watch.play" : "watch.pause")}
+					className={`${RING} me-1 grid size-11 shrink-0 place-items-center rounded-full bg-white text-black`}
+				>
+					{paused ? <PlayIcon aria-hidden weight="fill" className="size-5" /> : <PauseIcon aria-hidden weight="fill" className="size-5" />}
+				</button>
+				<RoundButton icon={ArrowCounterClockwiseIcon} label={t("watch.jump.back")} onClick={(): void => onJump(-10)} />
+				<RoundButton icon={ArrowClockwiseIcon} label={t("watch.jump.on")} onClick={(): void => onJump(10)} />
+				{durationS !== null && (
+					<span className="ms-1 font-mono text-[13px] whitespace-nowrap tabular-nums">
+						<m.span>{clock}</m.span> / {clockText(durationS)}
+					</span>
+				)}
+				<button
+					type="button"
+					data-tool="sound"
+					aria-pressed={panel === "sound"}
+					onClick={(): void => onPanel("sound")}
+					aria-label={t("watch.sound.open", { percent: silent ? 0 : Math.round(volume) })}
+					className={`${RING} ms-2 inline-flex h-10 items-center gap-1.5 rounded-full px-2.5 hover:bg-white/15 ${panel === "sound" ? "bg-white/20" : ""}`}
+				>
+					{silent ? <SpeakerXIcon aria-hidden className="size-5" /> : <SpeakerHighIcon aria-hidden className="size-5" />}
+					<span aria-hidden className="font-mono text-[12.5px] tabular-nums">
+						{muted ? 0 : Math.round(volume)}%
+					</span>
+				</button>
+				<span className="flex-1" />
+				{tools.map(([id, icon]) => (
+					<RoundButton key={id} icon={icon} label={t(`watch.panel.${id}`)} pressed={panel === id} onClick={(): void => onPanel(id)} />
+				))}
+				{seriesId !== null && <RoundButton icon={SkipForwardIcon} label={t("watch.next")} disabled={onNext === null} onClick={(): void => onNext?.()} />}
+				<RoundButton icon={fullscreen ? CornersInIcon : CornersOutIcon} label={t(fullscreen ? "watch.window" : "watch.fullscreen")} onClick={onFullscreen} />
+			</div>
+		</div>
+	);
+}
