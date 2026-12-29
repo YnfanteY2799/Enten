@@ -20,7 +20,7 @@ import type { ReactNode } from "react";
 const FILE = "{file}";
 
 /**
- * Settings → Playback → Watching (F20, F124, F160): the program episodes open in, when one counts as watched, and the pictures of where they
+ * Settings → Playback → Watching (F20, F37, F124, F160): the program episodes open in, or Enten itself, when one counts as watched, and the pictures of where they
  * were left.
  *
  * @example
@@ -37,7 +37,9 @@ export default function ExternalPlayerGroup(): ReactNode {
 	const { data: found } = useQuery({ ...playerDetectOptions, enabled: isTauriRuntime() });
 
 	// Constants
-	const { kind, path, args } = external;
+	const { args } = external;
+	const kind = player.builtin ? "enten" : external.kind;
+	const path = player.builtin ? "" : external.path;
 	const listed = (found ?? []).map((one) => ({ value: one.kind as PlayerKind | "none" | "other", label: one.name }));
 	const mine =
 		kind !== "none" && !listed.some(({ value }) => value === kind)
@@ -49,13 +51,16 @@ export default function ExternalPlayerGroup(): ReactNode {
 		...mine,
 		{ value: "other" as const, label: t("settings.playback.player.other") },
 	];
-	const hint = kind === "none" ? "settings.playback.player.hint.none" : tellsPosition(kind) ? "player.follows" : "player.blind";
+	const hint =
+		kind === "none" ? "settings.playback.player.hint.none" : kind === "enten" ? "player.enten" : tellsPosition(kind) ? "player.follows" : "player.blind";
 
 	// Functions
 	async function choose(): Promise<void> {
 		try {
 			const program = await chooseProgram(t);
-			if (program) patch(program);
+			if (!program) return;
+			patchPlayer({ builtin: false });
+			patch(program);
 		} catch (cause) {
 			showToast({ key: "player", tone: "error", text: ipcMessage(cause, t("undo.failed")) });
 		}
@@ -72,7 +77,10 @@ export default function ExternalPlayerGroup(): ReactNode {
 					ariaLabel={t("settings.playback.player")}
 					onChange={(next: PlayerKind | "none" | "other"): void => {
 						if (next === "other") void choose();
-						else patch({ kind: next, path: "" });
+						else {
+							patchPlayer({ builtin: next === "enten" });
+							if (next !== "enten") patch({ kind: next, path: "" });
+						}
 					}}
 				/>
 			</SettingRow>

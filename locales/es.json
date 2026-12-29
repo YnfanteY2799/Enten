@@ -1511,7 +1511,7 @@
 	"settings.playback.watchedAt": "Contar como visto al",
 	"settings.playback.watchedAt.hint": "O cuando empieza el ending, si el archivo dice dónde está.",
 	"settings.playback.frames": "Guardar una imagen de donde paraste",
-	"settings.playback.frames.hint": "Con VLC y mpv. Se queda en este equipo y se borra cuando terminas el episodio.",
+	"settings.playback.frames.hint": "Con Enten, VLC y mpv. Se queda en este equipo y se borra cuando terminas el episodio.",
 	"settings.playback.tonight": "Sugerir algo para esta noche",
 	"settings.playback.tonight.hint": "Debajo de Continuar en Inicio: algo de este equipo que cabe en el tiempo que tienes.",
 	"settings.playback.group.mediaKeys": "Teclas multimedia y controles del sistema",

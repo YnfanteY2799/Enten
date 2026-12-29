@@ -1511,7 +1511,7 @@
 	"settings.playback.watchedAt": "Count as watched at",
 	"settings.playback.watchedAt.hint": "Or when the ending starts, if the file says where that is.",
 	"settings.playback.frames": "Keep a picture of where you stopped",
-	"settings.playback.frames.hint": "With VLC and mpv. It stays on this computer and is deleted once you finish the episode.",
+	"settings.playback.frames.hint": "With Enten, VLC and mpv. It stays on this computer and is deleted once you finish the episode.",
 	"settings.playback.tonight": "Suggest something for tonight",
 	"settings.playback.tonight.hint": "Under Continue on Home: one thing on this computer that fits the time you have.",
 	"settings.playback.group.mediaKeys": "Media keys & system controls",
