@@ -5,6 +5,7 @@ import { useRef, type ReactNode } from "react";
 import { MARK_SHORT } from "../utils/words.ts";
 import SeekPreview from "./SeekPreview.tsx";
 
+import type { Part } from "../utils/useCapture.ts";
 import type { Chapter, SkipMark, WatchState } from "@/api/Player/index.ts";
 
 type SeekBarProps = {
@@ -16,6 +17,8 @@ type SeekBarProps = {
 	chapters: ReadonlyArray<Chapter>;
 	/** The part that plays again and again. */
 	loop: WatchState["loop"];
+	/** The part that is marked for a clip. */
+	part: Part;
 	onSeek: (toS: number) => void;
 };
 
@@ -26,10 +29,10 @@ type SeekBarProps = {
  *
  * @example
  * ```tsx
- * <SeekBar position={position} durationS={1440} fileId={12} marks={marks} chapters={chapters} loop={loop} onSeek={seek} />
+ * <SeekBar position={position} durationS={1440} fileId={12} marks={marks} chapters={chapters} loop={loop} part={part} onSeek={seek} />
  * ```
  */
-export default function SeekBar({ position, durationS, fileId, marks, chapters, loop, onSeek }: SeekBarProps): ReactNode {
+export default function SeekBar({ position, durationS, fileId, marks, chapters, loop, part: taken, onSeek }: SeekBarProps): ReactNode {
 	// Refs
 	const inputRef = useRef<HTMLInputElement>(null);
 
@@ -84,6 +87,17 @@ export default function SeekBar({ position, durationS, fileId, marks, chapters, 
 					aria-hidden
 					style={{ left: `${String((loop.fromS / durationS) * 100)}%`, width: `${String((((loop.toS ?? loop.fromS) - loop.fromS) / durationS) * 100)}%` }}
 					className="absolute top-1/2 h-4 min-w-0.5 -translate-y-1/2 border-x-2 border-white bg-white/25"
+				/>
+			)}
+			{(taken.fromS !== null || taken.toS !== null) && (
+				<div
+					data-part
+					aria-hidden
+					style={{
+						left: `${String(((taken.fromS ?? taken.toS ?? 0) / durationS) * 100)}%`,
+						width: `${String((((taken.toS ?? taken.fromS ?? 0) - (taken.fromS ?? taken.toS ?? 0)) / durationS) * 100)}%`,
+					}}
+					className="absolute top-1/2 h-4 min-w-0.5 -translate-y-1/2 border-x-2 border-sky-300 bg-sky-300/30"
 				/>
 			)}
 			<m.div
