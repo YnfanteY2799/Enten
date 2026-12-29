@@ -201,6 +201,33 @@ pub enum Target {
 #[derive(Clone, Default)]
 pub struct Watching(Arc<Inner>);
 
+/// A part of the window, in its own pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Place {
+    x: i32,
+    y: i32,
+    width: i32,
+    height: i32,
+}
+
+impl Place {
+    fn whole(width: i32, height: i32) -> Self {
+        Self {
+            x: 0,
+            y: 0,
+            width,
+            height,
+        }
+    }
+
+    /// Small enough to be a mistake, or larger than any screen.
+    fn is_sane(self) -> bool {
+        let side = 16..=16_384;
+        side.contains(&self.width) && side.contains(&self.height)
+    }
+}
+
 #[derive(Default)]
 struct Inner {
     /// Starting and stopping take turns.
@@ -208,6 +235,8 @@ struct Inner {
     now: Mutex<Option<Arc<Session>>>,
     /// The video Windows started Enten with, until the page asks.
     waiting: Mutex<Option<String>>,
+    /// Where the mini-player is (F165). `None`: the video has the whole window.
+    place: Mutex<Option<Place>>,
     /// How the window was before picture in picture.
     pip: tokio::sync::Mutex<Option<pip::Before>>,
 }
@@ -482,12 +511,25 @@ impl Watching {
             .ok_or_else(|| IpcError::new("not_playing", "nothing plays"))
     }
 
-    /// The main window has a new size. On the main thread.
+    /// The mini-player is there, or the video has the whole window again. The next video starts in the same place.
+    pub async fn place(&self, app: &AppHandle, part: Option<Place>) -> Result<(), IpcError> {
+        if part.is_some_and(|part| !part.is_sane()) {
+            return Err(IpcError::new("invalid_args", "no place for a video"));
+        }
+        *self.0.place.lock() = part;
+        if let Some(session) = self.current() {
+            session.surface.place(app, part).await;
+        }
+        Ok(())
+    }
+
+    /// The main window has a new size. On the main thread. The mini-player is moved by the page.
     pub fn resized(&self, width: u32, height: u32) {
-        if let Some(session) = self.current()
+        if self.0.place.lock().is_none()
+            && let Some(session) = self.current()
             && let (Ok(width), Ok(height)) = (width.try_into(), height.try_into())
         {
-            session.surface.fit(width, height);
+            session.surface.fit(Place::whole(width, height));
         }
     }
 
@@ -542,6 +584,10 @@ impl Watching {
             .unwrap_or(left_at);
 
         let surface = Surface::open(app).await?;
+        let place = *self.0.place.lock();
+        if place.is_some() {
+            surface.place(app, place).await;
+        }
         let mut options = options(&settings);
         options.extend([
             ("wid", surface.number().to_string()),
@@ -686,6 +732,7 @@ impl Watching {
     pub async fn stop(&self, app: &AppHandle) {
         let _turn = self.0.turn.lock().await;
         self.finish().await;
+        *self.0.place.lock() = None;
         self.whole(app).await;
     }
 

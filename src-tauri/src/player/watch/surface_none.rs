@@ -2,6 +2,7 @@
 
 use tauri::AppHandle;
 
+use super::Place;
 use crate::error::IpcError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -19,7 +20,9 @@ impl Surface {
         0
     }
 
-    pub fn fit(self, _width: i32, _height: i32) {}
+    pub fn fit(self, _place: Place) {}
+
+    pub async fn place(self, _app: &AppHandle, _part: Option<Place>) {}
 
     pub async fn show(self, _app: &AppHandle, _on: bool) {}
 

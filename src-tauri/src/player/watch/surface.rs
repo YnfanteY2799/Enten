@@ -10,7 +10,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
     SetWindowPos, ShowWindow, WS_CHILD, WS_CLIPCHILDREN, WS_VISIBLE,
 };
 
-use super::on_window;
+use super::{Place, on_window};
 use crate::error::IpcError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,7 +59,7 @@ impl Surface {
                 return Err(failed(std::io::Error::last_os_error()));
             }
             let surface = Self(child as isize);
-            surface.fit(width, height);
+            surface.fit(Place::whole(width, height));
             if let Err(e) = window.set_background_color(Some(Color(0, 0, 0, 0))) {
                 surface.destroy();
                 return Err(failed(e));
@@ -73,17 +73,29 @@ impl Surface {
         self.0
     }
 
+    /// Where in the window the video is: a part of it for the mini-player (F165), all of it without one.
+    pub async fn place(self, app: &AppHandle, part: Option<Place>) {
+        let _ = on_window(app, move |window| {
+            let whole = || {
+                let (width, height) = window.hwnd().map_or((0, 0), |hwnd| size(hwnd.0 as HWND));
+                Place::whole(width, height)
+            };
+            self.fit(part.unwrap_or_else(whole));
+        })
+        .await;
+    }
+
     /// On the main thread.
-    pub fn fit(self, width: i32, height: i32) {
+    pub fn fit(self, place: Place) {
         // SAFETY: at worst the window is gone, and nothing happens.
         unsafe {
             SetWindowPos(
                 self.0 as HWND,
                 HWND_BOTTOM,
-                0,
-                0,
-                width,
-                height,
+                place.x,
+                place.y,
+                place.width,
+                place.height,
                 SWP_NOACTIVATE,
             )
         };
