@@ -1116,6 +1116,16 @@ Settings → Library → *Your list as a file*.
 - A hidden category does not take the new series.
 - **Not hidden**: Downloads, notifications, the files and folders on disk, and what a player shows. This keeps eyes off the shelf. It encrypts nothing.
 
+### 6. Free up space
+
+*Free up space…* is in *Space* at the top of the Library (`#/Library?space=1`).
+
+- It lists the series that have something watched on this computer, the most bytes first, with how many files, when the last one was watched, and how many are being shared. First only the finished ones; *All* also has the ones you are in the middle of.
+- A file counts when **every** episode or chapter in it is done. Extras belong to no episode and stay.
+- **Recycle bin** takes only those files, with their subtitles. They stay marked as watched. One that is being shared stops, as with any file that goes.
+- **Move to another folder…** is the move of §6.13 and takes the whole series. With a single folder there is a link to add one.
+- Nothing is marked to begin with. *Mark all but favourites* does what it says; a favourite can still be marked by hand.
+
 ## 7. Not in M08
 
 | What | Waits for |

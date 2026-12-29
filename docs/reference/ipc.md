@@ -464,6 +464,7 @@ Error codes: `not_found`, `folder_offline` (the library folder cannot be reached
 | `hidden_status` | `{ mode }` | `HiddenStatus` |
 | `hidden_show` | `{ pin: string \| null }` | `null`. Without a `pin`, Windows Hello asks. Errors: `invalid_pin`, `wrong_secret`, `wait`, `not_verified` |
 | `hidden_hide` | none | `null` |
+| `space_list` | `{ mode }` | `SeenFiles[]`, the most bytes first. `files_bin` and `library_move` do the rest |
 <!--rows-->
 
 ```ts
@@ -484,6 +485,7 @@ type ListLook = { format: ListFormat; total: number; anime: number; manga: numbe
 type ListImported = { added: number; changed: number; kept: number; left: string[]; before: string | null };
 type HiddenStatus = { shown: boolean; pin: boolean; passkey: boolean; count: number | null };
 // Category also has `hidden: boolean`, and category_save takes `hidden?: boolean`.
+type SeenFiles = { seriesId: number; fileIds: number[]; bytes: number; at: number | null; shared: number };
 <!--types-->
 ```
 

@@ -181,9 +181,9 @@ pub(super) async fn held(db: &Db, which: Which) -> Result<Vec<Held>, IpcError> {
                 json_extract(f.quality, '$.res') AS res, json_extract(f.quality, '$.group') AS grp, \
                 COALESCE(json_extract(f.quality, '$.version'), 1) AS version, \
                 EXISTS (SELECT 1 FROM cleanup_keep k WHERE k.unit_id = u.id) AS keep_both, \
-                EXISTS (SELECT 1 FROM torrent_files tf JOIN torrents t ON t.id = tf.torrent_id \
-                        WHERE (tf.id = f.torrent_file_id OR tf.id IN (SELECT torrent_file_id FROM shared_files WHERE file_id = f.id)) \
-                        AND (t.state = 'seeding' OR (t.state = 'paused' AND t.completed_at IS NOT NULL))) AS shared \
+                ",
+        shared_sql!(),
+        " AS shared \
          FROM files f JOIN units u ON u.id = f.unit_id JOIN series s ON s.id = u.series_id \
          WHERE f.missing_at IS NULL AND CASE WHEN ?3 IS NOT NULL THEN f.unit_id IN (SELECT value FROM json_each(?3)) ELSE \
              s.mode = ?1 AND NOT (?2 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) AND s.id NOT IN (SELECT series_id FROM veiled) \

@@ -1,6 +1,15 @@
 //! The library (M08): where finished downloads go, what is in the folders, and which series it belongs to.
 //! Contract: `docs/reference/library.md`.
 
+/// Whether `files f` is shared now: the same rule as `is_shared` in the engine.
+macro_rules! shared_sql {
+    () => {
+        "EXISTS (SELECT 1 FROM torrent_files tf JOIN torrents t ON t.id = tf.torrent_id \
+                 WHERE (tf.id = f.torrent_file_id OR tf.id IN (SELECT torrent_file_id FROM shared_files WHERE file_id = f.id)) \
+                 AND (t.state = 'seeding' OR (t.state = 'paused' AND t.completed_at IS NOT NULL)))"
+    };
+}
+
 mod adding;
 mod categories;
 mod detail;
@@ -27,6 +36,7 @@ mod order;
 mod packing;
 mod progress;
 mod scan;
+mod seen;
 mod service;
 mod sorting;
 mod tidying;
@@ -65,6 +75,7 @@ use self::naming::Naming;
 pub use self::order::favorites;
 pub use self::progress::{Progress, Step, keep_progress, units_in};
 use self::scan::Root;
+pub use self::seen::{SeenFiles, space};
 pub use self::service::{Library, OldFolder, Range, ScanSummary, TidyList};
 pub use self::sorting::{LibraryFile, Matched, TidyFile, UnsortedFile};
 pub use self::tidying::{TidyUndo, Untidied};

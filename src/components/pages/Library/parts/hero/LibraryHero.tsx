@@ -1,4 +1,4 @@
-import { READY, SEEN, isJust, justThis, standFilter, standGroups, standOf, STANDS } from "../../utils/stand.ts";
+import { READY, isJust, justThis, standFilter, standGroups, standOf, STANDS } from "../../utils/stand.ts";
 import { NO_FILTER, filterText, readFilter, type ShelfFilter } from "../../utils/filter.ts";
 import { spaceColumns, standColumns, weekColumns } from "../../utils/heroColumns.ts";
 import { SMALL_TEXT_WASH } from "@/components/ui/cards/ink/utils/textWash.ts";
@@ -41,6 +41,8 @@ type LibraryHeroProps = {
 	onShared: () => void;
 	/** Opens *Duplicates*. */
 	onDuplicates: () => void;
+	/** Opens *Free up space*. */
+	onSpace: () => void;
 };
 
 /** What the water shows. */
@@ -60,10 +62,10 @@ const KOI_OVER = 20;
  *
  * @example
  * ```tsx
- * <LibraryHero mode="anime" items={items} edits={edits} follows onSort={openUnsorted} onShared={openShared} onDuplicates={openDuplicates} />
+ * <LibraryHero mode="anime" items={items} edits={edits} follows onSort={openUnsorted} onShared={openShared} onDuplicates={openDuplicates} onSpace={openSpace} />
  * ```
  */
-export default function LibraryHero({ mode, items, edits, follows, onSort, onShared, onDuplicates }: LibraryHeroProps): ReactNode {
+export default function LibraryHero({ mode, items, edits, follows, onSort, onShared, onDuplicates, onSpace }: LibraryHeroProps): ReactNode {
 	// State
 	const [day, setDay] = useState<string | null>(null);
 
@@ -140,17 +142,7 @@ export default function LibraryHero({ mode, items, edits, follows, onSort, onSha
 		if (shown) return <HeroNow item={shown} edits={edits} space={view === "space"} onClose={(): void => point(null)} />;
 		if (view === "week") return <HeroWeek mode={mode} arrivals={arrivals} goals={goals} week={week} day={week.find(({ key }) => key === day) ?? null} />;
 		if (view === "space")
-			return (
-				<HeroSpace
-					mode={mode}
-					items={items}
-					filtered={filtered}
-					bySize={largest}
-					onDuplicates={onDuplicates}
-					onSeen={(): void => toggle(SEEN)}
-					onBySize={(): void => sortBySize(!largest)}
-				/>
-			);
+			return <HeroSpace mode={mode} items={items} bySize={largest} onSpace={onSpace} onDuplicates={onDuplicates} onBySize={(): void => sortBySize(!largest)} />;
 		return <HeroOverview mode={mode} items={items} filtered={filtered} onReady={(): void => toggle(READY)} />;
 	}
 

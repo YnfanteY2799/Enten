@@ -2438,6 +2438,17 @@ pub async fn health_list(
 }
 
 #[tauri::command]
+pub async fn space_list(
+    db: State<'_, Db>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<library::SeenFiles>, IpcError> {
+    lock.require_unlocked()?;
+    library::space(&db, mode, store.get().await?.hide18()).await
+}
+
+#[tauri::command]
 pub async fn health_check(
     db: State<'_, Db>,
     library: State<'_, Library>,

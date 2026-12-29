@@ -485,6 +485,18 @@ export function duplicatesKeep(unitId: number, keep: boolean): Promise<null> {
 }
 
 /** Looks again while files are being checked. */
+/** What is watched or read of a series and still on this computer. `at`: the last time. `shared`: how many of the files are shared now. */
+export type SeenFiles = { seriesId: number; fileIds: ReadonlyArray<number>; bytes: number; at: number | null; shared: number };
+
+/** For *Free up space* (D-93), the most bytes first. `filesBin` takes the ids. */
+export function spaceOptions(mode: Mode) {
+	return queryOptions({
+		queryKey: [LIBRARY_KEY, mode, "space"] as const,
+		queryFn: () => invoke<ReadonlyArray<SeenFiles>>("space_list", { mode }),
+		retry: false,
+	});
+}
+
 export function healthOptions(mode: Mode) {
 	return queryOptions({
 		queryKey: [LIBRARY_KEY, mode, "health"] as const,
