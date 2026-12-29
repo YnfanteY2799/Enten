@@ -306,6 +306,28 @@ async fn the_next_episode_gets_the_same_tracks_and_marks() {
     mpv.close();
 }
 
+/// mpv takes every filter Enten can ask for, and the volume of one that is there changes without a new one.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs libmpv"]
+async fn the_sound_goes_through_the_filters() {
+    let rig = Rig::new().await;
+    let path = item(&rig.db, 1, true).await.unwrap().path;
+    let (mpv, _signals) = opened(&path, 0.0).await;
+    mpv.set("pause", "no").unwrap();
+    for level in [Dialogue::Off, Dialogue::More, Dialogue::Most] {
+        for layout in ["stereo", "5.1(side)"] {
+            mpv.set("af", &sound::filters(180.0, level, layout))
+                .unwrap();
+            tokio::time::sleep(Duration::from_millis(400)).await;
+            let words = ["af-command", sound::LABEL, "volume", "1.2100", sound::GAIN];
+            mpv.command(&words).unwrap();
+            // A filter that fails takes the sound away.
+            assert!(mpv.get("audio-out-params/format").is_some(), "{level:?}");
+        }
+    }
+    mpv.close();
+}
+
 /// Even when a list gets past the look at how the file starts, mpv does not go where it leads.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "needs libmpv"]
