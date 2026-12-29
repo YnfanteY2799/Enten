@@ -3,6 +3,7 @@
 //! The page gets one through an address of the app's own, so the lists stay small. AniList's stays in `series.cover_url`.
 
 use std::collections::HashMap;
+use std::path::PathBuf;
 
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use reqwest::Client;
@@ -16,6 +17,7 @@ use crate::db::{Db, Priority};
 use crate::error::IpcError;
 use crate::library::Frames;
 use crate::lock::LockService;
+use crate::player::watch::small_of;
 use crate::sources::SourceEngine;
 
 /// The scheme of the addresses. `tauri.conf.json` allows it under `img-src`.
@@ -183,15 +185,26 @@ pub(crate) async fn dress<'a>(
     Ok(())
 }
 
-/// `/12` is the user's own cover, `/12/cover` and `/12/banner` are AniList's.
+/// `/12` is the user's own cover, `/12/cover` and `/12/banner` are AniList's. `/capture/12` is the small picture of a capture (F45).
 async fn picture(
     lock: &LockService,
     db: &Db,
     (pictures, client): (&Pictures, &Client),
+    captures: impl FnOnce(i64) -> Option<PathBuf>,
     path: &str,
 ) -> Result<Vec<u8>, StatusCode> {
     // Nothing of the library is given out while Enten is locked.
     lock.require_unlocked().map_err(|_| StatusCode::FORBIDDEN)?;
+    if let Some(id) = path.strip_prefix("/capture/") {
+        let file = id
+            .parse()
+            .ok()
+            .and_then(captures)
+            .ok_or(StatusCode::NOT_FOUND)?;
+        return tokio::fs::read(file)
+            .await
+            .map_err(|_| StatusCode::NOT_FOUND);
+    }
     if let Some((series, kind)) = asked_for(path) {
         let url = url_of(db, series, kind)
             .await
@@ -239,7 +252,8 @@ pub async fn answer(app: &AppHandle, path: &str) -> Response<Vec<u8>> {
         },
         (Some(lock), Some(db), Some(pictures), Some(sources)) => {
             let client = sources.http().client();
-            picture(&lock, &db, (&pictures, &client), path).await
+            let captures = |id| small_of(app, id);
+            picture(&lock, &db, (&pictures, &client), captures, path).await
         }
         // Still starting.
         _ => Err(StatusCode::SERVICE_UNAVAILABLE),
@@ -354,7 +368,7 @@ mod tests {
             .await
             .unwrap();
         let (open, locked) = (LockService::held(false), LockService::held(true));
-        assert_eq!(picture(&open, &db, from, "/1").await, Ok(bytes));
+        assert_eq!(picture(&open, &db, from, |_| None, "/1").await, Ok(bytes));
         // The covers of these two are not at AniList, so nobody is asked for them.
         for path in [
             "/2",
@@ -366,16 +380,18 @@ mod tests {
             "/1/cover",
             "/1/banner",
             "/99/cover",
+            "/capture/3",
+            "/capture/../1",
         ] {
             assert_eq!(
-                picture(&open, &db, from, path).await,
+                picture(&open, &db, from, |_| None, path).await,
                 Err(StatusCode::NOT_FOUND),
                 "{path}"
             );
         }
         for path in ["/1", "/2", "/1/cover"] {
             assert_eq!(
-                picture(&locked, &db, from, path).await,
+                picture(&locked, &db, from, |_| None, path).await,
                 Err(StatusCode::FORBIDDEN)
             );
         }
