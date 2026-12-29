@@ -15,6 +15,7 @@ import { useEffect, useEffectEvent } from "react";
 
 import FinishedDialog from "./FinishedDialog.tsx";
 import LaunchDialog from "./LaunchDialog.tsx";
+import MiniPlayer from "./MiniPlayer.tsx";
 import PickDialog from "./PickDialog.tsx";
 
 import { playerOpenedWith, type PlayerEvent } from "@/api/Player/index.ts";
@@ -44,8 +45,8 @@ export default function PlayerSession(): ReactNode {
 		notePlayer(event);
 		if (event.state !== "ended") return;
 		void client.invalidateQueries({ queryKey: [LIBRARY_KEY, "anime"] });
-		// On the Watch page the next one is a button, or plays already.
-		if (event.watched && !window.location.hash.startsWith("#/Watch")) void sayWatched(event);
+		// On the Watch page and in the mini-player the next one is a button, or plays already.
+		if (event.watched && !usePlayerStore.getState().mini && !window.location.hash.startsWith("#/Watch")) void sayWatched(event);
 	});
 
 	const openWaiting = useEffectEvent(async (): Promise<void> => {
@@ -76,6 +77,7 @@ export default function PlayerSession(): ReactNode {
 
 	return (
 		<>
+			<MiniPlayer />
 			<LaunchDialog launch={launch} />
 			<PickDialog picking={picking} />
 			<FinishedDialog question={question} />
