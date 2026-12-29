@@ -73,6 +73,8 @@ export type WatchState = {
 	unitId: number | null;
 	seriesId: number | null;
 	paused: boolean;
+	/** Its last picture stands still. */
+	ended: boolean;
 	positionS: number;
 	durationS: number | null;
 	/** Over 100: louder than the file. */
@@ -102,7 +104,8 @@ export type WatchEvent =
 	WatchState | { positionS: number } | { anime4k: Anime4kPreset; reason: "battery" | "drops" } | { reason: "device" | "untouched" } | null;
 
 export type PlayerAction =
-	| { do: "play" | "pause" }
+	/** `finish`: the next one is about to start, so this one counts as watched. */
+	| { do: "play" | "pause" | "finish" }
 	| { do: "seek"; toS: number }
 	| { do: "volume"; percent: number }
 	| { do: "mute"; on: boolean }

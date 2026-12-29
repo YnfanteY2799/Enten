@@ -76,6 +76,8 @@ pub struct WatchState {
     pub unit_id: Option<i64>,
     pub series_id: Option<i64>,
     pub paused: bool,
+    /// Its last picture stands still.
+    pub ended: bool,
     pub position_s: f64,
     pub duration_s: Option<f64>,
     /// Over 100: louder than the file.
@@ -1019,6 +1021,7 @@ impl Session {
             unit_id: self.unit(),
             series_id: self.item.as_ref().and_then(|item| item.series_id),
             paused: mpv.is("pause"),
+            ended: mpv.is("eof-reached"),
             position_s: number("time-pos").unwrap_or(0.0).max(0.0),
             duration_s: number("duration"),
             volume,

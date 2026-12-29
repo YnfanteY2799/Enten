@@ -58,6 +58,7 @@ fn the_page_and_rust_use_the_same_words() {
         unit_id: None,
         series_id: None,
         paused: false,
+        ended: false,
         position_s: 1.0,
         duration_s: Some(2.0),
         volume: 100.0,
