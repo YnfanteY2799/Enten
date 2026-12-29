@@ -296,7 +296,7 @@ async fn the_next_episode_gets_the_same_tracks_and_marks() {
         (TrackKind::Audio, "aid", audio),
         (TrackKind::Subs, "sid", subs),
     ] {
-        let Choice::Track(id) = tracks::choose(&tracks, kind, pick.as_ref(), &prefer) else {
+        let Choice::Track(id) = tracks::choose(&tracks, kind, pick.as_ref(), &prefer, true) else {
             panic!("no track");
         };
         mpv.set(name, &id.to_string()).unwrap();

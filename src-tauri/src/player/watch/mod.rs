@@ -616,6 +616,7 @@ impl Watching {
             picks.subs.as_ref(),
             &prefer("subtitles/preferAudio", "ja"),
             &prefer("subtitles/preferSubs", "en"),
+            flag(&settings, "subtitles/preferFull", true),
         );
         session.read_marks().await;
         session.shape_sound();
@@ -1083,13 +1084,20 @@ impl Session {
         subs: Option<&Pick>,
         prefer_audio: &[String],
         prefer_subs: &[String],
+        full: bool,
     ) {
         let tracks = self.tracks();
         for (kind, property, pick, prefer) in [
             (TrackKind::Audio, "aid", audio, prefer_audio),
             (TrackKind::Subs, "sid", subs, prefer_subs),
         ] {
-            let result = match tracks::choose(&tracks, kind, pick, prefer) {
+            let result = match tracks::choose(
+                &tracks,
+                kind,
+                pick,
+                prefer,
+                full || kind == TrackKind::Audio,
+            ) {
                 Choice::Leave => Ok(()),
                 Choice::Off => self.mpv.set(property, "no"),
                 Choice::Track(id) => self.mpv.set(property, &id.to_string()),

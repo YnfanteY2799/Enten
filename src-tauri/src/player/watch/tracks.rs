@@ -102,6 +102,7 @@ pub(super) fn choose(
     kind: TrackKind,
     pick: Option<&Pick>,
     prefer: &[String],
+    full: bool,
 ) -> Choice {
     let tracks: Vec<&Track> = tracks.iter().filter(|track| track.kind == kind).collect();
     if let Some(pick) = pick {
@@ -117,7 +118,7 @@ pub(super) fn choose(
                     .iter()
                     .copied()
                     .find(named)
-                    .or_else(|| fullest(spoken))
+                    .or_else(|| best(spoken, full))
             })
             .or_else(|| tracks.iter().copied().find(named));
         if let Some(track) = found {
@@ -126,7 +127,7 @@ pub(super) fn choose(
     }
     prefer
         .iter()
-        .find_map(|lang| fullest(&in_language(&tracks, lang)))
+        .find_map(|lang| best(&in_language(&tracks, lang), full))
         .map_or(Choice::Leave, |track| Choice::Track(track.id))
 }
 
@@ -151,8 +152,9 @@ fn in_language<'a>(tracks: &[&'a Track], wanted: &str) -> Vec<&'a Track> {
     found
 }
 
-/// The first with all the dialogue. One that only has signs and songs is taken when there is no other.
-fn fullest<'a>(tracks: &[&'a Track]) -> Option<&'a Track> {
+/// The first with all the dialogue, or with `full` off the first that only has signs and songs, for those who understand what
+/// is spoken. Without such a one, the first.
+fn best<'a>(tracks: &[&'a Track], full: bool) -> Option<&'a Track> {
     let partial = |track: &Track| {
         let title = track.title.as_deref().unwrap_or_default().to_lowercase();
         track.forced
@@ -163,7 +165,7 @@ fn fullest<'a>(tracks: &[&'a Track]) -> Option<&'a Track> {
     tracks
         .iter()
         .copied()
-        .find(|track| !partial(track))
+        .find(|track| partial(track) != full)
         .or_else(|| tracks.first().copied())
 }
 
@@ -216,7 +218,7 @@ mod tests {
 
     fn pick(tracks: &[Track], pick: Option<&Pick>, prefer: &[&str]) -> Choice {
         let prefer: Vec<String> = prefer.iter().map(|lang| (*lang).to_owned()).collect();
-        choose(tracks, TrackKind::Subs, pick, &prefer)
+        choose(tracks, TrackKind::Subs, pick, &prefer, true)
     }
 
     #[test]
@@ -230,6 +232,11 @@ mod tests {
         assert_eq!(pick(&tracks, None, &["fr", "es"]), Choice::Track(3));
         assert_eq!(pick(&tracks, None, &["fr"]), Choice::Leave);
         assert_eq!(pick(&tracks[..1], None, &["en"]), Choice::Track(1));
+        // Only the signs, for someone who understands the rest.
+        let english = ["en".to_owned()];
+        let signs = |tracks: &[Track]| choose(tracks, TrackKind::Subs, None, &english, false);
+        assert_eq!(signs(&tracks), Choice::Track(1));
+        assert_eq!(signs(&tracks[1..]), Choice::Track(2));
     }
 
     #[test]
