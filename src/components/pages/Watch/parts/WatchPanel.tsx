@@ -35,7 +35,7 @@ export default function WatchPanel({ title, onClose, children }: WatchPanelProps
 			initial={{ opacity: 0, x: from }}
 			exit={{ opacity: 0, x: from, transition: { duration: 0.14 } }}
 			animate={{ opacity: 1, x: 0, transition: { duration: 0.26, ease: EASE_OUT_STRONG } }}
-			className="absolute top-18 right-4 bottom-30 z-20 flex w-[360px] max-w-[calc(100%-2rem)] flex-col overflow-hidden rounded-2xl border border-white/15 bg-black/88 text-white outline-none"
+			className="absolute top-18 right-4 bottom-30 z-20 flex w-[360px] max-w-[calc(100%-2rem)] flex-col overflow-clip rounded-2xl border border-white/15 bg-black/88 text-white outline-none"
 		>
 			<header className="flex items-center gap-2 border-b border-white/10 py-2 ps-4 pe-2">
 				<h2 className="flex-1 text-[14.5px] font-semibold">{title}</h2>

@@ -18,6 +18,8 @@ const RESTS_MS = 400;
  */
 export default function useLook(act: (action: PlayerAction) => void): { look: SubtitleStyle; change: (next: Partial<SubtitleStyle>) => void } {
 	// Refs
+	/** Everything that changed here, also what is not drawn yet. */
+	const all = useRef<Partial<SubtitleStyle>>({});
 	const waiting = useRef<{ next: Partial<SubtitleStyle>; timer: number } | null>(null);
 
 	// Hooks
@@ -38,8 +40,9 @@ export default function useLook(act: (action: PlayerAction) => void): { look: Su
 	}
 
 	function change(next: Partial<SubtitleStyle>): void {
-		act({ do: "style", style: { ...look, ...next } });
-		setMoved((prev) => ({ ...prev, ...next }));
+		all.current = { ...all.current, ...next };
+		act({ do: "style", style: styleOf({ ...value, ...all.current }) });
+		setMoved(all.current);
 		if (waiting.current) window.clearTimeout(waiting.current.timer);
 		waiting.current = { next: { ...waiting.current?.next, ...next }, timer: window.setTimeout(keep, RESTS_MS) };
 	}
