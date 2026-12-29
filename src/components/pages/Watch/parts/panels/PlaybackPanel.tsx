@@ -3,7 +3,7 @@ import ChapterList from "./ChapterList.tsx";
 import LoopRow from "./LoopRow.tsx";
 import { PanelTitle } from "../WatchPanel.tsx";
 import { SPEEDS } from "../../utils/words.ts";
-import { RING } from "../RoundButton.tsx";
+import { PILL, RING } from "../RoundButton.tsx";
 
 import type { PlayerAction, WatchState } from "@/api/Player/index.ts";
 import type { MotionValue } from "motion/react";
@@ -52,6 +52,15 @@ export default function PlaybackPanel({ state, act, position, onSeek, onLoop }: 
 				{t(sound.untouched ? "watch.speed.untouched" : seriesId === null ? "watch.speed.video" : "watch.speed.series")}
 			</p>
 			<LoopRow loop={state.loop} onNext={onLoop} />
+			<PanelTitle>{t("watch.frame")}</PanelTitle>
+			<div className="flex gap-2">
+				<button type="button" className={PILL} onClick={(): void => act({ do: "frame", forward: false })}>
+					{t("watch.frame.back")}
+				</button>
+				<button type="button" className={PILL} onClick={(): void => act({ do: "frame", forward: true })}>
+					{t("watch.frame.on")}
+				</button>
+			</div>
 			{chapters.length > 1 && <ChapterList chapters={chapters} position={position} onSeek={onSeek} />}
 		</>
 	);

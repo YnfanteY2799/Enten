@@ -13,6 +13,7 @@ export type WatchKeys = {
 	anime4k: () => void;
 	faster: (yes: boolean) => void;
 	chapter: (forward: boolean) => void;
+	frame: (forward: boolean) => void;
 	/** A, then B, then off. */
 	loop: () => void;
 	escape: () => void;
@@ -30,13 +31,13 @@ function isTaken(event: KeyboardEvent): boolean {
 }
 
 /**
- * The keys of the Watch page: Space, ← → 10 s, ↑ ↓ volume, + − speed, Page Up and Down chapters, F, M, C, N, L repeat, Ctrl+4 and Esc.
+ * The keys of the Watch page: Space, ← → 10 s, ↑ ↓ volume, + − speed, Page Up and Down chapters, F, M, C, N, L repeat, comma and dot one picture, Ctrl+4 and Esc.
  *
  * They rest while a dialog is open or Enten is locked. A slider that has the focus keeps its arrows.
  *
  * @example
  * ```ts
- * useWatchKeys({ toggle, jump, louder, mute, subtitles, fullscreen, next, anime4k, faster, chapter, loop, escape, wake });
+ * useWatchKeys({ toggle, jump, louder, mute, subtitles, fullscreen, next, anime4k, faster, chapter, frame, loop, escape, wake });
  * ```
  */
 export default function useWatchKeys(keys: WatchKeys): void {
@@ -70,6 +71,10 @@ export default function useWatchKeys(keys: WatchKeys): void {
 				return () => keys.chapter(true);
 			case "PageDown":
 				return () => keys.chapter(false);
+			case ",":
+				return () => keys.frame(false);
+			case ".":
+				return () => keys.frame(true);
 			// Without Shift on the keyboards where + needs it.
 			case "+":
 			case "=":

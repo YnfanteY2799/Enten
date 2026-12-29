@@ -261,6 +261,7 @@ export default function WatchPage(): ReactNode {
 		anime4k: toggleAnime4k,
 		faster: changeSpeed,
 		chapter: goToChapter,
+		frame: (forward) => act({ do: "frame", forward }),
 		loop: loopNext,
 		escape: leave,
 		wake,
