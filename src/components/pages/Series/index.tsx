@@ -32,6 +32,7 @@ import PreviouslyCard from "./parts/PreviouslyCard.tsx";
 import ReleaseOptions from "./parts/ReleaseOptions.tsx";
 import PrimaryAction from "./parts/PrimaryAction.tsx";
 import RelatedSeries from "./parts/RelatedSeries.tsx";
+import WatchOrder from "./parts/story/WatchOrder.tsx";
 import SeriesLoading from "./parts/SeriesLoading.tsx";
 import ShareDialog from "./parts/ShareDialog.tsx";
 import CreditsRow from "./parts/CreditsRow.tsx";
@@ -82,6 +83,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 	const { t } = words;
 	const { series, mode, previously, related, adaptations, extras, units } = detail;
 	const { nextAiring } = series;
+	const inStory = new Set(detail.story.map((part) => part.series.anilistId));
 	const { get } = page;
 	const soon = mode === "manga" ? nextAiring : null;
 	const files = [...new Map([...units.flatMap((unit) => (unit.file ? [unit.file] : [])), ...extras].map((file) => [file.id, file])).values()];
@@ -160,7 +162,8 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 				<CreditsRow detail={detail} />
 			</SeriesColumns>
 			<PageShell.Item className="relative mt-14 flex flex-col gap-12 empty:hidden">
-				<RelatedSeries mode={mode} items={related} />
+				<WatchOrder page={page} />
+				<RelatedSeries mode={mode} items={related.filter(({ series: { anilistId } }) => !inStory.has(anilistId))} />
 				<TryNextRow detail={detail} />
 				<RelatedSeries other mode={mode === "anime" ? "manga" : "anime"} items={adaptations} />
 			</PageShell.Item>

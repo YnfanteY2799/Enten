@@ -7,8 +7,18 @@ import { useState } from "react";
 
 import type { SeriesPageModel } from "./useSeriesPage.ts";
 
+type Named = Pick<TryNext, "series">;
+
+type PlanSeries = {
+	plan: (next: Named) => Promise<void>;
+	planAll: (all: ReadonlyArray<Named>) => Promise<void>;
+	busy: number | null;
+};
+
 /**
- * Puts a series the page recommends in *Up next*, with an Undo that takes it out again. `busy`: the AniList id of the one on its way.
+ * Puts series the page names in *Up next*, with an Undo that takes them out again. `busy`: the AniList id of the one on its way.
+ *
+ * `planAll` puts several there in the order they are given.
  *
  * @example
  * ```tsx
@@ -16,7 +26,7 @@ import type { SeriesPageModel } from "./useSeriesPage.ts";
  * <button type="button" onClick={(): void => void plan(next)} aria-busy={busy === next.series.anilistId} />
  * ```
  */
-export default function usePlanSeries({ mode, series: from }: SeriesPageModel["detail"]): { plan: (next: TryNext) => Promise<void>; busy: number | null } {
+export default function usePlanSeries({ mode, series: from }: SeriesPageModel["detail"]): PlanSeries {
 	// State
 	const [busy, setBusy] = useState<number | null>(null);
 
@@ -44,7 +54,7 @@ export default function usePlanSeries({ mode, series: from }: SeriesPageModel["d
 		await client.invalidateQueries({ queryKey: [LIBRARY_KEY, mode] });
 	}
 
-	async function plan({ series }: TryNext): Promise<void> {
+	async function plan({ series }: Named): Promise<void> {
 		if (busy !== null) return;
 		const { anilistId, title } = series;
 		setBusy(anilistId);
@@ -65,5 +75,33 @@ export default function usePlanSeries({ mode, series: from }: SeriesPageModel["d
 		setBusy(null);
 	}
 
-	return { plan, busy };
+	async function planAll(all: ReadonlyArray<Named>): Promise<void> {
+		if (busy !== null) return;
+		const added: Array<number> = [];
+		// One after the other: each goes to the end of the plan.
+		for (const { series } of all) {
+			setBusy(series.anilistId);
+			try {
+				const id = series.seriesId ?? (await seriesOpen(mode, series.anilistId)).id;
+				await librarySet(id, { status: "planning" });
+				added.push(id);
+			} catch (cause) {
+				showToast({ key: "series-edit", tone: "error", text: t("library.edit.failed", { name: series.title, error: ipcMessage(cause, t("undo.failed")) }) });
+				break;
+			}
+		}
+		if (added.length > 0)
+			showToast({
+				key: `story-${from.anilistId}`,
+				text: t("series.story.planned", { count: added.length, mode }),
+				undo: () =>
+					void run(from.title, async () => {
+						for (const id of added) await libraryRemove(id, false);
+					}),
+			});
+		await client.invalidateQueries({ queryKey: [LIBRARY_KEY, mode] });
+		setBusy(null);
+	}
+
+	return { plan, planAll, busy };
 }

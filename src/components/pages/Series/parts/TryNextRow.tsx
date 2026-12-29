@@ -1,21 +1,17 @@
-import { BookmarkSimpleIcon, PlusIcon, SpinnerGapIcon, ThumbsUpIcon } from "@phosphor-icons/react";
+import { BookmarkSimpleIcon, ThumbsUpIcon } from "@phosphor-icons/react";
 import useShelfKeys from "@/components/pages/Library/utils/useShelfKeys.ts";
 import SectionTitle from "@/components/ui/SectionTitle.tsx";
 import usePlanSeries from "../utils/usePlanSeries.ts";
 import useOpenSeries from "../utils/useOpenSeries.ts";
-import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { genreName } from "@/utils/i18n/genre.ts";
 import { cn } from "@/utils/functions/helpers.ts";
+import PlanButton, { CHIP } from "./PlanButton.tsx";
 import SeriesTile from "./SeriesTile.tsx";
 import { TILES } from "./card.ts";
 
 import type { SeriesDetail } from "@/api/Library/index.ts";
 import type { ReactNode } from "react";
-
-/** On a cover, so it does not follow the theme. */
-const CHIP =
-	"absolute z-10 inline-flex items-center gap-1 rounded-full bg-black/65 text-white backdrop-blur-sm transition-[translate,opacity,background-color,color] duration-200 ease-out group-hover/tile:-translate-y-1 motion-reduce:transition-none";
 
 /**
  * *If you liked this, you would like*: what people on AniList who liked this series say to try, the most votes first. Each says what the two have
@@ -73,29 +69,7 @@ export default function TryNextRow({ detail }: { detail: SeriesDetail }): ReactN
 									</span>
 								</span>
 							) : (
-								<button
-									type="button"
-									data-plan
-									aria-disabled={asking}
-									title={t("series.plan.hint")}
-									aria-label={`${t("series.plan")}: ${title}`}
-									onClick={(event): void => {
-										// The button gives its place to a mark, and the focus goes to the series.
-										event.currentTarget.closest("li")?.querySelector<HTMLElement>("[data-shelf-link]")?.focus({ preventScroll: true });
-										void plan(next);
-									}}
-									className={cn(
-										FOCUS_RING,
-										CHIP,
-										"top-1.5 right-1.5 size-8 justify-center group-hover/tile:opacity-100 hover:bg-primary hover:text-primary-foreground focus-visible:opacity-100 aria-disabled:opacity-100 pointer-fine:opacity-0",
-									)}
-								>
-									{asking ? (
-										<SpinnerGapIcon aria-hidden weight="bold" className="size-4 motion-safe:animate-spin" />
-									) : (
-										<PlusIcon aria-hidden weight="bold" className="size-4" />
-									)}
-								</button>
+								<PlanButton title={title} busy={asking} onPlan={(): void => void plan(next)} />
 							)}
 						</SeriesTile>
 					);
