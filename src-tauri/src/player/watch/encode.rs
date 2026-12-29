@@ -200,7 +200,9 @@ pub(super) async fn write(
     let mut unfinished = to.as_os_str().to_owned();
     unfinished.push(".part");
     let unfinished = Path::new(&unfinished);
-    let written = run(library, video, options(form, part, unfinished)).await;
+    let mut options = options(form, part, unfinished);
+    options.extend(run_up(video));
+    let written = run(library, video, options).await;
     let bytes = tokio::fs::metadata(unfinished)
         .await
         .map_or(0, |file| file.len());
@@ -215,6 +217,15 @@ pub(super) async fn write(
         let _ = tokio::fs::remove_file(unfinished).await;
     }
     result
+}
+
+/// In a recording mpv can come out at the next whole picture, after the one that was asked for, unless it begins to read
+/// earlier (`Aim`).
+fn run_up(video: &Path) -> Option<(&'static str, String)> {
+    let kind = video.extension()?.to_string_lossy().to_ascii_lowercase();
+    ["ts", "mts", "m2ts"]
+        .contains(&kind.as_str())
+        .then(|| ("hr-seek-demuxer-offset", "12".into()))
 }
 
 fn failed(why: &str) -> IpcError {
@@ -272,6 +283,12 @@ mod tests {
     fn value(options: &[(&'static str, String)], name: &str) -> Option<String> {
         let found = options.iter().rev().find(|(one, _)| *one == name);
         found.map(|(_, value)| value.clone())
+    }
+
+    #[test]
+    fn a_recording_is_read_from_further_back() {
+        assert!(run_up(Path::new("a.M2TS")).is_some());
+        assert_eq!(run_up(Path::new("a.mkv")), None);
     }
 
     #[test]

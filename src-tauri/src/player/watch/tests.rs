@@ -7,6 +7,17 @@ use crate::db::{self, Priority};
 use crate::player::{PlayState, start_of};
 
 #[test]
+fn a_jump_that_comes_out_too_late_is_seen() {
+    let aim = Aim::at(12.0);
+    assert!(!aim.missed(12.02, 0.2));
+    // Three seconds went by since, and it plays.
+    assert!(!aim.missed(15.0, 3.0));
+    assert!(aim.missed(20.8, 0.2));
+    // Earlier is fine: that is how mpv goes to a picture that is not there.
+    assert!(!aim.missed(11.0, 0.2));
+}
+
+#[test]
 fn the_page_and_rust_use_the_same_words() {
     let read = |text: &str| serde_json::from_str::<PlayerAction>(text);
     assert!(matches!(

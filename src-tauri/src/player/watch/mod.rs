@@ -271,7 +271,40 @@ struct Session {
     done: Arc<AtomicBool>,
     /// The page knows that the receiver does not take the sound as it is.
     decoded: AtomicBool,
+    /// Where it was told to go, until it is there.
+    aim: Mutex<Option<Aim>>,
 }
+
+/// A jump. In a recording (`.ts`, `.m2ts`) mpv can come out at the next whole picture, seconds after the moment that was
+/// asked for. Then it has to begin to read earlier.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Aim {
+    to_s: f64,
+    since: Instant,
+    /// How many of [`EARLIER_S`] were tried.
+    tries: usize,
+}
+
+impl Aim {
+    fn at(to_s: f64) -> Self {
+        Self {
+            to_s,
+            since: Instant::now(),
+            tries: 0,
+        }
+    }
+
+    /// Whether it came out too late. What was played since does not count.
+    fn missed(&self, position_s: f64, played_s: f64) -> bool {
+        position_s > self.to_s + played_s + LATE_S
+    }
+}
+
+/// How much earlier it begins to read, one after the other. Most recordings have a whole picture every second or two.
+const EARLIER_S: [&str; 2] = ["3", "12"];
+const LATE_S: f64 = 1.0;
+/// mpv begins to jump within this.
+const JUMPS_AFTER: Duration = Duration::from_millis(150);
 
 struct Upscale {
     asked: Preset,
@@ -668,6 +701,7 @@ impl Watching {
             told: Mutex::default(),
             done: Arc::default(),
             decoded: AtomicBool::new(false),
+            aim: Mutex::new((start > 0.0).then(|| Aim::at(start))),
         });
         let prefer = |path, default| languages(&settings, path, default);
         session.pick_tracks(
@@ -768,7 +802,7 @@ impl Watching {
             }
             PlayerAction::Seek { to_s } => {
                 let end = mpv.number("duration").unwrap_or(f64::MAX);
-                mpv.command(&["seek", &sane(to_s, 0.0, end)?, "absolute+exact"])
+                session.go(&sane(to_s, 0.0, end)?)
             }
             PlayerAction::Volume { percent } => {
                 let percent = sane(percent, 0.0, session.rules.loudest)?;
@@ -825,7 +859,7 @@ impl Watching {
                 // mpv only goes back as it passes B, and B is mostly where it is now.
                 let past = mpv.number("time-pos").is_some_and(|now| Some(now) >= to_s);
                 if from_s.is_some() && to_s.is_some() && past {
-                    return mpv.command(&["seek", &from, "absolute+exact"]);
+                    return session.go(&from);
                 }
                 Ok(())
             }
@@ -1371,6 +1405,41 @@ impl Session {
         }
     }
 
+    fn go(&self, to: &str) -> Result<(), IpcError> {
+        *self.aim.lock() = to.parse().ok().map(Aim::at);
+        self.mpv.command(&["seek", to, "absolute+exact"])
+    }
+
+    /// Goes again, from further back, when a jump came out too late.
+    fn check_aim(&self) {
+        let mut aim = self.aim.lock();
+        let Some(now) = *aim else {
+            return;
+        };
+        if now.since.elapsed() < JUMPS_AFTER || self.mpv.is("seeking") {
+            return;
+        }
+        let Some(position) = self.mpv.number("time-pos") else {
+            return;
+        };
+        let speed = self.mpv.number("speed").unwrap_or(1.0);
+        let played = now.since.elapsed().as_secs_f64() * speed;
+        let earlier = EARLIER_S.get(now.tries);
+        *aim = None;
+        if let Some(earlier) = earlier.filter(|_| now.missed(position, played)) {
+            // It stays for the next jumps in this file.
+            let _ = self.mpv.set("hr-seek-demuxer-offset", earlier);
+            let to = now.to_s.to_string();
+            if self.mpv.command(&["seek", &to, "absolute+exact"]).is_ok() {
+                *aim = Some(Aim {
+                    since: Instant::now(),
+                    tries: now.tries + 1,
+                    ..now
+                });
+            }
+        }
+    }
+
     /// Four times a second: where it is, and what changed.
     async fn tick(self: Arc<Self>) {
         let mut turns = tokio::time::interval(TICK);
@@ -1378,6 +1447,7 @@ impl Session {
         let mut looked = Instant::now();
         loop {
             turns.tick().await;
+            self.check_aim();
             let paused = self.mpv.is("pause");
             if self.changed.swap(false, Ordering::Relaxed) {
                 self.keep_sound();
