@@ -11,6 +11,7 @@ These files are normative for a coding agent. The friendly docs in `docs/human/`
 | [rc19-screens.md](rc19-screens.md) | RC-19 screens contract (F149–F174, D-65…D-74) |
 | [watch-party.md](watch-party.md) | Watch Party protocol, settings, IPC (F151, D-68) |
 | [people.md](people.md) | People pages, follows, new-work alerts (F149, D-66) |
+| [player.md](player.md) | The built-in player (F37, F108, F99), for any video (D-91, D-92); contract for M18 |
 | [favorites.md](favorites.md) | Favorites, Music tab, sync (F157 / F158, D-67) |
 | [schema-v10-rc19-draft.sql](schema-v10-rc19-draft.sql) | Proposed tables, for migration 0022 or later: people, people_credits, people_follows, favorites, inbox columns |
 | [polished-features.md](polished-features.md) | Contracts for F35–F89 and the extensions to F3–F29: value, acceptance, data, external APIs, privacy, network ledger (§3) |
