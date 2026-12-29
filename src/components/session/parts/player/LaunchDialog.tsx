@@ -8,9 +8,12 @@ import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { FolderOpenIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 type Launch = ReturnType<typeof usePlayerStore.getState>["launch"];
+
+/** A player that has not said where it is by then does not tell Enten. */
+const SILENT_AFTER_MS = 25_000;
 
 /**
  * What happens after *Watch*: the player opens, plays, and Enten keeps the place. It closes by itself when the player does.
@@ -23,6 +26,7 @@ type Launch = ReturnType<typeof usePlayerStore.getState>["launch"];
 export default function LaunchDialog({ launch }: { launch: Launch }): ReactNode {
 	// State
 	const [last, setLast] = useState<Launch>(launch);
+	const [silent, setSilent] = useState<boolean>(false);
 
 	// Hooks
 	const t = useT();
@@ -34,13 +38,21 @@ export default function LaunchDialog({ launch }: { launch: Launch }): ReactNode 
 	// It keeps its text while it closes.
 	if (launch && launch !== last) setLast(launch);
 
+	// Effects
+	useEffect(() => {
+		if (!launch) return;
+		setSilent(false);
+		const timer = setTimeout(() => setSilent(true), SILENT_AFTER_MS);
+		return (): void => clearTimeout(timer);
+	}, [launch]);
+
 	// Functions
 	function onOpenChange(next: boolean): void {
 		if (!next) usePlayerStore.setState({ launch: null });
 	}
 
 	function stateText(player: string, follows: boolean): string {
-		if (!follows) return t("player.launch.blind", { player });
+		if (!follows || (silent && (!now || now.state === "opening"))) return t("player.launch.blind", { player });
 		if (now?.state === "paused") return t("player.launch.paused", { player, at: clockText(now.positionS ?? 0) });
 		if (now?.state === "playing") return t("player.launch.playing", { player, percent: prefs.watchedAt });
 		return t("player.launch.opening", { player });
