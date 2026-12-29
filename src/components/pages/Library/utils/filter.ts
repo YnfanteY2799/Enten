@@ -7,7 +7,7 @@ import type { LibraryItem } from "@/api/Library/index.ts";
 export type Picks = Readonly<Record<string, boolean>>;
 
 /** The filters that are made of choices, by their name in the address. */
-export const PICK_KEYS = ["genre", "tag", "cat", "season", "len", "far", "mine", "format", "by"] as const;
+export const PICK_KEYS = ["genre", "tag", "cat", "season", "len", "far", "mine", "format", "by", "res", "mark"] as const;
 export type PickKey = (typeof PICK_KEYS)[number];
 
 export type ShelfFilter = Readonly<Record<PickKey, Picks>> & {
@@ -32,6 +32,8 @@ export const DRAWERS = {
 	stage: ["far"],
 	mine: ["mine"],
 	maker: ["format", "by"],
+	/** What its files are, as far as Enten looked (D-93). */
+	file: ["res", "mark"],
 	score: ["yours", "score"],
 } as const satisfies Record<string, ReadonlyArray<keyof ShelfFilter>>;
 export type DrawerKey = keyof typeof DRAWERS;
@@ -49,6 +51,8 @@ export const NO_FILTER: ShelfFilter = {
 	mine: {},
 	format: {},
 	by: {},
+	res: {},
+	mark: {},
 	yours: 0,
 	score: 0,
 };
@@ -110,6 +114,11 @@ export const MINE = {
 } as const satisfies Record<string, (item: LibraryItem) => boolean>;
 export type MineKey = keyof typeof MINE;
 
+/** The picture of most of its files, and what else they are. */
+export const PICTURES = ["2160p", "1080p", "720p", "sd"] as const;
+export const VOICES = ["dual", "dub", "softsubs", "hardsubs"] as const;
+export const CODECS = ["hevc", "av1", "hdr", "10bit"] as const;
+
 function same(a: string, b: string): boolean {
 	return a.toLowerCase() === b.toLowerCase();
 }
@@ -129,6 +138,8 @@ const HAS: Record<PickKey, (item: LibraryItem, value: string) => boolean> = {
 	far: (item, value) => STAGES[value as keyof typeof STAGES]?.(item) ?? false,
 	mine: (item, value) => MINE[value as MineKey]?.(item) ?? false,
 	format: (item, value) => item.format === value,
+	res: ({ marks }, value) => marks.includes(value),
+	mark: ({ marks }, value) => marks.includes(value),
 	by: (item, value) => item.studio !== null && same(item.studio, value),
 };
 
@@ -137,7 +148,7 @@ export function hasPick(item: LibraryItem, key: PickKey, value: string): boolean
 }
 
 /** All of these have to fit. Of the other kinds one is enough: nothing is a film and a series at once. */
-const EVERY: ReadonlySet<PickKey> = new Set(["genre", "tag", "cat", "mine"]);
+const EVERY: ReadonlySet<PickKey> = new Set(["genre", "tag", "cat", "mine", "mark"]);
 
 /** Whether a series can have several of these at once. */
 export function isWithOthers(key: PickKey): boolean {
@@ -270,6 +281,8 @@ const KNOWN: Partial<Record<PickKey, ReadonlyArray<string>>> = {
 	len: Object.keys(LENGTHS),
 	far: Object.keys(STAGES),
 	mine: Object.keys(MINE),
+	res: PICTURES,
+	mark: [...VOICES, ...CODECS],
 };
 
 function readPicks(raw: string | null, key: PickKey): Picks {

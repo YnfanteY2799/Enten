@@ -2258,12 +2258,14 @@
          "facts",
          "genres",
          "score",
-         "native"
+         "native",
+         "marks"
         ]
        },
        "default": [
         "next",
-        "progress"
+        "progress",
+        "marks"
        ]
       },
       "manga": {
@@ -2277,7 +2279,8 @@
          "facts",
          "genres",
          "score",
-         "native"
+         "native",
+         "marks"
         ]
        },
        "default": [

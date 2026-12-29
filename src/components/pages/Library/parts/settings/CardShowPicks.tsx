@@ -35,7 +35,9 @@ export default function CardShowPicks({ mode, look, view, show, onChange }: Card
 	const room = roomFor(look, view);
 	const native = writesNative(look, view);
 	const card = t(`library.card.${look}`);
-	const cramped = LIBRARY_SHOWS.some((one) => !room.includes(one) && !(one === "native" && native));
+	// Books have no badges.
+	const shows = LIBRARY_SHOWS.filter((one) => one !== "marks" || mode === "anime");
+	const cramped = shows.some((one) => !room.includes(one) && !(one === "native" && native));
 	const why = [cramped && t("library.cards.noRoom", { card, view }), native && t("library.cards.native", { card })].filter(Boolean);
 
 	// Functions
@@ -49,7 +51,7 @@ export default function CardShowPicks({ mode, look, view, show, onChange }: Card
 		<fieldset className="m-0 min-w-0 border-0 border-b border-border/50 p-0 py-3.5" aria-describedby={why.length > 0 ? id : undefined}>
 			<legend className="float-left mb-2.5 w-full text-[13.5px] font-medium">{t("library.cards.show")}</legend>
 			<div className="clear-both flex flex-wrap gap-1.5">
-				{LIBRARY_SHOWS.map((one) => {
+				{shows.map((one) => {
 					const fits = room.includes(one);
 					const on = fits ? show.includes(one) : one === "native" && native;
 					return (

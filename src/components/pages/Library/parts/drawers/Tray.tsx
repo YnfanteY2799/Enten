@@ -1,4 +1,4 @@
-import { countWords, filterShelf, SEASONS, type DrawerKey, type PickKey, type ShelfFilter } from "../../utils/filter.ts";
+import { CODECS, countWords, filterShelf, PICTURES, SEASONS, VOICES, type DrawerKey, type PickKey, type ShelfFilter } from "../../utils/filter.ts";
 import { FlowerIcon, LeafIcon, SnowflakeIcon, SunIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -179,6 +179,21 @@ export default function Tray({ drawer, ...props }: TrayProps & { drawer: DrawerK
 					<Facet title={t("library.facet.maker", { mode })} className="col-span-8">
 						<MakerPicks {...props} />
 					</Facet>
+				</>
+			);
+		case "file":
+			return (
+				<>
+					<Facet title={t("library.facet.voice")} className="col-span-5">
+						<Chips {...props} pick="mark" values={VOICES} />
+					</Facet>
+					<Facet title={t("library.facet.picture")} className="col-span-3">
+						<Chips {...props} pick="res" values={PICTURES} />
+					</Facet>
+					<Facet title={t("library.facet.codec")} className="col-span-4">
+						<Chips {...props} pick="mark" values={CODECS} />
+					</Facet>
+					<p className="col-span-12 text-[12.5px] text-muted-foreground">{t("library.facet.fileHint")}</p>
 				</>
 			);
 		case "score":

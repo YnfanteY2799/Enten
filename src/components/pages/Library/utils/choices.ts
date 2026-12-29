@@ -7,7 +7,7 @@ export const STILL_CARDS = ["poster", "obi", "spine", "ticket", "catalogue", "up
 export const MOVING_CARDS = ["enso", "print", "depth", "foil", "waterline", "book"] as const satisfies ReadonlyArray<LibraryCard>;
 export const LIBRARY_CARDS: ReadonlyArray<LibraryCard> = [...STILL_CARDS, ...MOVING_CARDS];
 export const LIBRARY_SIZES = ["small", "medium", "large"] as const satisfies ReadonlyArray<LibrarySize>;
-export const LIBRARY_SHOWS = ["next", "progress", "count", "facts", "genres", "score", "native"] as const satisfies ReadonlyArray<LibraryShow>;
+export const LIBRARY_SHOWS = ["next", "progress", "count", "facts", "genres", "score", "native", "marks"] as const satisfies ReadonlyArray<LibraryShow>;
 export const LIBRARY_SORTS = [
 	"recent",
 	"added",
@@ -27,7 +27,7 @@ export const SHELF_NAME_MAX = 40;
 
 /** How the cards of a mode start, as in `settings.rs`. */
 export function firstCards(mode: Mode): { card: LibraryCard; size: LibrarySize; show: ReadonlyArray<LibraryShow> } {
-	return { card: mode === "anime" ? "poster" : "spine", size: "medium", show: ["next", "progress"] };
+	return { card: mode === "anime" ? "poster" : "spine", size: "medium", show: mode === "anime" ? ["next", "progress", "marks"] : ["next", "progress"] };
 }
 
 /** A cover with its lines under it has room for all of them, and alone in *Compact*. */

@@ -1,5 +1,6 @@
 import { countText, factsText, gapsText, genresText, nextText } from "../utils/words.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
+import MarkChips from "./MarkChips.tsx";
 import { StarIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
 
@@ -38,6 +39,7 @@ export default function CardFacts({ item, show, onArt = false, line = false, cla
 	const facts = show.includes("facts") ? factsText(item, t) : "";
 	const genres = show.includes("genres") ? genresText(item, t) : "";
 	const where = [next, count].filter(Boolean).join(" · ");
+	const marks = show.includes("marks") ? item.marks : [];
 	const star = show.includes("score") && score !== null;
 	const gaps = item.gaps.length > 0 ? t("library.gaps.card", { list: gapsText(item, t) }) : "";
 	const gapsTone = onArt ? "text-amber-200" : "text-(--facts,var(--color-amber-700)) dark:text-(--facts,var(--color-amber-300))";
@@ -65,6 +67,7 @@ export default function CardFacts({ item, show, onArt = false, line = false, cla
 				{where && <span className="shrink-0">{where}</span>}
 				{gaps && <span className={cn("shrink-0", gapsTone)}>{gaps}</span>}
 				{renderAbout([facts, genres].filter(Boolean).join(" · "))}
+				<MarkChips marks={marks} most={3} onArt={onArt} className="shrink-0 flex-nowrap" />
 			</span>
 		);
 
@@ -78,6 +81,7 @@ export default function CardFacts({ item, show, onArt = false, line = false, cla
 			)}
 			{(star || facts) && <span className="flex min-w-0 items-center gap-2">{renderAbout(facts)}</span>}
 			{genres && <span className="block truncate">{genres}</span>}
+			<MarkChips marks={marks} most={3} onArt={onArt} className="mt-1 h-5 overflow-hidden" />
 		</span>
 	);
 }

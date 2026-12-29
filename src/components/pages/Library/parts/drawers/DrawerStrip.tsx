@@ -77,7 +77,8 @@ export default function DrawerStrip({ mode, items, filter, names, onChange }: Dr
 		>
 			<FindField value={filter.query} onChange={(query): void => onChange({ query })} className="w-full" />
 			<div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-				{DRAWER_KEYS.map((drawer) => (
+				{/* Books say nothing of the kind. */}
+				{DRAWER_KEYS.filter((drawer) => drawer !== "file" || mode === "anime").map((drawer) => (
 					<DrawerPill
 						key={drawer}
 						mode={mode}

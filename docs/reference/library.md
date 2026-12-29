@@ -1070,6 +1070,16 @@ The job that is running and the last tidy are kept in `app_state`, which is ther
 
 **Built 29 Dec 2026** (`library/media.rs`, `library/service/health.rs`, `player/watch/probe.rs`, `Library/parts/health/`, `Settings/parts/library/HealthRow.tsx`; migration 0026). The probe was run on real files: a good one, one cut in half (MKV and MP4), one with zeros in the middle, one of only zeros, one in HDR.
 
+**11. Language and quality badges and filters.** *Dual*, *Dub*, *Soft subs*, *Hardsubs*, *4K*, *1080p*, *720p*, *SD*, *HEVC*, *AV1*, *HDR* and *10-bit*, read from the files by the check of 2, never from their names.
+
+- On a card, up to three, the ones that tell releases apart first. *Quality and language* in the gear turns them off or on; new installations have them on. A library whose card choices were saved before has to turn them on once. *Detailed info* on the Series page has them all.
+- A series has a badge when more than half of its videos do.
+- *Files* is a drawer of the filter: language and subtitles, picture, and format of the video, with *with* and *without*, so a shelf of your own can use them. Only for anime.
+- *Dual*: Japanese and another language. *Dub*: no Japanese, and every track says its language. *Hardsubs* is a video without a subtitle track that is not a dub: they are in the picture, or there are none, and Enten cannot tell which.
+- An episode whose file does not play to its end says so under its picture.
+
+**Built 29 Dec 2026** (`library/media.rs`, `Library/parts/MarkChips.tsx`, `Library/parts/drawers/Tray.tsx`).
+
 ## 7. Not in M08
 
 | What | Waits for |

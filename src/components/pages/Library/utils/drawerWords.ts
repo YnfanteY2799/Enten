@@ -20,6 +20,9 @@ export function pickName(key: PickKey, value: string, mode: Mode, t: T, names: N
 			return names.get(value) ?? t("library.cat.gone");
 		case "format":
 			return t("library.format", { format: value });
+		case "res":
+		case "mark":
+			return t(`library.mark.${value}`);
 		default:
 			return t(`library.${key}.${value}`, { mode });
 	}
@@ -50,6 +53,8 @@ export function drawerWords(drawer: DrawerKey, filter: ShelfFilter, mode: Mode, 
 			return picked(filter, ["mine"], mode, t, names);
 		case "maker":
 			return picked(filter, ["format", "by"], mode, t, names);
+		case "file":
+			return picked(filter, ["res", "mark"], mode, t, names);
 		case "score":
 			return [yours > 0 && t("library.least.yours", { n: yours }), score > 0 && t("library.least.score", { n: score })].filter((word) => word !== false);
 	}

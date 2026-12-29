@@ -4,6 +4,7 @@ import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
 import { longText } from "@/components/pages/Library/utils/words.ts";
 import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import MarkChips from "@/components/pages/Library/parts/MarkChips.tsx";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { genreName } from "@/utils/i18n/genre.ts";
 import { EYEBROW, PRIMARY } from "./card.ts";
@@ -120,6 +121,7 @@ export default function DetailCard({ page, side, onGetMissing }: DetailCardProps
 							/>
 						</span>
 					)}
+					<MarkChips marks={item?.marks ?? []} className="mt-3" />
 					<div className="mt-2 empty:hidden">
 						<Rows
 							rows={[

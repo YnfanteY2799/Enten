@@ -1080,7 +1080,7 @@ impl Default for LibraryShows {
     fn default() -> Self {
         let first = vec![LibraryShow::Next, LibraryShow::Progress];
         Self {
-            anime: first.clone(),
+            anime: [first.as_slice(), &[LibraryShow::Marks]].concat(),
             manga: first,
         }
     }
@@ -1096,6 +1096,8 @@ pub enum LibraryShow {
     Genres,
     Score,
     Native,
+    /// D-93: badges for quality and language.
+    Marks,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

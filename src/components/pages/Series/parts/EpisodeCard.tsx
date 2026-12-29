@@ -1,4 +1,4 @@
-import { DownloadSimpleIcon, PlayIcon, SpinnerGapIcon, WaveformIcon } from "@phosphor-icons/react";
+import { DownloadSimpleIcon, PlayIcon, SpinnerGapIcon, WarningIcon, WaveformIcon } from "@phosphor-icons/react";
 import { MoreButton, RightClickMenu } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
 import usePlay from "@/components/session/utils/usePlay.ts";
@@ -172,6 +172,12 @@ export default function EpisodeCard({ page, unit, index, stop, onStop, onShare }
 					{title && (
 						<span title={title} className="mt-2 block truncate px-0.5 text-[14px] font-semibold">
 							{title}
+						</span>
+					)}
+					{here && unit.file?.problem && (
+						<span className="mt-1 flex items-center gap-1.5 px-0.5 text-[12.5px] font-medium text-amber-700 dark:text-amber-300">
+							<WarningIcon aria-hidden weight="fill" className="size-3.5 shrink-0" />
+							<span className="truncate">{t(`library.health.${unit.file.problem}`)}</span>
 						</span>
 					)}
 					{facts && <span className={cn("block truncate px-0.5 text-[12.5px] text-muted-foreground tabular-nums", !title && "mt-2")}>{facts}</span>}

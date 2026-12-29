@@ -197,7 +197,7 @@ export type LibraryLayout = "grid" | "list" | "compact";
 export type LibraryCard = "poster" | "obi" | "spine" | "ticket" | "catalogue" | "upright" | "print" | "depth" | "foil" | "waterline" | "book" | "enso";
 export type LibrarySize = "small" | "medium" | "large";
 /** What a card says about its series besides the title (D-79). */
-export type LibraryShow = "next" | "progress" | "count" | "facts" | "genres" | "score" | "native";
+export type LibraryShow = "next" | "progress" | "count" | "facts" | "genres" | "score" | "native" | "marks";
 export type LibrarySort = "recent" | "added" | "aired" | "title" | "score" | "size" | "year" | "nearest" | "short" | "anilist";
 /** What each plank of the shelf holds (D-80). */
 export type LibraryGroup = "none" | "genre" | "decade" | "maker" | "stage";
@@ -303,7 +303,7 @@ const SLICE_DEFAULTS: SliceMap = {
 		view: "grid",
 		cardStyle: { anime: "poster", manga: "spine" },
 		cardSize: { anime: "medium", manga: "medium" },
-		cardShow: { anime: ["next", "progress"], manga: ["next", "progress"] },
+		cardShow: { anime: ["next", "progress", "marks"], manga: ["next", "progress"] },
 		hoverCard: true,
 		groupFranchises: true,
 		sort: "recent",
