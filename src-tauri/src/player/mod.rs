@@ -17,7 +17,7 @@ mod session;
 mod slave;
 pub mod watch;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -56,6 +56,16 @@ pub enum PlayerKind {
 }
 
 impl PlayerKind {
+    const ALL: [Self; 7] = [
+        Self::Enten,
+        Self::Vlc,
+        Self::Mpv,
+        Self::MpcHc,
+        Self::Potplayer,
+        Self::Iina,
+        Self::Custom,
+    ];
+
     /// The text in the database, in `settings.json` and over IPC.
     pub fn as_str(self) -> &'static str {
         match self {
@@ -70,17 +80,7 @@ impl PlayerKind {
     }
 
     fn from_label(label: &str) -> Option<Self> {
-        [
-            Self::Enten,
-            Self::Mpv,
-            Self::Vlc,
-            Self::MpcHc,
-            Self::Potplayer,
-            Self::Iina,
-            Self::Custom,
-        ]
-        .into_iter()
-        .find(|kind| kind.as_str() == label)
+        Self::ALL.into_iter().find(|kind| kind.as_str() == label)
     }
 
     /// Whether Enten can read where it is.
@@ -95,6 +95,15 @@ struct Picked {
     kind: Option<PlayerKind>,
     path: String,
     args: String,
+    /// The program the user showed Enten for each player, also for those that are not the picked one now.
+    paths: HashMap<PlayerKind, PathBuf>,
+}
+
+impl Picked {
+    /// The one the user showed Enten, when it is still there.
+    fn shown(&self, kind: PlayerKind) -> Option<&PathBuf> {
+        self.paths.get(&kind).filter(|path| path.is_file())
+    }
 }
 
 /// `player` is not a typed section yet, so what Enten needs is read here. A value it does not know counts as not set.
@@ -111,7 +120,26 @@ fn picked(settings: &Settings) -> Picked {
         kind: PlayerKind::from_label(&text("kind")),
         path: text("path"),
         args: text("args"),
+        paths: texts(external, "paths")
+            .into_iter()
+            .map(|(kind, path)| (kind, PathBuf::from(path)))
+            .filter(|(_, path)| path.is_absolute())
+            .collect(),
     }
+}
+
+/// A text for each player, as in `{ "mpv": "…" }`. Enten itself is no program, and what is empty counts as not set.
+fn texts(external: Option<&serde_json::Value>, key: &str) -> HashMap<PlayerKind, String> {
+    let given = external
+        .and_then(|external| external.get(key))
+        .and_then(|value| value.as_object());
+    given
+        .into_iter()
+        .flatten()
+        .filter_map(|(kind, text)| Some((PlayerKind::from_label(kind)?, text.as_str()?.trim())))
+        .filter(|(kind, text)| *kind != PlayerKind::Enten && !text.is_empty())
+        .map(|(kind, text)| (kind, text.to_owned()))
+        .collect()
 }
 
 /// `player.watchedAt`, from 0 to 1.
@@ -143,6 +171,9 @@ fn choose(
             Err(gone(kind))
         };
     }
+    if let Some(path) = everything.shown(kind) {
+        return Ok((kind, path.clone()));
+    }
     detect()
         .into_iter()
         .find(|found| found.kind == kind)
@@ -158,10 +189,31 @@ pub async fn players(app: &AppHandle) -> Result<Vec<PlayerFound>, IpcError> {
         path: String::new(),
         follows: true,
     });
-    let others = tokio::task::spawn_blocking(detect)
+    let settings = watch::settings_of(app).await?;
+    let others = tokio::task::spawn_blocking(move || with_shown(detect(), &picked(&settings)))
         .await
         .map_err(|e| IpcError::new("internal", e.to_string()))?;
     Ok(own.into_iter().chain(others).collect())
+}
+
+/// What was found, with the programs the user showed Enten. Theirs go first.
+fn with_shown(mut found: Vec<PlayerFound>, picked: &Picked) -> Vec<PlayerFound> {
+    for kind in PlayerKind::ALL {
+        let Some(path) = picked.shown(kind) else {
+            continue;
+        };
+        let path = path.to_string_lossy().into_owned();
+        match found.iter_mut().find(|one| one.kind == kind) {
+            Some(one) => one.path = path,
+            None => found.push(PlayerFound {
+                kind,
+                name: found::name_of(kind, &path),
+                path,
+                follows: kind.follows(),
+            }),
+        }
+    }
+    found
 }
 
 fn gone(kind: PlayerKind) -> IpcError {

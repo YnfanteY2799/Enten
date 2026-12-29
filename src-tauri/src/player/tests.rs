@@ -171,6 +171,50 @@ async fn the_picked_player_is_the_one_that_opens() {
 }
 
 #[tokio::test]
+async fn the_program_of_each_player_is_remembered() {
+    let dir = tempfile::tempdir().unwrap();
+    let place = |name: &str| dir.path().join(name);
+    for name in ["mpv.exe", "mpc-be64.exe", "Little Player.exe"] {
+        std::fs::write(place(name), "").unwrap();
+    }
+    let external = serde_json::json!({ "external": { "kind": "vlc", "path": "", "paths": {
+        "mpv": place("mpv.exe"), "mpc-hc": place("mpc-be64.exe"), "custom": place("Little Player.exe"),
+        "potplayer": place("gone.exe"), "iina": "not/a/whole/path", "enten": place("mpv.exe"), "other": 3,
+    } } });
+    let all = settings(external).await;
+    // One series has mpv, though VLC is the one for everything.
+    let mpv = choose(&all, Some(PlayerKind::Mpv)).unwrap();
+    assert_eq!(mpv, (PlayerKind::Mpv, place("mpv.exe")));
+
+    let vlc = PlayerFound {
+        kind: PlayerKind::Vlc,
+        name: "VLC".into(),
+        path: "vlc".into(),
+        follows: true,
+    };
+    let other = PlayerFound {
+        kind: PlayerKind::Mpv,
+        name: "mpv".into(),
+        path: "another".into(),
+        follows: true,
+    };
+    let listed = with_shown(vec![vlc, other], &picked(&all));
+    let listed: Vec<_> = listed
+        .iter()
+        .map(|one| (one.name.as_str(), PathBuf::from(&one.path), one.follows))
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            ("VLC", "vlc".into(), true),
+            ("mpv", place("mpv.exe"), true),
+            ("MPC-BE", place("mpc-be64.exe"), true),
+            ("Little Player", place("Little Player.exe"), false),
+        ]
+    );
+}
+
+#[tokio::test]
 async fn pictures_go_once_the_episode_was_watched() {
     let rig = Rig::new().await;
     let folder = rig.dir.path().join("frames");

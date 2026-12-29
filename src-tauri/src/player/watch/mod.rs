@@ -411,7 +411,7 @@ pub fn available(app: &AppHandle) -> bool {
     resources(app).is_ok()
 }
 
-async fn settings_of(app: &AppHandle) -> Result<Arc<Settings>, IpcError> {
+pub(super) async fn settings_of(app: &AppHandle) -> Result<Arc<Settings>, IpcError> {
     app.try_state::<SettingsStore>()
         .ok_or_else(|| IpcError::new("settings_io", "settings are not loaded"))?
         .get()

@@ -41,6 +41,26 @@ fn first_of_each(
     found
 }
 
+/// The name of a player whose program the user showed Enten.
+pub(super) fn name_of(kind: PlayerKind, path: &str) -> String {
+    match kind {
+        PlayerKind::Vlc => "VLC".into(),
+        PlayerKind::Mpv => "mpv".into(),
+        PlayerKind::Potplayer => "PotPlayer".into(),
+        PlayerKind::Iina => "IINA".into(),
+        // Two programs share one kind, and one's own has the name of its file.
+        _ => {
+            let name = Path::new(path).file_stem().unwrap_or_default();
+            let name = name.to_string_lossy().into_owned();
+            match name.to_ascii_lowercase().get(..6) {
+                Some("mpc-hc") => "MPC-HC".into(),
+                Some("mpc-be") => "MPC-BE".into(),
+                _ => name,
+            }
+        }
+    }
+}
+
 /// A program on `PATH`.
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
 fn on_path(file: &str) -> Vec<PathBuf> {
