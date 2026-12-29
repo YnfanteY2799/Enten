@@ -12,6 +12,7 @@ use url::Url;
 
 #[cfg(windows)]
 use super::slave::{Host, Told};
+use super::watch::Inside;
 use crate::db::path_key;
 
 /// A player that does not answer within this is asked again at the next turn.
@@ -25,6 +26,8 @@ pub(super) enum Control {
     /// MPC-HC and MPC-BE: the window they talk to.
     #[cfg(windows)]
     Mpc(Arc<Host>),
+    /// Enten's own.
+    Enten(Inside),
     /// It cannot be asked.
     None,
 }
@@ -129,6 +132,7 @@ impl Control {
                     _ => Seen::Silent,
                 }
             }
+            Self::Enten(inside) => inside.look(),
             Self::None => Seen::Silent,
         }
     }
@@ -151,6 +155,7 @@ impl Control {
                 };
                 tokio::time::timeout(PATIENCE, ask).await.ok()?.ok()?;
             }
+            Self::Enten(inside) => inside.picture(folder.join("frame.jpg")).await?,
             #[cfg(windows)]
             Self::Mpc(_) => return None,
             Self::None => return None,

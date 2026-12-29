@@ -187,6 +187,12 @@ impl Sitting {
                 frames::take(&self.db, &control, folder, *unit).await;
             }
         }
+        // Enten's own is still there, so the last two seconds are not lost.
+        if let (Control::Enten(_), Seen::At(now)) = (&control, control.look(&self.item.path).await)
+            && let Some(write) = watch.see(now, Instant::now())
+        {
+            self.keep(write, &tell).await;
+        }
         control.clean();
         if let Some(write) = watch.close(Instant::now()) {
             self.keep(write, &tell).await;

@@ -121,6 +121,8 @@ fn args(launch: &Launch<'_>, control: &Control) -> Vec<String> {
                 args.push(format!("/seek={}", clock(start)));
             }
         }
+        // Enten itself is started another way (`watch`).
+        (_, Control::Enten(_)) => {}
         (_, Control::None) => args = fill(launch.template, &file, start, launch.title),
     }
     args

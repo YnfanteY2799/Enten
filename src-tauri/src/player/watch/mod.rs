@@ -1,4 +1,7 @@
 //! The built-in player (M18, F37, F108). Contract: `docs/reference/player.md`.
+//!
+//! One thing plays at a time. A file of the Library is followed by the same [`Sitting`] as VLC and mpv, so progress is
+//! kept the same way. Any other video only remembers where it was left.
 
 mod anime4k;
 mod gpu;
@@ -10,6 +13,711 @@ mod opened;
 mod surface;
 mod tracks;
 
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+
+use parking_lot::Mutex;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use tauri::{AppHandle, Emitter, Manager};
+use tokio::sync::mpsc::UnboundedReceiver;
+use tokio::sync::watch;
+
 pub use self::kinds::{KINDS as VIDEO_KINDS, is_video_name};
-pub use self::marks::{MarkType, SkipMark};
+use self::mpv::{Mpv, Signal};
+use self::surface::Surface;
+use self::tracks::{Choice, Pick};
 pub use self::tracks::{Track, TrackKind};
+use super::control::{Control, Now, Seen};
+use super::session::{Kept, Sitting};
+use super::{Item, PlayerKind, check, frames, item, name_of, start_of, watched_at};
+use crate::db::Db;
+use crate::error::IpcError;
+use crate::library::emit_changed;
+use crate::lock::library_events_allowed;
+use crate::settings::{Mode, Settings, SettingsStore};
+
+const EVENT: &str = "enten:watch";
+/// A file that has not opened by then does not.
+const OPENS_WITHIN: Duration = Duration::from_secs(20);
+const TICK: Duration = Duration::from_millis(250);
+/// How often a video outside the Library is written down.
+const SAVE_EVERY: Duration = Duration::from_secs(5);
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WatchState {
+    pub file_id: Option<i64>,
+    pub name: String,
+    pub unit_id: Option<i64>,
+    pub series_id: Option<i64>,
+    pub paused: bool,
+    pub position_s: f64,
+    pub duration_s: Option<f64>,
+    pub volume: f64,
+    pub muted: bool,
+    pub speed: f64,
+    pub tracks: Vec<Track>,
+    pub video: Option<Video>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Video {
+    pub width: i64,
+    pub height: i64,
+    pub codec: String,
+    pub hardware: bool,
+    pub hdr: bool,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "do", rename_all = "lowercase", rename_all_fields = "camelCase")]
+pub enum PlayerAction {
+    Play,
+    Pause,
+    Seek { to_s: f64 },
+    Volume { percent: f64 },
+    Mute { on: bool },
+    Speed { rate: f64 },
+    Audio { track: Option<i64> },
+    Subs { track: Option<i64> },
+}
+
+/// What to play: a file of the Library, or any video by its path.
+#[derive(Debug, Clone)]
+pub enum Target {
+    File(i64),
+    Path(PathBuf),
+}
+
+/// What plays now. Managed by Tauri.
+#[derive(Clone, Default)]
+pub struct Watching(Arc<Inner>);
+
+#[derive(Default)]
+struct Inner {
+    /// Starting and stopping take turns.
+    turn: tokio::sync::Mutex<()>,
+    now: Mutex<Option<Arc<Session>>>,
+}
+
+struct Session {
+    app: AppHandle,
+    db: Db,
+    mpv: Arc<Mpv>,
+    surface: Surface,
+    path: PathBuf,
+    name: String,
+    /// `None`: a video outside the Library.
+    item: Option<Item>,
+    /// `true` once it should end.
+    end: watch::Sender<bool>,
+    /// `true` once all of it is over.
+    over: watch::Sender<bool>,
+    changed: AtomicBool,
+    /// What the page was told last, without the position.
+    told: Mutex<Value>,
+}
+
+fn word(settings: &Settings, path: &str) -> String {
+    look(settings, path)
+        .and_then(Value::as_str)
+        .unwrap_or_default()
+        .to_owned()
+}
+
+/// `player` is not a typed section, so what is needed is read here (`subtitles/preferAudio`).
+fn look<'a>(settings: &'a Settings, path: &str) -> Option<&'a Value> {
+    let mut parts = path.split('/');
+    let first = settings.player.get(parts.next()?)?;
+    parts.try_fold(first, |value, part| value.get(part))
+}
+
+fn languages(settings: &Settings, path: &str, default: &str) -> Vec<String> {
+    match look(settings, path).and_then(Value::as_array) {
+        Some(list) => list
+            .iter()
+            .filter_map(Value::as_str)
+            .map(str::to_owned)
+            .collect(),
+        None => vec![default.to_owned()],
+    }
+}
+
+/// The options mpv starts with, without the window it draws in.
+fn options(settings: &Settings) -> Vec<(&'static str, String)> {
+    let volume = look(settings, "volume")
+        .and_then(Value::as_f64)
+        .unwrap_or(100.0)
+        .clamp(0.0, 100.0);
+    let hint = if word(settings, "hdr") == "sdr" {
+        "no"
+    } else {
+        "auto"
+    };
+    vec![
+        ("idle", "yes".into()),
+        ("keep-open", "yes".into()),
+        ("pause", "yes".into()),
+        ("hwdec", "auto-safe".into()),
+        ("osd-level", "0".into()),
+        ("sub-auto", "exact".into()),
+        ("volume-max", "100".into()),
+        ("volume", volume.to_string()),
+        ("target-colorspace-hint", hint.into()),
+        ("audio-fallback-to-null", "yes".into()),
+        ("audio-client-name", "Enten".into()),
+    ]
+}
+
+fn resources(app: &AppHandle) -> Result<PathBuf, IpcError> {
+    if cfg!(not(windows)) {
+        return Err(IpcError::new(
+            "player_unsupported",
+            "Enten's own player is only for Windows so far",
+        ));
+    }
+    let folder = app
+        .path()
+        .resource_dir()
+        .map_err(|e| IpcError::new("player_missing", e.to_string()))?;
+    mpv::file(&folder)
+        .ok_or_else(|| IpcError::new("player_missing", "libmpv did not come with this Enten"))
+}
+
+/// Whether this copy of Enten can play by itself.
+pub fn available(app: &AppHandle) -> bool {
+    resources(app).is_ok()
+}
+
+async fn settings_of(app: &AppHandle) -> Result<Arc<Settings>, IpcError> {
+    app.try_state::<SettingsStore>()
+        .ok_or_else(|| IpcError::new("settings_io", "settings are not loaded"))?
+        .get()
+        .await
+}
+
+/// A path as it was given, checked: a video, on this computer or a share, that is there and is what its name says.
+async fn video_at(path: &Path) -> Result<PathBuf, IpcError> {
+    let text = path.to_string_lossy();
+    let kind = || IpcError::new("video_kind", "Enten does not play that kind of file");
+    if !path.is_absolute() || text.contains("://") || !is_video_name(path) {
+        return Err(kind());
+    }
+    let path = PathBuf::from(text.strip_prefix(r"\\?\").unwrap_or(&text));
+    if !tokio::fs::metadata(&path)
+        .await
+        .is_ok_and(|file| file.is_file())
+    {
+        return Err(IpcError::new("file_missing", "the file is not there"));
+    }
+    check(&path).await?;
+    looks_right(&path).await?;
+    Ok(path)
+}
+
+async fn looks_right(path: &Path) -> Result<(), IpcError> {
+    let own = path.to_path_buf();
+    let looked = tokio::task::spawn_blocking(move || kinds::is_video(&own)).await;
+    match looked {
+        Ok(Ok(true)) => Ok(()),
+        Ok(Ok(false)) => Err(IpcError::new(
+            "file_unsafe",
+            "it is not the video its name says",
+        )),
+        _ => Err(IpcError::new("file_missing", "the file did not answer")),
+    }
+}
+
+async fn in_library(db: &Db, path: &Path) -> Result<Option<i64>, IpcError> {
+    // `files.path` compares with `ENTEN_PATH`.
+    Ok(
+        sqlx::query_scalar("SELECT id FROM files WHERE path = ?1 AND missing_at IS NULL")
+            .bind(path.to_string_lossy().into_owned())
+            .fetch_optional(&db.reader)
+            .await?,
+    )
+}
+
+impl Watching {
+    fn current(&self) -> Option<Arc<Session>> {
+        self.0.now.lock().clone()
+    }
+
+    fn playing(&self) -> Result<Arc<Session>, IpcError> {
+        self.current()
+            .ok_or_else(|| IpcError::new("not_playing", "nothing plays"))
+    }
+
+    pub async fn start(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        target: Target,
+        start_s: Option<f64>,
+    ) -> Result<WatchState, IpcError> {
+        let _turn = self.0.turn.lock().await;
+        self.finish().await;
+        let library = resources(app)?;
+        let settings = settings_of(app).await?;
+        let file_id = match &target {
+            Target::File(id) => Some(*id),
+            Target::Path(path) => in_library(db, path).await?,
+        };
+        let (path, item) = match (file_id, target) {
+            (Some(id), _) => {
+                let item = item(db, id, settings.hide18()).await?;
+                check(&item.path).await?;
+                looks_right(&item.path).await?;
+                (item.path.clone(), Some(item))
+            }
+            (None, Target::Path(path)) => (video_at(&path).await?, None),
+            (None, Target::File(_)) => return Err(IpcError::new("not_found", "no such file")),
+        };
+        let mark = watched_at(&settings);
+        let (left_at, audio, subs) = match &item {
+            Some(item) => {
+                let (audio, subs) = match item.series_id {
+                    Some(series) => opened::of_series(db, series).await?,
+                    None => (None, None),
+                };
+                (start_of(item, mark), audio, subs)
+            }
+            None => {
+                let left = opened::open(db, &path).await?;
+                (left.position_s, left.audio, left.subs)
+            }
+        };
+        let start = start_s
+            .filter(|start| start.is_finite() && *start >= 0.0)
+            .unwrap_or(left_at);
+
+        let surface = Surface::open(app).await?;
+        let mut options = options(&settings);
+        options.extend([
+            ("wid", surface.number().to_string()),
+            ("vo", "gpu-next".into()),
+            ("gpu-context", "d3d11".into()),
+            ("start", format!("{start:.3}")),
+        ]);
+        // Loading the library the first time takes a moment.
+        let made = tokio::task::spawn_blocking(move || Mpv::new(&library, &options)).await;
+        let (mpv, mut signals) = match made {
+            Ok(Ok(made)) => made,
+            failed => {
+                surface.close(app).await;
+                return Err(match failed {
+                    Ok(Err(e)) => e,
+                    _ => IpcError::new("player_failed", "libmpv did not start"),
+                });
+            }
+        };
+        if let Err(e) = loaded(&mpv, &path, &mut signals).await {
+            mpv.close();
+            while signals.recv().await.is_some() {}
+            surface.close(app).await;
+            return Err(e);
+        }
+        let name = item.as_ref().map_or_else(
+            || {
+                path.file_stem()
+                    .unwrap_or_default()
+                    .to_string_lossy()
+                    .into_owned()
+            },
+            name_of,
+        );
+        let session = Arc::new(Session {
+            app: app.clone(),
+            db: db.clone(),
+            mpv,
+            surface,
+            path,
+            name,
+            item,
+            end: watch::Sender::new(false),
+            over: watch::Sender::new(false),
+            changed: AtomicBool::new(false),
+            told: Mutex::default(),
+        });
+        let prefer = |path, default| languages(&settings, path, default);
+        session.pick_tracks(
+            audio.as_ref(),
+            subs.as_ref(),
+            &prefer("subtitles/preferAudio", "ja"),
+            &prefer("subtitles/preferSubs", "en"),
+        );
+        *self.0.now.lock() = Some(Arc::clone(&session));
+        self.run(&session, signals, &settings, mark, start);
+        let _ = session.mpv.set("pause", "no");
+        Ok(session.state())
+    }
+
+    /// Everything that goes on beside it until it ends.
+    fn run(
+        &self,
+        session: &Arc<Session>,
+        signals: UnboundedReceiver<Signal>,
+        settings: &Settings,
+        mark: f64,
+        start: f64,
+    ) {
+        let kept = tauri::async_runtime::spawn(Arc::clone(session).keep(settings, mark, start));
+        let ticks = tauri::async_runtime::spawn(Arc::clone(session).tick());
+        let (own, session) = (self.clone(), Arc::clone(session));
+        tauri::async_runtime::spawn(async move {
+            session.listen(signals).await;
+            // mpv has closed, by itself or because it was asked to.
+            session.end.send_replace(true);
+            let _ = kept.await;
+            ticks.abort();
+            session.surface.close(&session.app).await;
+            own.0.now.lock().take();
+            let _ = session.app.emit(EVENT, Value::Null);
+            session.over.send_replace(true);
+        });
+    }
+
+    async fn finish(&self) {
+        let Some(session) = self.current() else {
+            return;
+        };
+        session.end.send_replace(true);
+        let mut over = session.over.subscribe();
+        let _ = over.wait_for(|over| *over).await;
+    }
+
+    /// Answers once the position is written.
+    pub async fn stop(&self) {
+        let _turn = self.0.turn.lock().await;
+        self.finish().await;
+    }
+
+    pub fn state(&self) -> Option<WatchState> {
+        self.current().map(|session| session.state())
+    }
+
+    pub async fn act(&self, action: PlayerAction) -> Result<(), IpcError> {
+        let session = self.playing()?;
+        let mpv = &session.mpv;
+        let sane = |value: f64, from: f64, to: f64| {
+            value
+                .is_finite()
+                .then(|| value.clamp(from, to).to_string())
+                .ok_or_else(|| IpcError::new("invalid_args", "that is no number"))
+        };
+        match action {
+            PlayerAction::Play => mpv.set("pause", "no"),
+            PlayerAction::Pause => mpv.set("pause", "yes"),
+            PlayerAction::Seek { to_s } => {
+                let end = mpv.number("duration").unwrap_or(f64::MAX);
+                mpv.command(&["seek", &sane(to_s, 0.0, end)?, "absolute+exact"])
+            }
+            PlayerAction::Volume { percent } => mpv.set("volume", &sane(percent, 0.0, 100.0)?),
+            PlayerAction::Mute { on } => mpv.set("mute", if on { "yes" } else { "no" }),
+            PlayerAction::Speed { rate } => mpv.set("speed", &sane(rate, 0.5, 2.0)?),
+            PlayerAction::Audio { track } => session.pick(TrackKind::Audio, track).await,
+            PlayerAction::Subs { track } => session.pick(TrackKind::Subs, track).await,
+        }
+    }
+}
+
+async fn loaded(
+    mpv: &Mpv,
+    path: &Path,
+    signals: &mut UnboundedReceiver<Signal>,
+) -> Result<(), IpcError> {
+    mpv.command(&["loadfile", &path.to_string_lossy()])?;
+    let wait = async {
+        while let Some(signal) = signals.recv().await {
+            match signal {
+                Signal::Loaded => return Ok(()),
+                Signal::Failed(e) => return Err(IpcError::new("player_failed", e)),
+                Signal::Changed => {}
+            }
+        }
+        Err(IpcError::new("player_failed", "libmpv closed"))
+    };
+    tokio::time::timeout(OPENS_WITHIN, wait)
+        .await
+        .unwrap_or_else(|_| {
+            Err(IpcError::new(
+                "player_failed",
+                "the file did not open in time",
+            ))
+        })
+}
+
+/// Where mpv is, for [`Sitting`].
+pub(super) struct Inside {
+    mpv: Arc<Mpv>,
+}
+
+impl Inside {
+    pub fn look(&self) -> Seen {
+        match (self.mpv.number("time-pos"), self.mpv.number("duration")) {
+            (Some(position_s), Some(duration_s)) if duration_s > 0.0 => Seen::At(Now {
+                position_s: position_s.max(0.0),
+                duration_s,
+                paused: self.mpv.is("pause"),
+            }),
+            _ => Seen::Silent,
+        }
+    }
+
+    pub async fn picture(&self, path: PathBuf) -> Option<()> {
+        let mpv = Arc::clone(&self.mpv);
+        tokio::task::spawn_blocking(move || {
+            mpv.command(&[
+                "no-osd",
+                "screenshot-to-file",
+                &path.to_string_lossy(),
+                "video",
+            ])
+            .ok()
+        })
+        .await
+        .ok()?
+    }
+}
+
+impl Session {
+    fn unit(&self) -> Option<i64> {
+        self.item.as_ref()?.units.first().copied()
+    }
+
+    fn state(&self) -> WatchState {
+        let mpv = &self.mpv;
+        let number = |name| mpv.number(name);
+        let size = number("video-params/w").zip(number("video-params/h"));
+        WatchState {
+            file_id: self.item.as_ref().map(|item| item.file_id),
+            name: self.name.clone(),
+            unit_id: self.unit(),
+            series_id: self.item.as_ref().and_then(|item| item.series_id),
+            paused: mpv.is("pause"),
+            position_s: number("time-pos").unwrap_or(0.0).max(0.0),
+            duration_s: number("duration"),
+            volume: number("volume").unwrap_or(100.0),
+            muted: mpv.is("mute"),
+            speed: number("speed").unwrap_or(1.0),
+            tracks: self.tracks(),
+            video: size.map(|(width, height)| Video {
+                width: width as i64,
+                height: height as i64,
+                codec: mpv.get("video-format").unwrap_or_default(),
+                hardware: mpv
+                    .get("hwdec-current")
+                    .is_some_and(|by| !by.is_empty() && by != "no"),
+                hdr: self.hdr(),
+            }),
+        }
+    }
+
+    fn hdr(&self) -> bool {
+        matches!(
+            self.mpv.get("video-params/gamma").as_deref(),
+            Some("pq" | "hlg")
+        )
+    }
+
+    fn tracks(&self) -> Vec<Track> {
+        tracks::read(&self.mpv.get("track-list").unwrap_or_default())
+    }
+
+    /// mpv says of some values that they may have changed with every picture. Only the position goes then.
+    fn tell(&self) {
+        if !library_events_allowed(&self.app) {
+            return;
+        }
+        let state = self.state();
+        let position = serde_json::json!({ "positionS": state.position_s });
+        let Ok(all) = serde_json::to_value(state) else {
+            return;
+        };
+        let mut rest = all.clone();
+        if let Some(rest) = rest.as_object_mut() {
+            rest.remove("positionS");
+        }
+        let same = std::mem::replace(&mut *self.told.lock(), rest.clone()) == rest;
+        let _ = self.app.emit(EVENT, if same { position } else { all });
+    }
+
+    fn pick_tracks(
+        &self,
+        audio: Option<&Pick>,
+        subs: Option<&Pick>,
+        prefer_audio: &[String],
+        prefer_subs: &[String],
+    ) {
+        let tracks = self.tracks();
+        for (kind, property, pick, prefer) in [
+            (TrackKind::Audio, "aid", audio, prefer_audio),
+            (TrackKind::Subs, "sid", subs, prefer_subs),
+        ] {
+            let result = match tracks::choose(&tracks, kind, pick, prefer) {
+                Choice::Leave => Ok(()),
+                Choice::Off => self.mpv.set(property, "no"),
+                Choice::Track(id) => self.mpv.set(property, &id.to_string()),
+            };
+            if let Err(e) = result {
+                tracing::warn!(error = %e.message, property, "picking a track failed");
+            }
+        }
+    }
+
+    /// The user picked a track. The next episode gets the same.
+    async fn pick(&self, kind: TrackKind, track: Option<i64>) -> Result<(), IpcError> {
+        let tracks = self.tracks();
+        let found = tracks
+            .iter()
+            .find(|one| one.kind == kind && Some(one.id) == track);
+        if track.is_some() && found.is_none() {
+            return Err(IpcError::new("invalid_args", "the video has no such track"));
+        }
+        let property = match kind {
+            TrackKind::Audio => "aid",
+            TrackKind::Subs => "sid",
+        };
+        self.mpv.set(
+            property,
+            &track.map_or_else(|| "no".into(), |id| id.to_string()),
+        )?;
+        let Some(pick) = Pick::of(found) else {
+            return Ok(());
+        };
+        match &self.item {
+            Some(Item {
+                series_id: Some(series),
+                ..
+            }) => opened::picked_for_series(&self.db, *series, kind, &pick).await,
+            Some(_) => Ok(()),
+            None => opened::picked(&self.db, &self.path, kind, &pick).await,
+        }
+    }
+
+    /// Until mpv has closed. It is asked to once the session should end.
+    async fn listen(&self, mut signals: UnboundedReceiver<Signal>) {
+        while let Some(signal) = signals.recv().await {
+            match signal {
+                Signal::Changed => self.changed.store(true, Ordering::Relaxed),
+                Signal::Loaded => {}
+                Signal::Failed(e) => {
+                    tracing::warn!(error = e, "a video stopped");
+                    self.end.send_replace(true);
+                }
+            }
+        }
+    }
+
+    /// Four times a second: where it is, and what changed.
+    async fn tick(self: Arc<Self>) {
+        let mut turns = tokio::time::interval(TICK);
+        turns.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            turns.tick().await;
+            let paused = self.mpv.is("pause");
+            if self.changed.swap(false, Ordering::Relaxed) {
+                self.tell();
+            } else if !paused && library_events_allowed(&self.app) {
+                let position = self.mpv.number("time-pos").unwrap_or(0.0).max(0.0);
+                let _ = self
+                    .app
+                    .emit(EVENT, serde_json::json!({ "positionS": position }));
+            }
+        }
+    }
+
+    /// Keeps how far it got until it ends, then lets mpv close.
+    fn keep(
+        self: Arc<Self>,
+        settings: &Settings,
+        watched_at: f64,
+        start_s: f64,
+    ) -> impl Future<Output = ()> + Send + 'static {
+        let images = self
+            .app
+            .path()
+            .app_data_dir()
+            .ok()
+            .map(|dir| dir.join("images").join("frames"));
+        let frames = images.clone().filter(|_| settings.home.continue_frames);
+        async move {
+            let mut end = self.end.subscribe();
+            let closed = async move {
+                let _ = end.wait_for(|end| *end).await;
+            };
+            match &self.item {
+                Some(item) => {
+                    self.follow(item.clone(), watched_at, start_s, frames, closed)
+                        .await
+                }
+                None => self.remember(closed).await,
+            }
+            if let (Some(_), Some(images)) = (&self.item, images) {
+                frames::sweep(&self.db, &images).await;
+            }
+            self.mpv.close();
+        }
+    }
+
+    async fn follow(
+        &self,
+        item: Item,
+        watched_at: f64,
+        start_s: f64,
+        frames: Option<PathBuf>,
+        closed: impl Future<Output = ()>,
+    ) {
+        let series = item.series_id;
+        let sitting = Sitting {
+            db: self.db.clone(),
+            kind: PlayerKind::Enten,
+            start_s,
+            watched_at,
+            frames: frames.filter(|_| !item.units.is_empty()),
+            item,
+        };
+        let control = Control::Enten(Inside {
+            mpv: Arc::clone(&self.mpv),
+        });
+        sitting
+            .follow(closed, control, |kept| match kept {
+                Kept::Event(event) => {
+                    // Nothing is told while Enten is locked. The page asks again after the unlock.
+                    if library_events_allowed(&self.app) {
+                        let _ = self.app.emit("enten:player", event);
+                    }
+                }
+                Kept::Changed => emit_changed(&self.app, Mode::Anime, series.as_slice()),
+            })
+            .await;
+    }
+
+    async fn remember(&self, closed: impl Future<Output = ()>) {
+        let inside = Inside {
+            mpv: Arc::clone(&self.mpv),
+        };
+        let mut turns = tokio::time::interval(SAVE_EVERY);
+        turns.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        turns.tick().await;
+        tokio::pin!(closed);
+        loop {
+            let over = tokio::select! {
+                () = &mut closed => true,
+                _ = turns.tick() => false,
+            };
+            if let Seen::At(now) = inside.look()
+                && let Err(e) =
+                    opened::leave(&self.db, &self.path, now.position_s, now.duration_s).await
+            {
+                tracing::warn!(error = %e.message, "keeping where a video was left failed");
+            }
+            if over {
+                return;
+            }
+        }
+    }
+}
