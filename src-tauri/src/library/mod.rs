@@ -1,6 +1,7 @@
 //! The library (M08): where finished downloads go, what is in the folders, and which series it belongs to.
 //! Contract: `docs/reference/library.md`.
 
+mod adding;
 mod categories;
 mod detail;
 mod duplicates;
@@ -30,6 +31,7 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
 
+pub use self::adding::{AddHow, AddLook, AddPick};
 pub use self::categories::{Category, CategoryChange};
 pub use self::detail::SeriesDetail;
 pub use self::duplicates::{Cleaned, Duplicate};

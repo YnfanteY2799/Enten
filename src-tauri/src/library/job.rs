@@ -24,6 +24,8 @@ const MOST_NAMED: usize = 200;
 pub(super) const JOB: &str = "library:job";
 /// `app_state`: the names the last *Tidy names* changed.
 pub(super) const TIDIED: &str = "library:tidied";
+/// `app_state`: the copy *Drop to add* is making, which has no name yet.
+pub(super) const PART: &str = "library:part";
 /// `app_state`: the one file that is on its way.
 pub(super) const STEP: &str = "library:step";
 
@@ -33,6 +35,7 @@ pub enum JobKind {
     Move,
     Rebuild,
     Tidy,
+    Add,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

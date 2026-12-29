@@ -457,7 +457,7 @@ impl Renamer<'_> {
 }
 
 /// `beside` starts with the name of `video`. The same, beside a video called `other`.
-fn with_stem_of(beside: &Path, video: &Path, other: &Path) -> PathBuf {
+pub(super) fn with_stem_of(beside: &Path, video: &Path, other: &Path) -> PathBuf {
     let text = |part: Option<&std::ffi::OsStr>| {
         part.map(|part| part.to_string_lossy().into_owned())
             .unwrap_or_default()

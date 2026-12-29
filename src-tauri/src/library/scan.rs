@@ -19,7 +19,7 @@ use crate::settings::Mode;
 /// Files read and written in one go, so a big first scan shows up bit by bit and never holds the database.
 const CHUNK: usize = 32;
 /// A folder without a number needs this many images to be a chapter. Fewer are covers.
-const FEWEST_PAGES: usize = 3;
+pub(super) const FEWEST_PAGES: usize = 3;
 
 #[derive(Debug, Clone)]
 pub(super) struct Root {

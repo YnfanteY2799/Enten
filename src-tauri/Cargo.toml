@@ -63,6 +63,12 @@ argon2 = "0.6"
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration
 # Release keeps the default unwind panic strategy: the db writer catches a job panic and continues.
+# Checksums of whole files. Without this a copy between drives runs at 15 MB/s in a development build.
+[profile.dev.package]
+sha2 = { opt-level = 3 }
+digest = { opt-level = 3 }
+block-buffer = { opt-level = 3 }
+
 [profile.release]
 codegen-units = 1
 lto = true
@@ -100,6 +106,8 @@ windows = { version = "0.62", features = [
 	"Win32_System_WinRT",
 	"Win32_UI_WindowsAndMessaging",
 ] }
+# The place of a dropped file (`drop_paths.rs`). Same crate and version wry already pulls in.
+webview2-com = "0.39"
 windows-future = "0.3" # IAsyncOperation::join for UserConsentVerifier
 
 [dev-dependencies]

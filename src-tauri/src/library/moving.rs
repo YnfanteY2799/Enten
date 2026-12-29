@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 use tokio::sync::Mutex;
 
+use super::adding::bring::Adding;
 use super::filing::{blocking, copy_whole, free_path, mtime_of};
 use super::job::{JOB, JobState, LibraryJob, Meter, STEP, forget, keep, kept};
 use super::layout::{base_of, is_page, is_subtitle, mode_of, strip_ext};
@@ -40,6 +41,8 @@ pub(super) enum What {
     Series(Vec<i64>),
     /// *Tidy names* of these files, started at this time. Nothing leaves its folder of the library.
     Names(Vec<i64>, i64),
+    /// *Drop to add*. These are not in the library yet.
+    Add(Adding),
 }
 
 /// What is kept of a job.
@@ -191,7 +194,7 @@ impl<'a> Mover<'a> {
     pub async fn run(&self, plan: &Kept) -> Result<End, IpcError> {
         let to = Root::new(plan.mode(), &plan.to);
         let drive = {
-            let known = self.has_files(&to).await?;
+            let known = has_files(self.db, &to).await?;
             let path = to.path.clone();
             blocking(move || {
                 Ok(is_there(&path, known)
@@ -308,7 +311,7 @@ impl<'a> Mover<'a> {
             }
             let looked: Vec<PathBuf> = match &plan.what {
                 What::Folder(from) => vec![Root::new(plan.mode(), from).path],
-                What::Series(_) | What::Names(..) => folders.into_iter().collect(),
+                _ => folders.into_iter().collect(),
             };
             let unknown = self.unknown(looked).await?;
             left.extend(
@@ -337,14 +340,6 @@ impl<'a> Mover<'a> {
             ..plan.clone()
         };
         keep(self.db, JOB, &now).await
-    }
-
-    async fn has_files(&self, folder: &Root) -> Result<bool, IpcError> {
-        let paths: Vec<String> =
-            sqlx::query_scalar("SELECT path FROM files WHERE missing_at IS NULL")
-                .fetch_all(&self.db.reader)
-                .await?;
-        Ok(paths.iter().any(|path| folder.holds(&path_key(path))))
     }
 
     #[cfg(test)]
@@ -639,7 +634,15 @@ impl<'a> Mover<'a> {
     }
 }
 
-fn made_by_system(name: &str) -> bool {
+/// The library has files in this folder.
+pub(super) async fn has_files(db: &Db, folder: &Root) -> Result<bool, IpcError> {
+    let paths: Vec<String> = sqlx::query_scalar("SELECT path FROM files WHERE missing_at IS NULL")
+        .fetch_all(&db.reader)
+        .await?;
+    Ok(paths.iter().any(|path| folder.holds(&path_key(path))))
+}
+
+pub(super) fn made_by_system(name: &str) -> bool {
     ["desktop.ini", "Thumbs.db"]
         .iter()
         .any(|one| name.eq_ignore_ascii_case(one))
@@ -693,7 +696,7 @@ pub(super) fn why(e: &std::io::Error) -> String {
 }
 
 /// A full drive stops the others too.
-fn ends_or_stays(why: String) -> Halt {
+pub(super) fn ends_or_stays(why: String) -> Halt {
     if why == "disk_full" {
         Halt::Ends(why)
     } else {
@@ -702,7 +705,7 @@ fn ends_or_stays(why: String) -> Halt {
 }
 
 /// An error when something has the file open in a way that keeps it from being deleted.
-fn can_delete(path: &Path) -> std::io::Result<()> {
+pub(super) fn can_delete(path: &Path) -> std::io::Result<()> {
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
@@ -715,7 +718,7 @@ fn can_delete(path: &Path) -> std::io::Result<()> {
 }
 
 /// Some programs only look at a file for a moment.
-fn delete(path: &Path) -> Result<(), String> {
+pub(super) fn delete(path: &Path) -> Result<(), String> {
     let mut tries = 0;
     loop {
         match std::fs::remove_file(path) {
@@ -850,7 +853,7 @@ async fn move_beside(step: &Step) {
     }
 }
 
-fn same_bytes(a: &Path, b: &Path) -> std::io::Result<bool> {
+pub(super) fn same_bytes(a: &Path, b: &Path) -> std::io::Result<bool> {
     use std::io::Read;
     let (mut a, mut b) = (std::fs::File::open(a)?, std::fs::File::open(b)?);
     if a.metadata()?.len() != b.metadata()?.len() {
@@ -925,7 +928,7 @@ pub(super) async fn settle(db: &Db) -> Result<(), IpcError> {
 pub(super) async fn todo(db: &Db, roots: &[Root], plan: &Kept) -> Result<Todo, IpcError> {
     type Row = (i64, String, i64, String, Option<String>, bool, bool);
     let wanted = match &plan.what {
-        What::Folder(_) => None,
+        What::Folder(_) | What::Add(_) => None,
         What::Series(ids) | What::Names(ids, _) => Some(json_ids(ids)),
     };
     let rows: Vec<Row> = sqlx::query_as(
@@ -943,7 +946,7 @@ pub(super) async fn todo(db: &Db, roots: &[Root], plan: &Kept) -> Result<Todo, I
     let from = match &plan.what {
         What::Folder(from) => vec![Root::new(mode, from)],
         // Not asked for: those stay where they are.
-        What::Names(..) => Vec::new(),
+        What::Names(..) | What::Add(_) => Vec::new(),
         What::Series(_) => {
             let others = roots
                 .iter()

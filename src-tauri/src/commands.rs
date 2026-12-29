@@ -2101,6 +2101,34 @@ pub async fn library_move(
     library.move_series(&app, &db, series_ids, &to).await
 }
 
+/// What was dropped, by series. Nothing is changed.
+#[tauri::command]
+pub async fn library_add_look(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    paths: Vec<String>,
+) -> Result<library::AddLook, IpcError> {
+    lock.require_unlocked()?;
+    library.add_look(&app, &db, mode, paths).await
+}
+
+#[tauri::command]
+pub async fn library_add(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    groups: Vec<library::AddPick>,
+    how: library::AddHow,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.add(&app, &db, mode, groups, how).await
+}
+
 #[tauri::command]
 pub async fn library_job(
     library: State<'_, Library>,

@@ -1,6 +1,7 @@
 //! Gives the files in the library a series (`docs/reference/library.md` §3): Enten's own guess after a scan, and
 //! *Pick series*. A file the user placed is only linked. One a download brought also moves to its series' folder.
 
+mod added;
 mod rebuild;
 mod tidy;
 
@@ -11,6 +12,8 @@ use serde::Serialize;
 use sqlx::SqliteConnection;
 use tokio::sync::Mutex;
 
+pub use self::added::AddUnit;
+pub(super) use self::added::{Batch, Fresh, Waiting};
 pub use self::tidy::TidyFile;
 pub(super) use self::tidy::{Line, numbered, tidy};
 use super::filing::{blocking, count_files, ensure_units, free_path, join_library, move_file};
@@ -190,6 +193,11 @@ trait Take {
     /// It is at these files now.
     fn at(&mut self, _items: &[Item]) {}
 
+    /// False once nobody waits for the answer any more.
+    fn goes_on(&self) -> bool {
+        true
+    }
+
     /// `told`: an info file said it, and nothing else.
     async fn take(
         &mut self,
@@ -306,6 +314,9 @@ impl Desk<'_> {
                 items,
             } = group;
             take.at(&items);
+            if !take.goes_on() {
+                return Ok(());
+            }
             let mut found = self.matcher.picked(self.db, mode, &title, season).await?;
             if let Some(id) = anilist.filter(|_| found.is_none()) {
                 found = self.adopt(&mut client, mode, id).await?;
@@ -342,6 +353,9 @@ impl Desk<'_> {
             items,
         } in told
         {
+            if !take.goes_on() {
+                return Ok(());
+            }
             match self.find(&mut client, mode, &series, None).await? {
                 Some(id) => take.take(mode, id, items, false).await?,
                 None if self.matcher.was_asked(mode, &series, None) => unknown.extend(items),
@@ -352,6 +366,9 @@ impl Desk<'_> {
         let (claimed, rest) = claimed(unknown);
         unknown = rest;
         for (info, items) in claimed {
+            if !take.goes_on() {
+                return Ok(());
+            }
             match self.known_by(&mut client, &info).await? {
                 Some(id) => take.take(info.mode, id, items, true).await?,
                 None => unknown.extend(items),
@@ -359,6 +376,9 @@ impl Desk<'_> {
         }
 
         for shelf in shelves(unknown) {
+            if !take.goes_on() {
+                return Ok(());
+            }
             let Above { title, season, .. } = &shelf.above;
             let found = self.find(&mut client, shelf.mode, title, *season).await?;
             let Some(id) = found else {

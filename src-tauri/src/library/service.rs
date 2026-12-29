@@ -1,10 +1,12 @@
 //! When the library is scanned (`docs/reference/library.md` §3): at launch, on *Scan now*, and shortly after something
 //! changed in its folders.
 
+mod adding;
+
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
@@ -13,6 +15,7 @@ use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{Mutex, Notify, OwnedMutexGuard, mpsc};
 
+use super::adding::bring::clean_up;
 use super::categories::{self, Category, CategoryChange};
 use super::detail::{self, SeriesDetail};
 use super::duplicates::{self, Cleaned};
@@ -104,6 +107,10 @@ struct Inner {
     /// The info files as they were left the last time.
     infos: Mutex<info::Kept>,
     infos_due: Notify,
+    /// The folders that the last look of *Drop to add* was at.
+    dropped: parking_lot::Mutex<Vec<PathBuf>>,
+    /// The last look at a drop. An earlier one stops.
+    look: AtomicU64,
 }
 
 /// The one long job, as this keeps it.
@@ -447,10 +454,14 @@ impl Library {
             return Ok(());
         };
         plan.job = meter.job();
+        if let What::Add(adding) = &mut plan.what {
+            adding.again = true;
+        }
         let (folders, _) = places(Some(app), Path::new("")).await?;
         let to = Root::new(plan.mode(), &plan.to);
-        let tidy = matches!(plan.what, What::Names(..));
-        let known = |root: &Root| tidy || root.mode == to.mode && root.is(&to.path);
+        // Those do not go to one folder.
+        let any = matches!(plan.what, What::Names(..) | What::Add(_));
+        let known = |root: &Root| any || root.mode == to.mode && root.is(&to.path);
         if !roots(&folders).iter().any(known) {
             self.let_go(db).await?;
             return Err(IpcError::new(
@@ -500,6 +511,7 @@ impl Library {
     /// the rest waits for the user.
     async fn recover(&self, app: &AppHandle, db: &Db) -> Result<(), IpcError> {
         moving::settle(db).await?;
+        clean_up(db).await?;
         let Some(mut plan) = job::kept::<Kept>(db, JOB).await? else {
             return Ok(());
         };
@@ -572,6 +584,9 @@ impl Library {
         moving::settle(db).await?;
         job::keep(db, JOB, plan).await?;
         meter.say(|_| {});
+        if let What::Add(adding) = &plan.what {
+            return self.run_add(app, db, plan, adding, meter).await;
+        }
         let engine = app.state::<TorrentEngine>();
         let (folders, storage) = places(Some(app), Path::new("")).await?;
         let roots = roots(&folders);
@@ -865,16 +880,7 @@ impl Library {
         save_more(app, mode, more).await?;
         let (now, _) = places(Some(app), Path::new("")).await?;
         let mut keep = paths_of(&now);
-        let paths = app.path();
-        let own = [
-            paths.home_dir(),
-            paths.desktop_dir(),
-            paths.document_dir(),
-            paths.download_dir(),
-            paths.picture_dir(),
-            paths.video_dir(),
-        ];
-        keep.extend(own.into_iter().flatten());
+        keep.extend(own_folders(app));
         blocking(move || {
             moving::remove_if_empty(&old.path, &keep);
             Ok(())
@@ -1491,6 +1497,20 @@ impl Library {
             }
         }
     }
+}
+
+/// The folders of the user's account.
+fn own_folders(app: &AppHandle) -> Vec<PathBuf> {
+    let paths = app.path();
+    let own = [
+        paths.home_dir(),
+        paths.desktop_dir(),
+        paths.document_dir(),
+        paths.download_dir(),
+        paths.picture_dir(),
+        paths.video_dir(),
+    ];
+    own.into_iter().flatten().collect()
 }
 
 /// `disk_reserve` when a copy to another drive does not leave the free space the user wants to keep.

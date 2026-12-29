@@ -364,6 +364,61 @@ async fn reserve(
     Ok((id, units))
 }
 
+/// A file that is in its place in the library already.
+pub(super) struct Settled {
+    pub path: PathBuf,
+    pub unit: Option<UnitRef>,
+    pub quality: Option<String>,
+}
+
+/// Gives files the rows a download would have given them, all or none, and their series its place on the shelf.
+pub(super) async fn admit(
+    db: &Db,
+    series_id: Option<i64>,
+    files: Vec<Settled>,
+) -> Result<(), IpcError> {
+    let looked = blocking(move || {
+        files
+            .into_iter()
+            .map(|file| Ok((look_at(&file.path)?, file)))
+            .collect::<std::io::Result<Vec<_>>>()
+    })
+    .await?;
+    let ids = db
+        .write(Priority::User, move |conn| {
+            Box::pin(async move {
+                let mut ids = Vec::with_capacity(looked.len());
+                for (seen, file) in looked {
+                    let row = Reserve {
+                        path: file.path.to_string_lossy().into_owned(),
+                        from: From::Nowhere,
+                        torrent_file_id: None,
+                        series_id,
+                        unit: file.unit,
+                        quality: file.quality,
+                    };
+                    let (id, _) = reserve(conn, row).await?;
+                    sqlx::query(ARRIVED)
+                        .bind(id)
+                        .bind(seen.size)
+                        .bind(seen.mtime)
+                        .bind(seen.hash)
+                        .bind(now_ms())
+                        .execute(&mut *conn)
+                        .await?;
+                    ids.push(id);
+                }
+                if let Some(id) = series_id {
+                    join_library(conn, id).await?;
+                }
+                Ok(ids)
+            })
+        })
+        .await?;
+    inside::read(db, Some(&ids)).await?;
+    Ok(())
+}
+
 /// The rows of every unit a file holds, the first one first.
 pub(super) async fn ensure_units(
     conn: &mut SqliteConnection,
@@ -398,18 +453,18 @@ pub(super) async fn ensure_units(
     Ok(ids)
 }
 
+const ARRIVED: &str = "UPDATE files SET missing_at = NULL, size_bytes = ?2, mtime = ?3, hash = ?4, seen_at = ?5 WHERE id = ?1";
+
 /// Takes the missing mark off. False when the row is gone.
 async fn arrived(db: &Db, file_id: i64, target: &Path) -> Result<bool, IpcError> {
     let path = target.to_path_buf();
     let seen = blocking(move || look_at(&path)).await?;
-    let query = sqlx::query(
-        "UPDATE files SET missing_at = NULL, size_bytes = ?2, mtime = ?3, hash = ?4, seen_at = ?5 WHERE id = ?1",
-    )
-    .bind(file_id)
-    .bind(seen.size)
-    .bind(seen.mtime)
-    .bind(seen.hash)
-    .bind(now_ms());
+    let query = sqlx::query(ARRIVED)
+        .bind(file_id)
+        .bind(seen.size)
+        .bind(seen.mtime)
+        .bind(seen.hash)
+        .bind(now_ms());
     let there = db.execute(Priority::User, query).await?.rows_affected() > 0;
     if there {
         inside::read(db, Some(&[file_id])).await?;
@@ -539,7 +594,12 @@ pub(super) fn copy_whole(
     copied
 }
 
-fn copy_checked(from: &Path, part: &Path, on: &mut dyn FnMut(u64) -> bool) -> std::io::Result<()> {
+/// [`copy_whole`] without the name at the end. What is in `part` after an error is for the caller to delete.
+pub(super) fn copy_checked(
+    from: &Path,
+    part: &Path,
+    on: &mut dyn FnMut(u64) -> bool,
+) -> std::io::Result<()> {
     let mut heard = |n: usize| match on(n as u64) {
         true => Ok(()),
         false => Err(std::io::Error::new(ErrorKind::Interrupted, "stopped")),

@@ -1609,6 +1609,7 @@ dependencies = [
  "url",
  "uuid",
  "webkit2gtk-sys",
+ "webview2-com",
  "windows",
  "windows-future",
  "windows-sys 0.59.0",

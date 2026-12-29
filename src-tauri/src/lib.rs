@@ -3,6 +3,7 @@ pub mod clock;
 pub mod commands;
 pub mod db;
 pub mod desktop;
+pub mod drop_paths;
 pub mod dropped;
 pub mod engine;
 pub mod error;
@@ -168,6 +169,8 @@ pub fn run() {
             commands::library_info_clear,
             commands::library_rebuild,
             commands::library_names_preview,
+            commands::library_add_look,
+            commands::library_add,
             commands::tidy_list,
             commands::tidy_run,
             commands::tidy_undo,
@@ -310,6 +313,9 @@ pub fn run() {
             app.manage(series::SeriesMatcher::default());
             let library = library::Library::default();
             app.manage(library.clone());
+            if let Some(window) = app.get_webview_window("main") {
+                drop_paths::listen(&window);
+            }
             app.manage(player::Players::default());
             // These finish what the last run left in the Safety Check, and filing asks the state above for the
             // folders and the series.
