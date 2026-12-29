@@ -3,7 +3,8 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type { UnitKind } from "@/api/Library/index.ts";
 
-export type PlayerKind = "mpv" | "vlc" | "mpc-hc" | "potplayer" | "iina" | "custom";
+/** `enten`: the one in Enten itself (M18). */
+export type PlayerKind = "enten" | "mpv" | "vlc" | "mpc-hc" | "potplayer" | "iina" | "custom";
 
 /** A player this computer has. */
 export type PlayerFound = {

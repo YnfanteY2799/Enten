@@ -4,7 +4,7 @@ import type { ExternalPlayerPrefs } from "@/stores/settingsStore.ts";
 import type { PlayerKind } from "@/api/Player/index.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
 
-const NAMES: Record<Exclude<PlayerKind, "custom">, string> = { vlc: "VLC", mpv: "mpv", "mpc-hc": "MPC", potplayer: "PotPlayer", iina: "IINA" };
+const NAMES: Record<Exclude<PlayerKind, "custom">, string> = { enten: "Enten", vlc: "VLC", mpv: "mpv", "mpc-hc": "MPC", potplayer: "PotPlayer", iina: "IINA" };
 
 /** What a program's file name says it is. */
 const FILES: ReadonlyArray<[RegExp, PlayerKind]> = [
@@ -18,7 +18,8 @@ const FILES: ReadonlyArray<[RegExp, PlayerKind]> = [
 /** What starts inside a macOS app, when it is not named after the app. */
 const INSIDE: Partial<Record<PlayerKind, string>> = { iina: "iina-cli", mpv: "mpv" };
 
-const WINDOWS = typeof navigator !== "undefined" && navigator.platform.startsWith("Win");
+/** Where Enten's own player works so far. */
+export const WINDOWS = typeof navigator !== "undefined" && navigator.platform.startsWith("Win");
 
 export function playerName(kind: PlayerKind, t: IntlState["t"]): string {
 	return kind === "custom" ? t("player.custom") : NAMES[kind];
