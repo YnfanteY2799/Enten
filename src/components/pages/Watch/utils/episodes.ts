@@ -10,6 +10,14 @@ export function playable(detail: SeriesDetail | undefined): Array<Playable> {
 		.sort((a, b) => a.number - b.number);
 }
 
+/** The first episode that is not on this computer between the file that plays and the one after it. */
+export function gapBefore(units: ReadonlyArray<Playable>, fileId: number | null, next: Playable | null): number | null {
+	const [last] = units.filter(({ file }) => file.id === fileId).slice(-1);
+	if (!last || !next) return null;
+	const wanted = Math.floor(last.number) + 1;
+	return next.number > wanted ? wanted : null;
+}
+
 /** The files before and after the one that plays. */
 export function around(units: ReadonlyArray<Playable>, fileId: number | null): { previous: Playable | null; next: Playable | null } {
 	const first = units.findIndex(({ file }) => file.id === fileId);

@@ -21,10 +21,10 @@ type NextCardProps = UpNext & {
  *
  * @example
  * ```tsx
- * <NextCard unit={next} leftS={8} asks={false} onPlay={play} onCancel={cancel} />
+ * <NextCard unit={next} missing={null} leftS={8} asks={false} onPlay={play} onCancel={cancel} />
  * ```
  */
-export default function NextCard({ unit, leftS, asks, small = false, onPlay, onCancel, className }: NextCardProps): ReactNode {
+export default function NextCard({ unit, missing, leftS, asks, small = false, onPlay, onCancel, className }: NextCardProps): ReactNode {
 	// Hooks
 	const t = useT();
 	const reduce = Boolean(useReducedMotion());
@@ -50,6 +50,7 @@ export default function NextCard({ unit, leftS, asks, small = false, onPlay, onC
 				{name}
 				{!small && unit.title && <span className="mt-0.5 block truncate text-[13px] font-normal text-white/80">{unit.title}</span>}
 			</p>
+			{missing !== null && <p className="m-0 mt-1 text-[12.5px] leading-snug text-amber-200">{t("watch.next.missing", { n: missing })}</p>}
 			<div className={cn("flex items-center gap-2", small ? "mt-2" : "mt-3")}>
 				<button
 					type="button"

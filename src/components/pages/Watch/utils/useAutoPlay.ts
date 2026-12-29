@@ -13,6 +13,8 @@ const TICK_MS = 250;
 
 export type UpNext = {
 	unit: Playable;
+	/** An episode before it that is not here. Then it never starts by itself. */
+	missing: number | null;
 	/** Seconds until it starts by itself. `null`: only when it is asked to. */
 	leftS: number | null;
 	/** Nobody touched anything for several episodes. */
@@ -37,14 +39,14 @@ function lastPart(marks: ReadonlyArray<SkipMark>, durationS: number): SkipMark |
 
 /**
  * The next episode by itself (F43): at the ending a card counts down, or, without one, right at the end. After some episodes in a row that
- * nobody touched it asks first.
+ * nobody touched it asks first. `missing`: an episode in between that is not here, so the card only offers what comes after it.
  *
  * @example
  * ```ts
- * const { card, play, cancel } = useAutoPlay(watch, next, openUnit);
+ * const { card, play, cancel } = useAutoPlay(watch, next, missing, openUnit);
  * ```
  */
-export default function useAutoPlay({ state, position, act }: Watch, next: Playable | null, open: (unit: Playable) => void): AutoPlay {
+export default function useAutoPlay({ state, position, act }: Watch, next: Playable | null, missing: number | null, open: (unit: Playable) => void): AutoPlay {
 	// Refs
 	/** The next one is on its way. This page still shows its file until then. */
 	const gone = useRef<boolean>(false);
@@ -62,9 +64,10 @@ export default function useAutoPlay({ state, position, act }: Watch, next: Playa
 	// Constants
 	const { durationS = null, marks = [], paused = true, speed = 1, ended = false } = state ?? {};
 	const ending = durationS !== null && skip.mode !== "off" && skip.types.includes("ed") ? lastPart(marks, durationS) : null;
-	const takesEnding = prefs.enabled && next !== null && ending !== null;
+	const itself = prefs.enabled && missing === null;
+	const takesEnding = itself && next !== null && ending !== null;
 	const asks = prefs.stillWatchingAfter > 0 && alone + 1 >= prefs.stillWatchingAfter;
-	const counts = prefs.enabled && next !== null && (ended || place === "near") && !stays && !asks;
+	const counts = itself && next !== null && (ended || place === "near") && !stays && !asks;
 
 	// Functions
 	function where(now: number): typeof place {
@@ -117,7 +120,7 @@ export default function useAutoPlay({ state, position, act }: Watch, next: Playa
 	}, [counts]);
 
 	// Constants
-	const offers = next !== null && (ended || (place === "near" && prefs.enabled && !stays));
+	const offers = next !== null && (ended || (place === "near" && itself && !stays));
 
 	return {
 		takesEnding,
@@ -126,6 +129,6 @@ export default function useAutoPlay({ state, position, act }: Watch, next: Playa
 		present: () => {
 			if (usePlayerStore.getState().alone > 0) usePlayerStore.setState({ alone: 0 });
 		},
-		card: offers ? { unit: next, asks: asks && prefs.enabled && !stays, leftS: counts ? Math.max(0, leftS) : null } : null,
+		card: offers ? { unit: next, missing, asks: asks && itself && !stays, leftS: counts ? Math.max(0, leftS) : null } : null,
 	};
 }

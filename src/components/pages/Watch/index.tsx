@@ -19,7 +19,7 @@ import { createPortal } from "react-dom";
 
 import useMediaSession from "./utils/useMediaSession.ts";
 import useWatch, { type WatchTarget } from "./utils/useWatch.ts";
-import { around, playable, type Playable } from "./utils/episodes.ts";
+import { around, gapBefore, playable, type Playable } from "./utils/episodes.ts";
 import useAutoPlay from "./utils/useAutoPlay.ts";
 import useHold from "./utils/useHold.ts";
 import useWatchKeys from "./utils/useWatchKeys.ts";
@@ -311,7 +311,7 @@ export default function WatchPage(): ReactNode {
 	}
 
 	// Dependant Hooks
-	const autoPlay = useAutoPlay(watch, next, openUnit);
+	const autoPlay = useAutoPlay(watch, next, gapBefore(units, state?.fileId ?? null, next), openUnit);
 	const { mark, skip } = useSkip(watch, autoPlay.takesEnding);
 
 	// Functions
