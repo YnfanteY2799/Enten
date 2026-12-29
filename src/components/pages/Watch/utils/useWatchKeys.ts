@@ -23,6 +23,10 @@ export type WatchKeys = {
 	later: (yes: boolean) => void;
 	/** A, then B, then off. */
 	loop: () => void;
+	/** A picture of the moment. */
+	still: () => void;
+	/** The part for a clip begins or ends here. */
+	mark: (end: "from" | "to") => void;
 	escape: () => void;
 	/** Any of them: the controls come back. */
 	wake: () => void;
@@ -38,13 +42,13 @@ function isTaken(event: KeyboardEvent): boolean {
 }
 
 /**
- * The keys of the Watch page: Space (held: faster), ← → 10 s, ↑ ↓ volume, + − speed, Page Up and Down chapters, F, M, D clearer voices, C, N, P picture in picture, L repeat, comma and dot one picture, Z and X the subtitles, Ctrl+4 and Esc.
+ * The keys of the Watch page: Space (held: faster), ← → 10 s, ↑ ↓ volume, + − speed, Page Up and Down chapters, F, M, D clearer voices, C, N, P picture in picture, L repeat, comma and dot one picture, Z and X the subtitles, S a still, I and O a part for a clip, Ctrl+4 and Esc.
  *
  * They rest while a dialog is open or Enten is locked. A slider that has the focus keeps its arrows.
  *
  * @example
  * ```ts
- * useWatchKeys({ press, release, jump, louder, mute, voices, subtitles, fullscreen, next, pip, anime4k, faster, chapter, frame, later, loop, escape, wake });
+ * useWatchKeys({ press, release, jump, louder, mute, voices, subtitles, fullscreen, next, pip, anime4k, faster, chapter, frame, later, loop, still, mark, escape, wake });
  * ```
  */
 export default function useWatchKeys(keys: WatchKeys): void {
@@ -127,6 +131,12 @@ export default function useWatchKeys(keys: WatchKeys): void {
 				return keys.voices;
 			case "l":
 				return keys.loop;
+			case "s":
+				return keys.still;
+			case "i":
+				return () => keys.mark("from");
+			case "o":
+				return () => keys.mark("to");
 			default:
 				return null;
 		}
