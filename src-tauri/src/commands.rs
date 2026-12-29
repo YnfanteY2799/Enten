@@ -1895,6 +1895,16 @@ pub async fn player_audio_devices(
     watching.audio_devices(&app).await
 }
 
+/// The video Windows opened with Enten. Answers once.
+#[tauri::command]
+pub fn player_opened_with(
+    watching: State<'_, Watching>,
+    lock: State<'_, LockService>,
+) -> Result<Option<String>, IpcError> {
+    lock.require_unlocked()?;
+    Ok(watching.take_opened_with())
+}
+
 #[tauri::command]
 pub async fn player_forget_opened(
     db: State<'_, Db>,

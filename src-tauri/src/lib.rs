@@ -50,6 +50,9 @@ pub fn run() {
     {
         builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
             desktop::show_main(app);
+            if let Some(watching) = app.try_state::<player::watch::Watching>() {
+                watching.opened_with(app, args.iter().skip(1).cloned());
+            }
             // F3: a magnet / `.torrent` handed to a second instance lands in the inbox.
             if let (Some(engine), Some(db)) = (
                 app.try_state::<engine::TorrentEngine>(),
@@ -216,6 +219,7 @@ pub fn run() {
             commands::player_do,
             commands::player_stop,
             commands::player_audio_devices,
+            commands::player_opened_with,
             commands::player_forget_opened,
             commands::player_anime4k,
             commands::skip_mark_set,

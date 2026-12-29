@@ -43,6 +43,7 @@ use crate::lock::library_events_allowed;
 use crate::settings::{Mode, Settings, SettingsStore};
 
 const EVENT: &str = "enten:watch";
+const EVENT_OPEN: &str = "enten:open-video";
 /// A file that has not opened by then does not.
 const OPENS_WITHIN: Duration = Duration::from_secs(20);
 const TICK: Duration = Duration::from_millis(250);
@@ -124,6 +125,8 @@ struct Inner {
     /// Starting and stopping take turns.
     turn: tokio::sync::Mutex<()>,
     now: Mutex<Option<Arc<Session>>>,
+    /// The video Windows started Enten with, until the page asks.
+    waiting: Mutex<Option<String>>,
 }
 
 struct Session {
@@ -305,7 +308,7 @@ async fn in_library(db: &Db, path: &Path) -> Result<Option<i64>, IpcError> {
 }
 
 impl Watching {
-    /// Pauses and hides the video when Enten locks.
+    /// Closes when Enten locks, and passes on what Windows opens.
     pub fn install(&self, app: &AppHandle) {
         let (own, handle) = (self.clone(), app.clone());
         app.listen("enten:lock-changed", move |event| {
@@ -320,6 +323,29 @@ impl Watching {
                 session.surface.show(&app, !locked).await;
             });
         });
+        self.opened_with(app, std::env::args().skip(1));
+    }
+
+    /// A video among what Enten was started with. A second start hands its own over.
+    pub fn opened_with(&self, app: &AppHandle, args: impl IntoIterator<Item = String>) {
+        let video = args
+            .into_iter()
+            .find(|arg| Path::new(arg).is_absolute() && is_video_name(Path::new(arg)));
+        if let Some(path) = video {
+            self.offer(app, path);
+        }
+    }
+
+    /// The page takes it with `player_opened_with`: at once, or after the unlock.
+    pub fn offer(&self, app: &AppHandle, path: String) {
+        *self.0.waiting.lock() = Some(path.clone());
+        if library_events_allowed(app) {
+            let _ = app.emit(EVENT_OPEN, serde_json::json!({ "path": path }));
+        }
+    }
+
+    pub fn take_opened_with(&self) -> Option<String> {
+        self.0.waiting.lock().take()
     }
 
     pub fn is_playing(&self) -> bool {
