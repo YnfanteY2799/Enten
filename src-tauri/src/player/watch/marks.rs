@@ -58,16 +58,22 @@ static ENDING: Names = LazyLock::new(|| {
 });
 static RECAP: Names = LazyLock::new(|| Regex::new(r"(?i)^\W*(recap|previously|前回)").ok());
 
-#[derive(Deserialize)]
-struct Chapter {
+/// A chapter of the file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Chapter {
+    /// Empty: it has no name.
     #[serde(default)]
-    title: String,
-    time: f64,
+    pub title: String,
+    #[serde(rename(serialize = "startS"))]
+    pub time: f64,
 }
 
 /// `chapter-list` of mpv.
-pub(super) fn from_chapters(list: &str, duration_s: f64) -> Vec<SkipMark> {
-    let chapters: Vec<Chapter> = serde_json::from_str(list).unwrap_or_default();
+pub(super) fn chapters(list: &str) -> Vec<Chapter> {
+    serde_json::from_str(list).unwrap_or_default()
+}
+
+pub(super) fn from_chapters(chapters: &[Chapter], duration_s: f64) -> Vec<SkipMark> {
     let is = |names: &Names, title: &str| names.as_ref().is_some_and(|names| names.is_match(title));
     let mut marks: Vec<SkipMark> = Vec::new();
     for (at, chapter) in chapters.iter().enumerate() {
@@ -229,7 +235,7 @@ mod tests {
     use super::*;
 
     fn found(list: &str) -> Vec<(MarkType, f64, f64)> {
-        from_chapters(list, 1440.0)
+        from_chapters(&chapters(list), 1440.0)
             .iter()
             .map(|mark| (mark.kind, mark.start_s, mark.end_s))
             .collect()

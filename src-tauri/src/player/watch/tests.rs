@@ -63,6 +63,7 @@ fn the_page_and_rust_use_the_same_words() {
         r#loop: Loop::default(),
         tracks: vec![],
         marks: vec![],
+        chapters: vec![],
         anime4k: Preset::Off,
         video: None,
         sound: Sound {
@@ -272,7 +273,7 @@ async fn the_next_episode_gets_the_same_tracks_and_marks() {
     opened::picked_for_series(&rig.db, 1, TrackKind::Subs, &pick)
         .await
         .unwrap();
-    let marks = marks::from_chapters(&mpv.get("chapter-list").unwrap(), 60.0);
+    let marks = marks::from_chapters(&marks::chapters(&mpv.get("chapter-list").unwrap()), 60.0);
     let found: Vec<_> = marks
         .iter()
         .map(|mark| (mark.kind, mark.start_s, mark.end_s))

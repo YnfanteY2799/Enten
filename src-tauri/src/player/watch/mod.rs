@@ -28,7 +28,7 @@ use tokio::sync::watch;
 pub use self::anime4k::{Applied, Preset};
 use self::anime4k::{Drops, Facts};
 pub use self::kinds::{KINDS as VIDEO_KINDS, is_video_name};
-pub use self::marks::{MarkType, SkipMark};
+pub use self::marks::{Chapter, MarkType, SkipMark};
 use self::mpv::{Mpv, Signal};
 use self::opened::{Habit, Picks};
 use self::surface::Surface;
@@ -81,6 +81,7 @@ pub struct WatchState {
     pub r#loop: Loop,
     pub tracks: Vec<Track>,
     pub marks: Vec<SkipMark>,
+    pub chapters: Vec<Chapter>,
     pub anime4k: Preset,
     pub video: Option<Video>,
     pub sound: Sound,
@@ -892,6 +893,7 @@ impl Session {
             },
             tracks: self.tracks(),
             marks: self.marks.lock().clone(),
+            chapters: self.chapters(),
             anime4k: self.anime4k.lock().applied,
             video: size.map(|(width, height)| Video {
                 width: width as i64,
@@ -923,6 +925,10 @@ impl Session {
 
     fn tracks(&self) -> Vec<Track> {
         tracks::read(&self.mpv.get("track-list").unwrap_or_default())
+    }
+
+    fn chapters(&self) -> Vec<Chapter> {
+        marks::chapters(&self.mpv.get("chapter-list").unwrap_or_default())
     }
 
     /// mpv says of some values that they may have changed with every picture. Only the position goes then.
@@ -1010,7 +1016,7 @@ impl Session {
 
     async fn read_marks(&self) {
         let duration = self.mpv.number("duration").unwrap_or(0.0);
-        let chapters = self.mpv.get("chapter-list").unwrap_or_default();
+        let chapters = self.chapters();
         let user = match self.unit() {
             Some(unit) => marks::of_user(&self.db, unit).await.unwrap_or_else(|e| {
                 tracing::warn!(error = %e.message, "reading the marks of an episode failed");
