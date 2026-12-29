@@ -21,7 +21,7 @@ import useMediaSession from "./utils/useMediaSession.ts";
 import useWatch, { type WatchTarget } from "./utils/useWatch.ts";
 import { around, playable, type Playable } from "./utils/episodes.ts";
 import useWatchKeys from "./utils/useWatchKeys.ts";
-import { speedAfter } from "./utils/words.ts";
+import { chapterBeside, speedAfter } from "./utils/words.ts";
 import useSkip from "./utils/useSkip.ts";
 
 import Anime4kPanel from "./parts/panels/Anime4kPanel.tsx";
@@ -133,6 +133,13 @@ export default function WatchPage(): ReactNode {
 		showToast({ key: "watch-value", tone: "info", seconds: 2, text: t("watch.speed.now", { rate }) });
 	}
 
+	function goToChapter(forward: boolean): void {
+		const there = state && chapterBeside(state.chapters, position.get(), forward);
+		if (!there) return;
+		seek(there.startS);
+		if (there.title) showToast({ key: "watch-value", tone: "info", seconds: 2, text: there.title });
+	}
+
 	function subtitles(): void {
 		const subs = state?.tracks.filter(({ kind }) => kind === "subs") ?? [];
 		const now = subs.find(({ selected }) => selected);
@@ -242,6 +249,7 @@ export default function WatchPage(): ReactNode {
 		next: () => next && openUnit(next),
 		anime4k: toggleAnime4k,
 		faster: changeSpeed,
+		chapter: goToChapter,
 		escape: leave,
 		wake,
 	});
@@ -396,7 +404,7 @@ export default function WatchPage(): ReactNode {
 						)}
 						{panel === "subs" && <TracksPanel tracks={state.tracks} inSeries={state.seriesId !== null} act={act} />}
 						{panel === "sound" && <SoundPanel state={state} act={act} onVolume={setVolume} />}
-						{panel === "playback" && <PlaybackPanel state={state} act={act} />}
+						{panel === "playback" && <PlaybackPanel act={act} state={state} onSeek={seek} position={position} />}
 						{panel === "anime4k" && <Anime4kPanel preset={state.anime4k} onPick={setAnime4k} />}
 						{panel === "elsewhere" && <ElsewherePanel onOpen={(kind): void => void openIn(kind)} />}
 						{panel === "safety" && <SafetyPanel />}

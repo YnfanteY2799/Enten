@@ -1,4 +1,4 @@
-import type { MarkType, WatchTrack } from "@/api/Player/index.ts";
+import type { Chapter, MarkType, WatchTrack } from "@/api/Player/index.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
 
 /** What files write (`jpn`), as the browser knows it. */
@@ -29,6 +29,12 @@ export const SPEEDS: ReadonlyArray<number> = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 
 export function speedAfter(now: number, faster: boolean): number {
 	const beyond = SPEEDS.filter((rate) => (faster ? rate > now + 0.01 : rate < now - 0.01));
 	return beyond[faster ? 0 : beyond.length - 1] ?? now;
+}
+
+/** Where the chapter before or after starts. A few seconds into one, *before* is its own start. */
+export function chapterBeside(chapters: ReadonlyArray<Chapter>, now: number, forward: boolean): Chapter | null {
+	const there = chapters.filter(({ startS }) => (forward ? startS > now + 0.5 : startS < now - 3));
+	return there[forward ? 0 : there.length - 1] ?? null;
 }
 
 export const MARK_SHORT: Record<MarkType, string> = { op: "OP", ed: "ED", recap: "…" };

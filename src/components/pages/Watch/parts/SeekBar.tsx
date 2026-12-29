@@ -4,26 +4,27 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useRef, type ReactNode } from "react";
 import { MARK_SHORT } from "../utils/words.ts";
 
-import type { SkipMark } from "@/api/Player/index.ts";
+import type { Chapter, SkipMark } from "@/api/Player/index.ts";
 
 type SeekBarProps = {
 	position: MotionValue<number>;
 	durationS: number;
 	marks: ReadonlyArray<SkipMark>;
+	chapters: ReadonlyArray<Chapter>;
 	onSeek: (toS: number) => void;
 };
 
 /**
- * The bar with the opening and the ending on it. What moves is drawn without React: it changes four times a second.
+ * The bar with the opening, the ending and the chapters on it. What moves is drawn without React: it changes four times a second.
  *
  * Why the range input: it brings the keys, the drag and what a screen reader says. It is there, only not to be seen.
  *
  * @example
  * ```tsx
- * <SeekBar position={position} durationS={1440} marks={marks} onSeek={seek} />
+ * <SeekBar position={position} durationS={1440} marks={marks} chapters={chapters} onSeek={seek} />
  * ```
  */
-export default function SeekBar({ position, durationS, marks, onSeek }: SeekBarProps): ReactNode {
+export default function SeekBar({ position, durationS, marks, chapters, onSeek }: SeekBarProps): ReactNode {
 	// Refs
 	const inputRef = useRef<HTMLInputElement>(null);
 
@@ -49,6 +50,18 @@ export default function SeekBar({ position, durationS, marks, onSeek }: SeekBarP
 			<div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/30">
 				<m.div style={{ scaleX: part }} className="h-full origin-left bg-primary" />
 			</div>
+			{chapters.map(
+				({ startS }) =>
+					startS > 0 &&
+					startS < durationS && (
+						<span
+							aria-hidden
+							key={startS}
+							style={{ left: `${String((startS / durationS) * 100)}%` }}
+							className="absolute top-1/2 h-1 w-0.5 -translate-1/2 bg-black/70"
+						/>
+					),
+			)}
 			{marks.map(({ type, startS, endS }) => (
 				<div
 					key={`${type}-${String(startS)}`}
