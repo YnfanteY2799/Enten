@@ -218,11 +218,22 @@ New `IpcError` variants: `DiskReserve { needGb, freeGb }`, `BadBlocklist`, `Prox
 | `clipboard_watch` | `{ enabled: boolean }` | `{ ok: true }` (magnet: only, focus/tray only, nothing stored; offers arrive on `enten:clipboard-magnet`) | 06c |
 | `media_session_update` | `{ title: string; subtitle?: string; artUrl?: string; playing: boolean } \| null` | `{ ok: true }` (webview → OS panel; incognito sends the generic title and no art) | 06c / 18 |
 
-### Player (F108) — Milestone 18
+### Player (F37, F42, F99, F108) — Milestone 18
+
+Contract, `PlayerAction`, `SkipMark` and `WatchState`: `player.md` §4. Windows only for now; elsewhere `player_start` answers `player_unsupported`.
 
 | Command | Args | Result | Milestone |
 |---|---|---|---|
+| `player_start` | `{ fileId: number; startS?: number } \| { path: string; startS?: number }` | `WatchState`. Closes what was playing. A `path` that belongs to a file of the Library plays as that file. Errors: those of `player_open`, `player_missing` (no libmpv), `player_unsupported`, `video_kind` | 18 |
+| `player_state` | none | `WatchState \| null` | 18 |
+| `player_do` | `{ action: PlayerAction }` | `null`. Error: `not_playing` | 18 |
+| `player_stop` | none | `null`, once the position is written | 18 |
+| `player_audio_devices` | none | `{ id: string; name: string }[]` | 18 |
+| `player_opened_with` | none | `string \| null`: the video Windows started Enten with. Answers once | 18 |
+| `player_forget_opened` | none | `null` | 18 |
 | `player_anime4k` | `{ preset: "off" \| "fast" \| "balanced" \| "quality" }` | `{ applied: string; reason?: "battery" \| "drops" \| "unsupported" }` | 18 |
+| `skip_mark_set` | `{ unitId: number; type: "op" \| "ed"; startS: number; endS: number }` | `SkipMark[]` | 18 |
+| `skip_mark_clear` | `{ unitId: number; type: "op" \| "ed" }` | `SkipMark[]` | 18 |
 
 ### Stats road and Recap (F109–F111) — Milestone 20 (v1.13, D-58)
 
@@ -308,8 +319,8 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 | `units_mark_upto` | `{ unitId: number }` | `{ changed: number }`: this unit and every earlier one of its kind. The page calls it when the undo toast ends | 08 (F163) |
 | `units_set_done` | `{ seriesId: number; done: number }` | `{ changed: number }`: the first `done` main units are watched and the later ones are not. History stays. The page calls it when the undo toast ends. Errors: `not_found`, `invalid_args` | 08 (D-79) |
 | `history_list` | `{ mode: Mode; cursor?: number }` | `HistoryPage` | 13 |
-| `player_detect` | none | `PlayerFound[]` (nothing is started) | 08 (F124) |
-| `player_open` | `{ fileId: number; startS?: number }` | `{ launched: boolean; player: PlayerKind }`. Without `startS` it resumes where the unit stopped. `launched: false`: that file is open already, and nothing was started. Errors: `not_found`, `invalid_args` (not a video), `file_missing`, `file_unsafe`, `player_not_set`, `player_not_found`, `player_failed` | 08 |
+| `player_detect` | none | `PlayerFound[]` (nothing is started). Enten itself comes first, with an empty `path`, where its own player works (M18) | 08 (F124) |
+| `player_open` | `{ fileId: number; startS?: number; player?: PlayerKind }` | `{ launched: boolean; player: PlayerKind }`. `player`: in this one, only this time (M18). With `player: "enten"` in the answer nothing plays yet: the Watch page calls `player_start`. Without `startS` it resumes where the unit stopped. `launched: false`: that file is open already, and nothing was started. Errors: `not_found`, `invalid_args` (not a video), `file_missing`, `file_unsafe`, `player_not_set`, `player_not_found`, `player_failed` | 08 |
 | `favorites_list` | `{ mode: Mode; kind: "series" }` | `number[]`, series ids in the user's order. Other kinds: [`favorites.md`](favorites.md), after M08 | 08 (F157) |
 | `favorite_set` | `{ mode: Mode; kind: "series"; ref: number; on: boolean }` | `null` | 08 (F157) |
 | `favorites_reorder` | `{ mode: Mode; kind: "series"; refs: number[] }` | `null` | 08 (F157) |
@@ -332,7 +343,7 @@ Changed by M08:
 ```ts
 type ListStatus = "current" | "planning" | "completed" | "paused" | "dropped" | "repeating";
 type UnitKind = "episode" | "chapter" | "volume" | "special";
-type PlayerKind = "mpv" | "vlc" | "mpc-hc" | "potplayer" | "iina" | "custom";
+type PlayerKind = "enten" | "mpv" | "vlc" | "mpc-hc" | "potplayer" | "iina" | "custom";
 type ShareLink = { magnet: string; torrentId: number; kind: "original" | "new"; leftOut: number };   // leftOut: ticked files of a private tracker that are not in it
 type PersonKind = "studio" | "staff" | "author" | "artist" | "character" | "va";
 
@@ -540,6 +551,8 @@ Listen with `listen(name, handler)` from `@tauri-apps/api/event`.
 | `enten:download-completed` | `{ id: number; seriesId?: number; unitIds: number[] }` | once the files are in the library. `seriesId` is left out for `Unsorted` |
 | `enten:library-changed` | `{ mode: Mode; seriesIds: number[]; binned?: { seriesId: number; title: string; volume: number; chapters: number } }` (`seriesIds` empty: ask for the whole library again; `binned`: a volume came and this many of its loose chapters went to the recycle bin, D-88) | 08 · after filing, a scan or a match; while matching, at most one a second. After `library_set`, `library_remove` and `favorite_set` too. After fresh AniList data, and while the credits of the library are being asked for |
 | `enten:player` | `{ fileId: number; unitId: number \| null; unitIds: number[]; seriesId: number \| null; title: string \| null; unit: { kind: UnitKind; number: number } \| null; player: PlayerKind; state: "opening" \| "playing" \| "paused" \| "ended"; positionS: number \| null; durationS: number \| null; ask: boolean; watched: boolean }` | 08 · on change, and about every 5 s while it is open. `unitIds` has every episode in the file. `ask` with `ended`: the player gave no position, so ask whether it was finished; `positionS` is then a guess from the time it was open. `watched`: it reached the mark in this sitting. While the app is locked nothing is sent, and `ended` waits for the unlock |
+| `enten:watch` | `WatchState \| { positionS: number } \| { anime4k: string; reason: "battery" \| "drops" } \| { reason: "device" \| "untouched" } \| null` | 18 · all of it when something changed, only the position four times a second while it plays, a `reason` when Enten changed something by itself (the sound device went away, or the receiver refused the untouched sound), and `null` when nothing plays any more |
+| `enten:open-video` | `{ path: string }` | 18 · a video was opened from Windows while Enten runs |
 | `enten:safety-status` | `SafetyReport` | after inspect, after scan, on policy skip |
 | `enten:search-results` | `{ handle: string; status: "partial" \| "done" \| "error"; items: SearchHit[]; errors?: IpcError[]; sources: SourceAnswer[] }` (`SourceAnswer = { id: string; state: "asking" \| "answered" \| "failed" \| "timeout" \| "waiting" \| "skipped"; ms: number \| null }`, one per source in the user's order; `ms` counts from the start of the search. The first event lists every source as `asking`, before any answers; in order, the line after its first source starts `waiting`, and the sources the line never reaches end `skipped`) | streaming |
 | `enten:source-health` | `{ id: string; ok: boolean; latencyMs: number \| null; error: string \| null; reason: FailReason \| null }` (`sources_health`) | after each probe |
