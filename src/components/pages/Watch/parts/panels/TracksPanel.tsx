@@ -1,6 +1,7 @@
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import DelayRow from "./DelayRow.tsx";
+import SubtitleLook from "./SubtitleLook.tsx";
 import PanelChoices from "../PanelChoices.tsx";
 import { trackName } from "../../utils/words.ts";
 import { PanelTitle } from "../WatchPanel.tsx";
@@ -50,6 +51,7 @@ export default function TracksPanel({ state: { tracks, seriesId, delays }, act }
 			<PanelTitle>{t("watch.subs")}</PanelTitle>
 			{part("subs")}
 			{tracks.some(({ kind }) => kind === "subs") && <DelayRow of="subs" stepMs={prefs.stepMs} ms={delays.subs} act={act} />}
+			{tracks.some(({ kind }) => kind === "subs") && <SubtitleLook act={act} />}
 			<PanelTitle>{t("watch.audio")}</PanelTitle>
 			{part("audio")}
 			<p className="mt-4 mb-0 text-[12.5px] text-pretty text-white/70">{t(seriesId !== null ? "watch.tracks.series" : "watch.tracks.video")}</p>
