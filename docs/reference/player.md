@@ -114,9 +114,18 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - **Timing** is under *Extras*. It is kept for the series, not for one episode.
 - Subtitle files beside the video with its name play too.
 
+### The next episode (F43)
+
+- **When:** at the ending, when at most 20 s follow it and skipping endings is not off. Without one, at the end of the file. A card at the bottom right counts down (`player.autoplay.countdownSec`, 8 s) with *Play now* and *Cancel*; Esc cancels too. The countdown waits while the video is paused.
+- **It counts as watched** when the next one starts, also when that is at the ending.
+- **Still watching?** comes instead of the countdown after `stillWatchingAfter` episodes in a row (4; 0 is never) without a key or a click.
+- **An episode that is missing** in between is named, and nothing starts by itself. With auto-play off the card comes at the very end and only offers.
+- One place decides what is next (`useNext.ts`), for the card, the button, `N` and the media keys.
+- **Not built:** only canon (F27) and downloading the next episodes ahead.
+
 ### After M18
 
-The countdown to the next episode (F43), clips (F45), the mini-player (F165), streaming (F120), AniSkip and detection (F42), watch party and casting.
+Clips (F45), the mini-player (F165), streaming (F120), AniSkip and detection (F42), watch party and casting.
 
 **Not planned:** Blu-ray and DVD in any form other than an ordinary video file, `.iso` files, and a Library for films and series that are not anime. Enten is built around two modes and AniList, so that last one is a decision of its own. macOS and Linux keep external players until someone can test there.
 
@@ -139,6 +148,7 @@ The countdown to the next episode (F43), clips (F45), the mini-player (F165), st
 ```ts
 type PlayerAction =
   | { do: "play" | "pause" }
+  | { do: "finish" }                         // the next one is about to start: this one is written down as watched
   | { do: "seek"; toS: number }
   | { do: "volume"; percent: number }        // 0 to state.loudest; over 100 it is louder than the file
   | { do: "dialogue"; level: "off" | "more" | "most" }
@@ -154,7 +164,7 @@ type SkipMark = { type: "op" | "ed" | "recap"; startS: number; endS: number; ori
 type WatchState = {
   fileId: number | null;                     // null: a video outside the Library
   name: string; unitId: number | null; seriesId: number | null;
-  paused: boolean; positionS: number; durationS: number | null;
+  paused: boolean; ended: boolean; positionS: number; durationS: number | null;   // ended: its last picture stands still
   volume: number; loudest: number; muted: boolean; speed: number;
   tracks: { id: number; kind: "audio" | "subs"; lang: string | null; title: string | null; selected: boolean }[];
   delays: { audio: number; subs: number };
@@ -212,7 +222,7 @@ CREATE TABLE opened_videos (  -- videos outside the Library; only the 200 opened
 | `player.openWith` | on, off | off |
 | `player.holdSpeed` | 1.25–4 | 2 |
 
-The others exist in `settings.schema.json`: `player.builtin`, `skip.mode`, `skip.types`, `subtitles.preferAudio`, `subtitles.*`, `anime4k.*`, `mediaControls.*`.
+The others exist in `settings.schema.json`: `player.builtin`, `skip.mode`, `skip.types`, `subtitles.preferAudio`, `subtitles.*`, `autoplay.*` (not `canonOnly`), `anime4k.*`, `mediaControls.*`.
 
 ## 6. How it is checked
 
