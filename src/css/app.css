@@ -1674,10 +1674,12 @@ html.theme-fade::view-transition-new(root) {
 	color-scheme: dark;
 }
 
-/* M18: the video is a window of its own under the page, so while Watch is open nothing behind it may paint. The page itself stands in the body. */
+/* M18: the video is a window of its own under the page, so while Watch is open nothing behind it may paint. The page itself stands in the body.
+   Trap: `!important`, because every look may paint the body. True black did, and the video was black with it. */
 html[data-watching],
 html[data-watching] body {
-	background: transparent;
+	/* biome-ignore lint/complexity/noImportantStyles: no look may paint over the video. */
+	background: transparent !important;
 }
 html[data-watching] [data-enten-shell] {
 	visibility: hidden;
