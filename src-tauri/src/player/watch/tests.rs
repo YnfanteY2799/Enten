@@ -167,6 +167,7 @@ impl Rig {
         mpv.set("pause", "no").unwrap();
         let told = Mutex::new(Vec::new());
         let sitting = Sitting {
+            library: None,
             db: self.db.clone(),
             item,
             kind: PlayerKind::Enten,

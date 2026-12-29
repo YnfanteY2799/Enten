@@ -1476,6 +1476,7 @@ impl Session {
     ) {
         let series = item.series_id;
         let sitting = Sitting {
+            library: None,
             db: self.db.clone(),
             kind: PlayerKind::Enten,
             start_s,

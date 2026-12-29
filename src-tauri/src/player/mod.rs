@@ -427,6 +427,7 @@ impl Players {
             watched_at: mark,
             frames: (settings.home.continue_frames && !item.units.is_empty())
                 .then(|| dir.join("images").join("frames")),
+            library: watch::probe::library(app),
             item,
         };
         let (open, app, db) = (self.0.clone(), app.clone(), db.clone());

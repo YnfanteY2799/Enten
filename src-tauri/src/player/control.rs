@@ -162,6 +162,11 @@ impl Control {
         }
     }
 
+    /// The others are asked for none.
+    pub fn takes_pictures(&self) -> bool {
+        matches!(self, Self::Vlc(_) | Self::Mpv(_) | Self::Enten(_))
+    }
+
     /// Saves the picture on the screen in `folder`, which holds nothing else.
     pub async fn picture(&self, folder: &Path) -> Option<PathBuf> {
         match self {

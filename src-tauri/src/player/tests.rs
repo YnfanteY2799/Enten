@@ -244,8 +244,11 @@ async fn followed_from_where_it_was_left_to_the_ending(kind: PlayerKind, program
     let (Ok(program), Ok(clip)) = (std::env::var(program), std::env::var("ENTEN_TEST_CLIP")) else {
         panic!("set {program} and ENTEN_TEST_CLIP");
     };
-    // These two give no picture.
-    let pictured = !matches!(kind, PlayerKind::MpcHc | PlayerKind::Potplayer);
+    // Two of them give no picture. Then Enten takes it, with the libmpv in this folder.
+    let library = std::env::var("ENTEN_TEST_LIBMPV")
+        .ok()
+        .and_then(|folder| watch::probe::in_folder(Path::new(&folder)));
+    let pictured = library.is_some() || !matches!(kind, PlayerKind::MpcHc | PlayerKind::Potplayer);
     let rig = Rig::new().await;
     let bytes = std::fs::read(&clip).unwrap();
     let path = rig
@@ -294,6 +297,7 @@ async fn followed_from_where_it_was_left_to_the_ending(kind: PlayerKind, program
             start_s: start,
             watched_at: 0.85,
             frames: Some(folder.clone()),
+            library: library.clone(),
             done: std::sync::Arc::default(),
         };
         sitting

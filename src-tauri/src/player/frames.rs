@@ -4,7 +4,28 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use super::control::Control;
+use super::watch::probe::Prober;
 use crate::db::{Db, Priority};
+
+/// As wide as VLC and mpv make them for most episodes.
+const WIDE: u32 = 1280;
+
+/// For a player that gives no picture: Enten opens the file for a moment and takes it itself.
+pub(super) struct Spare<'a> {
+    /// Enten's libmpv, when it is there.
+    pub library: Option<&'a Path>,
+    pub file: &'a Path,
+    pub at_s: f64,
+}
+
+impl Spare<'_> {
+    async fn picture(&self, folder: &Path) -> Option<PathBuf> {
+        let mut prober = Prober::new(self.library?).ok()?;
+        prober.open_for_frames(self.file, WIDE).await.ok()?;
+        let path = folder.join("frame.jpg");
+        prober.frame(self.at_s, &path).await.then_some(path)
+    }
+}
 
 /// Takes a new picture and puts it in the place of the last one.
 pub(super) async fn take(
@@ -12,13 +33,19 @@ pub(super) async fn take(
     control: &Control,
     folder: &Path,
     unit_id: i64,
+    spare: Spare<'_>,
 ) -> Option<PathBuf> {
     // The player gets a folder of its own, so whatever appears there is the picture.
     let fresh = folder.join(format!("new-{unit_id}"));
     let _ = tokio::fs::remove_dir_all(&fresh).await;
     tokio::fs::create_dir_all(&fresh).await.ok()?;
     let kept = folder.join(format!("{unit_id}.jpg"));
-    let taken = match control.picture(&fresh).await {
+    let picture = if control.takes_pictures() {
+        control.picture(&fresh).await
+    } else {
+        spare.picture(&fresh).await
+    };
+    let taken = match picture {
         Some(taken) => tokio::fs::rename(taken, &kept).await.is_ok(),
         None => false,
     };

@@ -6,6 +6,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use super::control::{Control, Now, Seen};
+use super::frames::Spare;
 use super::{Item, PlayState, PlayerEvent, PlayerKind, chapters, frames};
 use crate::db::Db;
 use crate::library::{Step, keep_progress};
@@ -29,6 +30,8 @@ pub(super) struct Sitting {
     pub watched_at: f64,
     /// Where pictures go. `None`: none are taken.
     pub frames: Option<PathBuf>,
+    /// Enten's libmpv, for the pictures of a player that gives none.
+    pub library: Option<PathBuf>,
     /// The user goes on to the next one, so this one is done, wherever it is (F43).
     pub done: Arc<AtomicBool>,
 }
@@ -188,7 +191,12 @@ impl Sitting {
                 && (due || paused_now)
             {
                 framed = Some(at);
-                frames::take(&self.db, &control, folder, *unit).await;
+                let spare = Spare {
+                    library: self.library.as_deref(),
+                    file: &self.item.path,
+                    at_s: now.position_s,
+                };
+                frames::take(&self.db, &control, folder, *unit, spare).await;
             }
         }
         // Enten's own is still there, so the last two seconds are not lost.
