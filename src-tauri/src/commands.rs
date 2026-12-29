@@ -1896,6 +1896,15 @@ pub async fn player_audio_devices(
 }
 
 #[tauri::command]
+pub async fn player_forget_opened(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    watch::forget_opened(&db).await
+}
+
+#[tauri::command]
 pub fn player_anime4k(
     watching: State<'_, Watching>,
     lock: State<'_, LockService>,

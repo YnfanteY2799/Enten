@@ -216,6 +216,7 @@ pub fn run() {
             commands::player_do,
             commands::player_stop,
             commands::player_audio_devices,
+            commands::player_forget_opened,
             commands::player_anime4k,
             commands::skip_mark_set,
             commands::skip_mark_clear,

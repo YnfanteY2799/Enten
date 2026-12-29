@@ -599,6 +599,11 @@ impl Watching {
     }
 }
 
+/// Forgets the videos outside the Library.
+pub async fn forget_opened(db: &Db) -> Result<(), IpcError> {
+    opened::forget(db).await
+}
+
 fn devices(mpv: &Mpv) -> Vec<AudioDevice> {
     #[derive(Deserialize)]
     struct Listed {
