@@ -115,6 +115,14 @@ export default function OwnPlayerGroup(): ReactNode {
 				onChange={(hdr): void => patch({ hdr })}
 				options={(["auto", "sdr"] as const).map((value) => ({ value, label: t(`settings.playback.own.hdr.${value}`) }))}
 			/>
+			<SegmentedRow
+				disabled={!ready || player.audioUntouched}
+				value={player.volumeBoostMax}
+				title={t("settings.playback.own.loudest")}
+				hint={t(player.audioUntouched ? "settings.playback.own.loudest.untouched" : "settings.playback.own.loudest.hint")}
+				options={(["100", "150", "200"] as const).map((value) => ({ value, label: `${value}%` }))}
+				onChange={(volumeBoostMax): void => patch({ volumeBoostMax })}
+			/>
 			<SwitchRow
 				disabled={!ready}
 				checked={player.audioUntouched}
