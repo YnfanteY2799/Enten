@@ -17,7 +17,7 @@ use crate::settings::Mode;
 macro_rules! select_torrents {
     ($rest:literal) => {
         concat!(
-            "SELECT id, infohash, name, state, save_path, queue_pos, size_bytes, done_bytes, error, added_at, \
+            "SELECT id, infohash, name, state, save_path, queue_pos, size_bytes, done_bytes, uploaded_bytes, error, added_at, \
              completed_at, limit_kbps, priority, seed_ratio, seed_hours, share, boosted FROM torrents ",
             $rest
         )
@@ -189,6 +189,9 @@ pub struct ActiveRef {
     /// Its own seed goal. `None` follows Settings.
     pub seed_goal: Option<SeedGoal>,
     pub completed_at: Option<i64>,
+    pub uploaded_bytes: i64,
+    /// `uploaded_bytes` when it last reached its goal. The next goal counts from there.
+    pub seed_from: i64,
 }
 
 /// A torrent SQLite still wants in the librqbit session.
@@ -213,7 +216,7 @@ pub async fn session_slots(db: &Db) -> Result<Vec<SessionSlot>, IpcError> {
 /// Torrents that hold a backend slot: downloading or seeding.
 pub async fn list_active(db: &Db) -> Result<Vec<ActiveRef>, IpcError> {
     let rows = sqlx::query(
-        "SELECT id, infohash, state, seed_ratio, seed_hours, completed_at FROM torrents WHERE state IN ('downloading','seeding') ORDER BY id ASC",
+        "SELECT id, infohash, state, seed_ratio, seed_hours, completed_at, uploaded_bytes, seed_from FROM torrents WHERE state IN ('downloading','seeding') ORDER BY id ASC",
     )
     .fetch_all(&db.reader)
     .await?;
@@ -226,6 +229,8 @@ pub async fn list_active(db: &Db) -> Result<Vec<ActiveRef>, IpcError> {
             state: TorrentState::parse(&state)?,
             seed_goal: seed_goal(&row)?,
             completed_at: row.try_get("completed_at")?,
+            uploaded_bytes: row.try_get("uploaded_bytes")?,
+            seed_from: row.try_get("seed_from")?,
         });
     }
     Ok(out)
@@ -420,6 +425,42 @@ pub async fn set_done_bytes(db: &Db, id: i64, done_bytes: i64) -> Result<(), Ipc
     let query = sqlx::query("UPDATE torrents SET done_bytes = ?1 WHERE id = ?2")
         .bind(done_bytes)
         .bind(id);
+    db.execute(Priority::User, query).await?;
+    Ok(())
+}
+
+pub async fn uploaded(db: &Db, infohash: &str) -> Result<i64, IpcError> {
+    let bytes = sqlx::query_scalar("SELECT uploaded_bytes FROM torrents WHERE infohash = ?1")
+        .bind(infohash)
+        .fetch_one(&db.reader)
+        .await?;
+    Ok(bytes)
+}
+
+/// The totals of these torrents, as `(infohash, bytes)`. A total never goes down.
+pub async fn set_uploaded(db: &Db, totals: Vec<(String, i64)>) -> Result<(), IpcError> {
+    db.write(Priority::Background, move |conn| {
+        Box::pin(async move {
+            for (infohash, bytes) in &totals {
+                sqlx::query(
+                    "UPDATE torrents SET uploaded_bytes = MAX(uploaded_bytes, ?2) WHERE infohash = ?1",
+                )
+                .bind(infohash)
+                .bind(bytes)
+                .execute(&mut *conn)
+                .await?;
+            }
+            Ok(())
+        })
+    })
+    .await?;
+    Ok(())
+}
+
+/// The seed goal counts from what was shared until now.
+pub async fn set_seed_from(db: &Db, id: i64) -> Result<(), IpcError> {
+    let query =
+        sqlx::query("UPDATE torrents SET seed_from = uploaded_bytes WHERE id = ?1").bind(id);
     db.execute(Priority::User, query).await?;
     Ok(())
 }
@@ -723,6 +764,7 @@ fn row_to_torrent(row: &SqliteRow, files: Vec<MetaFile>) -> Result<Torrent, IpcE
         queue_pos: row.try_get("queue_pos")?,
         size_bytes: row.try_get("size_bytes")?,
         done_bytes: row.try_get("done_bytes")?,
+        uploaded_bytes: row.try_get("uploaded_bytes")?,
         error: row.try_get("error")?,
         added_at: row.try_get("added_at")?,
         completed_at: row.try_get("completed_at")?,

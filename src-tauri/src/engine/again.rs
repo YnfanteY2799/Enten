@@ -175,7 +175,7 @@ impl TorrentEngine {
                     IpcError::new("not_found", "the torrent of this file is not here any more")
                 })?;
             self.forget_held(id).await;
-            self.seed_base.lock().remove(&id);
+            self.keep_sent(db, &before.infohash).await?;
             let _ = self.backend.remove(&before.infohash, false).await;
             let starts = !waiting_space
                 && !self.start_is_held(rules.block_start).await

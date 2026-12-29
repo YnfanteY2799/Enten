@@ -473,6 +473,7 @@ impl TorrentEngine {
                 paused.push(torrent.id);
                 continue;
             }
+            self.counted_stats(&torrent.infohash, torrent.uploaded_bytes);
             match self.backend.pause(&torrent.infohash).await {
                 Ok(()) => paused.push(torrent.id),
                 // Still being added: `settle_added` applies the hold.
@@ -530,7 +531,8 @@ impl TorrentEngine {
             return Ok(());
         };
         self.disk_tick(app, db, &settings).await?;
-        self.seeding_tick(app, db, &settings, active).await;
+        self.seeding_tick(Some(app), db, &settings.downloads, active)
+            .await;
         Ok(())
     }
 
@@ -585,8 +587,8 @@ impl TorrentEngine {
     /// F103: a filed torrent re-enters the session when it is to be shared, and its row becomes `seeding`. Returns false when it is not seeding; the
     /// caller then marks it `completed`. A failed re-add never fails the download.
     ///
-    /// No seed limit can already be met here: the backend counters restart at 0 and the
-    /// `seedHours` clock starts now (a limit of 0 means unlimited, as in `seeding_tick`).
+    /// The `seedHours` clock starts now. The ratio counts everything shared before, also while it was downloading; one that
+    /// is shared again after it stopped gets past a ratio it had reached (see `seeding_tick`).
     ///
     /// ponytail: a row finishing under a guard or power hold stays `completed`. Upgrade: add paused under a hold so release resumes it.
     pub(super) async fn start_seeding(
@@ -617,6 +619,11 @@ impl TorrentEngine {
         } else {
             return false;
         };
+        if torrent.state == TorrentState::Completed
+            && let Err(e) = self.note_again(db, &torrent.infohash).await
+        {
+            tracing::warn!(error = %e.message, id = torrent.id, "noting a new share failed");
+        }
         let magnet = persist::magnet(db, torrent.id).await.unwrap_or_default();
         let Some(source) = readd_source(&self.app_data, &torrent.infohash, magnet) else {
             return false;
@@ -655,15 +662,14 @@ impl TorrentEngine {
     /// F103: stops seeding at `seedRatio` or `seedHours` with `seedAction`.
     /// A limit of 0 means "no limit" for that rule. Private torrents skip the limits when
     /// `seedPrivate` is on (read live from the info dict). A torrent with a goal of its own (F82)
-    /// follows that one instead, private or not.
-    async fn seeding_tick(
+    /// follows that one instead, private or not. The ratio is of everything it ever shared since it last reached a goal.
+    pub(super) async fn seeding_tick(
         &self,
-        app: &AppHandle,
+        app: Option<&AppHandle>,
         db: &Db,
-        settings: &Settings,
+        downloads: &Downloads,
         active: &[ActiveRef],
     ) {
-        let downloads = &settings.downloads;
         let max_active = downloads.max_active.get();
         for row in active
             .iter()
@@ -671,11 +677,12 @@ impl TorrentEngine {
         {
             if let Some(reason) = self.backend.failure(&row.infohash) {
                 tracing::warn!(error = %reason, id = row.id, "a shared torrent stopped");
-                if let Err(e) = self.stop_sharing(Some(app), db, row.id).await {
+                if let Err(e) = self.stop_sharing(app, db, row.id).await {
                     tracing::warn!(error = %e.message, id = row.id, "ending a share failed");
                 }
                 continue;
             }
+            let again = self.sent.take_again(&row.infohash);
             let goal = row.seed_goal.unwrap_or(SeedGoal {
                 ratio: downloads.seed_ratio,
                 hours: downloads.seed_hours,
@@ -687,11 +694,10 @@ impl TorrentEngine {
             if row.seed_goal.is_none() && private() {
                 continue;
             }
-            let Some(stats) = self.backend.stats(&row.infohash) else {
+            let Some(stats) = self.counted_stats(&row.infohash, row.uploaded_bytes) else {
                 continue;
             };
-            let base = self.seed_base.lock().get(&row.id).copied().unwrap_or(0);
-            let uploaded = (stats.uploaded_bytes - base).max(0);
+            let uploaded = (stats.uploaded_bytes - row.seed_from).max(0);
             let ratio_met = goal.ratio > 0.0
                 && stats.total_bytes > 0
                 && uploaded as f64 / stats.total_bytes as f64 >= goal.ratio;
@@ -703,11 +709,18 @@ impl TorrentEngine {
             if !ratio_met && !hours_met {
                 continue;
             }
+            if let Err(e) = self.keep_sent(db, &row.infohash).await {
+                tracing::warn!(error = %e.message, id = row.id, "keeping how much was shared failed");
+            }
+            // Past this ratio already when the user shared it again: that goal starts here.
+            if again && ratio_met {
+                if let Err(e) = persist::set_seed_from(db, row.id).await {
+                    tracing::warn!(error = %e.message, id = row.id, "starting a new goal failed");
+                }
+                continue;
+            }
             let result = match downloads.seed_action {
-                SeedAction::Pause => self
-                    .pause(Some(app), db, max_active, row.id)
-                    .await
-                    .map(drop),
+                SeedAction::Pause => self.pause(app, db, max_active, row.id).await.map(drop),
                 // Keep the files and the row; only drop the session torrent.
                 SeedAction::Remove => {
                     let _gate = self.gate.lock().await;
@@ -719,13 +732,18 @@ impl TorrentEngine {
                     match persist::set_completed(db, row.id, done_bytes).await {
                         Ok(()) => {
                             if let Ok(done) = persist::get(db, row.id).await {
-                                self.emit_event(Some(app), &done, "completed");
+                                self.emit_event(app, &done, "completed");
                             }
-                            self.promote_locked(Some(app), db, max_active).await
+                            self.promote_locked(app, db, max_active).await
                         }
                         Err(e) => Err(e),
                     }
                 }
+            };
+            // Shared again, the goal counts from here.
+            let result = match result {
+                Ok(()) => persist::set_seed_from(db, row.id).await,
+                failed => failed,
             };
             if let Err(e) = result {
                 tracing::warn!(error = %e.message, id = row.id, "ending a seed failed");

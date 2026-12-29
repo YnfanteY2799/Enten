@@ -360,8 +360,30 @@ pub fn run() {
                 watching.resized(size.width, size.height);
             }
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while running tauri application")
+        .run(|app, event| {
+            if let tauri::RunEvent::Exit = event {
+                keep_totals(app);
+            }
+        });
+}
+
+/// The last write of how much was shared. Enten does not wait long for it.
+fn keep_totals(app: &tauri::AppHandle) {
+    let (Some(engine), Some(db)) = (
+        app.try_state::<engine::TorrentEngine>(),
+        app.try_state::<db::Db>(),
+    ) else {
+        return;
+    };
+    let closing =
+        async { tokio::time::timeout(std::time::Duration::from_secs(2), engine.close(&db)).await };
+    match tauri::async_runtime::block_on(closing) {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => tracing::warn!(error = %e.message, "keeping how much was shared failed"),
+        Err(_) => tracing::warn!("keeping how much was shared took too long"),
+    }
 }
 
 /// Videos/Documents when the shell folder resolves, otherwise a directory under app data.

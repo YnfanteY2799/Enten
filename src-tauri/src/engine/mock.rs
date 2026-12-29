@@ -15,6 +15,8 @@ struct MockTorrent {
     paused: bool,
     finished: bool,
     done_bytes: i64,
+    /// Since it last started, like the real one.
+    sent_bytes: i64,
     only_files: Option<Vec<usize>>,
 }
 
@@ -90,12 +92,23 @@ impl MockBackend {
         }
     }
 
+    /// Pretends this much was shared since it last started.
+    pub fn set_sent(&self, infohash: &str, sent_bytes: i64) {
+        if let Some(t) = self.inner.lock().torrents.get_mut(infohash) {
+            t.sent_bytes = sent_bytes;
+        }
+    }
+
     pub fn limit(&self, infohash: &str) -> Option<u32> {
         self.inner.lock().limits.get(infohash).copied()
     }
 
     pub fn set_limit(&self, infohash: &str, kbps: Option<u32>) {
         let mut inner = self.inner.lock();
+        // The real one has to start the torrent again for a new limit.
+        if let Some(t) = inner.torrents.get_mut(infohash) {
+            t.sent_bytes = 0;
+        }
         match kbps {
             Some(kbps) => inner.limits.insert(infohash.to_string(), kbps),
             None => inner.limits.remove(infohash),
@@ -134,6 +147,7 @@ impl MockBackend {
                 paused,
                 finished: false,
                 done_bytes: 0,
+                sent_bytes: 0,
                 only_files,
             },
         );
@@ -144,6 +158,7 @@ impl MockBackend {
         let mut inner = self.inner.lock();
         let t = inner.torrents.get_mut(infohash).ok_or_else(not_live)?;
         t.paused = true;
+        t.sent_bytes = 0;
         Ok(())
     }
 
@@ -179,6 +194,7 @@ impl MockBackend {
         Some(BackendStats {
             progress_bytes: if t.finished { total } else { t.done_bytes },
             total_bytes: total,
+            uploaded_bytes: t.sent_bytes,
             finished: t.finished,
             ..BackendStats::default()
         })

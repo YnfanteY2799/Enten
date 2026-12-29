@@ -238,7 +238,7 @@ impl TorrentEngine {
             return Ok(());
         }
         self.forget_held(id).await;
-        self.seed_base.lock().remove(&id);
+        self.keep_sent(db, &torrent.infohash).await?;
         let _ = self.backend.remove(&torrent.infohash, false).await;
         persist::set_shared_no_more(db, id).await?;
         self.emit_event(app, &persist::get(db, id).await?, "completed");

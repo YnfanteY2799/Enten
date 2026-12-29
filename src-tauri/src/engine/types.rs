@@ -190,6 +190,8 @@ pub struct Torrent {
     pub queue_pos: Option<i64>,
     pub size_bytes: Option<i64>,
     pub done_bytes: i64,
+    /// Shared with others until now, in every session. Up to 30 s behind while it runs.
+    pub uploaded_bytes: i64,
     pub error: Option<String>,
     pub added_at: i64,
     pub completed_at: Option<i64>,
@@ -262,6 +264,7 @@ pub struct TorrentStats {
     pub state: TorrentState,
     pub progress_bytes: i64,
     pub total_bytes: i64,
+    /// The total, not only of this session.
     pub uploaded_bytes: i64,
     pub done_fraction: f64,
     pub download_bps: i64,
@@ -302,6 +305,7 @@ impl AddSource {
 pub struct BackendStats {
     pub progress_bytes: i64,
     pub total_bytes: i64,
+    /// Since it last started in this session.
     pub uploaded_bytes: i64,
     pub download_bps: i64,
     pub upload_bps: i64,

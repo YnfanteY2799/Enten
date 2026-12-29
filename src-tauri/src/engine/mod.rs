@@ -22,12 +22,13 @@ mod persist;
 mod power;
 mod proxy;
 mod qb;
+mod sent;
 mod shared;
 mod stalled;
 mod types;
 mod whole;
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -82,6 +83,9 @@ pub struct Purpose {
 
 /// Fallback when settings cannot be read inside a loop.
 const DEFAULT_MAX_ACTIVE: u32 = 3;
+
+/// How often what was shared goes to disk. A crash loses no more than this.
+const WRITE_SENT: Duration = Duration::from_secs(30);
 
 /// How long an inbound-connection delta stays visible to the port check (F94, D-56).
 const INBOUND_HOUR: Duration = Duration::from_secs(60 * 60);
@@ -376,8 +380,8 @@ pub struct TorrentEngine {
     stalled: Arc<Mutex<stalled::StalledBook>>,
     /// Session hold. While set, the queue does not fill slots that Pause all freed.
     session_paused_all: Arc<AtomicBool>,
-    /// Bytes a seed had already uploaded when the user resumed it. `seedRatio` counts from there.
-    seed_base: Arc<parking_lot::Mutex<HashMap<i64, i64>>>,
+    /// How much of each torrent was shared, ever.
+    sent: Arc<sent::SentBook>,
     /// `downloads.autoPriorityNext`, kept here so every queue decision can read it.
     boost: Arc<AtomicBool>,
     /// `downloads.queueOrder`, for the same reason.
@@ -450,7 +454,7 @@ impl TorrentEngine {
             paused_all: Arc::default(),
             session_paused_all: Arc::default(),
             stalled: Arc::default(),
-            seed_base: Arc::default(),
+            sent: Arc::default(),
             boost: Arc::new(AtomicBool::new(boost)),
             queue_order: Arc::new(parking_lot::Mutex::new(queue_order)),
             inbound: Arc::default(),
@@ -473,9 +477,7 @@ impl TorrentEngine {
         if !self.backend.is_open() {
             return Ok(());
         }
-        // A new session counts uploads from 0 again.
-        self.seed_base.lock().clear();
-        // It also forgot the speed limits of single transfers.
+        // A new session forgot the speed limits of single transfers.
         for (hash, kbps) in persist::limits(db).await? {
             if let Err(e) = self.backend.set_limit(&hash, Some(kbps)).await {
                 tracing::warn!(infohash = %hash, error = %e.message, "limiting a torrent failed");
@@ -1094,24 +1096,20 @@ impl TorrentEngine {
         Ok(torrent)
     }
 
-    /// Caller holds `gate`. Puts a paused seed back to seeding. It takes no download slot, and
-    /// both seed limits count from now, so a seed that stopped at its limit can run again.
+    /// Caller holds `gate`. Puts a paused seed back to seeding. It takes no download slot. The hours of its goal count
+    /// from now, and so does the ratio when it was reached, so a seed that stopped at its goal can run again.
     async fn resume_seed(
         &self,
         app: Option<&AppHandle>,
         db: &Db,
         current: &Torrent,
     ) -> Result<Torrent, IpcError> {
+        self.note_again(db, &current.infohash).await?;
         if self.power_paused() {
             // The power loop starts it when it lifts its own pause.
             self.power.lock().held.insert(current.id);
         } else {
             self.backend.resume(&current.infohash).await?;
-        }
-        if let Some(stats) = self.backend.stats(&current.infohash) {
-            self.seed_base
-                .lock()
-                .insert(current.id, stats.uploaded_bytes);
         }
         persist::set_seeding(db, current.id, current.done_bytes, &current.save_path).await?;
         let torrent = persist::get(db, current.id).await?;
@@ -1130,7 +1128,7 @@ impl TorrentEngine {
         let _gate = self.gate.lock().await;
         let current = persist::get(db, id).await?;
         self.forget_held(id).await;
-        self.seed_base.lock().remove(&id);
+        self.sent.forget(&current.infohash);
         // Best-effort: the torrent may already be gone from the backend.
         let _ = self.backend.remove(&current.infohash, delete_files).await;
         if delete_files {
@@ -1235,16 +1233,12 @@ impl TorrentEngine {
         let _gate = self.gate.lock().await;
         let current = persist::get(db, id).await?;
         if options.limit_kbps != current.options.limit_kbps {
-            let before = self.backend.stats(&current.infohash);
+            // The session counts from 0 after it.
+            self.keep_sent(db, &current.infohash).await?;
             self.backend
                 .set_limit(&current.infohash, options.limit_kbps)
                 .await?;
-            // The session counts uploads from 0 again. The seed goal still counts the ones before.
-            if let Some(stats) = before
-                && current.state == TorrentState::Seeding
-            {
-                *self.seed_base.lock().entry(id).or_default() -= stats.uploaded_bytes;
-            }
+            self.counted_stats(&current.infohash, current.uploaded_bytes);
         }
         persist::set_options(db, id, options).await?;
         self.promote_locked(app, db, max_active).await?;
@@ -1319,9 +1313,16 @@ impl TorrentEngine {
         tauri::async_runtime::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(1));
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            let mut written = Instant::now();
             loop {
                 interval.tick().await;
                 engine.sample_inbound();
+                if written.elapsed() >= WRITE_SENT {
+                    written = Instant::now();
+                    if let Err(e) = engine.write_sent(&db).await {
+                        tracing::warn!(error = %e.message, "keeping how much was shared failed");
+                    }
+                }
                 engine.retire_swaps(&app, &db).await;
                 let active = match persist::list_active(&db).await {
                     Ok(active) => active,
@@ -1364,7 +1365,7 @@ impl TorrentEngine {
         let mut stall_samples = Vec::new();
         let mut down_bps = 0u64;
         for t in active {
-            let Some(stats) = self.backend.stats(&t.infohash) else {
+            let Some(stats) = self.counted_stats(&t.infohash, t.uploaded_bytes) else {
                 continue;
             };
             down_bps = down_bps.saturating_add(stats.download_bps.max(0) as u64);
@@ -1543,6 +1544,7 @@ impl TorrentEngine {
         total: i64,
     ) -> Result<(), IpcError> {
         persist::set_scanning(db, torrent.id, total).await?;
+        self.keep_sent(db, &torrent.infohash).await?;
         let _ = self.backend.remove(&torrent.infohash, false).await;
         if let Ok(updated) = persist::get(db, torrent.id).await {
             self.emit_event(Some(app), &updated, "state");
@@ -1609,6 +1611,7 @@ impl TorrentEngine {
 
     /// A row that stops has no stats of its own any more: from here on it shows this number.
     async fn save_progress(&self, db: &Db, id: i64, infohash: &str) -> Result<(), IpcError> {
+        self.keep_sent(db, infohash).await?;
         match self.backend.stats(infohash) {
             Some(stats) if !stats.checking => {
                 persist::set_done_bytes(db, id, stats.progress_bytes).await
@@ -3279,6 +3282,159 @@ mod tests {
         let after = engine.resume(None, &db, 1, rows[0].id).await.unwrap();
         assert_eq!(after.state, TorrentState::Seeding);
         assert_eq!(mock.is_paused(&rows[0].infohash), Some(false));
+    }
+
+    /// One torrent of 10 bytes that is shared, with `ratio` as its goal in Settings.
+    async fn shared_until(
+        ratio: f64,
+        action: &str,
+    ) -> (
+        Db,
+        tempfile::TempDir,
+        MockBackend,
+        TorrentEngine,
+        Torrent,
+        Downloads,
+    ) {
+        let (db, dir, mock, engine, mut rows) = added(1, "a").await;
+        let row = rows.remove(0);
+        persist::set_seeding(&db, row.id, 10, &row.save_path)
+            .await
+            .unwrap();
+        let downloads = serde_json::from_value(json!({
+            "maxActive": 1, "seedRatio": ratio, "seedHours": 0, "seedAction": action, "upnp": true,
+            "bindInterface": "", "killSwitch": true, "shareWhenDone": true,
+        }))
+        .expect("downloads literal");
+        (db, dir, mock, engine, row, downloads)
+    }
+
+    /// One second of the stats loop, for the seed goals.
+    async fn second(engine: &TorrentEngine, db: &Db, downloads: &Downloads) {
+        let active = persist::list_active(db).await.unwrap();
+        engine.seeding_tick(None, db, downloads, &active).await;
+    }
+
+    #[tokio::test]
+    async fn what_was_shared_goes_on_after_a_restart_and_the_goal_counts_all_of_it() {
+        let (db, dir, mock, engine, row, downloads) = shared_until(1.0, "pause").await;
+        mock.set_sent(&row.infohash, 6);
+        second(&engine, &db, &downloads).await;
+        engine.close(&db).await.unwrap();
+        assert_eq!(persist::uploaded(&db, &row.infohash).await.unwrap(), 6);
+
+        // The same torrent in the next session, which counts from zero.
+        mock.set_sent(&row.infohash, 0);
+        let next = engine_with(mock.clone(), &dir);
+        second(&next, &db, &downloads).await;
+        assert_eq!(state_of(&db, &row).await, TorrentState::Seeding);
+        mock.set_sent(&row.infohash, 4);
+        second(&next, &db, &downloads).await;
+        let after = persist::get(&db, row.id).await.unwrap();
+        assert_eq!(
+            (after.state, after.uploaded_bytes),
+            (TorrentState::Paused, 10)
+        );
+    }
+
+    #[tokio::test]
+    async fn shared_again_after_its_goal_it_counts_from_there_also_after_a_restart() {
+        let (db, dir, mock, engine, row, downloads) = shared_until(1.0, "pause").await;
+        mock.set_sent(&row.infohash, 12);
+        second(&engine, &db, &downloads).await;
+        assert_eq!(state_of(&db, &row).await, TorrentState::Paused);
+
+        engine.resume(None, &db, 1, row.id).await.unwrap();
+        mock.set_sent(&row.infohash, 7);
+        second(&engine, &db, &downloads).await;
+        assert_eq!(state_of(&db, &row).await, TorrentState::Seeding);
+        engine.close(&db).await.unwrap();
+
+        mock.set_sent(&row.infohash, 2);
+        let next = engine_with(mock.clone(), &dir);
+        second(&next, &db, &downloads).await;
+        assert_eq!(state_of(&db, &row).await, TorrentState::Seeding);
+        mock.set_sent(&row.infohash, 3);
+        second(&next, &db, &downloads).await;
+        let after = persist::get(&db, row.id).await.unwrap();
+        assert_eq!(
+            (after.state, after.uploaded_bytes),
+            (TorrentState::Paused, 22)
+        );
+    }
+
+    #[tokio::test]
+    async fn a_pause_by_hand_does_not_start_the_goal_again_but_a_lower_goal_does_not_end_it_at_once()
+     {
+        let (db, _dir, mock, engine, row, mut downloads) = shared_until(1.0, "pause").await;
+        mock.set_sent(&row.infohash, 6);
+        engine.pause(None, &db, 1, row.id).await.unwrap();
+        assert_eq!(persist::uploaded(&db, &row.infohash).await.unwrap(), 6);
+        engine.resume(None, &db, 1, row.id).await.unwrap();
+        second(&engine, &db, &downloads).await;
+        mock.set_sent(&row.infohash, 4);
+        second(&engine, &db, &downloads).await;
+        assert_eq!(state_of(&db, &row).await, TorrentState::Paused);
+
+        // Past the new goal already when it is shared again: it counts from here.
+        let from = sqlx::query("UPDATE torrents SET seed_from = 0");
+        db.execute(crate::db::Priority::User, from).await.unwrap();
+        downloads.seed_ratio = 0.5;
+        engine.resume(None, &db, 1, row.id).await.unwrap();
+        second(&engine, &db, &downloads).await;
+        assert_eq!(state_of(&db, &row).await, TorrentState::Seeding);
+        mock.set_sent(&row.infohash, 5);
+        second(&engine, &db, &downloads).await;
+        assert_eq!(state_of(&db, &row).await, TorrentState::Paused);
+    }
+
+    #[tokio::test]
+    async fn a_torrent_with_the_number_of_a_removed_one_starts_from_zero() {
+        let (db, _dir, mock, engine, row, _) = shared_until(1.0, "pause").await;
+        let late = persist::list_active(&db).await.unwrap();
+        mock.set_sent(&row.infohash, 6);
+        engine.keep_sent(&db, &row.infohash).await.unwrap();
+        engine.remove(None, &db, 1, row.id, false).await.unwrap();
+        // The stats loop still had the old list.
+        engine.counted_stats(&late[0].infohash, 6);
+
+        let magnet = magnet_for(&"b".repeat(40));
+        mock.add_fixture(
+            &AddSource::Magnet(magnet.clone()),
+            meta(&"b".repeat(40), &[("x.mkv", 10)]),
+        );
+        let next = engine
+            .add(None, &db, 1, Some(magnet), None, None, Purpose::default())
+            .await
+            .unwrap();
+        assert_eq!(next.id, row.id);
+        mock.set_sent(&next.infohash, 2);
+        engine.close(&db).await.unwrap();
+        assert_eq!(persist::uploaded(&db, &next.infohash).await.unwrap(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_new_limit_and_the_end_of_a_share_keep_what_was_shared() {
+        let (db, _dir, mock, engine, row, downloads) = shared_until(1.0, "remove").await;
+        mock.set_sent(&row.infohash, 3);
+        let limited = TransferOptions {
+            limit_kbps: Some(100),
+            ..row.options
+        };
+        engine
+            .set_options(None, &db, 1, row.id, limited)
+            .await
+            .unwrap();
+        assert_eq!(persist::uploaded(&db, &row.infohash).await.unwrap(), 3);
+        // More than the count before the limit, so only a count that was read in between adds up.
+        mock.set_sent(&row.infohash, 8);
+        second(&engine, &db, &downloads).await;
+        let after = persist::get(&db, row.id).await.unwrap();
+        assert_eq!(
+            (after.state, after.uploaded_bytes),
+            (TorrentState::Completed, 11)
+        );
+        assert!(!mock.contains(&row.infohash));
     }
 
     #[tokio::test]
