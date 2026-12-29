@@ -101,8 +101,64 @@ fn places() -> Vec<(PlayerKind, &'static str, PathBuf)> {
     let scoop = base("USERPROFILE").map(|home| home.join(r"scoop\apps\mpv\current\mpv.exe"));
     let mpv = scoop.into_iter().chain(on_path("mpv.exe"));
     places.extend(mpv.map(|path| (PlayerKind::Mpv, "mpv", path)));
-    places.sort_by_key(|(kind, ..)| !kind.follows());
+    places.extend(EXES.into_iter().flat_map(|(kind, name, file)| {
+        registered(file)
+            .into_iter()
+            .map(move |path| (kind, name, path))
+    }));
+    // In one order, wherever they were found.
+    places.sort_by_key(|(kind, ..)| EXES.iter().position(|(one, ..)| one == kind));
     places
+}
+
+/// What Windows is asked for, wherever it was installed.
+#[cfg(target_os = "windows")]
+const EXES: [(PlayerKind, &str, &str); 8] = [
+    (PlayerKind::Vlc, "VLC", "vlc.exe"),
+    (PlayerKind::Mpv, "mpv", "mpv.exe"),
+    (PlayerKind::MpcHc, "MPC-HC", "mpc-hc64.exe"),
+    (PlayerKind::MpcHc, "MPC-HC", "mpc-hc.exe"),
+    (PlayerKind::MpcHc, "MPC-BE", "mpc-be64.exe"),
+    (PlayerKind::MpcHc, "MPC-BE", "mpc-be.exe"),
+    (PlayerKind::Potplayer, "PotPlayer", "PotPlayerMini64.exe"),
+    (PlayerKind::Potplayer, "PotPlayer", "PotPlayerMini.exe"),
+];
+
+/// Where Windows says a program is: what an installer wrote down, and what is behind *Open with*.
+#[cfg(target_os = "windows")]
+fn registered(file: &str) -> Vec<PathBuf> {
+    use windows_registry::{CURRENT_USER, LOCAL_MACHINE};
+    let keys = [
+        format!(r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{file}"),
+        format!(r"SOFTWARE\Classes\Applications\{file}\shell\open\command"),
+    ];
+    [CURRENT_USER, LOCAL_MACHINE]
+        .into_iter()
+        .flat_map(|root| keys.iter().filter_map(move |key| root.open(key).ok()))
+        .filter_map(|key| program_in(&key.get_string("").ok()?))
+        // Only the program that was asked for.
+        .filter(|path| {
+            path.is_absolute()
+                && path
+                    .file_name()
+                    .is_some_and(|name| name.eq_ignore_ascii_case(file))
+        })
+        .collect()
+}
+
+/// The program at the start of a command: `"C:\Player\p.exe" "%1"`.
+#[cfg(target_os = "windows")]
+fn program_in(command: &str) -> Option<PathBuf> {
+    let command = command.trim();
+    let path = match command.strip_prefix('"') {
+        Some(rest) => rest.split('"').next()?,
+        // Without quotes it goes until the end of its name.
+        None => {
+            let end = command.to_ascii_lowercase().find(".exe")? + ".exe".len();
+            &command[..end]
+        }
+    };
+    (!path.is_empty()).then(|| PathBuf::from(path))
 }
 
 #[cfg(target_os = "macos")]
@@ -159,6 +215,24 @@ fn places() -> Vec<(PlayerKind, &'static str, PathBuf)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn a_command_begins_with_its_program() {
+        let program = |command| program_in(command).map(|path| path.to_string_lossy().into_owned());
+        let vlc = r"C:\Program Files\VLC\vlc.exe".to_owned();
+        for command in [
+            r#""C:\Program Files\VLC\vlc.exe" --started-from-file "%1""#,
+            r"C:\Program Files\VLC\vlc.exe %1",
+            r"C:\Program Files\VLC\vlc.exe",
+        ] {
+            assert_eq!(program(command), Some(vlc.clone()));
+        }
+        assert_eq!(program(""), None);
+        assert_eq!(program("\"\""), None);
+        assert_eq!(program("notepad"), None);
+        assert!(registered("no such player.exe").is_empty());
+    }
 
     #[test]
     fn each_player_shows_once_and_only_when_it_is_there() {
