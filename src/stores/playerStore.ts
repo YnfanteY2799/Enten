@@ -17,6 +17,9 @@ export type PlayTarget = {
 	startS?: number;
 };
 
+/** A file of the Library, or any other video. */
+export type Playing = { fileId: number } | { path: string };
+
 type PlayerState = {
 	/** Open in a player now, by file. */
 	open: ReadonlyMap<number, PlayerEvent>;
@@ -32,6 +35,8 @@ type PlayerState = {
 	playing: boolean;
 	/** Episodes in a row that started by themselves, with nobody touching anything (F43). */
 	alone: number;
+	/** What goes on in the corner of the window (F165). The next episode goes on in it too. */
+	mini: Playing | null;
 	/** Picture in picture. The next episode goes on in it. */
 	pip: boolean;
 	/** Waits until a player is picked. `lost`: the one that was picked is gone. */
@@ -49,6 +54,7 @@ export const usePlayerStore = create<PlayerState>(() => ({
 	video: null,
 	playing: false,
 	alone: 0,
+	mini: null,
 	pip: false,
 	picking: null,
 	asking: [],
