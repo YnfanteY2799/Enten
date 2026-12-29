@@ -123,9 +123,17 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - One place decides what is next (`useNext.ts`), for the card, the button, `N` and the media keys.
 - **Not built:** only canon (F27) and downloading the next episodes ahead.
 
+### The mini-player (F165)
+
+- **When:** a video that plays goes on at the bottom right (320 × 180) when its page is left. One that is paused or over closes, as does everything with `player.miniPlayer` off. The button *Mini-player* takes a paused one along too.
+- **The same video,** never a second one: `player_place` moves the window it is drawn in, and the shell has a hole there (`useCorner.ts`). Coming back to its page does not start it again.
+- **What it has:** play and pause, back to the full player (or a double click), close, how far it is, and the card of the next episode. The media keys work too.
+- **Where:** drag it to any corner, or use its button. It keeps the corner until Enten closes.
+- It closes when nothing follows and when another player opens. Closing picture in picture closes the video and leaves no mini-player.
+
 ### After M18
 
-Clips (F45), the mini-player (F165), streaming (F120), AniSkip and detection (F42), watch party and casting.
+Clips (F45), streaming (F120), AniSkip and detection (F42), watch party and casting.
 
 **Not planned:** Blu-ray and DVD in any form other than an ordinary video file, `.iso` files, and a Library for films and series that are not anime. Enten is built around two modes and AniList, so that last one is a decision of its own. macOS and Linux keep external players until someone can test there.
 
@@ -138,6 +146,7 @@ Clips (F45), the mini-player (F165), streaming (F120), AniSkip and detection (F4
 | `player_do` | `{ action: PlayerAction }` | `null`. `not_playing` |
 | `player_stop` | none | `null`, once the position is written |
 | `player_pip` | `{ on: boolean }` | `null`. `not_playing` |
+| `player_place` | `{ part: { x: number; y: number; width: number; height: number } \| null }` | `null`. In pixels of the window; `invalid_args` for a side under 16. `null` is the whole window. It holds for the next video too, until `player_stop` |
 | `player_audio_devices` | none | `{ id: string; name: string }[]` |
 | `player_opened_with` | none | `string \| null`: the video Windows started Enten with. Answers once |
 | `player_forget_opened` | none | `null` |

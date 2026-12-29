@@ -14,6 +14,7 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 - **F147, volume boost and clearer voices:** `player.volume` goes to 200, `player.volumeBoostMax` works, `player.dialogue` is new.
 - **F44, subtitle tools:** the keys of `player.subtitles` work, `player.subtitles.position` is new.
 - **F43, the next episode:** the keys of `player.autoplay` work, all but `canonOnly`. Downloading ahead (`prefetch`) is not part of it.
+- **F165, the mini-player:** the command `player_place`; `player.miniPlayer` works.
 
 ---
 
