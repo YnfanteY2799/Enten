@@ -1687,6 +1687,13 @@ html[data-watching] [data-enten-shell] {
 	content-visibility: hidden;
 }
 
+/* F165: the mini-player. The video lies under the page here too, and the shell has a hole where it is (`utils/useCorner.ts`). */
+html[data-mini],
+html[data-mini] body {
+	/* biome-ignore lint/complexity/noImportantStyles: no look may paint over the video. */
+	background: transparent !important;
+}
+
 /* F69 OLED / true black (RC-06). <html class="dark oled">. Page, paper and sidebar go to #000; surfaces keep a
    trace of each palette (card 38%, popover 50%, muted 45%, border 70% of the dark value) so they still separate.
    Text and mode colours are unchanged, so every AA pair still passes (see design/rc-08/contrast-rc8.md). */
