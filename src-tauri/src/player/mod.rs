@@ -4,6 +4,7 @@
 //! The player is started directly, with an argument list: never through a shell, and never through what the system opens
 //! the file with (D-64 c).
 
+mod captures;
 mod chapters;
 mod control;
 mod found;
@@ -24,6 +25,9 @@ use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use tauri::{AppHandle, Emitter, Manager};
 
+pub use self::captures::{
+    Capture, CaptureKind, of_series as captures_of, set_note as set_capture_note,
+};
 pub use self::found::{PlayerFound, detect};
 use self::launch::Launch;
 use self::session::{Kept, Sitting};
