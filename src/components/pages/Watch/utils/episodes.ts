@@ -1,0 +1,21 @@
+import type { SeriesDetail, Unit } from "@/api/Library/index.ts";
+
+/** An episode that is on this computer. */
+export type Playable = Unit & { file: NonNullable<Unit["file"]> };
+
+/** The episodes in order. Two of them can be in one file. */
+export function playable(detail: SeriesDetail | undefined): Array<Playable> {
+	return (detail?.units ?? [])
+		.filter((unit): unit is Playable => unit.kind === "episode" && unit.file !== null && !unit.file.missing)
+		.sort((a, b) => a.number - b.number);
+}
+
+/** The files before and after the one that plays. */
+export function around(units: ReadonlyArray<Playable>, fileId: number | null): { previous: Playable | null; next: Playable | null } {
+	const first = units.findIndex(({ file }) => file.id === fileId);
+	if (first < 0) return { previous: null, next: null };
+	// Two episodes in one file stand together.
+	const last = first + units.filter(({ file }) => file.id === fileId).length - 1;
+	const before = units[first - 1];
+	return { previous: before ? (units.find(({ file }) => file.id === before.file.id) ?? before) : null, next: units[last + 1] ?? null };
+}

@@ -1,0 +1,41 @@
+import type { MarkType, WatchTrack } from "@/api/Player/index.ts";
+import type { IntlState } from "@/utils/i18n/types.ts";
+
+/** What files write (`jpn`), as the browser knows it. */
+const SHORT: Record<string, string> = { fre: "fr", ger: "de", chi: "zh", dut: "nl", cze: "cs", gre: "el", per: "fa", rum: "ro", slo: "sk", may: "ms" };
+
+/** "Japanese", "español latinoamericano". A code nobody knows stays as it is. */
+export function languageName(code: string, locale: string): string {
+	const tag = SHORT[code.toLowerCase()] ?? code;
+	try {
+		const name = new Intl.DisplayNames([locale], { type: "language" }).of(tag) ?? tag;
+		return name.charAt(0).toLocaleUpperCase(locale) + name.slice(1);
+	} catch {
+		return code;
+	}
+}
+
+/** "English · Full", "Track 3". */
+export function trackName({ lang, title, id }: WatchTrack, { t, locale }: Pick<IntlState, "t" | "locale">): string {
+	const known = lang && lang !== "und" ? languageName(lang, locale) : null;
+	const parts = [known, title !== known ? title : null].filter(Boolean);
+	return parts.length > 0 ? parts.join(" · ") : t("watch.track", { n: id });
+}
+
+export const MARK_SHORT: Record<MarkType, string> = { op: "OP", ed: "ED", recap: "…" };
+
+const CODECS: Record<string, string> = {
+	hevc: "HEVC",
+	h264: "H.264",
+	av1: "AV1",
+	vp9: "VP9",
+	vp8: "VP8",
+	vc1: "VC-1",
+	mpeg2video: "MPEG-2",
+	mpeg4: "MPEG-4",
+	wmv3: "WMV",
+};
+
+export function codecName(codec: string): string {
+	return CODECS[codec] ?? codec.toUpperCase();
+}

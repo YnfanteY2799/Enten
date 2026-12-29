@@ -3477,6 +3477,7 @@
 	"player.finished.no": "No, keep {at}",
 	"player.finished.notYet": "Not yet",
 	"player.finished.yes": "Yes, I finished it",
+	"watch.track": "Track {n}",
 	"player.error.file_missing": "The file is not there. Is its drive connected?",
 	"player.error.file_unsafe": "Not opened: the file is not what its name says.",
 	"player.error.player_failed": "The player did not start.",
