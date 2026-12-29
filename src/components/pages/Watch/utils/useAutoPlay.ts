@@ -46,11 +46,10 @@ function lastPart(marks: ReadonlyArray<SkipMark>, durationS: number): SkipMark |
  */
 export default function useAutoPlay({ state, position, act }: Watch, next: Playable | null, open: (unit: Playable) => void): AutoPlay {
 	// Refs
-	/** The file that was left already. The page still shows it until the next one is open. */
-	const gone = useRef<number | null>(null);
+	/** The next one is on its way. This page still shows its file until then. */
+	const gone = useRef<boolean>(false);
 
 	// State
-	const [file, setFile] = useState<number | null>(null);
 	const [place, setPlace] = useState<"before" | "near">("before");
 	const [leftS, setLeftS] = useState<number>(0);
 	const [stays, setStays] = useState<boolean>(false);
@@ -61,18 +60,11 @@ export default function useAutoPlay({ state, position, act }: Watch, next: Playa
 	const alone = usePlayerStore((store) => store.alone);
 
 	// Constants
-	const { durationS = null, marks = [], paused = true, speed = 1, ended = false, fileId = null } = state ?? {};
+	const { durationS = null, marks = [], paused = true, speed = 1, ended = false } = state ?? {};
 	const ending = durationS !== null && skip.mode !== "off" && skip.types.includes("ed") ? lastPart(marks, durationS) : null;
 	const takesEnding = prefs.enabled && next !== null && ending !== null;
 	const asks = prefs.stillWatchingAfter > 0 && alone + 1 >= prefs.stillWatchingAfter;
 	const counts = prefs.enabled && next !== null && (ended || place === "near") && !stays && !asks;
-
-	// A new file starts from nothing.
-	if (file !== fileId) {
-		setFile(fileId);
-		setPlace("before");
-		setStays(false);
-	}
 
 	// Functions
 	function where(now: number): typeof place {
@@ -82,8 +74,8 @@ export default function useAutoPlay({ state, position, act }: Watch, next: Playa
 	}
 
 	function go(byItself: boolean): void {
-		if (!next || (fileId !== null && gone.current === fileId)) return;
-		gone.current = fileId;
+		if (!next || gone.current) return;
+		gone.current = true;
 		usePlayerStore.setState({ alone: byItself ? alone + 1 : 0 });
 		act({ do: "finish" });
 		open(next);
@@ -110,17 +102,14 @@ export default function useAutoPlay({ state, position, act }: Watch, next: Playa
 		setPlace(here);
 	});
 
-	// Memoized Functions
-	const opened = useEffectEvent((): void => {
-		gone.current = null;
-	});
-
 	// Effects
-	useEffect(() => {
-		if (fileId !== null) opened();
-	}, [fileId]);
-	// Whoever leaves the player was there.
-	useEffect(() => (): void => usePlayerStore.setState({ alone: 0 }), []);
+	useEffect(
+		() => (): void => {
+			// Every episode is a page of its own. Whoever leaves the player for another page was there.
+			if (!window.location.hash.startsWith("#/Watch")) usePlayerStore.setState({ alone: 0 });
+		},
+		[],
+	);
 	useEffect(() => {
 		if (!counts) return;
 		const timer = window.setInterval(step, TICK_MS);
