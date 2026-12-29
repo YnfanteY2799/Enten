@@ -2483,6 +2483,62 @@ pub async fn space_list(
 }
 
 #[tauri::command]
+pub async fn cleanup_list(
+    db: State<'_, Db>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<library::Cleanup, IpcError> {
+    lock.require_unlocked()?;
+    library::cleanup_rules(&db, mode, store.get().await?.hide18()).await
+}
+
+/// What a rule would take now, before it is saved.
+#[tauri::command]
+pub async fn cleanup_look(
+    db: State<'_, Db>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    series_id: Option<i64>,
+    collection_id: Option<i64>,
+    rule: library::CleanupRule,
+) -> Result<library::CleanupLook, IpcError> {
+    lock.require_unlocked()?;
+    let scope = library::CleanupScope::of(series_id, collection_id)?;
+    library::cleanup_look(&db, mode, store.get().await?.hide18(), scope, rule).await
+}
+
+/// No `rule` takes it away.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn cleanup_set(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    series_id: Option<i64>,
+    collection_id: Option<i64>,
+    rule: Option<library::CleanupRule>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    let scope = library::CleanupScope::of(series_id, collection_id)?;
+    library.put_cleanup(&app, &db, mode, scope, rule).await
+}
+
+/// The weekly note was seen.
+#[tauri::command]
+pub async fn cleanup_told(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library::cleanup_told(&db, mode).await
+}
+
+#[tauri::command]
 pub async fn health_check(
     db: State<'_, Db>,
     library: State<'_, Library>,

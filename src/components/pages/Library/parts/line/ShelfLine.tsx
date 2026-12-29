@@ -1,6 +1,7 @@
 import { LIBRARY_SORTS } from "../../utils/choices.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
+import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { LINK, NAMED, PICKED } from "./classes.ts";
 import { GearSixIcon } from "@phosphor-icons/react";
@@ -70,6 +71,7 @@ export default function ShelfLine(props: ShelfLineProps): ReactNode {
 
 	// Hooks
 	const { t, intl } = useIntl();
+	const [, patchParams] = useUrlParams();
 
 	// Constants
 	const sorts: ReadonlyArray<ShelfSort> = ordering || order.sort === "mine" ? ["mine", ...LIBRARY_SORTS] : LIBRARY_SORTS;
@@ -99,6 +101,7 @@ export default function ShelfLine(props: ShelfLineProps): ReactNode {
 					onMove={own.onMove}
 					takesNew={own.takesNew}
 					hidden={own.hidden}
+					onCleanup={own.kind === "category" ? (): void => patchParams({ clean: own.id }) : undefined}
 					onRemove={own.onRemove}
 					onRename={(): void => setNaming("rename")}
 				/>

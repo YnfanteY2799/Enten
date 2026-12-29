@@ -11,10 +11,15 @@ use crate::settings::Mode;
 #[derive(Debug, Clone, PartialEq, FromRow)]
 pub(super) struct SeenFile {
     pub id: i64,
+    pub path: String,
     pub series_id: i64,
+    /// The first one in it.
+    pub unit_id: i64,
     pub bytes: i64,
     /// When the last of them was done. `None`: nobody wrote that down.
     pub at: Option<i64>,
+    /// When the file came. `None`: before Enten wrote that down.
+    pub added_at: Option<i64>,
     /// Somebody can be getting it from here.
     pub shared: bool,
 }
@@ -22,7 +27,7 @@ pub(super) struct SeenFile {
 /// The whole files of a mode where everything in them is done, by series and number. Extras belong to no episode and are not here.
 pub(super) async fn files(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<SeenFile>, IpcError> {
     let files = sqlx::query_as(concat!(
-        "SELECT f.id, u.series_id, f.size_bytes AS bytes, \
+        "SELECT f.id, f.path, u.series_id, u.id AS unit_id, f.size_bytes AS bytes, f.added_at, \
            (SELECT MAX(p.completed_at) FROM units w JOIN progress p ON p.unit_id = w.id \
             WHERE w.series_id = u.series_id AND w.kind = u.kind AND w.number BETWEEN u.number AND COALESCE(f.unit_to, u.number)) AS at, ",
         shared_sql!(),

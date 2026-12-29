@@ -467,6 +467,10 @@ Error codes: `not_found`, `folder_offline` (the library folder cannot be reached
 | `space_list` | `{ mode }` | `SeenFiles[]`, the most bytes first. `files_bin` and `library_move` do the rest |
 | `series_history` | `{ seriesId }` | `SeriesHistory` |
 | `placement_set` | `{ hostId, unitId: number \| null, guestId: number \| null, after: number \| null }` | `null`. One of the two. `after: null` takes it out, `0` is before the first. Errors: `not_found` (no special of that series, or a series of the other mode), `invalid_args` |
+| `cleanup_list` | `{ mode }` | `Cleanup` |
+| `cleanup_look` | `{ mode, seriesId: number \| null, collectionId: number \| null, rule: CleanupRule }` | `CleanupLook`: what it would take now. Nothing is saved |
+| `cleanup_set` | `{ mode, seriesId, collectionId, rule: CleanupRule \| null }` | `null`. Both `null`: the one for the whole mode. `rule: null` takes it away. Errors: `not_found`, `invalid_args` |
+| `cleanup_told` | `{ mode }` | `null`. The weekly note was seen |
 <!--rows-->
 
 ```ts
@@ -494,6 +498,13 @@ type SeriesHistory = { rewatches: { startedAt: number; finishedAt: number | null
 type Guest = { seriesId: number; title: string };
 type Placed = { id: number; after: number; unitId: number | null; series: Guest | null; done: boolean };
 // NextUnit also has `of: Guest | null`: another series that goes in this place. SeriesDetail has `placed: Placed[]` and `placedIn: { after: number; series: Guest } | null`.
+type CleanupRule = { never: boolean; days: number; keep: number };   // 0 to 3650, 0 to 999
+type Cleanup = {
+  rules: (CleanupRule & { seriesId: number | null; collectionId: number | null; name: string | null })[];
+  went: { seriesId: number; title: string; name: string; bytes: number; at: number }[];   // 90 days, at most 200
+  note: { files: number; bytes: number; since: number } | null;
+};
+type CleanupLook = { files: number; bytes: number; series: { seriesId: number; files: number; bytes: number }[] };
 <!--types-->
 ```
 

@@ -7,6 +7,7 @@ import {
 	DotsThreeCircleIcon,
 	IntersectIcon,
 	ScissorsIcon,
+	BroomIcon,
 	ListPlusIcon,
 	FolderOpenIcon,
 	FolderSimpleIcon,
@@ -25,6 +26,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { cn, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { showToast } from "@/stores/undoStore.ts";
 import { useQuery } from "@tanstack/react-query";
+import CleanupDialog from "@/components/pages/Library/parts/cleanup/CleanupDialog.tsx";
 import MoveDialog from "@/components/pages/Library/parts/MoveDialog.tsx";
 import TidyDialog from "@/components/pages/Library/parts/tidy/TidyDialog.tsx";
 import { libraryFoldersOptions } from "@/api/Library/index.ts";
@@ -54,6 +56,7 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 	const [moving, setMoving] = useState<boolean>(false);
 	const [tidying, setTidying] = useState<boolean>(false);
 	const [looking, setLooking] = useState<boolean>(false);
+	const [cleaning, setCleaning] = useState<boolean>(false);
 	const [parting, setParting] = useState<PartKind | null>(null);
 
 	// Hooks
@@ -130,6 +133,11 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 									{t("library.move.action")}
 								</MenuItem>
 							)}
+							{page.item && (
+								<MenuItem icon={BroomIcon} onClick={(): void => setCleaning(true)}>
+									{t("library.cleanup.action")}
+								</MenuItem>
+							)}
 							<MenuItem icon={MagnifyingGlassIcon} onClick={(): void => void navigate(`/Search?q=${encodeURIComponent(titleRomaji ?? title)}`)}>
 								{t("series.more.search")}
 							</MenuItem>
@@ -190,6 +198,9 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 			</Menu.Root>
 			{series.seriesId && <TidyDialog mode={mode} open={tidying} seriesIds={[series.seriesId]} onClose={(): void => setTidying(false)} />}
 			{series.seriesId && <HistoryDialog mode={mode} title={title} open={looking} seriesId={series.seriesId} onOpenChange={setLooking} />}
+			{series.seriesId && (
+				<CleanupDialog mode={mode} open={cleaning} onOpenChange={setCleaning} only={{ seriesId: series.seriesId, collectionId: null, name: title }} />
+			)}
 			<PartDialog page={page} kind={parting} onClose={(): void => setParting(null)} />
 			<MoveDialog mode={mode} folder={file?.path ?? null} items={moving && page.item ? [page.item] : null} onClose={(): void => setMoving(false)} />
 		</>

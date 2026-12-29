@@ -1,5 +1,5 @@
 import { MENU_ITEM, MENU_POPUP, MenuItem, MenuRule } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
-import { ArrowLeftIcon, ArrowRightIcon, CaretDownIcon, CheckIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
+import { ArrowLeftIcon, ArrowRightIcon, BroomIcon, CaretDownIcon, CheckIcon, PencilSimpleIcon, TrashIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { Menu } from "@base-ui/react/menu";
@@ -21,12 +21,14 @@ export type ShelfMenuProps = {
 	takesNew: { on: boolean; onChange: (on: boolean) => void } | null;
 	/** *Hidden*, for a category. A hidden one takes no new series: they would vanish as they arrive. */
 	hidden: { on: boolean; onChange: (on: boolean) => void } | null;
+	/** *Cleanup rule…*, for a category. */
+	onCleanup?: () => void;
 };
 
 const WORDS = { category: "library.cat", own: "library.own" } as const;
 
 /** What can be done with a category or with one of your own shelves: rename, move, remove. */
-export default function ShelfMenu({ kind, name, place, count, onRename, onMove, onRemove, takesNew, hidden }: ShelfMenuProps): ReactNode {
+export default function ShelfMenu({ kind, name, place, count, onRename, onMove, onRemove, takesNew, hidden, onCleanup }: ShelfMenuProps): ReactNode {
 	// Hooks
 	const t = useT();
 
@@ -56,6 +58,11 @@ export default function ShelfMenu({ kind, name, place, count, onRename, onMove, 
 						{place < count - 1 && (
 							<MenuItem icon={ArrowRightIcon} onClick={(): void => onMove(1)}>
 								{t("library.own.right")}
+							</MenuItem>
+						)}
+						{onCleanup && (
+							<MenuItem icon={BroomIcon} onClick={onCleanup}>
+								{t("library.cleanup.action")}
 							</MenuItem>
 						)}
 						{checks.length > 0 && <MenuRule />}

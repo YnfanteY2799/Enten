@@ -2,6 +2,7 @@
 //! changed in its folders.
 
 mod adding;
+mod cleanup;
 mod health;
 mod lists;
 mod merging;
@@ -123,6 +124,8 @@ struct Inner {
     media_due: Notify,
     /// They are being looked at, and by whose wish.
     looking: AtomicBool,
+    /// A cleanup rule changed (D-93).
+    cleanup_due: Notify,
     asked: AtomicBool,
     /// The folders that the last look of *Drop to add* was at.
     dropped: parking_lot::Mutex<Vec<PathBuf>>,
@@ -156,6 +159,8 @@ impl Library {
             tauri::async_runtime::spawn(async move { keeper.keep_infos(&app_too, &db_too).await });
             let (looker, app_too, db_too) = (library.clone(), app.clone(), db.clone());
             tauri::async_runtime::spawn(async move { looker.keep_media(&app_too, &db_too).await });
+            let (cleaner, app_too, db_too) = (library.clone(), app.clone(), db.clone());
+            tauri::async_runtime::spawn(async move { cleaner.keep_clean(&app_too, &db_too).await });
             library.follow(&app, &db).await;
         });
     }

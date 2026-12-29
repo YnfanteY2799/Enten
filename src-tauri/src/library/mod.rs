@@ -13,6 +13,7 @@ macro_rules! shared_sql {
 mod adding;
 mod again;
 mod categories;
+mod cleanup;
 mod detail;
 mod duplicates;
 mod edit;
@@ -53,6 +54,10 @@ use tauri::{AppHandle, Emitter, Manager};
 pub use self::adding::{AddHow, AddLook, AddPick};
 pub use self::again::{SeriesHistory, history as series_history};
 pub use self::categories::{Category, CategoryChange};
+pub use self::cleanup::{
+    Cleanup, Look as CleanupLook, Rule as CleanupRule, Scope as CleanupScope,
+    list as cleanup_rules, look as cleanup_look, told as cleanup_told,
+};
 pub use self::detail::SeriesDetail;
 pub use self::duplicates::{Cleaned, Duplicate};
 pub use self::edit::Change;

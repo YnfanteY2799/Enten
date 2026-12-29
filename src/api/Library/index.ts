@@ -527,6 +527,50 @@ export function spaceOptions(mode: Mode) {
 	});
 }
 
+/** When what was watched goes to the recycle bin (D-93). `keep`: so many of the last ones stay. `never`: nothing goes, whatever a wider rule says. */
+export type CleanupRule = { never: boolean; days: number; keep: number };
+
+/** Of a series, of a category, or of the whole mode when both are `null`. */
+export type CleanupScope = { seriesId: number | null; collectionId: number | null };
+
+export type Cleanup = {
+	rules: ReadonlyArray<CleanupRule & CleanupScope & { name: string | null }>;
+	/** In the last 90 days, the last one first. */
+	went: ReadonlyArray<{ seriesId: number; title: string; name: string; bytes: number; at: number }>;
+	/** Once a week, until it was seen. */
+	note: { files: number; bytes: number; since: number } | null;
+};
+
+/** What a rule would take now, the most bytes first. */
+export type CleanupLook = { files: number; bytes: number; series: ReadonlyArray<{ seriesId: number; files: number; bytes: number }> };
+
+export function cleanupOptions(mode: Mode) {
+	return queryOptions({
+		queryKey: [LIBRARY_KEY, mode, "cleanup"] as const,
+		queryFn: () => invoke<Cleanup>("cleanup_list", { mode }),
+		retry: false,
+	});
+}
+
+export function cleanupLookOptions(mode: Mode, scope: CleanupScope, rule: CleanupRule) {
+	return queryOptions({
+		queryKey: [LIBRARY_KEY, mode, "cleanup-look", scope, rule] as const,
+		queryFn: () => invoke<CleanupLook>("cleanup_look", { mode, ...scope, rule }),
+		retry: false,
+		gcTime: 0,
+	});
+}
+
+/** `null` takes the rule away. It is followed two minutes later, then every hour. */
+export function cleanupSet(mode: Mode, scope: CleanupScope, rule: CleanupRule | null): Promise<null> {
+	return invoke<null>("cleanup_set", { mode, ...scope, rule });
+}
+
+/** The weekly note was seen. */
+export function cleanupTold(mode: Mode): Promise<null> {
+	return invoke<null>("cleanup_told", { mode });
+}
+
 export function healthOptions(mode: Mode) {
 	return queryOptions({
 		queryKey: [LIBRARY_KEY, mode, "health"] as const,

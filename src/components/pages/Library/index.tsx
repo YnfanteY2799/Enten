@@ -24,6 +24,7 @@ import UnsortedDialog from "./parts/UnsortedDialog.tsx";
 import DuplicatesDialog from "./parts/duplicates/DuplicatesDialog.tsx";
 import LostDialog from "./parts/lost/LostDialog.tsx";
 import SpaceDialog from "./parts/space/SpaceDialog.tsx";
+import CleanupDialog from "./parts/cleanup/CleanupDialog.tsx";
 import SharedDialog from "./parts/SharedDialog.tsx";
 import ShareSeries from "./parts/ShareSeries.tsx";
 import SeriesEditor from "./parts/SeriesEditor.tsx";
@@ -40,7 +41,7 @@ import type { LibraryItem } from "@/api/Library/index.ts";
  * Trap: what is on the shelf lives in the address, so Back undoes it and other screens can link to it: the tab (`?tab=`, `cat-<id>` for a
  * category, or `own-<id>` for a shelf of the user's own), the filter (see `readFilter`), the order (`?sort= &group=`), the settings sheet (`?settings=1`), the series that is edited
  * (`?edit=<id>`), shared (`?share=<id>`) or looked into (`?look=<id>`), what the hero shows (`?hero=`), *What you share* (`?shared=1`), *Duplicates* (`?duplicates=1`), the
- * lost files (`?lost=1`), *Free up space* (`?space=1`) and *Unsorted* (`?unsorted=1`). How the cards look is a setting.
+ * lost files (`?lost=1`), *Free up space* (`?space=1`), *Cleanup rules* (`?clean=1`, `cat-<id>` for one of a category) and *Unsorted* (`?unsorted=1`). How the cards look is a setting.
  *
  * @example
  * ```tsx
@@ -60,7 +61,7 @@ export default function LibraryPage(): ReactNode {
 	const several = useSeveral((state) => state.waiting);
 	const { data, error, isPending, refetch } = useQuery({ ...libraryListOptions(mode), enabled: isTauriRuntime() });
 	// Only that they were asked for: without them, the tab in the address would open *All* for a moment.
-	const { isPending: naming } = useQuery({ ...categoriesOptions(mode), enabled: isTauriRuntime() });
+	const { data: categories, isPending: naming } = useQuery({ ...categoriesOptions(mode), enabled: isTauriRuntime() });
 	useAmbientFocus(null, "calm");
 
 	// Memoized Constants
@@ -77,6 +78,9 @@ export default function LibraryPage(): ReactNode {
 	// Constants
 	const hasHero = items.length > 0;
 	const named = (key: string): LibraryItem | null => items.find((item) => String(item.seriesId) === params.get(key)) ?? null;
+
+	const cleaning = params.get("clean");
+	const shelf = categories?.find(({ id }) => `cat-${id}` === cleaning);
 
 	// Effects
 	// The hero must not open on a series of the other mode, or on what was pointed at an hour ago.
@@ -124,7 +128,13 @@ export default function LibraryPage(): ReactNode {
 				<LibraryHeader mode={mode} onScan={scan} scanning={scanning} />
 			</PageShell.Item>
 			<PageShell.Item key={mode}>
-				<LibraryNotices mode={mode} offline={offline} onSort={hasHero ? null : openUnsorted} onLost={openLost} />
+				<LibraryNotices
+					mode={mode}
+					offline={offline}
+					onSort={hasHero ? null : openUnsorted}
+					onLost={openLost}
+					onCleaned={(): void => patchParams({ clean: "1" })}
+				/>
 				{hasHero && (
 					<LibraryHero
 						mode={mode}
@@ -150,6 +160,12 @@ export default function LibraryPage(): ReactNode {
 			/>
 			<LostDialog mode={mode} items={items} open={params.get("lost") === "1"} onOpenChange={(open): void => patchParams({ lost: open ? "1" : null })} />
 			<SpaceDialog mode={mode} open={params.get("space") === "1"} onOpenChange={(open): void => patchParams({ space: open ? "1" : null })} />
+			<CleanupDialog
+				mode={mode}
+				open={cleaning === "1" || shelf !== undefined}
+				only={shelf ? { seriesId: null, collectionId: shelf.id, name: shelf.name } : null}
+				onOpenChange={(open): void => patchParams({ clean: open ? "1" : null })}
+			/>
 			<ShareSeries item={named("share")} onClose={closeShare} />
 			<BinDialog item={binning} onClose={closeBin} onBin={(item): void => void bin(item)} />
 		</PageShell>

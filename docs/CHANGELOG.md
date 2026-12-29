@@ -20,6 +20,7 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 - **Free up space.** What is watched and still here, by size, to another folder or the recycle bin. `space_list`.
 - **Watched again.** *Rewatching* starts from nothing, counts at the end and gives everything back when it is left. *When you watched it* has every date. Migration 0029 (`rewatches`, the view `done_before`), `series_history`, `repeats`.
 - **Specials and OVAs in their place.** *After E12*, and it comes next at the right time. Migration 0030 (`placements`), `placement_set`.
+- **Cleanup rules.** What was watched goes to the recycle bin after some days, by series, category or mode, with a weekly note. Migration 0031 (`cleanup_rules`, `cleaned_files`, `files.added_at`), `cleanup_list`, `cleanup_look`, `cleanup_set`, `cleanup_told`.
 <!--log-->
 
 ---

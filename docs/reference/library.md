@@ -1147,6 +1147,19 @@ Settings → Library → *Your list as a file*.
 - A dropped, hidden or adult series (while *Hide 18+* is on) is not suggested through another one.
 - Home's shelves do not use places.
 
+### 9. Cleanup rules
+
+*Settings → Library → Upkeep → Cleanup rules* (`#/Library?clean=1`), *Cleanup rule…* in the menu of a category and in *More* on a Series page. There is none to begin with.
+
+- A rule says after how many days what you watched goes, and how many of the last ones stay. It starts with 7 days and the last 2.
+- **The nearest counts:** the one of the series, else of its categories, else the one for the whole mode. Of two categories, what leaves the most: *Never* before any, else the more days and the more that stay. *Never* on a series or a category keeps it out of a wider rule.
+- **What always stays:** favorites, a file that is being shared (until that is over), one with an episode in it that is not done, one with no date of when it was done, extras, and everything of a series that is not in the library. While a series is watched again only what was done this time counts.
+- A file that came after its episode was watched counts from when it came (`files.added_at`), so getting something again to watch it once more is safe.
+- Before it is saved the rule says what would go now, how much and of which series. Two minutes later the first ones go, so *Undo* is always in time; after that once an hour. Nothing goes while Enten's player plays.
+- Files go to the recycle bin with their subtitles, and what was watched stays marked. A drive that is away or a file that is open waits for the next time.
+- **The weekly note** is a line at the top of the Library: how many files and how much since the last one, with *See what went*. The list has the last 90 days.
+- One rule is for one mode. Hidden categories and their series are not in the lists while they are out of sight; their rules are still followed.
+
 ## 7. Not in M08
 
 | What | Waits for |
