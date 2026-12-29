@@ -14,7 +14,8 @@
     "check": "bun run typecheck && bun run contrast",
     "tauri": "tauri",
     "td": "tauri dev",
-    "ccu": "bun tools/ccu.ts"
+    "ccu": "bun tools/ccu.ts",
+    "fetch-mpv": "bun tools/fetch-mpv.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
