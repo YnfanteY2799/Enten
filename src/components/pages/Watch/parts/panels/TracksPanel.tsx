@@ -1,15 +1,15 @@
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
+import DelayRow from "./DelayRow.tsx";
 import PanelChoices from "../PanelChoices.tsx";
 import { trackName } from "../../utils/words.ts";
 import { PanelTitle } from "../WatchPanel.tsx";
 
-import type { PlayerAction, WatchTrack } from "@/api/Player/index.ts";
+import type { PlayerAction, WatchState, WatchTrack } from "@/api/Player/index.ts";
 import type { ReactNode } from "react";
 
 type TracksPanelProps = {
-	tracks: ReadonlyArray<WatchTrack>;
-	/** The next episode gets the same. */
-	inSeries: boolean;
+	state: WatchState;
 	act: (action: PlayerAction) => void;
 };
 
@@ -21,13 +21,14 @@ const OFF = 0;
  *
  * @example
  * ```tsx
- * <TracksPanel tracks={state.tracks} inSeries act={act} />
+ * <TracksPanel state={state} act={act} />
  * ```
  */
-export default function TracksPanel({ tracks, inSeries, act }: TracksPanelProps): ReactNode {
+export default function TracksPanel({ state: { tracks, seriesId, delays }, act }: TracksPanelProps): ReactNode {
 	// Hooks
 	const words = useIntl();
 	const { t } = words;
+	const { value: prefs } = useSettingsSlice("player.subtitles");
 
 	// Functions
 	function part(kind: WatchTrack["kind"]): ReactNode {
@@ -48,9 +49,10 @@ export default function TracksPanel({ tracks, inSeries, act }: TracksPanelProps)
 		<>
 			<PanelTitle>{t("watch.subs")}</PanelTitle>
 			{part("subs")}
+			{tracks.some(({ kind }) => kind === "subs") && <DelayRow of="subs" stepMs={prefs.stepMs} ms={delays.subs} act={act} />}
 			<PanelTitle>{t("watch.audio")}</PanelTitle>
 			{part("audio")}
-			<p className="mt-4 mb-0 text-[12.5px] text-pretty text-white/70">{t(inSeries ? "watch.tracks.series" : "watch.tracks.video")}</p>
+			<p className="mt-4 mb-0 text-[12.5px] text-pretty text-white/70">{t(seriesId !== null ? "watch.tracks.series" : "watch.tracks.video")}</p>
 		</>
 	);
 }

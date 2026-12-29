@@ -111,8 +111,13 @@ export type PlayerPrefs = {
 
 export type SkipPrefs = { mode: "off" | "button" | "auto"; types: Array<string> };
 
-/** The languages of the first episode of a series; after that it goes by what was picked. */
-export type TrackPrefs = { preferAudio: Array<string>; preferSubs: Array<string> };
+export type TrackPrefs = {
+	/** The languages of the first episode of a series; after that it goes by what was picked. */
+	preferAudio: Array<string>;
+	preferSubs: Array<string>;
+	/** One press of Z or X. */
+	stepMs: number;
+};
 
 export type Anime4kPrefs = { preset: Anime4kPreset; offOnBattery: boolean; offOnDrops: boolean; toggleKey: boolean };
 
@@ -319,7 +324,7 @@ const SLICE_DEFAULTS: SliceMap = {
 	},
 	player: { watchedAt: 85, builtin: false, volume: 100, hdr: "auto", audioDevice: "", audioUntouched: false, openWith: false, holdSpeed: 2 },
 	"player.skip": { mode: "button", types: ["op", "ed", "recap"] },
-	"player.subtitles": { preferAudio: ["ja"], preferSubs: ["en"] },
+	"player.subtitles": { preferAudio: ["ja"], preferSubs: ["en"], stepMs: 100 },
 	"player.anime4k": { preset: "off", offOnBattery: true, offOnDrops: true, toggleKey: true },
 	"player.external": { kind: "none", path: "", args: "{file}" },
 	"player.mediaControls": { enabled: true, showTitles: true },

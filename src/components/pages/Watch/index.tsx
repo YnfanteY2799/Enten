@@ -12,7 +12,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { usePlayerStore } from "@/stores/playerStore.ts";
 import { FastForwardIcon } from "@phosphor-icons/react";
-import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { showToast } from "@/stores/undoStore.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { createPortal } from "react-dom";
@@ -22,7 +22,7 @@ import useWatch, { type WatchTarget } from "./utils/useWatch.ts";
 import { around, playable, type Playable } from "./utils/episodes.ts";
 import useHold from "./utils/useHold.ts";
 import useWatchKeys from "./utils/useWatchKeys.ts";
-import { chapterBeside, speedAfter } from "./utils/words.ts";
+import { chapterBeside, delayText, speedAfter } from "./utils/words.ts";
 import useSkip from "./utils/useSkip.ts";
 
 import Anime4kPanel from "./parts/panels/Anime4kPanel.tsx";
@@ -72,7 +72,7 @@ export default function WatchPage(): ReactNode {
 	const [awake, setAwake] = useState<boolean>(true);
 
 	// Hooks
-	const t = useT();
+	const { t, locale } = useIntl();
 	const navigate = useNavigate();
 	const location = useLocation();
 	const client = useQueryClient();
@@ -83,6 +83,7 @@ export default function WatchPage(): ReactNode {
 	/** The position as the controls draw it. It stands still while they are hidden: every step of it is a frame of the whole page. */
 	const drawn = useMotionValue<number>(0);
 	const { value: upscale } = useSettingsSlice("player.anime4k");
+	const { value: subsPrefs } = useSettingsSlice("player.subtitles");
 
 	// Constants
 	const target: WatchTarget | null = fileId !== null ? { fileId, startS: asked?.startS } : video;
@@ -137,6 +138,13 @@ export default function WatchPage(): ReactNode {
 		const rate = speedAfter(state.speed, faster);
 		act({ do: "speed", rate });
 		showToast({ key: "watch-value", tone: "info", seconds: 2, text: t("watch.speed.now", { rate }) });
+	}
+
+	function moveSubtitles(later: boolean): void {
+		if (!state?.tracks.some(({ kind, selected }) => kind === "subs" && selected)) return;
+		const ms = state.delays.subs + (later ? subsPrefs.stepMs : -subsPrefs.stepMs);
+		act({ do: "delay", of: "subs", ms });
+		showToast({ key: "watch-value", tone: "info", seconds: 2, text: t("watch.delay.subs.now", { by: delayText(ms, locale) }) });
 	}
 
 	function goToChapter(forward: boolean): void {
@@ -269,6 +277,7 @@ export default function WatchPage(): ReactNode {
 		faster: changeSpeed,
 		chapter: goToChapter,
 		frame: (forward) => act({ do: "frame", forward }),
+		later: moveSubtitles,
 		loop: loopNext,
 		escape: leave,
 		wake,
@@ -439,7 +448,7 @@ export default function WatchPage(): ReactNode {
 								{state.unitId !== null && <MarksEditor unitId={state.unitId} marks={state.marks} position={position} />}
 							</EpisodesPanel>
 						)}
-						{panel === "subs" && <TracksPanel tracks={state.tracks} inSeries={state.seriesId !== null} act={act} />}
+						{panel === "subs" && <TracksPanel state={state} act={act} />}
 						{panel === "sound" && <SoundPanel state={state} act={act} onVolume={setVolume} />}
 						{panel === "playback" && <PlaybackPanel act={act} state={state} onSeek={seek} onLoop={loopNext} position={position} />}
 						{panel === "anime4k" && <Anime4kPanel preset={state.anime4k} onPick={setAnime4k} />}

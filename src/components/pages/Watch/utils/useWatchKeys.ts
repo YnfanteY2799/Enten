@@ -16,6 +16,8 @@ export type WatchKeys = {
 	faster: (yes: boolean) => void;
 	chapter: (forward: boolean) => void;
 	frame: (forward: boolean) => void;
+	/** The subtitles come later or earlier. */
+	later: (yes: boolean) => void;
 	/** A, then B, then off. */
 	loop: () => void;
 	escape: () => void;
@@ -33,13 +35,13 @@ function isTaken(event: KeyboardEvent): boolean {
 }
 
 /**
- * The keys of the Watch page: Space (held: faster), ← → 10 s, ↑ ↓ volume, + − speed, Page Up and Down chapters, F, M, C, N, L repeat, comma and dot one picture, Ctrl+4 and Esc.
+ * The keys of the Watch page: Space (held: faster), ← → 10 s, ↑ ↓ volume, + − speed, Page Up and Down chapters, F, M, C, N, L repeat, comma and dot one picture, Z and X the subtitles, Ctrl+4 and Esc.
  *
  * They rest while a dialog is open or Enten is locked. A slider that has the focus keeps its arrows.
  *
  * @example
  * ```ts
- * useWatchKeys({ press, release, jump, louder, mute, subtitles, fullscreen, next, anime4k, faster, chapter, frame, loop, escape, wake });
+ * useWatchKeys({ press, release, jump, louder, mute, subtitles, fullscreen, next, anime4k, faster, chapter, frame, later, loop, escape, wake });
  * ```
  */
 export default function useWatchKeys(keys: WatchKeys): void {
@@ -89,6 +91,12 @@ export default function useWatchKeys(keys: WatchKeys): void {
 				return () => keys.frame(false);
 			case ".":
 				return () => keys.frame(true);
+			case "z":
+			case "Z":
+				return () => keys.later(false);
+			case "x":
+			case "X":
+				return () => keys.later(true);
 			// Without Shift on the keyboards where + needs it.
 			case "+":
 			case "=":
