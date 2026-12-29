@@ -2,14 +2,15 @@
 //!
 //! Trap: it must not have `WS_CLIPSIBLINGS`. Windows would then leave out what the page covers, which is all of it.
 
+use tauri::AppHandle;
 use tauri::window::Color;
-use tauri::{AppHandle, Manager, WebviewWindow};
 use windows_sys::Win32::Foundation::{HWND, RECT};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     CreateWindowExW, DestroyWindow, GetClientRect, HWND_BOTTOM, SW_HIDE, SW_SHOWNA, SWP_NOACTIVATE,
     SetWindowPos, ShowWindow, WS_CHILD, WS_CLIPCHILDREN, WS_VISIBLE,
 };
 
+use super::on_window;
 use crate::error::IpcError;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -17,25 +18,6 @@ pub(super) struct Surface(isize);
 
 fn failed(e: impl std::fmt::Display) -> IpcError {
     IpcError::new("player_failed", format!("no window for the video: {e}"))
-}
-
-fn main_window(app: &AppHandle) -> Result<WebviewWindow, IpcError> {
-    app.get_webview_window("main")
-        .ok_or_else(|| failed("Enten has none"))
-}
-
-/// Windows belong to the thread that made them, and only the main one answers for them.
-async fn on_main<T: Send + 'static>(
-    app: &AppHandle,
-    work: impl FnOnce(&AppHandle) -> T + Send + 'static,
-) -> Result<T, IpcError> {
-    let (tell, told) = tokio::sync::oneshot::channel();
-    let own = app.clone();
-    app.run_on_main_thread(move || {
-        let _ = tell.send(work(&own));
-    })
-    .map_err(failed)?;
-    told.await.map_err(failed)
 }
 
 fn size(parent: HWND) -> (i32, i32) {
@@ -52,8 +34,7 @@ fn size(parent: HWND) -> (i32, i32) {
 
 impl Surface {
     pub async fn open(app: &AppHandle) -> Result<Self, IpcError> {
-        on_main(app, |app| {
-            let window = main_window(app)?;
+        on_window(app, |window| {
             let parent = window.hwnd().map_err(failed)?.0 as HWND;
             let (width, height) = size(parent);
             let class: Vec<u16> = "STATIC\0".encode_utf16().collect();
@@ -109,7 +90,7 @@ impl Surface {
     }
 
     pub async fn show(self, app: &AppHandle, on: bool) {
-        let _ = on_main(app, move |_| {
+        let _ = on_window(app, move |_| {
             // SAFETY: as in `fit`.
             unsafe { ShowWindow(self.0 as HWND, if on { SW_SHOWNA } else { SW_HIDE }) };
         })
@@ -118,9 +99,9 @@ impl Surface {
 
     /// Once mpv has closed. The page is whole again.
     pub async fn close(self, app: &AppHandle) {
-        let closed = on_main(app, move |app| {
+        let closed = on_window(app, move |window| {
             self.destroy();
-            main_window(app)?
+            window
                 .set_background_color(Some(Color(0, 0, 0, 255)))
                 .map_err(failed)
         });

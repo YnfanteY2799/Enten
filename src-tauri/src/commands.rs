@@ -1880,9 +1880,21 @@ pub async fn player_do(
 
 /// Allowed while locked: it only closes something.
 #[tauri::command]
-pub async fn player_stop(watching: State<'_, Watching>) -> Result<(), IpcError> {
-    watching.stop().await;
+pub async fn player_stop(app: AppHandle, watching: State<'_, Watching>) -> Result<(), IpcError> {
+    watching.stop(&app).await;
     Ok(())
+}
+
+/// Picture in picture: the window becomes small and stays over the others (F123).
+#[tauri::command]
+pub async fn player_pip(
+    app: AppHandle,
+    watching: State<'_, Watching>,
+    lock: State<'_, LockService>,
+    on: bool,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    watching.set_pip(&app, on).await
 }
 
 #[tauri::command]

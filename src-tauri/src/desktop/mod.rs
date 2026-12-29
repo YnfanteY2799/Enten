@@ -217,7 +217,7 @@ pub fn apply_settings_side_effects(app: &AppHandle, settings: &crate::settings::
 /// Closes what plays, then Enten.
 pub async fn quit(app: &AppHandle) {
     if let Some(watching) = app.try_state::<crate::player::watch::Watching>() {
-        let stopped = watching.stop();
+        let stopped = watching.stop(app);
         // Never held up by a player that hangs.
         let _ = tokio::time::timeout(std::time::Duration::from_secs(4), stopped).await;
     }

@@ -9,6 +9,7 @@ mod kinds;
 mod marks;
 mod mpv;
 mod opened;
+mod pip;
 #[cfg_attr(not(windows), path = "surface_none.rs")]
 mod surface;
 mod tracks;
@@ -21,7 +22,7 @@ use std::time::{Duration, Instant};
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, Listener, Manager};
+use tauri::{AppHandle, Emitter, Listener, Manager, WebviewWindow};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::watch;
 
@@ -187,6 +188,8 @@ struct Inner {
     now: Mutex<Option<Arc<Session>>>,
     /// The video Windows started Enten with, until the page asks.
     waiting: Mutex<Option<String>>,
+    /// How the window was before picture in picture.
+    pip: tokio::sync::Mutex<Option<pip::Before>>,
 }
 
 struct Session {
@@ -379,12 +382,14 @@ impl Watching {
             let locked = serde_json::from_str::<Value>(event.payload())
                 .is_ok_and(|payload| payload["locked"] == Value::Bool(true));
             let Some(session) = own.current() else { return };
-            let app = handle.clone();
+            let (own, app) = (own.clone(), handle.clone());
             tauri::async_runtime::spawn(async move {
                 // Hidden first: that does not wait for mpv.
                 session.surface.show(&app, !locked).await;
                 if locked {
                     session.pause();
+                    // The lock needs room for its keys.
+                    own.whole(&app).await;
                 }
             });
         });
@@ -616,9 +621,10 @@ impl Watching {
     }
 
     /// Answers once the position is written.
-    pub async fn stop(&self) {
+    pub async fn stop(&self, app: &AppHandle) {
         let _turn = self.0.turn.lock().await;
         self.finish().await;
+        self.whole(app).await;
     }
 
     /// Never on the main thread: mpv may take its time, and the window would stand still.
@@ -697,6 +703,36 @@ impl Watching {
         }
     }
 
+    /// The window is as it was before picture in picture.
+    async fn whole(&self, app: &AppHandle) {
+        if let Err(e) = self.set_pip(app, false).await {
+            tracing::warn!(error = %e.message, "putting the window back failed");
+        }
+    }
+
+    /// Enten's window becomes small, over the others, and is put back. It goes on with the next episode.
+    pub async fn set_pip(&self, app: &AppHandle, on: bool) -> Result<(), IpcError> {
+        let mut before = self.0.pip.lock().await;
+        if !on {
+            return match before.take() {
+                Some(before) => pip::close(app, before).await,
+                None => Ok(()),
+            };
+        }
+        if before.is_none() {
+            let session = self.playing()?;
+            let picture = tokio::task::spawn_blocking(move || {
+                let number = |name| session.mpv.number(name).unwrap_or(0.0);
+                (number("video-params/dw"), number("video-params/dh"))
+            });
+            let picture = picture
+                .await
+                .map_err(|e| IpcError::new("internal", e.to_string()))?;
+            *before = Some(pip::open(app, picture).await?);
+        }
+        Ok(())
+    }
+
     pub async fn anime4k(&self, preset: Preset) -> Result<Applied, IpcError> {
         let session = self.playing()?;
         tokio::task::spawn_blocking(move || session.upscale(preset))
@@ -753,6 +789,23 @@ impl Watching {
         .await
         .map_err(|e| IpcError::new("internal", e.to_string()))?
     }
+}
+
+/// With Enten's window, on the main thread: windows belong to the one that made them, and only it answers for them.
+async fn on_window<T: Send + 'static>(
+    app: &AppHandle,
+    work: impl FnOnce(&WebviewWindow) -> T + Send + 'static,
+) -> Result<T, IpcError> {
+    let failed = |e: String| IpcError::new("player_failed", format!("no window: {e}"));
+    let window = app
+        .get_webview_window("main")
+        .ok_or_else(|| failed("Enten has none".into()))?;
+    let (tell, told) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        let _ = tell.send(work(&window));
+    })
+    .map_err(|e| failed(e.to_string()))?;
+    told.await.map_err(|e| failed(e.to_string()))
 }
 
 /// Forgets the videos outside the Library.
