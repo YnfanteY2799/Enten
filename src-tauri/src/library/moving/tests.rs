@@ -502,6 +502,7 @@ async fn a_row_that_goes_away_meanwhile_leaves_the_file_where_it_was() {
             from: item.path.clone(),
             to: rig.at("New/One/a.mkv"),
             beside: Vec::new(),
+            folder: false,
         };
         rig.run("DELETE FROM files").await;
         let root = &rig.roots[0].path;

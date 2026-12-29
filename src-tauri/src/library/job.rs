@@ -22,6 +22,8 @@ const MOST_NAMED: usize = 200;
 
 /// `app_state`: the job that is running, or was when Enten ended.
 pub(super) const JOB: &str = "library:job";
+/// `app_state`: the names the last *Tidy names* changed.
+pub(super) const TIDIED: &str = "library:tidied";
 /// `app_state`: the one file that is on its way.
 pub(super) const STEP: &str = "library:step";
 
@@ -30,6 +32,7 @@ pub(super) const STEP: &str = "library:step";
 pub enum JobKind {
     Move,
     Rebuild,
+    Tidy,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

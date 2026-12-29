@@ -30,6 +30,13 @@ pub enum UnitKind {
 }
 
 impl UnitKind {
+    /// From the text in `units.kind`.
+    pub fn of(kind: &str) -> Option<Self> {
+        [Self::Episode, Self::Chapter, Self::Volume]
+            .into_iter()
+            .find(|one| one.as_str() == kind)
+    }
+
     /// The text in `units.kind`.
     pub fn as_str(self) -> &'static str {
         match self {
@@ -61,6 +68,17 @@ pub struct SeriesName {
     pub year: Option<i64>,
     /// The episodes and chapters that have a title.
     pub unit_titles: Vec<(UnitKind, f64, String)>,
+}
+
+impl SeriesName {
+    /// The title of one episode or chapter. One file with several has none.
+    pub fn title_of(&self, unit: &UnitRef) -> Option<&str> {
+        self.unit_titles
+            .iter()
+            .filter(|_| unit.to.is_none())
+            .find(|(kind, number, _)| *kind == unit.kind && *number == unit.number)
+            .map(|(.., title)| title.as_str())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -252,17 +270,10 @@ impl Ctx<'_> {
 
     /// The title of one episode or chapter: the one Enten shows, else what the file says.
     fn unit_title<'b>(&'b self, unit: &UnitRef, told: Option<&'b Inside>) -> Option<&'b str> {
-        if unit.to.is_some() {
-            return None;
-        }
-        let known = self
-            .series
-            .unit_titles
-            .iter()
-            .find(|(kind, number, _)| *kind == unit.kind && *number == unit.number)
-            .map(|(.., title)| title);
-        let told = told.filter(|_| unit.kind == UnitKind::Chapter);
-        known.or_else(|| told?.title.as_ref()).map(String::as_str)
+        let told = told.filter(|_| unit.kind == UnitKind::Chapter && unit.to.is_none());
+        self.series
+            .title_of(unit)
+            .or_else(|| told?.title.as_deref())
     }
 
     /// Where what is no episode or chapter goes, beside those of its release.

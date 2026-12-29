@@ -2021,6 +2021,46 @@ pub async fn library_names_preview(
 }
 
 #[tauri::command]
+pub async fn tidy_list(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    series_ids: Option<Vec<i64>>,
+) -> Result<library::TidyList, IpcError> {
+    lock.require_unlocked()?;
+    let hide18 = store.get().await?.hide18();
+    library
+        .tidy_list(&app, &db, mode, series_ids.as_deref(), hide18)
+        .await
+}
+
+#[tauri::command]
+pub async fn tidy_run(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    file_ids: Vec<i64>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.tidy_run(&app, &db, file_ids).await
+}
+
+#[tauri::command]
+pub async fn tidy_undo(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+) -> Result<library::Untidied, IpcError> {
+    lock.require_unlocked()?;
+    library.tidy_undo(&app, &db).await
+}
+
+#[tauri::command]
 pub async fn library_folder_remove(
     app: AppHandle,
     db: State<'_, Db>,

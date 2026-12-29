@@ -2,6 +2,7 @@
 //! *Pick series*. A file the user placed is only linked. One a download brought also moves to its series' folder.
 
 mod rebuild;
+mod tidy;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -10,6 +11,8 @@ use serde::Serialize;
 use sqlx::SqliteConnection;
 use tokio::sync::Mutex;
 
+pub use self::tidy::TidyFile;
+pub(super) use self::tidy::{Line, numbered, tidy};
 use super::filing::{blocking, count_files, ensure_units, free_path, join_library, move_file};
 use super::folders::home;
 use super::info::{Claim, Info, Shelves};
@@ -610,7 +613,22 @@ impl Desk<'_> {
         let Some(series) = series_name(self.db, id).await? else {
             return Ok(false);
         };
-        Ok(placed(item, release, &series, self.naming).is_some())
+        if placed(item, release, &series, self.naming).is_some() {
+            return Ok(true);
+        }
+        // Its next name is made from its release. One that does not say the episode would lose it.
+        let place = layout_told(
+            item.mode,
+            Some(&series),
+            &release.name,
+            std::slice::from_ref(&release.inner),
+            std::slice::from_ref(&item.inside),
+            &self.naming.now,
+            item.root.as_os_str().len(),
+        )
+        .pop();
+        Ok(place.is_some_and(|place| place.unit.is_some())
+            && tidy::tidied(self.db, item, &series, self.naming).await?)
     }
 
     /// Writes the series and the unit of each file, and moves those that `moves` says. Returns how many moved.
@@ -2135,6 +2153,52 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(next, Some(done.series_id));
+    }
+
+    #[tokio::test]
+    async fn a_file_that_was_tidied_still_follows_its_series() {
+        let rig = Rig::new().await;
+        // *Tidy names* made these from what the library knows. The first release says more, the other nothing.
+        rig.put("Anime/One-Punch Man/Season 03/One-Punch Man - S03E12.mkv");
+        rig.put("Anime/One-Punch Man/Season 03/One-Punch Man - S03E11.mkv");
+        rig.scan().await;
+        rig.answer(
+            Mode::Anime,
+            "x",
+            &[
+                media(1, "One-Punch Man"),
+                media(3, "One-Punch Man Season 3"),
+            ],
+        );
+        let all = rig.ids("%").await;
+        rig.desk().pick(Mode::Anime, &all, 1).await.unwrap();
+        rig.run(
+            "INSERT INTO torrents (id, infohash, name, magnet, save_path, state, added_at) \
+               VALUES (1, 'aa', '[Kira] One-Punch Man S3 - 12 (480p).mkv', '', '', 'completed', 1), \
+                      (2, 'bb', 'opm.batch', '', '', 'completed', 1); \
+             INSERT INTO torrent_files (id, torrent_id, index_in_torrent, relative_path, size_bytes) \
+               VALUES (1, 1, 0, '[Kira] One-Punch Man S3 - 12 (480p).mkv', 5), (2, 2, 0, 'opm.batch/video.mkv', 5); \
+             UPDATE files SET torrent_file_id = 1, torrent_id = 1, origin = 'download' WHERE path LIKE '%E12%'; \
+             UPDATE files SET torrent_file_id = 2, torrent_id = 2, origin = 'download' WHERE path LIKE '%E11%'",
+        )
+        .await;
+        let done = rig.desk().pick(Mode::Anime, &all, 3).await.unwrap();
+        assert_eq!((done.linked, done.filed, done.left.len()), (2, 1, 1));
+        assert_eq!(
+            rig.files().await,
+            [
+                at(
+                    "Anime/One-Punch Man Season 3/Season 03/One-Punch Man Season 3 - S03E12 [Kira][480p].mkv",
+                    3,
+                    12.0
+                ),
+                at(
+                    "Anime/One-Punch Man/Season 03/One-Punch Man - S03E11.mkv",
+                    3,
+                    11.0
+                ),
+            ]
+        );
     }
 
     #[tokio::test]

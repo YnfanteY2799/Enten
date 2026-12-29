@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io::ErrorKind;
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR, Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -38,6 +38,8 @@ pub(super) enum What {
     Folder(String),
     /// These series, from wherever they are.
     Series(Vec<i64>),
+    /// *Tidy names* of these files, started at this time. Nothing leaves its folder of the library.
+    Names(Vec<i64>, i64),
 }
 
 /// What is kept of a job.
@@ -55,12 +57,15 @@ impl Kept {
 }
 
 /// One file on its way, with the subtitles that lie beside it.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct Step {
-    id: i64,
-    from: PathBuf,
-    to: PathBuf,
-    beside: Vec<(PathBuf, PathBuf)>,
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub(super) struct Step {
+    pub id: i64,
+    pub from: PathBuf,
+    pub to: PathBuf,
+    pub beside: Vec<(PathBuf, PathBuf)>,
+    /// A chapter made of images: the whole folder. `id` is its first page.
+    #[serde(default)]
+    pub folder: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -111,7 +116,7 @@ impl Todo {
 
 /// Why a file, or everything, does not go on.
 #[derive(Debug, PartialEq, Eq)]
-enum Halt {
+pub(super) enum Halt {
     Stopped,
     /// This one stays, and the next ones go on.
     Stays(String),
@@ -303,7 +308,7 @@ impl<'a> Mover<'a> {
             }
             let looked: Vec<PathBuf> = match &plan.what {
                 What::Folder(from) => vec![Root::new(plan.mode(), from).path],
-                What::Series(_) => folders.into_iter().collect(),
+                What::Series(_) | What::Names(..) => folders.into_iter().collect(),
             };
             let unknown = self.unknown(looked).await?;
             left.extend(
@@ -411,6 +416,7 @@ impl<'a> Mover<'a> {
             from: item.path.clone(),
             to: target,
             beside,
+            folder: false,
         };
         let base = self.meter.job().bytes;
         let name = step
@@ -438,7 +444,7 @@ impl<'a> Mover<'a> {
             .await?;
             return gone.map(|_| ());
         }
-        follow_beside(&step).await;
+        follow_beside(self.db, &step).await;
         forget(self.db, STEP).await?;
         self.meter.count(|job| job.bytes = base + item.size);
         let (from, root) = (step.from, item.root.clone());
@@ -650,7 +656,7 @@ fn part_of(step: &Step) -> PathBuf {
 
 /// Subtitles with the name of this file that lie next to it, and what follows that name. The ones the library knows have
 /// a row, and go by themselves when they are not with their video.
-fn subtitles_of(path: &Path) -> Vec<(PathBuf, String)> {
+pub(super) fn subtitles_of(path: &Path) -> Vec<(PathBuf, String)> {
     let name = path.to_string_lossy();
     if mode_of(&name) != Some(Mode::Anime) {
         return Vec::new();
@@ -673,7 +679,7 @@ fn subtitles_of(path: &Path) -> Vec<(PathBuf, String)> {
 }
 
 /// In the words the page has for it.
-fn why(e: &std::io::Error) -> String {
+pub(super) fn why(e: &std::io::Error) -> String {
     // ERROR_SHARING_VIOLATION and ERROR_LOCK_VIOLATION.
     if cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)) {
         return "in_use".into();
@@ -723,7 +729,7 @@ fn delete(path: &Path) -> Result<(), String> {
 }
 
 /// The row follows its file. False when there is no such row any more.
-async fn point(db: &Db, id: i64, from: &Path, to: &Path) -> Result<bool, IpcError> {
+pub(super) async fn point(db: &Db, id: i64, from: &Path, to: &Path) -> Result<bool, IpcError> {
     let mtime = {
         let to = to.to_path_buf();
         blocking(move || Ok(mtime_of(&std::fs::metadata(to)?))).await?
@@ -757,8 +763,65 @@ async fn point(db: &Db, id: i64, from: &Path, to: &Path) -> Result<bool, IpcErro
     Ok(changed > 0)
 }
 
-/// The subtitles beside a video that moved. One that cannot go stays, and is counted with what Enten does not know.
-async fn follow_beside(step: &Step) {
+/// The rows of all that is in a folder follow it. False when there are none.
+pub(super) async fn point_folder(db: &Db, from: &Path, to: &Path) -> Result<bool, IpcError> {
+    let with_end = |path: &Path| format!("{}{MAIN_SEPARATOR}", path.to_string_lossy());
+    let (from, to) = (with_end(from), with_end(to));
+    let changed = db
+        .write(Priority::User, move |conn| {
+            Box::pin(async move {
+                let rows: Vec<(i64, String)> = sqlx::query_as(
+                    "SELECT id, path FROM files WHERE substr(path, 1, length(?1)) = ?1 COLLATE ENTEN_PATH",
+                )
+                .bind(&from)
+                .fetch_all(&mut *conn)
+                .await?;
+                let long = from.chars().count();
+                for (id, path) in &rows {
+                    let new = format!("{to}{}", path.chars().skip(long).collect::<String>());
+                    // The folder was not there, so nothing is lost with a row that says so.
+                    sqlx::query("DELETE FROM files WHERE path = ?1 AND id <> ?2")
+                        .bind(&new)
+                        .bind(id)
+                        .execute(&mut *conn)
+                        .await?;
+                    sqlx::query("UPDATE files SET path = ?1 WHERE id = ?2")
+                        .bind(new)
+                        .bind(id)
+                        .execute(&mut *conn)
+                        .await?;
+                }
+                Ok(rows.len())
+            })
+        })
+        .await?;
+    Ok(changed > 0)
+}
+
+/// The subtitles beside a video that moved, and their rows. One that cannot go stays, and is counted with what Enten does
+/// not know.
+pub(super) async fn follow_beside(db: &Db, step: &Step) {
+    move_beside(step).await;
+    for (from, to) in &step.beside {
+        let (old, new) = (from.clone(), to.clone());
+        let went = blocking(move || Ok(new.is_file() && !old.exists())).await;
+        let id = sqlx::query_scalar("SELECT id FROM files WHERE path = ?1")
+            .bind(from.to_string_lossy().into_owned())
+            .fetch_optional(&db.reader)
+            .await;
+        let pointed = match (went, id) {
+            (Ok(true), Ok(Some(id))) => point(db, id, from, to).await.map(|_| ()),
+            (_, Err(e)) => Err(e.into()),
+            (Err(e), _) => Err(e),
+            _ => Ok(()),
+        };
+        if let Err(e) = pointed {
+            tracing::warn!(path = %to.display(), error = %e.message, "the row of a subtitle did not follow it");
+        }
+    }
+}
+
+async fn move_beside(step: &Step) {
     let (step, part) = (step.clone(), part_of(step));
     let gone = blocking(move || {
         for (from, to) in &step.beside {
@@ -811,6 +874,15 @@ pub(super) async fn settle(db: &Db) -> Result<(), IpcError> {
     let Some(step) = kept::<Step>(db, STEP).await? else {
         return Ok(());
     };
+    if step.folder {
+        let (old, new) = (step.from.clone(), step.to.clone());
+        // The disk has it in one of the two: a folder is renamed at once.
+        let went = blocking(move || Ok(new.is_dir() && !old.exists())).await?;
+        if went {
+            point_folder(db, &step.from, &step.to).await?;
+        }
+        return forget(db, STEP).await;
+    }
     enum Found {
         Both,
         New,
@@ -842,7 +914,7 @@ pub(super) async fn settle(db: &Db) -> Result<(), IpcError> {
             }
         }
         if known {
-            follow_beside(&step).await;
+            follow_beside(db, &step).await;
         }
     }
     forget(db, STEP).await
@@ -854,7 +926,7 @@ pub(super) async fn todo(db: &Db, roots: &[Root], plan: &Kept) -> Result<Todo, I
     type Row = (i64, String, i64, String, Option<String>, bool, bool);
     let wanted = match &plan.what {
         What::Folder(_) => None,
-        What::Series(ids) => Some(json_ids(ids)),
+        What::Series(ids) | What::Names(ids, _) => Some(json_ids(ids)),
     };
     let rows: Vec<Row> = sqlx::query_as(
         "SELECT f.id, f.path, f.size_bytes, f.origin, s.mode, \
@@ -870,6 +942,8 @@ pub(super) async fn todo(db: &Db, roots: &[Root], plan: &Kept) -> Result<Todo, I
     let to = Root::new(mode, &plan.to);
     let from = match &plan.what {
         What::Folder(from) => vec![Root::new(mode, from)],
+        // Not asked for: those stay where they are.
+        What::Names(..) => Vec::new(),
         What::Series(_) => {
             let others = roots
                 .iter()

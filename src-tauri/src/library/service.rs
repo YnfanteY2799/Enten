@@ -1,7 +1,7 @@
 //! When the library is scanned (`docs/reference/library.md` §3): at launch, on *Scan now*, and shortly after something
 //! changed in its folders.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,9 +28,11 @@ use super::moving::{self, Kept, Mover, What};
 use super::order;
 use super::progress::{self, Progress, Step};
 use super::scan::{Report, Root, is_hidden, scan};
-use super::sorting::{Desk, Matched, UnsortedFile, unsorted};
+use super::sorting::{Desk, Matched, TidyFile, UnsortedFile, tidy, unsorted};
+use super::tidying::{Log, Renamer, TidyUndo, Untidied};
 use super::{emit_changed, modes_of, names_to_file, naming, paths_of, places, roots};
-use crate::db::Db;
+use crate::clock::now_ms;
+use crate::db::{Db, json_ids};
 use crate::engine::{TorrentEngine, disk};
 use crate::error::IpcError;
 use crate::lock::library_events_allowed;
@@ -74,6 +76,13 @@ pub struct ScanSummary {
     pub unsorted: usize,
     /// Folders that could not be reached. Nothing in them was marked missing.
     pub offline: Vec<Mode>,
+}
+
+/// `tidy_list`: the names that would change, and what *Undo* can still put back.
+#[derive(Debug, Clone, Serialize)]
+pub struct TidyList {
+    pub files: Vec<TidyFile>,
+    pub undo: Option<TidyUndo>,
 }
 
 /// The scans of the library, and what they wait for each other with.
@@ -440,7 +449,8 @@ impl Library {
         plan.job = meter.job();
         let (folders, _) = places(Some(app), Path::new("")).await?;
         let to = Root::new(plan.mode(), &plan.to);
-        let known = |root: &Root| root.mode == to.mode && root.is(&to.path);
+        let tidy = matches!(plan.what, What::Names(..));
+        let known = |root: &Root| tidy || root.mode == to.mode && root.is(&to.path);
         if !roots(&folders).iter().any(known) {
             self.let_go(db).await?;
             return Err(IpcError::new(
@@ -522,7 +532,7 @@ impl Library {
             plan: Some(plan.clone()),
             meter: meter.clone(),
         });
-        let end = self.run(&app, &db, &plan, &meter).await;
+        let end = self.run(&app, &db, &mut plan, &meter).await;
         let state = match end {
             Ok(state) => state,
             Err(e) => {
@@ -553,9 +563,10 @@ impl Library {
         &self,
         app: &AppHandle,
         db: &Db,
-        plan: &Kept,
+        plan: &mut Kept,
         meter: &Arc<Meter>,
     ) -> Result<JobState, IpcError> {
+        let mode = plan.mode();
         // A scan that is on its way has read the rows as they were. The next one waits for the end of this.
         drop(self.0.scanning.lock().await);
         moving::settle(db).await?;
@@ -564,6 +575,27 @@ impl Library {
         let engine = app.state::<TorrentEngine>();
         let (folders, storage) = places(Some(app), Path::new("")).await?;
         let roots = roots(&folders);
+        if let What::Names(ids, at) = &mut plan.what {
+            let at = *at;
+            let naming = names_to_file(Some(app), db).await?;
+            let mut only: HashSet<i64> = ids.iter().copied().collect();
+            let mut lines = tidy(db, &roots, &naming, mode, None, Some(&only)).await?;
+            lines.retain(|line| line.file.locked.is_none());
+            // The user ticked the extras of a series as one. After a stop, the first of them can be done already.
+            only.extend(
+                lines
+                    .iter()
+                    .flat_map(|line| &line.steps)
+                    .map(|step| step.id),
+            );
+            *ids = only.into_iter().collect();
+            if let Some(held) = self.0.job.lock().as_mut() {
+                held.plan = Some(plan.clone());
+            }
+            job::keep(db, JOB, plan).await?;
+            let renamer = Self::renamer(app, db, &roots, meter, &engine);
+            return renamer.tidy(mode, at, lines).await;
+        }
         let mover = Mover::new(
             db,
             &storage,
@@ -580,21 +612,115 @@ impl Library {
         Ok(end.state)
     }
 
-    /// `library_rebuild`. Not while a move waits to go on: its files are in two folders.
-    pub async fn rebuild(&self, app: &AppHandle, db: &Db, mode: Mode) -> Result<(), IpcError> {
+    fn renamer<'a>(
+        app: &'a AppHandle,
+        db: &'a Db,
+        roots: &'a [Root],
+        meter: &Arc<Meter>,
+        engine: &'a TorrentEngine,
+    ) -> Renamer<'a> {
+        Renamer {
+            db,
+            roots,
+            meter: meter.clone(),
+            filing: engine.filing_lock(),
+            engine: Some((app, engine)),
+        }
+    }
+
+    /// `tidy_list`. Nothing is changed. `hide18`: adult series are left out.
+    pub async fn tidy_list(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        mode: Mode,
+        series_ids: Option<&[i64]>,
+        hide18: bool,
+    ) -> Result<TidyList, IpcError> {
+        let (folders, _) = places(Some(app), Path::new("")).await?;
+        let naming = naming(Some(app), db).await?;
+        let lines = tidy(db, &roots(&folders), &naming, mode, series_ids, None).await?;
+        let hidden: Vec<i64> = sqlx::query_scalar(
+            "SELECT id FROM series WHERE ?1 AND COALESCE(json_extract(metadata_json, '$.adult'), 0)",
+        )
+        .bind(hide18)
+        .fetch_all(&db.reader)
+        .await?;
+        let mut files: Vec<TidyFile> = lines.into_iter().map(|line| line.file).collect();
+        files.retain(|file| !hidden.contains(&file.series_id));
+        Ok(TidyList {
+            files,
+            undo: Log::load(db).await?.undo(),
+        })
+    }
+
+    /// `tidy_run`. Not while a move waits to go on: its files are in two folders.
+    pub async fn tidy_run(&self, app: &AppHandle, db: &Db, ids: Vec<i64>) -> Result<(), IpcError> {
         let claim = self.claim().await?;
-        let moving = self
-            .0
-            .job
-            .lock()
-            .as_ref()
-            .is_some_and(|held| held.plan.is_some());
-        if moving {
+        self.no_move_waits()?;
+        let modes: Vec<String> = sqlx::query_scalar(
+            "SELECT DISTINCT s.mode FROM files f JOIN series s ON s.id = f.series_id \
+             WHERE f.id IN (SELECT value FROM json_each(?1))",
+        )
+        .bind(json_ids(&ids))
+        .fetch_all(&db.reader)
+        .await?;
+        let [mode] = &modes[..] else {
+            return Err(IpcError::new(
+                "invalid_args",
+                "pick files of one mode that are in the library",
+            ));
+        };
+        let plan = Kept {
+            job: LibraryJob::new(JobKind::Tidy, Mode::from_label(mode)),
+            what: What::Names(ids, now_ms()),
+            to: String::new(),
+        };
+        let run = self
+            .clone()
+            .work(app.clone(), db.clone(), plan, claim, false);
+        tauri::async_runtime::spawn(run);
+        Ok(())
+    }
+
+    /// `tidy_undo`. A tidy that was stopped is not offered to go on after.
+    pub async fn tidy_undo(&self, app: &AppHandle, db: &Db) -> Result<Untidied, IpcError> {
+        let claim = self.claim().await?;
+        self.no_move_waits()?;
+        let Some(undo) = Log::load(db).await?.undo() else {
+            return Ok(Untidied::default());
+        };
+        drop(self.0.scanning.lock().await);
+        moving::settle(db).await?;
+        self.let_go(db).await?;
+        let (folders, _) = places(Some(app), Path::new("")).await?;
+        let roots = roots(&folders);
+        let engine = app.state::<TorrentEngine>();
+        let meter = Self::meter(app, LibraryJob::new(JobKind::Tidy, undo.mode), true);
+        let done = Self::renamer(app, db, &roots, &meter, &engine).undo().await;
+        self.0.infos.lock().await.forget();
+        drop(claim);
+        self.folders_changed();
+        emit_changed(app, undo.mode, &[]);
+        done
+    }
+
+    fn no_move_waits(&self) -> Result<(), IpcError> {
+        let held = self.0.job.lock();
+        let plan = held.as_ref().and_then(|held| held.plan.as_ref());
+        if plan.is_some_and(|plan| !matches!(plan.what, What::Names(..))) {
             return Err(IpcError::new(
                 "job_running",
                 "a move of the library is not finished",
             ));
         }
+        Ok(())
+    }
+
+    /// `library_rebuild`. Not while a move waits to go on: its files are in two folders.
+    pub async fn rebuild(&self, app: &AppHandle, db: &Db, mode: Mode) -> Result<(), IpcError> {
+        let claim = self.claim().await?;
+        self.no_move_waits()?;
         self.start_rebuild(app, db, mode, claim);
         Ok(())
     }
