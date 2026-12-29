@@ -260,6 +260,17 @@ export default function WatchPage(): ReactNode {
 		void navigate(`/Watch/${String(file.id)}`, { replace: true });
 	}
 
+	/** To the corner of the window, also while it is paused. */
+	function minimize(): void {
+		watch.leaves("mini");
+		back();
+	}
+
+	function close(): void {
+		watch.leaves("closed");
+		back();
+	}
+
 	function back(): void {
 		if (location.key !== "default") void navigate(-1);
 		else void navigate(state?.seriesId ? `/Series/${String(state.seriesId)}` : "/", { replace: true });
@@ -291,7 +302,7 @@ export default function WatchPage(): ReactNode {
 			await playerStop();
 			const { player } = await playerOpen(id, startS, kind);
 			usePlayerStore.setState({ launch: { target: shownAs, player } });
-			back();
+			close();
 		} catch (cause) {
 			showToast({ key: "player", tone: "error", seconds: 8, text: ipcMessage(cause, t("player.error.player_failed")) });
 			watch.again();
@@ -357,7 +368,7 @@ export default function WatchPage(): ReactNode {
 	});
 	useMediaSession(state && !locked ? { title, subtitle: subtitle ?? undefined, art: cover, playing: !state.paused } : null, (key) => {
 		if (key === "play" || key === "pause") act({ do: key });
-		else if (key === "stop") back();
+		else if (key === "stop") close();
 		else {
 			if (key === "next") goOn();
 			else if (previous) openUnit(previous);
@@ -412,7 +423,7 @@ export default function WatchPage(): ReactNode {
 					title={title}
 					shown={shown}
 					onJump={jump}
-					onClose={back}
+					onClose={close}
 					position={position}
 					onToggle={toggle}
 					paused={state.paused}
@@ -499,6 +510,7 @@ export default function WatchPage(): ReactNode {
 							position={drawn}
 							fullscreen={fullscreen}
 							onNext={next ? goOn : null}
+							onMini={minimize}
 							onPip={(): void => void setSmall(true)}
 							onFullscreen={(): void => void setFull(!fullscreen)}
 							onPanel={(id): void => setPanel((now) => (now === id ? null : id))}

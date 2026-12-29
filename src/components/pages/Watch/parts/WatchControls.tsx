@@ -7,6 +7,7 @@ import SeekBar from "./SeekBar.tsx";
 import {
 	ArrowClockwiseIcon,
 	ArrowCounterClockwiseIcon,
+	ArrowLineDownRightIcon,
 	ArrowSquareOutIcon,
 	ClosedCaptioningIcon,
 	CornersInIcon,
@@ -55,6 +56,8 @@ type WatchControlsProps = {
 	onPanel: (panel: PanelId) => void;
 	onFullscreen: () => void;
 	onPip: () => void;
+	/** The mini-player, beside the rest of Enten. */
+	onMini: () => void;
 };
 
 /**
@@ -62,12 +65,12 @@ type WatchControlsProps = {
  *
  * @example
  * ```tsx
- * <WatchControls state={state} position={position} panel={null} fullscreen={false} onNext={next} onSeek={seek} onJump={jump} onToggle={toggle} onPanel={open} onFullscreen={full} onPip={pip} />
+ * <WatchControls state={state} position={position} panel={null} fullscreen={false} onNext={next} onSeek={seek} onJump={jump} onToggle={toggle} onPanel={open} onFullscreen={full} onPip={pip} onMini={mini} />
  * ```
  */
 export default function WatchControls(props: WatchControlsProps): ReactNode {
 	// Props
-	const { state, position, panel, onNext, fullscreen, onSeek, onJump, onToggle, onPanel, onFullscreen, onPip } = props;
+	const { state, position, panel, onNext, fullscreen, onSeek, onJump, onToggle, onPanel, onFullscreen, onPip, onMini } = props;
 	const { paused, durationS, volume, muted, marks, chapters, loop, seriesId, fileId } = state;
 
 	// Hooks
@@ -118,6 +121,7 @@ export default function WatchControls(props: WatchControlsProps): ReactNode {
 					<RoundButton key={id} icon={icon} label={t(`watch.panel.${id}`)} pressed={panel === id} onClick={(): void => onPanel(id)} />
 				))}
 				{seriesId !== null && <RoundButton icon={SkipForwardIcon} label={t("watch.next")} disabled={onNext === null} onClick={(): void => onNext?.()} />}
+				<RoundButton icon={ArrowLineDownRightIcon} label={t("watch.mini")} onClick={onMini} />
 				<RoundButton icon={PictureInPictureIcon} label={t("watch.pip")} onClick={onPip} />
 				<RoundButton icon={fullscreen ? CornersInIcon : CornersOutIcon} label={t(fullscreen ? "watch.window" : "watch.fullscreen")} onClick={onFullscreen} />
 			</div>
