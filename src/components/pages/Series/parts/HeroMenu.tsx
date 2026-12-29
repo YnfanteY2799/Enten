@@ -11,7 +11,7 @@ import {
 } from "@phosphor-icons/react";
 import { MENU_ITEM, MENU_POPUP, MenuItem, MenuRule } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
-import { playerDetectOptions, seriesSetPlayer, type PlayerKind } from "@/api/Player/index.ts";
+import { playerDetectOptions, seriesSetPlayer } from "@/api/Player/index.ts";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { playerName } from "@/components/session/utils/players.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
@@ -52,12 +52,14 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 	const navigate = useNavigate();
 
 	const { value: external } = useSettingsSlice("player.external");
+	const { value: prefs } = useSettingsSlice("player");
 	const { data: found } = useQuery({ ...playerDetectOptions, enabled: page.detail.mode === "anime" && isTauriRuntime() });
 	const { data: folders = [] } = useQuery({ ...libraryFoldersOptions(page.detail.mode), enabled: isTauriRuntime() });
 
 	// Constants
 	const { player } = page.detail;
-	const others = (found ?? []).filter(({ kind }) => kind !== external.kind);
+	const usual = prefs.builtin ? "enten" : external.kind;
+	const others = (found ?? []).filter(({ kind }) => kind !== usual);
 	const { series, mode, units, extras } = page.detail;
 	const file = [...units.map((unit) => unit.file), ...extras].find((one) => one && !one.missing);
 	const { anilistId, title, titleRomaji } = series;
@@ -118,7 +120,7 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 									{t("series.more.anilist")}
 								</MenuItem>
 							)}
-							{external.kind !== "none" && (others.length > 0 || player !== null) && (
+							{usual !== "none" && (others.length > 0 || player !== null) && (
 								<>
 									<MenuRule />
 									<Menu.RadioGroup aria-label={t("series.openWith")} value={player ?? USUAL} onValueChange={openWith}>
@@ -133,7 +135,7 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 													</Menu.RadioItemIndicator>
 												</span>
 												{choice === USUAL
-													? t("series.openWith.usual", { player: playerName(external.kind as PlayerKind, t) })
+													? t("series.openWith.usual", { player: playerName(usual, t) })
 													: (found?.find(({ kind }) => kind === choice)?.name ?? choice)}
 											</Menu.RadioItem>
 										))}
