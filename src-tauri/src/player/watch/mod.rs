@@ -998,6 +998,11 @@ impl Session {
         let mpv = &self.mpv;
         let number = |name| mpv.number(name);
         let ms = |seconds: Option<f64>| (seconds.unwrap_or(0.0) * 1000.0).round() as i64;
+        // On its own: a lock taken inside the value below is held until all of it is there.
+        let (volume, dialogue) = {
+            let loud = self.loud.lock();
+            (loud.percent, loud.dialogue)
+        };
         let size = number("video-params/w").zip(number("video-params/h"));
         WatchState {
             file_id: self.item.as_ref().map(|item| item.file_id),
@@ -1007,7 +1012,7 @@ impl Session {
             paused: mpv.is("pause"),
             position_s: number("time-pos").unwrap_or(0.0).max(0.0),
             duration_s: number("duration"),
-            volume: self.loud.lock().percent,
+            volume,
             loudest: self.rules.loudest,
             muted: mpv.is("mute"),
             speed: number("speed").unwrap_or(1.0),
@@ -1040,7 +1045,7 @@ impl Session {
                 untouched: mpv
                     .get("audio-out-params/format")
                     .is_some_and(|format| format.starts_with("spdif")),
-                dialogue: self.loud.lock().dialogue,
+                dialogue,
             },
         }
     }
