@@ -10,6 +10,8 @@ mod control;
 mod found;
 mod frames;
 mod launch;
+#[cfg(windows)]
+mod pot;
 mod session;
 #[cfg(windows)]
 mod slave;
@@ -83,7 +85,7 @@ impl PlayerKind {
 
     /// Whether Enten can read where it is.
     pub fn follows(self) -> bool {
-        !matches!(self, Self::Potplayer | Self::Custom)
+        self != Self::Custom
     }
 }
 
