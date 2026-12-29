@@ -328,6 +328,78 @@ mod tests {
         assert!(broken.await.unwrap().is_empty());
     }
 
+    /// The players picked per series are still there after 0023, and Enten can be one.
+    #[tokio::test]
+    async fn the_player_migration_keeps_what_was_picked() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("enten.db");
+        let mut conn = SqliteConnectOptions::new()
+            .filename(&path)
+            .create_if_missing(true)
+            .foreign_keys(true)
+            .collation("ENTEN_PATH", path::cmp)
+            .connect()
+            .await
+            .unwrap();
+        let mut before = sqlx::migrate!("./migrations");
+        before.migrations.to_mut().retain(|one| one.version < 23);
+        before.run(&mut conn).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO series (id, mode, title_romaji, created_at, updated_at) VALUES (1, 'anime', 'A', 0, 0), (2, 'anime', 'B', 0, 0); \
+             INSERT INTO units (id, series_id, kind, number) VALUES (1, 1, 'episode', 1); \
+             INSERT INTO series_prefs (series_id, player_kind, updated_at) VALUES (1, 'vlc', 7), (2, NULL, 8);",
+        )
+        .execute(&mut conn)
+        .await
+        .unwrap();
+        conn.close().await.unwrap();
+
+        let db = open(&path).await.unwrap();
+        type Row = (i64, Option<String>, Option<String>, Option<String>, i64);
+        let kept: Vec<Row> = sqlx::query_as(
+            "SELECT series_id, player_kind, audio_track, sub_track, updated_at FROM series_prefs ORDER BY series_id",
+        )
+        .fetch_all(&db.reader)
+        .await
+        .unwrap();
+        assert_eq!(
+            kept,
+            [
+                (1, Some("vlc".into()), None, None, 7),
+                (2, None, None, None, 8)
+            ]
+        );
+        let write = |sql| db.execute(Priority::User, sqlx::query(sql));
+        assert!(
+            write("UPDATE series_prefs SET player_kind = 'enten' WHERE series_id = 2")
+                .await
+                .is_ok()
+        );
+        assert!(
+            write("UPDATE series_prefs SET player_kind = 'other' WHERE series_id = 2")
+                .await
+                .is_err()
+        );
+        assert!(
+            write("UPDATE series_prefs SET sub_track = 'no json' WHERE series_id = 2")
+                .await
+                .is_err()
+        );
+        let marked = "INSERT INTO skip_markers (unit_id, type, start_s, end_s, origin, fetched_at) VALUES (1, 'op', 5, 95, 'user', 0)";
+        assert!(write(marked).await.is_ok());
+        // A series that goes takes its picks and marks along.
+        assert!(write("DELETE FROM series WHERE id = 1").await.is_ok());
+        let left: i64 = sqlx::query_scalar(
+            "SELECT (SELECT COUNT(*) FROM skip_markers) * 10 + (SELECT COUNT(*) FROM series_prefs)",
+        )
+        .fetch_one(&db.reader)
+        .await
+        .unwrap();
+        assert_eq!(left, 1);
+        let broken = sqlx::query("PRAGMA foreign_key_check").fetch_all(&db.reader);
+        assert!(broken.await.unwrap().is_empty());
+    }
+
     #[tokio::test]
     async fn a_failed_or_panicking_write_leaves_nothing_behind() {
         let dir = tempfile::tempdir().unwrap();
