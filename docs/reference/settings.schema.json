@@ -811,6 +811,20 @@
       "args": {
        "type": "string",
        "default": "{file}"
+      },
+      "paths": {
+       "type": "object",
+       "description": "The program the user showed Enten for each player.",
+       "propertyNames": { "enum": ["mpv", "vlc", "mpc-hc", "potplayer", "iina", "custom"] },
+       "additionalProperties": { "type": "string" },
+       "default": {}
+      },
+      "options": {
+       "type": "object",
+       "description": "What each player is started with besides what it needs. Not for custom, which has args.",
+       "propertyNames": { "enum": ["mpv", "vlc", "mpc-hc", "potplayer", "iina", "custom"] },
+       "additionalProperties": { "type": "string" },
+       "default": {}
       }
      }
     },
