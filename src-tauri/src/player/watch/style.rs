@@ -1,5 +1,5 @@
 //! How subtitles look (F44). Plain ones (`srt`) take all of it. Styled ones (`ass`) bring their own look, so only their size and
-//! their height change.
+//! their height change, unless `force_style` is on.
 
 use serde::Deserialize;
 
@@ -16,6 +16,8 @@ pub struct Style {
     pub outline: bool,
     /// A dark box behind the lines.
     pub background: bool,
+    /// Styled ones look like this too. Signs that are drawn onto the picture keep their place.
+    pub force_style: bool,
 }
 
 impl Default for Style {
@@ -26,6 +28,7 @@ impl Default for Style {
             font: String::new(),
             outline: true,
             background: false,
+            force_style: false,
         }
     }
 }
@@ -48,6 +51,10 @@ impl Style {
             (
                 "sub-pos",
                 format!("{:.0}", within(self.position, 0.0, 100.0)),
+            ),
+            (
+                "sub-ass-override",
+                if self.force_style { "force" } else { "scale" }.into(),
             ),
             ("sub-font", font.into()),
             (
@@ -98,6 +105,9 @@ mod tests {
         let boxed = read(r#"{"outline":false,"background":true}"#);
         assert!(has(&boxed, "sub-outline-size", "0"));
         assert!(has(&boxed, "sub-border-style", "background-box"));
+        assert!(has(&boxed, "sub-ass-override", "scale"));
+        let forced = read(r#"{"forceStyle":true}"#);
+        assert!(has(&forced, "sub-ass-override", "force"));
     }
 
     #[test]
