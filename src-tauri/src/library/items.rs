@@ -11,6 +11,7 @@ use crate::clock::now_ms;
 use crate::db::Db;
 use crate::error::IpcError;
 use crate::series::covers::{cover_color_sql, cover_sql};
+use crate::series::pictures::{anilist_cover_sql, banner_sql};
 use crate::settings::Mode;
 
 /// AniList only says when the next episode airs. The one before it aired a week earlier.
@@ -249,11 +250,15 @@ async fn read(
     let rows = sqlx::query(concat!(
         "SELECT s.id, s.anilist_id, s.mode, \
                 COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
-                s.title_romaji, s.title_native, NULLIF(s.title_user, '') AS title_user, NULLIF(s.title_english, '') AS title_english, s.cover_url AS anilist_cover, ",
+                s.title_romaji, s.title_native, NULLIF(s.title_user, '') AS title_user, NULLIF(s.title_english, '') AS title_english, ",
+        anilist_cover_sql!(),
+        " AS anilist_cover, ",
         cover_sql!(),
         " AS cover_url, ",
         cover_color_sql!(),
-        " AS cover_color, s.banner_url, s.format, s.season_year, s.season, s.status, \
+        " AS cover_color, ",
+        banner_sql!(),
+        " AS banner_url, s.format, s.season_year, s.season, s.status, \
                 s.total_units, s.total_volumes, s.next_airing_at, s.next_airing_unit, \
                 json_extract(s.metadata_json, '$.genres') AS genres, \
                 CASE s.mode WHEN 'manga' THEN COALESCE(json_extract(s.metadata_json, '$.detail.author'), json_extract(s.metadata_json, '$.facts.author')) \

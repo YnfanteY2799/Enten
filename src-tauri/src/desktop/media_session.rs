@@ -5,7 +5,10 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::commands::OkTrue;
+use crate::db::Db;
 use crate::error::IpcError;
+use crate::series::covers::cover_base;
+use crate::series::pictures::Pictures;
 use crate::settings::SettingsStore;
 
 use super::DesktopService;
@@ -105,8 +108,19 @@ pub async fn media_session_update(
     app: AppHandle,
     settings: State<'_, SettingsStore>,
     desktop: State<'_, DesktopService>,
-    update: Option<MediaSessionUpdate>,
+    db: State<'_, Db>,
+    pictures: State<'_, Pictures>,
+    mut update: Option<MediaSessionUpdate>,
 ) -> Result<OkTrue, IpcError> {
+    if let Some(update) = &mut update
+        && let Some(art) = update.art_url.take()
+    {
+        update.art_url = if art.starts_with(cover_base!()) {
+            pictures.for_system(&db, &art).await
+        } else {
+            Some(art)
+        };
+    }
     let loaded = settings.get().await?;
     let (enabled, show_titles) = media_controls_prefs(&loaded);
     apply_update(&app, &desktop, enabled, show_titles, update.as_ref());

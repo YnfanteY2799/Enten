@@ -311,6 +311,8 @@ pub fn run() {
             app.manage(hints);
             app.manage(lock);
             app.manage(series::SeriesMatcher::default());
+            let pictures = series::pictures::Pictures::new(&dir);
+            app.manage(pictures.clone());
             let library = library::Library::default();
             app.manage(library.clone());
             if let Some(window) = app.get_webview_window("main") {
@@ -321,7 +323,8 @@ pub fn run() {
             // folders and the series.
             torrent_engine.start_stats_loop(app.handle().clone(), db.clone());
             direct_engine.start(app.handle().clone(), db.clone());
-            library.start(app.handle().clone(), db);
+            library.start(app.handle().clone(), db.clone());
+            pictures.start(app.handle().clone(), db);
             lock_os::install(app.handle());
             desktop::install(app.handle());
             // F105: `--hidden` (autostart tray) starts with no window.

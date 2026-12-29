@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::error::IpcError;
+use crate::series::pictures::Room;
 use crate::settings::Storage;
 
 const GIB: u64 = 1024 * 1024 * 1024;
@@ -118,6 +119,9 @@ pub struct DiskStatus {
     pub waiting: Vec<i64>,
     /// The same for two paths on one drive. Only good for comparing.
     pub drive: String,
+    /// What the pictures of the library take. Only when no folder is asked about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pictures: Option<Room>,
 }
 
 pub fn status(path: &Path, storage: &Storage, waiting: Vec<i64>) -> Result<DiskStatus, IpcError> {
@@ -133,6 +137,7 @@ pub fn status(path: &Path, storage: &Storage, waiting: Vec<i64>) -> Result<DiskS
         reserve_gb: Storage::clamp_reserve(storage.reserve_gb),
         waiting,
         drive: drive_of(path).unwrap_or_default(),
+        pictures: None,
     })
 }
 

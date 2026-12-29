@@ -10,6 +10,7 @@ pub mod detail;
 mod facts;
 pub mod matching;
 pub mod people;
+pub mod pictures;
 mod units;
 
 pub(crate) use self::units::complete as complete_units_of;
@@ -713,7 +714,9 @@ macro_rules! series_columns {
     () => {
         concat!(
             "s.id, s.mode, s.anilist_id, s.format, s.title_user, s.title_romaji, s.title_english, s.title_native, s.status, s.season, \
-             s.season_year, s.total_units, s.total_volumes, s.banner_url, s.next_airing_at, s.next_airing_unit, s.metadata_json, ",
+             s.season_year, s.total_units, s.total_volumes, s.next_airing_at, s.next_airing_unit, s.metadata_json, ",
+            $crate::series::pictures::banner_sql!(),
+            " AS banner_url, ",
             $crate::series::covers::cover_sql!(),
             " AS cover_url, ",
             $crate::series::covers::cover_color_sql!(),

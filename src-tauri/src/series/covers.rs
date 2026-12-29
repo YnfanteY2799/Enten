@@ -5,14 +5,17 @@
 use std::collections::HashMap;
 
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
+use reqwest::Client;
 use tauri::http::{Response, StatusCode, header};
 use tauri::{AppHandle, Manager};
 
 use super::SeriesCard;
+use super::pictures::{Miss, Pictures, asked_for, kind_of, url_of};
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
 use crate::lock::LockService;
+use crate::sources::SourceEngine;
 
 /// The scheme of the addresses. `tauri.conf.json` allows it under `img-src`.
 pub const SCHEME: &str = "enten-cover";
@@ -32,13 +35,15 @@ macro_rules! cover_base {
 }
 pub(crate) use cover_base;
 
-/// The cover to show of `series s`: the user's own, else AniList's.
+/// The cover to show of `series s`: the user's own, else AniList's, which is kept here for the library.
 macro_rules! cover_sql {
     () => {
         concat!(
             "COALESCE((SELECT '",
             $crate::series::covers::cover_base!(),
-            "' || own.series_id || '?v=' || own.updated_at FROM series_covers own WHERE own.series_id = s.id), s.cover_url)"
+            "' || own.series_id || '?v=' || own.updated_at FROM series_covers own WHERE own.series_id = s.id), ",
+            $crate::series::pictures::anilist_cover_sql!(),
+            ")"
         )
     };
 }
@@ -177,9 +182,26 @@ pub(crate) async fn dress<'a>(
     Ok(())
 }
 
-async fn picture(lock: &LockService, db: &Db, path: &str) -> Result<Vec<u8>, StatusCode> {
+/// `/12` is the user's own cover, `/12/cover` and `/12/banner` are AniList's.
+async fn picture(
+    lock: &LockService,
+    db: &Db,
+    (pictures, client): (&Pictures, &Client),
+    path: &str,
+) -> Result<Vec<u8>, StatusCode> {
     // Nothing of the library is given out while Enten is locked.
     lock.require_unlocked().map_err(|_| StatusCode::FORBIDDEN)?;
+    if let Some((series, kind)) = asked_for(path) {
+        let url = url_of(db, series, kind)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+            .ok_or(StatusCode::NOT_FOUND)?;
+        let given = pictures.give(client, &url).await;
+        return given.map_err(|miss| match miss {
+            Miss::Away(_) => StatusCode::BAD_GATEWAY,
+            Miss::Wrong(_) => StatusCode::NOT_FOUND,
+        });
+    }
     let series_id: i64 = path
         .trim_matches('/')
         .parse()
@@ -194,8 +216,17 @@ async fn picture(lock: &LockService, db: &Db, path: &str) -> Result<Vec<u8>, Sta
 
 /// What the app answers under its own scheme.
 pub async fn answer(app: &AppHandle, path: &str) -> Response<Vec<u8>> {
-    let found = match (app.try_state::<LockService>(), app.try_state::<Db>()) {
-        (Some(lock), Some(db)) => picture(&lock, &db, path).await,
+    let states = (
+        app.try_state::<LockService>(),
+        app.try_state::<Db>(),
+        app.try_state::<Pictures>(),
+        app.try_state::<SourceEngine>(),
+    );
+    let found = match states {
+        (Some(lock), Some(db), Some(pictures), Some(sources)) => {
+            let client = sources.http().client();
+            picture(&lock, &db, (&pictures, &client), path).await
+        }
         // Still starting.
         _ => Err(StatusCode::SERVICE_UNAVAILABLE),
     };
@@ -203,13 +234,11 @@ pub async fn answer(app: &AppHandle, path: &str) -> Response<Vec<u8>> {
         Ok(image) => (StatusCode::OK, image),
         Err(status) => (status, Vec::new()),
     };
+    let kind = kind_of(&body).unwrap_or("application/octet-stream");
     let mut response = Response::new(body);
     *response.status_mut() = status;
     let headers = response.headers_mut();
-    headers.insert(
-        header::CONTENT_TYPE,
-        header::HeaderValue::from_static("image/jpeg"),
-    );
+    headers.insert(header::CONTENT_TYPE, header::HeaderValue::from_static(kind));
     // The page reads the pixels for its dithered prints. Only this app's own pages know the scheme.
     headers.insert(
         header::ACCESS_CONTROL_ALLOW_ORIGIN,
@@ -304,23 +333,35 @@ mod tests {
 
     #[tokio::test]
     async fn a_picture_is_given_out_only_while_enten_is_unlocked() {
-        let (_dir, db) = open().await;
+        let (dir, db) = open().await;
         let bytes = jpeg(300, 450);
+        let from = (&Pictures::new(dir.path()), &Client::new());
         set(&db, 1, Some(&BASE64.encode(&bytes)), None)
             .await
             .unwrap();
         let (open, locked) = (LockService::held(false), LockService::held(true));
-        assert_eq!(picture(&open, &db, "/1").await, Ok(bytes));
-        for path in ["/2", "/99", "/", "/x", "/1/2", "/../1"] {
+        assert_eq!(picture(&open, &db, from, "/1").await, Ok(bytes));
+        // The covers of these two are not at AniList, so nobody is asked for them.
+        for path in [
+            "/2",
+            "/99",
+            "/",
+            "/x",
+            "/1/2",
+            "/../1",
+            "/1/cover",
+            "/1/banner",
+            "/99/cover",
+        ] {
             assert_eq!(
-                picture(&open, &db, path).await,
+                picture(&open, &db, from, path).await,
                 Err(StatusCode::NOT_FOUND),
                 "{path}"
             );
         }
-        for path in ["/1", "/2"] {
+        for path in ["/1", "/2", "/1/cover"] {
             assert_eq!(
-                picture(&locked, &db, path).await,
+                picture(&locked, &db, from, path).await,
                 Err(StatusCode::FORBIDDEN)
             );
         }

@@ -34,7 +34,9 @@ macro_rules! card_columns {
         concat!(
             "s.id AS series_id, \
              COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
-             s.title_romaji AS romaji, s.title_native AS native, s.banner_url AS banner, ",
+             s.title_romaji AS romaji, s.title_native AS native, ",
+            $crate::series::pictures::banner_sql!(),
+            " AS banner, ",
             $crate::series::covers::cover_sql!(),
             " AS poster, ",
             $crate::series::covers::cover_color_sql!(),

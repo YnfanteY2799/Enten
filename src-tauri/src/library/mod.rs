@@ -61,6 +61,7 @@ use crate::engine::TorrentEngine;
 use crate::error::IpcError;
 use crate::lock::library_events_allowed;
 use crate::parse::parse;
+use crate::series::pictures::Pictures;
 use crate::series::{SeriesMatcher, is_anilist, title_of};
 use crate::settings::{Folders, LibraryNames, Mode, SettingsStore, Storage};
 use crate::sources::SourceEngine;
@@ -363,6 +364,9 @@ fn tell_changed(app: &AppHandle, what: serde_json::Value) {
     }
     if let Some(library) = app.try_state::<Library>() {
         library.infos_due();
+    }
+    if let Some(pictures) = app.try_state::<Pictures>() {
+        pictures.due();
     }
 }
 

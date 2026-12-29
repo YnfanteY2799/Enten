@@ -26,6 +26,7 @@ use crate::player::{self, Launched, PlayerFound, PlayerKind, Players};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::saved_searches::{self, SavedSearch};
 use crate::series::people::{self, Person, PersonDetail, PersonKind, SeriesCredit};
+use crate::series::pictures::Pictures;
 use crate::series::{AniSeason, GenreShelf, SeasonSeries, SeriesMatch, SeriesMatcher, covers};
 use crate::settings::{
     BlocklistEntry, BlocklistSourceKind, LibraryNames, Mode, QueueOrder, SearchMode, Settings,
@@ -334,12 +335,17 @@ pub async fn disk_status(
     db: State<'_, Db>,
     store: State<'_, SettingsStore>,
     engine: State<'_, TorrentEngine>,
+    pictures: State<'_, Pictures>,
     path: Option<String>,
 ) -> Result<DiskStatus, IpcError> {
     let path = path.map(PathBuf::from);
-    engine
+    let mut status = engine
         .disk_status(&db, &store.get().await?.storage, path.as_deref())
-        .await
+        .await?;
+    if path.is_none() {
+        status.pictures = Some(pictures.room().await?);
+    }
+    Ok(status)
 }
 
 #[tauri::command]
