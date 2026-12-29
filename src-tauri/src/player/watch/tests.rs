@@ -45,6 +45,10 @@ fn the_page_and_rust_use_the_same_words() {
         read(r#"{"do":"speed","rate":2,"once":true}"#),
         Ok(PlayerAction::Speed { once: true, .. })
     ));
+    assert!(matches!(
+        read(r#"{"do":"finish"}"#),
+        Ok(PlayerAction::Finish)
+    ));
     // No way to give mpv a command of its own.
     assert!(read(r#"{"do":"command","words":["run","calc"]}"#).is_err());
 
@@ -148,7 +152,13 @@ impl Rig {
     }
 
     /// Plays an episode for some seconds of real time, and gives what the page was told.
-    async fn play(&self, file: i64, speed: &str, seconds: u64) -> (f64, Vec<(PlayState, bool)>) {
+    async fn play(
+        &self,
+        file: i64,
+        speed: &str,
+        seconds: u64,
+        done: bool,
+    ) -> (f64, Vec<(PlayState, bool)>) {
         let item = item(&self.db, file, true).await.unwrap();
         let start = start_of(&item, 0.85);
         let (mpv, mut signals) = opened(&item.path, start).await;
@@ -162,6 +172,7 @@ impl Rig {
             start_s: start,
             watched_at: 0.85,
             frames: Some(self.dir.path().join("frames")),
+            done: Arc::new(AtomicBool::new(done)),
         };
         let control = Control::Enten(Inside {
             mpv: Arc::clone(&mpv),
@@ -235,7 +246,7 @@ fn selected(mpv: &Mpv, kind: TrackKind) -> Option<String> {
 #[ignore = "needs libmpv"]
 async fn an_episode_is_left_goes_on_and_is_watched() {
     let rig = Rig::new().await;
-    let (start, told) = rig.play(1, "1", 9).await;
+    let (start, told) = rig.play(1, "1", 9, false).await;
     assert_eq!(start, 0.0);
     assert_eq!(told.first(), Some(&(PlayState::Opening, false)));
     assert_eq!(told.last(), Some(&(PlayState::Ended, false)));
@@ -248,11 +259,15 @@ async fn an_episode_is_left_goes_on_and_is_watched() {
     println!("picture: {:?}", picture.map(|file| file.len()));
 
     // From there to the ending, which is where the rest does not matter.
-    let (again, told) = rig.play(1, "2", 24).await;
+    let (again, told) = rig.play(1, "2", 24, false).await;
     assert_eq!(again, position);
     assert_eq!(told.last(), Some(&(PlayState::Ended, true)));
     assert_eq!(rig.progress(1).await, Some((None, 1.0, true)));
     assert_eq!(rig.progress(2).await, None);
+    // Going on to the next one finishes it, wherever it was.
+    let (_, told) = rig.play(2, "1", 3, true).await;
+    assert_eq!(told.last(), Some(&(PlayState::Ended, true)));
+    assert_eq!(rig.progress(2).await, Some((None, 1.0, true)));
     let players: Vec<Option<String>> = sqlx::query_scalar("SELECT player FROM history")
         .fetch_all(&rig.db.reader)
         .await

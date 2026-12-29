@@ -1,6 +1,8 @@
 //! One sitting: from the moment a player opens until it closes.
 
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use super::control::{Control, Now, Seen};
@@ -27,6 +29,8 @@ pub(super) struct Sitting {
     pub watched_at: f64,
     /// Where pictures go. `None`: none are taken.
     pub frames: Option<PathBuf>,
+    /// The user goes on to the next one, so this one is done, wherever it is (F43).
+    pub done: Arc<AtomicBool>,
 }
 
 pub(super) enum Kept {
@@ -194,6 +198,9 @@ impl Sitting {
             self.keep(write, &tell).await;
         }
         control.clean();
+        if self.done.load(Ordering::Relaxed) && !std::mem::replace(&mut watch.watched, true) {
+            self.keep(Write::Watched, &tell).await;
+        }
         if let Some(write) = watch.close(Instant::now()) {
             self.keep(write, &tell).await;
         }

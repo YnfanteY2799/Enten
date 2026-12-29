@@ -138,6 +138,8 @@ pub struct AudioDevice {
 pub enum PlayerAction {
     Play,
     Pause,
+    /// The next one is about to start, so this one counts as watched (F43).
+    Finish,
     Seek {
         to_s: f64,
     },
@@ -228,6 +230,8 @@ struct Session {
     changed: AtomicBool,
     /// What the page was told last, without the position.
     told: Mutex<Value>,
+    /// The user goes on to the next one.
+    done: Arc<AtomicBool>,
     /// The page knows that the receiver does not take the sound as it is.
     decoded: AtomicBool,
 }
@@ -608,6 +612,7 @@ impl Watching {
             over: watch::Sender::new(false),
             changed: AtomicBool::new(false),
             told: Mutex::default(),
+            done: Arc::default(),
             decoded: AtomicBool::new(false),
         });
         let prefer = |path, default| languages(&settings, path, default);
@@ -702,6 +707,10 @@ impl Watching {
         match action {
             PlayerAction::Play => mpv.set("pause", "no"),
             PlayerAction::Pause => mpv.set("pause", "yes"),
+            PlayerAction::Finish => {
+                session.done.store(true, Ordering::Relaxed);
+                Ok(())
+            }
             PlayerAction::Seek { to_s } => {
                 let end = mpv.number("duration").unwrap_or(f64::MAX);
                 mpv.command(&["seek", &sane(to_s, 0.0, end)?, "absolute+exact"])
@@ -1411,6 +1420,7 @@ impl Session {
             start_s,
             watched_at,
             frames: frames.filter(|_| !item.units.is_empty()),
+            done: Arc::clone(&self.done),
             item,
         };
         let control = Control::Enten(Inside {

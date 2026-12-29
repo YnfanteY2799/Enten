@@ -356,6 +356,7 @@ impl Players {
             }
         };
         let sitting = Sitting {
+            done: Arc::default(),
             db: db.clone(),
             kind,
             start_s: start,

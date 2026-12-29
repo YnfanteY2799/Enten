@@ -249,6 +249,7 @@ async fn followed_from_where_it_was_left_to_the_ending(kind: PlayerKind, program
             start_s: start,
             watched_at: 0.85,
             frames: Some(folder.clone()),
+            done: std::sync::Arc::default(),
         };
         sitting
             .follow(
