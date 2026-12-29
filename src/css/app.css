@@ -1674,6 +1674,17 @@ html.theme-fade::view-transition-new(root) {
 	color-scheme: dark;
 }
 
+/* M18: the video is a window of its own under the page, so while Watch is open nothing behind it may paint. The page itself stands in the body. */
+html[data-watching],
+html[data-watching] body {
+	background: transparent;
+}
+html[data-watching] [data-enten-shell] {
+	visibility: hidden;
+	/* Blended layers paint a little even when hidden, and what moves in there would cost the video its time. */
+	content-visibility: hidden;
+}
+
 /* F69 OLED / true black (RC-06). <html class="dark oled">. Page, paper and sidebar go to #000; surfaces keep a
    trace of each palette (card 38%, popover 50%, muted 45%, border 70% of the dark value) so they still separate.
    Text and mode colours are unchanged, so every AA pair still passes (see design/rc-08/contrast-rc8.md). */
