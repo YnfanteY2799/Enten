@@ -30,6 +30,8 @@ type PlayerState = {
 	video: { path: string; turn: number } | null;
 	/** Enten's own player is playing, not paused: the idle time of the lock waits. */
 	playing: boolean;
+	/** Episodes in a row that started by themselves, with nobody touching anything (F43). */
+	alone: number;
 	/** Picture in picture. The next episode goes on in it. */
 	pip: boolean;
 	/** Waits until a player is picked. `lost`: the one that was picked is gone. */
@@ -46,6 +48,7 @@ export const usePlayerStore = create<PlayerState>(() => ({
 	watching: null,
 	video: null,
 	playing: false,
+	alone: 0,
 	pip: false,
 	picking: null,
 	asking: [],
