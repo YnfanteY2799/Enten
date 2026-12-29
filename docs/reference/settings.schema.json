@@ -677,16 +677,30 @@
         "subtitles",
         "window"
        ],
-       "default": "video"
+       "default": "subtitles"
       },
       "copyToClipboard": {
        "type": "boolean",
        "default": true
       },
+      "clipFormat": {
+       "enum": [
+        "mp4",
+        "webm"
+       ],
+       "default": "mp4"
+      },
       "gif": {
        "type": "object",
        "additionalProperties": false,
        "properties": {
+        "format": {
+         "enum": [
+          "gif",
+          "webp"
+         ],
+         "default": "gif"
+        },
         "maxSeconds": {
          "type": "integer",
          "minimum": 1,
