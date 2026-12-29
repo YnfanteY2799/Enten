@@ -1,0 +1,90 @@
+import { useSessionStore } from "@/stores/sessionStore.ts";
+import { useEffect, useEffectEvent } from "react";
+
+export type WatchKeys = {
+	toggle: () => void;
+	/** Seconds, forward or back. */
+	jump: (by: number) => void;
+	louder: (by: number) => void;
+	mute: () => void;
+	subtitles: () => void;
+	fullscreen: () => void;
+	next: () => void;
+	anime4k: () => void;
+	escape: () => void;
+	/** Any of them: the controls come back. */
+	wake: () => void;
+};
+
+/** What a key on a control of its own already does. */
+function isTaken(event: KeyboardEvent): boolean {
+	const { target, key } = event;
+	if (!(target instanceof HTMLElement)) return false;
+	if (target.isContentEditable || target.tagName === "TEXTAREA" || target.tagName === "SELECT") return true;
+	if (target instanceof HTMLInputElement) return target.type !== "range" || key.startsWith("Arrow");
+	return (key === " " || key === "Enter") && target.closest("button, a, [role=radio], [role=switch]") !== null;
+}
+
+/**
+ * The keys of the Watch page: Space, ← → 10 s, ↑ ↓ volume, F, M, C, N, Ctrl+4 and Esc.
+ *
+ * They rest while a dialog is open or Enten is locked. A slider that has the focus keeps its arrows.
+ *
+ * @example
+ * ```ts
+ * useWatchKeys({ toggle, jump, louder, mute, subtitles, fullscreen, next, anime4k, escape, wake });
+ * ```
+ */
+export default function useWatchKeys(keys: WatchKeys): void {
+	// Memoized Functions
+	const onKey = useEffectEvent((event: KeyboardEvent): void => {
+		if (event.defaultPrevented || useSessionStore.getState().locked || isTaken(event)) return;
+		if (document.querySelector("[role=dialog][data-open], [role=alertdialog][data-open]")) return;
+		const run = actionOf(event);
+		if (!run) return;
+		event.preventDefault();
+		run();
+		keys.wake();
+	});
+
+	// Functions
+	function actionOf(event: KeyboardEvent): (() => void) | null {
+		if (event.altKey || event.metaKey) return null;
+		if (event.ctrlKey) return event.key === "4" ? keys.anime4k : null;
+		switch (event.key) {
+			case " ":
+				return event.repeat ? null : keys.toggle;
+			case "ArrowLeft":
+				return () => keys.jump(-10);
+			case "ArrowRight":
+				return () => keys.jump(10);
+			case "ArrowUp":
+				return () => keys.louder(5);
+			case "ArrowDown":
+				return () => keys.louder(-5);
+			case "Escape":
+				return keys.escape;
+			default:
+				break;
+		}
+		if (event.repeat) return null;
+		switch (event.key.toLowerCase()) {
+			case "f":
+				return keys.fullscreen;
+			case "m":
+				return keys.mute;
+			case "c":
+				return keys.subtitles;
+			case "n":
+				return keys.next;
+			default:
+				return null;
+		}
+	}
+
+	// Effects
+	useEffect(() => {
+		window.addEventListener("keydown", onKey);
+		return (): void => window.removeEventListener("keydown", onKey);
+	}, []);
+}
