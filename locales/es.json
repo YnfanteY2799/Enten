@@ -3477,6 +3477,8 @@
 	"player.finished.no": "No, guardar {at}",
 	"player.finished.notYet": "Todavía no",
 	"player.finished.yes": "Sí, lo terminé",
+	"watch.seek": "Posición",
+	"watch.seek.at": "{at} de {length}",
 	"watch.track": "Pista {n}",
 	"watch.told.battery": "Anime4K se quita mientras el ordenador usa la batería.",
 	"watch.told.drops": "{preset, select, off {Anime4K se quitó: el ordenador no daba abasto.} fast {Anime4K está ahora en Rápido: el ordenador no daba abasto.} other {Anime4K está ahora en Equilibrado: el ordenador no daba abasto.}}",

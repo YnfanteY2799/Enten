@@ -1,0 +1,87 @@
+import { m, useMotionValueEvent, useTransform, type MotionValue } from "motion/react";
+import { clockText } from "@/components/session/utils/players.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { useRef, type ReactNode } from "react";
+import { MARK_SHORT } from "../utils/words.ts";
+
+import type { SkipMark } from "@/api/Player/index.ts";
+
+type SeekBarProps = {
+	position: MotionValue<number>;
+	durationS: number;
+	marks: ReadonlyArray<SkipMark>;
+	onSeek: (toS: number) => void;
+};
+
+/**
+ * The bar with the opening and the ending on it. What moves is drawn without React: it changes four times a second.
+ *
+ * Why the range input: it brings the keys, the drag and what a screen reader says. It is there, only not to be seen.
+ *
+ * @example
+ * ```tsx
+ * <SeekBar position={position} durationS={1440} marks={marks} onSeek={seek} />
+ * ```
+ */
+export default function SeekBar({ position, durationS, marks, onSeek }: SeekBarProps): ReactNode {
+	// Refs
+	const inputRef = useRef<HTMLInputElement>(null);
+
+	// Hooks
+	const t = useT();
+	const part = useTransform(position, (now) => (durationS > 0 ? Math.min(1, now / durationS) : 0));
+	const left = useTransform(part, (one) => `${String(one * 100)}%`);
+
+	useMotionValueEvent(position, "change", (now) => {
+		const input = inputRef.current;
+		if (!input) return;
+		input.value = String(now);
+		input.setAttribute("aria-valuetext", spoken(now));
+	});
+
+	// Functions
+	function spoken(now: number): string {
+		return t("watch.seek.at", { at: clockText(now), length: clockText(durationS) });
+	}
+
+	return (
+		<div data-seek className="group/seek relative mb-3 h-6">
+			<div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/30">
+				<m.div style={{ scaleX: part }} className="h-full origin-left bg-primary" />
+			</div>
+			{marks.map(({ type, startS, endS }) => (
+				<div
+					key={`${type}-${String(startS)}`}
+					style={{ left: `${String((startS / durationS) * 100)}%`, width: `${String(((endS - startS) / durationS) * 100)}%` }}
+					className="absolute top-1/2 h-2.5 min-w-1 -translate-y-1/2 rounded-sm bg-amber-300/60"
+				>
+					<span aria-hidden className="absolute -top-4 left-0 text-[10px] font-bold text-amber-200">
+						{MARK_SHORT[type]}
+					</span>
+				</div>
+			))}
+			<m.div
+				style={{ left }}
+				className="pointer-events-none absolute top-1/2 size-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow group-focus-within/seek:ring-2 group-focus-within/seek:ring-white group-focus-within/seek:ring-offset-2 group-focus-within/seek:ring-offset-black"
+			/>
+			<input
+				min={0}
+				step={0.1}
+				type="range"
+				ref={inputRef}
+				max={durationS}
+				aria-label={t("watch.seek")}
+				defaultValue={position.get()}
+				onInput={(event): void => onSeek(Number(event.currentTarget.value))}
+				onKeyDown={(event): void => {
+					// A tenth of a second at a time is of no use: the page moves by ten.
+					const by = { ArrowLeft: -10, ArrowRight: 10 }[event.key];
+					if (by === undefined) return;
+					event.preventDefault();
+					onSeek(position.get() + by);
+				}}
+				className="absolute inset-0 m-0 size-full cursor-pointer opacity-0"
+			/>
+		</div>
+	);
+}

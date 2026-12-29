@@ -3477,6 +3477,8 @@
 	"player.finished.no": "No, keep {at}",
 	"player.finished.notYet": "Not yet",
 	"player.finished.yes": "Yes, I finished it",
+	"watch.seek": "Position",
+	"watch.seek.at": "{at} of {length}",
 	"watch.track": "Track {n}",
 	"watch.told.battery": "Anime4K is off while the computer runs on battery.",
 	"watch.told.drops": "{preset, select, off {Anime4K is off: the computer could not keep up.} fast {Anime4K is on Fast now: the computer could not keep up.} other {Anime4K is on Balanced now: the computer could not keep up.}}",
