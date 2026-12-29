@@ -16,7 +16,7 @@ mod tracks;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
@@ -25,6 +25,8 @@ use tauri::{AppHandle, Emitter, Listener, Manager};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::watch;
 
+pub use self::anime4k::{Applied, Preset};
+use self::anime4k::{Drops, Facts};
 pub use self::kinds::{KINDS as VIDEO_KINDS, is_video_name};
 pub use self::marks::{MarkType, SkipMark};
 use self::mpv::{Mpv, Signal};
@@ -44,7 +46,7 @@ const EVENT: &str = "enten:watch";
 /// A file that has not opened by then does not.
 const OPENS_WITHIN: Duration = Duration::from_secs(20);
 const TICK: Duration = Duration::from_millis(250);
-/// How often a video outside the Library is written down.
+/// How often a video outside the Library is written down, and the battery looked at.
 const SAVE_EVERY: Duration = Duration::from_secs(5);
 /// What a receiver can decode itself.
 const UNTOUCHED: &str = "ac3,eac3,dts,dts-hd,truehd";
@@ -64,6 +66,7 @@ pub struct WatchState {
     pub speed: f64,
     pub tracks: Vec<Track>,
     pub marks: Vec<SkipMark>,
+    pub anime4k: Preset,
     pub video: Option<Video>,
     pub sound: Sound,
 }
@@ -133,6 +136,7 @@ struct Session {
     /// `None`: a video outside the Library.
     item: Option<Item>,
     marks: Mutex<Vec<SkipMark>>,
+    anime4k: Mutex<Upscale>,
     rules: Rules,
     /// `true` once it should end.
     end: watch::Sender<bool>,
@@ -145,8 +149,17 @@ struct Session {
     decoded: AtomicBool,
 }
 
+struct Upscale {
+    asked: Preset,
+    applied: Preset,
+    drops: Drops,
+}
+
 #[derive(Debug, Clone, Copy)]
 struct Rules {
+    off_on_battery: bool,
+    off_on_drops: bool,
+    integrated: bool,
     /// Sound should go to the receiver as it is.
     untouched: bool,
 }
@@ -416,6 +429,9 @@ impl Watching {
             },
             name_of,
         );
+        let asked = look(&settings, "anime4k/preset")
+            .and_then(|preset| Preset::deserialize(preset).ok())
+            .unwrap_or_default();
         let session = Arc::new(Session {
             app: app.clone(),
             db: db.clone(),
@@ -425,7 +441,15 @@ impl Watching {
             name,
             item,
             marks: Mutex::default(),
+            anime4k: Mutex::new(Upscale {
+                asked,
+                applied: Preset::Off,
+                drops: Drops::new(Instant::now()),
+            }),
             rules: Rules {
+                off_on_battery: flag(&settings, "anime4k/offOnBattery", true),
+                off_on_drops: flag(&settings, "anime4k/offOnDrops", true),
+                integrated: gpu::is_integrated(),
                 untouched: flag(&settings, "audioUntouched", false),
             },
             end: watch::Sender::new(false),
@@ -442,6 +466,7 @@ impl Watching {
             &prefer("subtitles/preferSubs", "en"),
         );
         session.read_marks().await;
+        session.upscale(asked);
         *self.0.now.lock() = Some(Arc::clone(&session));
         self.run(&session, signals, &settings, mark, start);
         let _ = session.mpv.set("pause", "no");
@@ -517,6 +542,10 @@ impl Watching {
                 mpv.set("audio-device", if id.is_empty() { "auto" } else { &id })
             }
         }
+    }
+
+    pub fn anime4k(&self, preset: Preset) -> Result<Applied, IpcError> {
+        Ok(self.playing()?.upscale(preset))
     }
 
     /// The marks changed for an episode. What plays reads them again.
@@ -671,6 +700,7 @@ impl Session {
             speed: number("speed").unwrap_or(1.0),
             tracks: self.tracks(),
             marks: self.marks.lock().clone(),
+            anime4k: self.anime4k.lock().applied,
             video: size.map(|(width, height)| Video {
                 width: width as i64,
                 height: height as i64,
@@ -788,6 +818,84 @@ impl Session {
             marks::joined(marks::from_chapters(&chapters, duration), user, duration);
     }
 
+    fn facts(&self) -> Facts {
+        Facts {
+            height: self.mpv.number("video-params/h").unwrap_or(0.0) as i64,
+            hdr: self.hdr(),
+            on_battery: crate::engine::on_battery(),
+            off_on_battery: self.rules.off_on_battery,
+            integrated: self.rules.integrated,
+        }
+    }
+
+    /// The user asked for a preset.
+    fn upscale(&self, asked: Preset) -> Applied {
+        self.anime4k.lock().asked = asked;
+        let applied = anime4k::allowed(asked, self.facts());
+        self.apply(applied.applied);
+        applied
+    }
+
+    fn apply(&self, preset: Preset) {
+        let mut now = self.anime4k.lock();
+        if now.applied == preset {
+            return;
+        }
+        let folder = self
+            .app
+            .path()
+            .app_data_dir()
+            .map(|dir| dir.join("player").join("anime4k"));
+        let files = folder
+            .map_err(|e| e.to_string())
+            .and_then(|folder| anime4k::files(preset, &folder).map_err(|e| e.to_string()));
+        let done = files.and_then(|files| {
+            let list = |words: &[&str]| self.mpv.command(words).map_err(|e| e.message);
+            list(&["change-list", "glsl-shaders", "clr", ""])?;
+            files.iter().try_for_each(|file| {
+                list(&[
+                    "change-list",
+                    "glsl-shaders",
+                    "append",
+                    &file.to_string_lossy(),
+                ])
+            })
+        });
+        match done {
+            Ok(()) => now.applied = preset,
+            Err(e) => tracing::warn!(error = e, "switching Anime4K failed"),
+        }
+        now.drops = Drops::new(Instant::now());
+        drop(now);
+        self.changed.store(true, Ordering::Relaxed);
+    }
+
+    /// One preset down when the computer cannot keep up, and off when it goes on battery.
+    fn ease(&self, battery_due: bool) {
+        let (asked, applied, struggles) = {
+            let mut now = self.anime4k.lock();
+            let total = self.mpv.number("frame-drop-count").unwrap_or(0.0) as i64;
+            let struggles = now.applied != Preset::Off && now.drops.see(total, Instant::now());
+            (now.asked, now.applied, struggles)
+        };
+        let (preset, reason) = if struggles && self.rules.off_on_drops {
+            (anime4k::one_down(applied), "drops")
+        } else if battery_due && applied != Preset::Off {
+            let allowed = anime4k::allowed(asked, self.facts());
+            if allowed.reason != Some(anime4k::Held::Battery) {
+                return;
+            }
+            (Preset::Off, "battery")
+        } else {
+            return;
+        };
+        self.apply(preset);
+        if library_events_allowed(&self.app) {
+            let told = serde_json::json!({ "anime4k": preset, "reason": reason });
+            let _ = self.app.emit(EVENT, told);
+        }
+    }
+
     /// Until mpv has closed. It is asked to once the session should end.
     async fn listen(&self, mut signals: UnboundedReceiver<Signal>) {
         while let Some(signal) = signals.recv().await {
@@ -806,6 +914,7 @@ impl Session {
     async fn tick(self: Arc<Self>) {
         let mut turns = tokio::time::interval(TICK);
         turns.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut looked = Instant::now();
         loop {
             turns.tick().await;
             let paused = self.mpv.is("pause");
@@ -817,6 +926,13 @@ impl Session {
                 let _ = self
                     .app
                     .emit(EVENT, serde_json::json!({ "positionS": position }));
+            }
+            if !paused {
+                let due = looked.elapsed() >= SAVE_EVERY;
+                if due {
+                    looked = Instant::now();
+                }
+                self.ease(due);
             }
         }
     }

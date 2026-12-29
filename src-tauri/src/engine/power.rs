@@ -149,6 +149,11 @@ pub fn decide(power: &Power, rules: &BandwidthRules, signals: Signals) -> Decisi
     }
 }
 
+/// Whether the computer runs on its battery now.
+pub fn on_battery() -> bool {
+    battery_state().on_battery
+}
+
 pub fn status(settings: &Settings) -> PowerStatus {
     let rules = settings.bandwidth_rules();
     let Battery {

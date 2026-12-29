@@ -1896,6 +1896,16 @@ pub async fn player_audio_devices(
 }
 
 #[tauri::command]
+pub fn player_anime4k(
+    watching: State<'_, Watching>,
+    lock: State<'_, LockService>,
+    preset: watch::Preset,
+) -> Result<watch::Applied, IpcError> {
+    lock.require_unlocked()?;
+    watching.anime4k(preset)
+}
+
+#[tauri::command]
 pub async fn skip_mark_set(
     db: State<'_, Db>,
     watching: State<'_, Watching>,

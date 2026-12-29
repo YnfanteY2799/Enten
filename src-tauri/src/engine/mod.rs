@@ -60,7 +60,7 @@ pub use self::disk::DiskStatus;
 pub use self::filed::ShareLink;
 pub use self::guard::{GuardStatus, NetInterface};
 pub use self::intake::IntakeItem;
-pub use self::power::PowerStatus;
+pub use self::power::{PowerStatus, on_battery};
 pub use self::proxy::ProxyTestResult;
 pub use self::qb::{
     QbDetect, QbImportResult, QbItem, QbSkip, detect as qb_detect_backup,
