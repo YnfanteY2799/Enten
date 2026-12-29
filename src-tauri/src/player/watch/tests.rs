@@ -25,6 +25,13 @@ fn the_page_and_rust_use_the_same_words() {
             ms: -250
         })
     ));
+    assert!(matches!(
+        read(r#"{"do":"loop","fromS":5,"toS":null}"#),
+        Ok(PlayerAction::Loop {
+            from_s: Some(5.0),
+            to_s: None
+        })
+    ));
     // Kept, unless it says that it is only for now.
     assert!(matches!(
         read(r#"{"do":"speed","rate":1.5}"#),
@@ -49,6 +56,7 @@ fn the_page_and_rust_use_the_same_words() {
         muted: false,
         speed: 1.0,
         delays: Delays::default(),
+        r#loop: Loop::default(),
         tracks: vec![],
         marks: vec![],
         anime4k: Preset::Off,
@@ -59,7 +67,7 @@ fn the_page_and_rust_use_the_same_words() {
         },
     };
     let sent = serde_json::to_value(state).unwrap();
-    for key in ["fileId", "positionS", "durationS", "anime4k", "sound"] {
+    for key in ["fileId", "positionS", "durationS", "loop", "sound"] {
         assert!(sent.get(key).is_some(), "{key}");
     }
 }

@@ -58,6 +58,8 @@ const SLOWEST: f64 = 0.25;
 const FASTEST: f64 = 4.0;
 /// Sound and subtitles go this far ahead or behind.
 const LATEST_MS: i64 = 60_000;
+/// Shorter, and mpv would only jump.
+const SHORTEST_LOOP_S: f64 = 0.2;
 /// What a receiver can decode itself.
 const UNTOUCHED: &str = "ac3,eac3,dts,dts-hd,truehd";
 
@@ -75,6 +77,8 @@ pub struct WatchState {
     pub muted: bool,
     pub speed: f64,
     pub delays: Delays,
+    /// The part that plays again and again. With only A, B is still to come.
+    pub r#loop: Loop,
     pub tracks: Vec<Track>,
     pub marks: Vec<SkipMark>,
     pub anime4k: Preset,
@@ -87,6 +91,13 @@ pub struct WatchState {
 pub struct Delays {
     pub audio: i64,
     pub subs: i64,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Loop {
+    pub from_s: Option<f64>,
+    pub to_s: Option<f64>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -136,6 +147,11 @@ pub enum PlayerAction {
     Delay {
         of: TrackKind,
         ms: i64,
+    },
+    /// Plays from A to B again and again. Without both ends it goes on as usual.
+    Loop {
+        from_s: Option<f64>,
+        to_s: Option<f64>,
     },
     Audio {
         track: Option<i64>,
@@ -643,6 +659,21 @@ impl Watching {
                 mpv.set(property, &seconds(ms))?;
                 session.habit(Habit::Delay(of, ms)).await
             }
+            PlayerAction::Loop { from_s, to_s } => {
+                let end = mpv.number("duration").unwrap_or(f64::MAX);
+                let place = |at: Option<f64>| match at {
+                    Some(at) => sane(at, 0.0, end),
+                    None => Ok("no".into()),
+                };
+                let (from, to) = (place(from_s)?, place(to_s)?);
+                if let (Some(from), Some(to)) = (from_s, to_s)
+                    && to - from < SHORTEST_LOOP_S
+                {
+                    return Err(IpcError::new("invalid_args", "B comes after A"));
+                }
+                mpv.set("ab-loop-a", &from)?;
+                mpv.set("ab-loop-b", &to)
+            }
             PlayerAction::Audio { track } => session.pick(TrackKind::Audio, track).await,
             PlayerAction::Subs { track } => session.pick(TrackKind::Subs, track).await,
             PlayerAction::Device { id } => {
@@ -840,6 +871,10 @@ impl Session {
             delays: Delays {
                 audio: ms(number("audio-delay")),
                 subs: ms(number("sub-delay")),
+            },
+            r#loop: Loop {
+                from_s: number("ab-loop-a"),
+                to_s: number("ab-loop-b"),
             },
             tracks: self.tracks(),
             marks: self.marks.lock().clone(),

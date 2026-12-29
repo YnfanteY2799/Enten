@@ -113,13 +113,15 @@ pub(super) struct Mpv {
 }
 
 /// What the page is told about when it changes.
-const WATCHED: [&str; 16] = [
+const WATCHED: [&str; 18] = [
     "pause",
     "volume",
     "mute",
     "speed",
     "audio-delay",
     "sub-delay",
+    "ab-loop-a",
+    "ab-loop-b",
     "track-list",
     "eof-reached",
     "seeking",
