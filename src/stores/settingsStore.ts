@@ -4,7 +4,7 @@ import { create } from "zustand";
 
 import type { WhenDoneAction } from "@/api/Desktop/index.ts";
 import type { SafetyPrefs } from "@/api/Settings/index.ts";
-import type { PlayerKind } from "@/api/Player/index.ts";
+import type { Anime4kPreset, PlayerKind } from "@/api/Player/index.ts";
 import type { Mode } from "@/types/common.ts";
 
 /** Only the keys the Settings panes edit; the backend owns the rest of each object. */
@@ -93,7 +93,26 @@ export type DesktopPrefs = {
 };
 
 /** F20: the percent of an episode after which it counts as watched, 50–100. */
-export type PlayerPrefs = { watchedAt: number };
+export type PlayerPrefs = {
+	watchedAt: number;
+	/** Episodes play in Enten itself (F37). */
+	builtin: boolean;
+	volume: number;
+	/** `sdr`: HDR is always converted. */
+	hdr: "auto" | "sdr";
+	/** Empty: the usual one. */
+	audioDevice: string;
+	/** Surround sound goes to a receiver as it is. */
+	audioUntouched: boolean;
+	openWith: boolean;
+};
+
+export type SkipPrefs = { mode: "off" | "button" | "auto"; types: Array<string> };
+
+/** The languages of the first episode of a series; after that it goes by what was picked. */
+export type TrackPrefs = { preferAudio: Array<string>; preferSubs: Array<string> };
+
+export type Anime4kPrefs = { preset: Anime4kPreset; offOnBattery: boolean; offOnDrops: boolean; toggleKey: boolean };
 
 /** F124. `path` is empty while Enten finds the program itself. `args` is only for a program of the user's own. */
 export type ExternalPlayerPrefs = { kind: "none" | PlayerKind; path: string; args: string };
@@ -243,6 +262,9 @@ export type SliceMap = {
 	folders: FoldersPrefs;
 	notifications: NotificationsPrefs;
 	player: PlayerPrefs;
+	"player.skip": SkipPrefs;
+	"player.subtitles": TrackPrefs;
+	"player.anime4k": Anime4kPrefs;
 	"player.external": ExternalPlayerPrefs;
 	"player.mediaControls": MediaControlsPrefs;
 	"network.proxy": ProxyPrefs;
@@ -290,7 +312,10 @@ const SLICE_DEFAULTS: SliceMap = {
 		trayFirstClose: true,
 		shortcuts: { enabled: true, show: "CommandOrControl+Alt+E", pauseAll: "CommandOrControl+Alt+P" },
 	},
-	player: { watchedAt: 85 },
+	player: { watchedAt: 85, builtin: false, volume: 100, hdr: "auto", audioDevice: "", audioUntouched: false, openWith: false },
+	"player.skip": { mode: "button", types: ["op", "ed", "recap"] },
+	"player.subtitles": { preferAudio: ["ja"], preferSubs: ["en"] },
+	"player.anime4k": { preset: "off", offOnBattery: true, offOnDrops: true, toggleKey: true },
 	"player.external": { kind: "none", path: "", args: "{file}" },
 	"player.mediaControls": { enabled: true, showTitles: true },
 	"network.blocklists": { enabled: true },
