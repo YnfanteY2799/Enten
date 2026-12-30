@@ -110,9 +110,12 @@ pub struct WatchState {
 
 /// In milliseconds. More: later than the picture.
 #[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Delays {
     pub audio: i64,
     pub subs: i64,
+    /// That of the subtitles is only for this episode, and the series has another.
+    pub only_here: bool,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -176,6 +179,10 @@ pub enum PlayerAction {
     Delay {
         of: TrackKind,
         ms: i64,
+    },
+    /// Whether the delay of the subtitles is only for this episode.
+    OnlyHere {
+        on: bool,
     },
     /// One picture on or back. It stands still after that.
     Frame {
@@ -280,6 +287,10 @@ struct Session {
     done: Arc<AtomicBool>,
     /// The page knows that the receiver does not take the sound as it is.
     decoded: AtomicBool,
+    /// The delay of the subtitles is only for this file.
+    only_here: AtomicBool,
+    /// What the series had when it opened, in milliseconds.
+    series_delay: i64,
     /// Where it was told to go, until it is there.
     aim: Mutex<Option<Aim>>,
 }
@@ -627,6 +638,11 @@ impl Watching {
                 (left.position_s, left.picks)
             }
         };
+        let own_delay = match file_id {
+            Some(id) => opened::delay_of_file(db, id).await?,
+            None => None,
+        };
+        let series_delay = picks.sub_delay_ms.unwrap_or(0);
         let start = start_s
             .filter(|start| start.is_finite() && *start >= 0.0)
             .unwrap_or(left_at);
@@ -644,7 +660,7 @@ impl Watching {
             ("start", format!("{start:.3}")),
             ("speed", picks.speed.unwrap_or(1.0).to_string()),
             ("audio-delay", seconds(picks.audio_delay_ms.unwrap_or(0))),
-            ("sub-delay", seconds(picks.sub_delay_ms.unwrap_or(0))),
+            ("sub-delay", seconds(own_delay.unwrap_or(series_delay))),
         ]);
         // Loading the library the first time takes a moment.
         let made = tokio::task::spawn_blocking(move || Mpv::new(&library, &options)).await;
@@ -710,6 +726,8 @@ impl Watching {
             told: Mutex::default(),
             done: Arc::default(),
             decoded: AtomicBool::new(false),
+            only_here: AtomicBool::new(own_delay.is_some()),
+            series_delay,
             aim: Mutex::new((start > 0.0).then(|| Aim::at(start))),
         });
         let prefer = |path, default| languages(&settings, path, default);
@@ -839,8 +857,12 @@ impl Watching {
                     TrackKind::Subs => "sub-delay",
                 };
                 mpv.set(property, &seconds(ms))?;
-                session.habit(Habit::Delay(of, ms)).await
+                match session.own_file(of) {
+                    Some(file_id) => opened::delay_file(&session.db, file_id, Some(ms)).await,
+                    None => session.habit(Habit::Delay(of, ms)).await,
+                }
             }
+            PlayerAction::OnlyHere { on } => session.only_here(on).await,
             PlayerAction::Frame { forward } => {
                 mpv.command(&[if forward {
                     "frame-step"
@@ -1183,6 +1205,7 @@ impl Session {
             delays: Delays {
                 audio: ms(number("audio-delay")),
                 subs: ms(number("sub-delay")),
+                only_here: self.only_here.load(Ordering::Relaxed),
             },
             r#loop: Loop {
                 from_s: number("ab-loop-a"),
@@ -1305,6 +1328,36 @@ impl Session {
             Some(_) => Ok(()),
             None => opened::picked(&self.db, &self.path, kind, &pick).await,
         }
+    }
+
+    /// The file, when this delay is only for it.
+    fn own_file(&self, of: TrackKind) -> Option<i64> {
+        let only = of == TrackKind::Subs && self.only_here.load(Ordering::Relaxed);
+        self.item.as_ref().filter(|_| only).map(|item| item.file_id)
+    }
+
+    /// The delay there is now is only for this episode, and the series has what it had before. Or it is for all of them.
+    async fn only_here(&self, on: bool) -> Result<(), IpcError> {
+        let Some(item) = self.item.as_ref().filter(|item| item.series_id.is_some()) else {
+            return Err(IpcError::new(
+                "invalid_args",
+                "it is no episode of a series",
+            ));
+        };
+        if self.only_here.swap(on, Ordering::Relaxed) == on {
+            return Ok(());
+        }
+        let now = self.mpv.number("sub-delay").unwrap_or(0.0);
+        let now = (now * 1000.0).round() as i64;
+        let (own, series) = if on {
+            (Some(now), self.series_delay)
+        } else {
+            (None, now)
+        };
+        opened::delay_file(&self.db, item.file_id, own).await?;
+        self.habit(Habit::Delay(TrackKind::Subs, series)).await?;
+        self.changed.store(true, Ordering::Relaxed);
+        Ok(())
     }
 
     /// The next episode is watched the same way.

@@ -44,6 +44,10 @@ fn the_page_and_rust_use_the_same_words() {
         })
     ));
     assert!(matches!(
+        read(r#"{"do":"onlyhere","on":true}"#),
+        Ok(PlayerAction::OnlyHere { on: true })
+    ));
+    assert!(matches!(
         read(r#"{"do":"frame","forward":false}"#),
         Ok(PlayerAction::Frame { forward: false })
     ));
