@@ -772,7 +772,7 @@
     "streamWhileDownloading": {
      "type": "boolean",
      "default": true,
-     "description": "F120 / F152 (D-69). Rust: Player.stream_while_downloading: bool."
+     "description": "F120 / F152 (D-69, D-97). Play a download before all of it is here, in Enten's own player. Rust: Player.stream_while_downloading: bool."
     },
     "streamSafety": {
      "enum": [
@@ -780,7 +780,7 @@
       "balanced"
      ],
      "default": "strict",
-     "description": "F152 (D-69). Rust: Player.stream_safety: StreamSafety."
+     "description": "F120 / F152 (D-69, D-97). strict: the antivirus also looks at what has arrived before it begins, when safety.scanEnabled is on. balanced: only that it is a real video. The whole file is checked at the end either way. Rust: Player.stream_safety: StreamSafety."
     },
     "miniPlayer": {
      "type": "boolean",
