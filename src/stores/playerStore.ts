@@ -20,6 +20,9 @@ export type PlayTarget = {
 /** A file of the Library, or any other video. */
 export type Playing = { fileId: number } | { path: string };
 
+/** When the video stops by itself: after the episode, or at a time (`Date.now()`). */
+export type Sleep = "episode" | number | null;
+
 type PlayerState = {
 	/** Open in a player now, by file. */
 	open: ReadonlyMap<number, PlayerEvent>;
@@ -35,6 +38,7 @@ type PlayerState = {
 	playing: boolean;
 	/** Episodes in a row that started by themselves, with nobody touching anything (F43). */
 	alone: number;
+	sleep: Sleep;
 	/** What goes on in the corner of the window (F165). The next episode goes on in it too. */
 	mini: Playing | null;
 	/** Picture in picture. The next episode goes on in it. */
@@ -54,6 +58,7 @@ export const usePlayerStore = create<PlayerState>(() => ({
 	video: null,
 	playing: false,
 	alone: 0,
+	sleep: null,
 	mini: null,
 	pip: false,
 	picking: null,
