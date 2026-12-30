@@ -1913,6 +1913,17 @@
      "type": "boolean",
      "default": true,
      "description": "F157 (D-67): auto-delete / Free up space skip favourites. Rust: Storage.favourites: bool."
+    },
+    "backupEvery": {
+     "type": "string",
+     "enum": [
+      "off",
+      "day",
+      "week",
+      "month"
+     ],
+     "default": "week",
+     "description": "How often Enten makes a backup by itself (SPEC §17.5). The last 5 stay. Those before an update or a restore are always made."
     }
    }
   },

@@ -80,6 +80,8 @@ pub fn run() {
             commands::settings_set,
             commands::backup_export,
             commands::backup_import,
+            commands::backup_list,
+            commands::app_restart,
             commands::drop_file,
             commands::parse_title,
             commands::platform_info,
@@ -303,6 +305,9 @@ pub fn run() {
             std::fs::create_dir_all(&dir)?;
             dropped::clear(&dir);
             backup::apply_pending_on_launch(&dir)?;
+            if let Err(e) = tauri::async_runtime::block_on(backup::auto::before_update(&dir)) {
+                tracing::warn!(error = %e.message, "the backup before the database changes failed");
+            }
             let db = tauri::async_runtime::block_on(db::open(&dir.join("enten.db")))?;
             let settings = settings::SettingsStore::new(
                 dir.join("settings.json"),
@@ -376,7 +381,8 @@ pub fn run() {
             torrent_engine.start_stats_loop(app.handle().clone(), db.clone());
             direct_engine.start(app.handle().clone(), db.clone());
             library.start(app.handle().clone(), db.clone());
-            pictures.start(app.handle().clone(), db);
+            pictures.start(app.handle().clone(), db.clone());
+            backup::auto::start(app.handle().clone(), db);
             lock_os::install(app.handle());
             desktop::install(app.handle());
             // F105: `--hidden` (autostart tray) starts with no window.

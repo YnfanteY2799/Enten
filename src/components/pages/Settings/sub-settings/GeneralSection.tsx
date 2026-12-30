@@ -8,6 +8,7 @@ import type { ReactNode } from "react";
 
 import SettingSection from "../parts/SettingSection.tsx";
 import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
+import BackupGroup from "../parts/backup/BackupGroup.tsx";
 import TrayStartupGroup from "../parts/TrayStartupGroup.tsx";
 import ClipboardGroup from "../parts/ClipboardGroup.tsx";
 import ShortcutsGroup from "../parts/ShortcutsGroup.tsx";
@@ -73,6 +74,7 @@ export default function GeneralSection({ title, mark }: GeneralSectionProps): Re
 				options={UNDO_SECONDS.map((seconds) => ({ value: String(seconds), label: t("settings.general.seconds", { seconds }) }))}
 			/>
 
+			<BackupGroup />
 			<TrayStartupGroup />
 			<WhenDoneGroup />
 			<ClipboardGroup />

@@ -587,6 +587,30 @@ pub struct Storage {
     pub preflight: bool,
     #[serde(default = "default_true")]
     pub favourites: bool,
+    /// How often Enten makes a backup by itself.
+    #[serde(default)]
+    pub backup_every: BackupEvery,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum BackupEvery {
+    Off,
+    Day,
+    #[default]
+    Week,
+    Month,
+}
+
+impl BackupEvery {
+    pub fn days(self) -> Option<i64> {
+        match self {
+            Self::Off => None,
+            Self::Day => Some(1),
+            Self::Week => Some(7),
+            Self::Month => Some(30),
+        }
+    }
 }
 
 fn default_alert_below_gb() -> u32 {
@@ -605,6 +629,7 @@ impl Default for Storage {
             reserve_gb: default_reserve_gb(),
             preflight: true,
             favourites: true,
+            backup_every: BackupEvery::Week,
         }
     }
 }

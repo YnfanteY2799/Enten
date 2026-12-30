@@ -1311,7 +1311,7 @@ Notes:
   5. Show the summary and get confirmation.
   6. Atomically swap the files on the next launch.
   7. Rescan the media folders: paths that no longer exist are marked missing, not deleted.
-- **Automatic backups:** weekly by default, at idle, keeping the last 5, plus one before every schema migration and before every restore.
+- **Automatic backups** (built 29 Dec 2026): weekly by default (`storage.backupEvery`: day, week, month or off), keeping the last 5, plus one before every schema migration and before every restore, of which the last 2 each stay. They are normal `.enten-backup` files in `<app data>/backups`, named `…-auto`, `…-before-update` and `…-before-restore`. Enten looks three minutes after it opens and then every 20 minutes, and waits while its player plays. *Settings → General → Backups* lists them, saves one anywhere, and goes back to one: what is in it is shown first, and it takes its place when Enten restarts. A file is written beside its place and then renamed, so one with that name is always whole. When the one before a restore or an update cannot be made, that is logged and the rest goes on.
 - **Mihon / Aniyomi files (F34)** are a different format (gzip protobuf `.tachibk`). Settings → Backup and Setup → Restore accept them on a dedicated path: see `docs/reference/mihon-compat.md` and §17.5.1.
 
 ### 17.5.1 Mihon / Aniyomi backups (F34)

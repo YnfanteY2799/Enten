@@ -1,3 +1,5 @@
+pub mod auto;
+
 use std::fs::File;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -10,7 +12,7 @@ use zip::ZipArchive;
 use zip::write::SimpleFileOptions;
 
 use crate::clock::{self, now_ms};
-use crate::db::{Db, Priority};
+use crate::db::Db;
 use crate::error::IpcError;
 
 const FORMAT: u32 = 1;
@@ -75,71 +77,103 @@ struct ManifestHashes {
     settings_json: String,
 }
 
-/// Snapshots the live db and settings into `dest` (file or directory).
-pub async fn export(db: &Db, settings_path: &Path, dest: &Path) -> Result<ExportResult, IpcError> {
-    let settings_bytes = tokio::fs::read(settings_path).await.map_err(io)?;
-    let staging = staging_dir()?;
-    let db_snap = staging.join("enten.db");
-    let db_snap_str = db_snap.to_string_lossy().replace('\\', "/");
+/// The database and the settings as they are now, before they are packed.
+struct Snapshot {
+    /// Gone with the snapshot, also when something fails on the way.
+    staging: Staging,
+    settings: Vec<u8>,
+    /// The minute it was taken, for a file name.
+    stamp: String,
+    counts: BackupCounts,
+    schema: i64,
+}
 
-    let (filename_stamp, counts, schema) = db
-        .write_plain(Priority::User, move |conn| {
-            Box::pin(async move {
-                sqlx::query("VACUUM INTO ?")
-                    .bind(&db_snap_str)
-                    .execute(&mut *conn)
-                    .await?;
-                let stamp: String = sqlx::query_scalar("SELECT strftime('%Y-%m-%d-%H%M', 'now')")
-                    .fetch_one(&mut *conn)
-                    .await?;
-                let counts = count_rows(conn).await?;
-                let schema = schema_version(conn).await?;
-                Ok((stamp, counts, schema))
-            })
-        })
+struct Staging(PathBuf);
+
+impl Drop for Staging {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// `VACUUM INTO` only reads, so nobody who writes waits for it.
+async fn snapshot(conn: &mut SqliteConnection, settings_path: &Path) -> Result<Snapshot, IpcError> {
+    let settings = tokio::fs::read(settings_path).await.map_err(io)?;
+    let staging = Staging(staging_dir()?);
+    let to = staging.0.join("enten.db");
+    sqlx::query("VACUUM INTO ?")
+        .bind(to.to_string_lossy().replace('\\', "/"))
+        .execute(&mut *conn)
         .await
         .map_err(db_err)?;
+    let stamp = sqlx::query_scalar("SELECT strftime('%Y-%m-%d-%H%M', 'now', 'localtime')")
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(db_err)?;
+    Ok(Snapshot {
+        counts: count_rows(conn).await.map_err(db_err)?,
+        schema: schema_version(conn).await.map_err(db_err)?,
+        staging,
+        settings,
+        stamp,
+    })
+}
 
-    let db_bytes = tokio::fs::read(&db_snap).await.map_err(io)?;
-    let out = resolve_export_path(dest, &filename_stamp)?;
+/// Snapshots the live db and settings into `dest` (file or directory).
+pub async fn export(db: &Db, settings_path: &Path, dest: &Path) -> Result<ExportResult, IpcError> {
+    let mut conn = db.reader.acquire().await.map_err(db_err)?;
+    let shot = snapshot(&mut conn, settings_path).await?;
+    drop(conn);
+    let out = resolve_export_path(dest, &shot.stamp)?;
+    pack(shot, out).await
+}
+
+/// Writes the zip beside its place first: a file with this name is always a whole one.
+async fn pack(shot: Snapshot, out: PathBuf) -> Result<ExportResult, IpcError> {
+    let db_bytes = tokio::fs::read(shot.staging.0.join("enten.db"))
+        .await
+        .map_err(io)?;
     if let Some(parent) = out.parent() {
         tokio::fs::create_dir_all(parent).await.map_err(io)?;
     }
-
-    let created_at = now_ms();
-    let device = device_name();
-    let app = env!("CARGO_PKG_VERSION").to_owned();
     let manifest = serde_json::json!({
         "format": FORMAT,
-        "app": app,
-        "schema": schema,
-        "createdAt": created_at,
-        "device": device,
-        "counts": counts,
+        "app": env!("CARGO_PKG_VERSION"),
+        "schema": shot.schema,
+        "createdAt": now_ms(),
+        "device": device_name(),
+        "counts": shot.counts,
         "sha256": {
             "enten.db": sha256_bytes(&db_bytes),
-            "settings.json": sha256_bytes(&settings_bytes),
+            "settings.json": sha256_bytes(&shot.settings),
         }
     });
     let manifest_bytes =
         serde_json::to_vec_pretty(&manifest).map_err(|e| invalid(e.to_string()))?;
 
-    let out_clone = out.clone();
-    tokio::task::spawn_blocking(move || {
+    let part = path_with_suffix(&out, ".part");
+    let to = part.clone();
+    let written = tokio::task::spawn_blocking(move || {
         write_zip(
-            &out_clone,
+            &to,
             &[
                 ("enten.db", db_bytes.as_slice()),
-                ("settings.json", settings_bytes.as_slice()),
+                ("settings.json", shot.settings.as_slice()),
                 ("manifest.json", manifest_bytes.as_slice()),
             ],
         )
     })
     .await
     .map_err(|e| IpcError::new("backup", e.to_string()))?
-    .map_err(|e| IpcError::new("backup", e))?;
-
-    let _ = tokio::fs::remove_dir_all(&staging).await;
+    .map_err(|e| IpcError::new("backup", e));
+    let placed = match written {
+        Ok(()) => tokio::fs::rename(&part, &out).await.map_err(io),
+        Err(e) => Err(e),
+    };
+    if let Err(e) = placed {
+        let _ = tokio::fs::remove_file(&part).await;
+        return Err(e);
+    }
     let bytes = tokio::fs::metadata(&out).await.map_err(io)?.len();
     Ok(ExportResult {
         path: out.to_string_lossy().into_owned(),
@@ -147,21 +181,16 @@ pub async fn export(db: &Db, settings_path: &Path, dest: &Path) -> Result<Export
     })
 }
 
-/// Verifies and migrates a backup. With `confirm`, stages it for swap on the next launch.
+/// Verifies and migrates a backup. With `confirm`, keeps what is there now and stages it for swap on the next launch.
 pub async fn import(
+    db: &Db,
     app_data: &Path,
     archive: &Path,
     confirm: bool,
 ) -> Result<ImportResult, IpcError> {
     let staging = staging_dir()?;
     // Always wipe staging — hash/schema failures used to leak temp dirs.
-    struct StagingGuard(PathBuf);
-    impl Drop for StagingGuard {
-        fn drop(&mut self) {
-            let _ = std::fs::remove_dir_all(&self.0);
-        }
-    }
-    let _staging_guard = StagingGuard(staging.clone());
+    let _staging_guard = Staging(staging.clone());
 
     let archive = archive.to_path_buf();
     let staging_for_zip = staging.clone();
@@ -223,6 +252,11 @@ pub async fn import(
             summary,
             applied: false,
         });
+    }
+
+    // A restore is often what helps when something is wrong with the database, so it does not wait for this.
+    if let Err(e) = auto::before_restore(db, app_data).await {
+        tracing::warn!(error = %e.message, "the backup before a restore failed");
     }
 
     let pending = app_data.join(PENDING_DIR);
@@ -372,7 +406,8 @@ fn write_zip(path: &Path, files: &[(&str, &[u8])]) -> Result<(), String> {
         zip.start_file(*name, options).map_err(|e| e.to_string())?;
         zip.write_all(bytes).map_err(|e| e.to_string())?;
     }
-    zip.finish().map_err(|e| e.to_string())?;
+    let file = zip.finish().map_err(|e| e.to_string())?;
+    file.sync_all().map_err(|e| e.to_string())?;
     Ok(())
 }
 

@@ -29,7 +29,9 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `settings_get` | none | `Settings` | 01 |
 | `settings_set` | `SettingsPatch` | `Settings` | 01 |
 | `backup_export` | `{ path: string }` | `{ path: string; bytes: number }` | 01 |
-| `backup_import` | `{ path: string; confirm: boolean }` | `{ summary: BackupSummary; applied: boolean }` | 01 |
+| `backup_import` | `{ path: string; confirm: boolean }` | `{ summary: BackupSummary; applied: boolean }`. With `confirm` it first makes a backup of what is there | 01 |
+| `backup_list` | — | `Backup[]`, the newest first: the ones Enten made by itself. `Backup`: `{ path: string; why: "time" \| "update" \| "restore"; createdAt: number; bytes: number; app: string; counts: { series: number; rules: number; sources: number; history: number } }` | 08 |
+| `app_restart` | — | `null`. Closes Enten and opens it again: a restore takes its place at the start | 08 |
 | `drop_file` | the file's bytes as the raw request body, its name in the `x-file-name` header (`encodeURIComponent`) | `string`: where it was saved, for the commands that read a path (`torrent_inspect`, `backup_import`, `sources_read_file`). Only the extension is kept from the name; `<app data>/dropped/` is emptied at every start. `drop_kind` (not a `.torrent`, `.json`, `.enten`, `.enten-backup`, `.tachibk` or `.zip`), `drop_size` | 07 (F171) |
 
 ### Parser (also used internally)

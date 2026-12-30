@@ -29,7 +29,7 @@ Close remaining MVP features: notifications (F10), Settings completeness (F11), 
    - Mark the signing hook with `TODO(distribute):` and skip live update checks.
    - When the user is ready to distribute, they generate the keypair once, keep the private key out of git, and pin the public key in the app. Only then is this task fully closed.
 7. Log export (F22). Rotated logs already at `<app_data>/logs/`.
-8. Weekly automatic backups (last 5) + backup before migration (hook if not done in M01).
+8. ~~Weekly automatic backups (last 5) + backup before migration~~ Built in M08 (SPEC §17.5).
 9. Walk F1–F36 and file gaps. F27 stays "no data source, user marker only".
 
 ## Acceptance criteria

@@ -5,6 +5,7 @@ use std::time::Duration;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
 
+use crate::backup::auto::Backup;
 use crate::backup::{self, ExportResult, ImportResult};
 use crate::db::Db;
 use crate::engine::{
@@ -364,12 +365,34 @@ pub async fn backup_export(
 #[tauri::command]
 pub async fn backup_import(
     app: AppHandle,
+    db: State<'_, Db>,
     lock: State<'_, LockService>,
     path: String,
     confirm: bool,
 ) -> Result<ImportResult, IpcError> {
     lock.require_unlocked()?;
-    backup::import(&app_data(&app)?, &PathBuf::from(path), confirm).await
+    backup::import(&db, &app_data(&app)?, &PathBuf::from(path), confirm).await
+}
+
+/// The backups Enten made by itself.
+#[tauri::command]
+pub async fn backup_list(
+    app: AppHandle,
+    lock: State<'_, LockService>,
+) -> Result<Vec<Backup>, IpcError> {
+    lock.require_unlocked()?;
+    let app_data = app_data(&app)?;
+    tokio::task::spawn_blocking(move || backup::auto::list(&app_data))
+        .await
+        .map_err(|e| IpcError::new("backup", e.to_string()))
+}
+
+/// Closes Enten and opens it again: a restore takes its place at the start.
+#[tauri::command]
+pub fn app_restart(app: AppHandle, lock: State<'_, LockService>) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    app.request_restart();
+    Ok(())
 }
 
 /// A file dropped on the window, saved so the commands that read a path can take it (F171).
