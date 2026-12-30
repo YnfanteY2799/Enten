@@ -4139,6 +4139,8 @@
 	"settings.playback.own.skip.offHint": "They play like the rest.",
 	"settings.playback.own.skip.buttonHint": "A button appears when one starts.",
 	"settings.playback.own.skip.autoHint": "They are skipped by themselves, with an Undo.",
+	"settings.playback.own.detect": "Find them by their sound",
+	"settings.playback.own.detect.hint": "For files that do not say where they are. Enten compares two episodes on this computer and asks you once for each series.",
 	"settings.playback.own.aniskip": "Ask AniSkip too",
 	"settings.playback.own.aniskip.hint": "A community service on the internet. It learns which episode you watch, how long it is, and your internet address. Not while Enten is incognito.",
 	"settings.playback.own.battery": "Anime4K off on battery",

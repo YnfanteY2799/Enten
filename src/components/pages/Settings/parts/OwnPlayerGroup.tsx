@@ -81,6 +81,24 @@ export default function OwnPlayerGroup(): ReactNode {
 				onChange={(mode): void => patchSkip({ mode })}
 				options={(["off", "button", "auto"] as const).map((value) => ({ value, label: t(`settings.playback.own.skip.${value}`) }))}
 			/>
+			{skip.mode !== "off" && (
+				<>
+					<SwitchRow
+						disabled={!ready}
+						checked={skip.detect}
+						title={t("settings.playback.own.detect")}
+						hint={t("settings.playback.own.detect.hint")}
+						onChange={(detect): void => patchSkip({ detect })}
+					/>
+					<SwitchRow
+						disabled={!ready}
+						checked={skip.aniskip}
+						title={t("settings.playback.own.aniskip")}
+						hint={t("settings.playback.own.aniskip.hint")}
+						onChange={(aniskip): void => patchSkip({ aniskip })}
+					/>
+				</>
+			)}
 			<SegmentedRow
 				disabled={!ready}
 				value={String(player.holdSpeed)}

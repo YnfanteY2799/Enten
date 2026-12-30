@@ -4139,6 +4139,8 @@
 	"settings.playback.own.skip.offHint": "Se ven como el resto.",
 	"settings.playback.own.skip.buttonHint": "Aparece un botón cuando empieza uno.",
 	"settings.playback.own.skip.autoHint": "Se saltan solos, y puedes deshacerlo.",
+	"settings.playback.own.detect": "Encontrarlos por su sonido",
+	"settings.playback.own.detect.hint": "Para archivos que no dicen dónde están. Enten compara dos episodios en este ordenador y te pregunta una vez por serie.",
 	"settings.playback.own.aniskip": "Preguntar también a AniSkip",
 	"settings.playback.own.aniskip.hint": "Un servicio de la comunidad en internet. Sabe qué episodio ves, cuánto dura y tu dirección de internet. No mientras Enten esté de incógnito.",
 	"settings.playback.own.battery": "Sin Anime4K con batería",
