@@ -44,7 +44,7 @@ export default function PlacedStrip({ page }: { page: SeriesPageModel }): ReactN
 
 	function renderPlaced(one: Placed): ReactNode {
 		const special = specials.find(({ id }) => id === one.unitId);
-		const name = one.series?.title ?? (special ? (special.title ?? unitLabel(special, t)) : t("series.tab.specials"));
+		const name = one.series?.title ?? (special ? (page.titleOf(special) ?? unitLabel(special, t)) : t("series.tab.specials"));
 		return (
 			<li key={one.id} className={ROW}>
 				{one.done ? (

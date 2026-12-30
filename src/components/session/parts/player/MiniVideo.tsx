@@ -191,7 +191,16 @@ export default function MiniVideo({ playing, onMove }: MiniVideoProps): ReactNod
 					</>
 				)}
 			</div>
-			{card && <NextCard small {...card} onPlay={play} onCancel={card.asks ? close : cancel} className="absolute inset-x-2 bottom-2.5" />}
+			{card && (
+				<NextCard
+					small
+					{...card}
+					seriesId={state?.seriesId ?? null}
+					onPlay={play}
+					onCancel={card.asks ? close : cancel}
+					className="absolute inset-x-2 bottom-2.5"
+				/>
+			)}
 			<div aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-1 bg-white/25">
 				<m.div style={{ scaleX: part }} className="h-full origin-left bg-primary" />
 			</div>

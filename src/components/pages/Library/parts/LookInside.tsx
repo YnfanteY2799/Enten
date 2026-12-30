@@ -19,6 +19,8 @@ import NoteField from "./NoteField.tsx";
 import FinishField from "./editor/FinishField.tsx";
 import useGoOn from "../utils/useGoOn.ts";
 import GapsLink from "./GapsLink.tsx";
+import HiddenSynopsis from "@/components/pages/Series/parts/HiddenSynopsis.tsx";
+import useShield from "@/utils/hooks/useShield.ts";
 import { LINK } from "./line/classes.ts";
 import { Link } from "react-router";
 
@@ -49,9 +51,16 @@ function LookBody({ item }: { item: LibraryItem }): ReactNode {
 	// Hooks
 	const { t, intl } = useIntl();
 	const { data, isPending } = useQuery({ ...seriesDetailOptions(item.mode, item.seriesId), enabled: isTauriRuntime() });
+	const shield = useShield(item.mode);
 
 	// Constants
 	const units = data ? comingUp(data) : [];
+	const hidden = Boolean(data?.synopsis) && shield.hidesSynopsis(item.seriesId, true);
+
+	// Functions
+	function titleOf({ id, kind, number, title, progress }: Unit): string | null {
+		return shield.titleOf({ seriesId: item.seriesId, kind, number, title, seen: (progress?.fraction ?? 0) > 0, next: item.next?.unitId === id });
+	}
 
 	if (isPending || (data && !data.synopsis && data.anilist === "asking"))
 		return (
@@ -61,15 +70,21 @@ function LookBody({ item }: { item: LibraryItem }): ReactNode {
 		);
 	return (
 		<>
-			<p className="mt-5 max-h-42 overflow-y-auto pr-2 text-[15px] leading-relaxed whitespace-pre-line text-foreground/90">
-				{data?.synopsis ?? t("library.look.nothing")}
-			</p>
+			{hidden ? (
+				<div className="mt-5">
+					<HiddenSynopsis onShow={(): void => shield.show(item.seriesId, true)} />
+				</div>
+			) : (
+				<p className="mt-5 max-h-42 overflow-y-auto pr-2 text-[15px] leading-relaxed whitespace-pre-line text-foreground/90">
+					{data?.synopsis ?? t("library.look.nothing")}
+				</p>
+			)}
 			{units.length > 0 && (
 				<ul aria-label={t("library.look.next", { mode: item.mode })} className="m-0 mt-5 list-none border-t border-border p-0">
 					{units.map((unit) => (
 						<li key={unit.id} className="flex items-baseline gap-3 border-b border-border/60 py-2 text-[14px]">
 							<span className="w-14 shrink-0 font-heading font-bold text-primary tabular-nums">{unitName(unit, t)}</span>
-							<span className="min-w-0 flex-1 truncate">{unit.title ?? t("library.look.untitled")}</span>
+							<span className="min-w-0 flex-1 truncate">{titleOf(unit) ?? t(unit.title === null ? "library.look.untitled" : "series.shield.hidden")}</span>
 							<span className="inline-flex shrink-0 items-center gap-1.5 text-[13px] text-muted-foreground">
 								{unit.file && !unit.file.missing && <CheckCircleIcon aria-hidden weight="fill" className="size-4 text-primary" />}
 								{unit.file && !unit.file.missing

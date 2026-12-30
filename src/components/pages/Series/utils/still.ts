@@ -26,19 +26,26 @@ function pieceOf({ banner, cover }: SeriesCard, number: number): CSSProperties |
 /**
  * The picture of an episode: one out of its own video (D-93), or else a piece of the series' art. AniList has no stills.
  *
- * `hidden`: it is blurred, for whoever does not want to see what comes.
+ * `hidden`: it is blurred, for whoever does not want to see what comes. `shielded`: the spoiler shield says so.
  *
  * @example
  * ```ts
- * const { picture, hidden } = useStill(series, unit);
+ * const { picture, hidden } = useStill(series, unit, page.shield.hides("picture", page.asSpoiler(unit)));
  * ```
  */
-export default function useStill(series: SeriesCard, { number, file, state, progress }: Unit): { picture: CSSProperties | undefined; hidden: boolean } {
+export default function useStill(
+	series: SeriesCard,
+	{ number, file, state, progress }: Unit,
+	shielded: boolean,
+): { picture: CSSProperties | undefined; hidden: boolean } {
 	// Hooks
 	const { value: library } = useSettingsSlice("library");
 
 	const still = library.stills ? (file?.still ?? null) : null;
 	if (!still) return { picture: pieceOf(series, number), hidden: false };
 	const begun = state === "watched" || (progress !== null && progress.fraction > 0);
-	return { picture: { backgroundImage: `url("${still}")`, backgroundPosition: "center", backgroundSize: "cover" }, hidden: library.blurStills && !begun };
+	return {
+		picture: { backgroundImage: `url("${still}")`, backgroundPosition: "center", backgroundSize: "cover" },
+		hidden: shielded || (library.blurStills && !begun),
+	};
 }

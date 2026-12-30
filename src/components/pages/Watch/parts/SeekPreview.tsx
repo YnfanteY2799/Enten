@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { clockText } from "@/components/session/utils/players.ts";
-import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { barFramesOptions } from "@/api/Library/index.ts";
 import { useQuery } from "@tanstack/react-query";
 
@@ -13,6 +13,8 @@ type SeekPreviewProps = {
 	/** `null`: a video that is not in the Library. It has only the time. */
 	fileId: number | null;
 	durationS: number;
+	/** Where the pictures stop being clear (F46). `null`: nowhere. */
+	clearTo: (() => number) | null;
 };
 
 /**
@@ -20,10 +22,10 @@ type SeekPreviewProps = {
  *
  * @example
  * ```tsx
- * <SeekPreview fileId={12} durationS={1440} />
+ * <SeekPreview fileId={12} durationS={1440} clearTo={null} />
  * ```
  */
-export default function SeekPreview({ fileId, durationS }: SeekPreviewProps): ReactNode {
+export default function SeekPreview({ fileId, durationS, clearTo }: SeekPreviewProps): ReactNode {
 	// Refs
 	const rootRef = useRef<HTMLDivElement>(null);
 
@@ -39,6 +41,7 @@ export default function SeekPreview({ fileId, durationS }: SeekPreviewProps): Re
 	const base = frames?.base ?? null;
 	const picture = base !== null && shown?.startsWith(base) ? shown : null;
 	const half = picture ? HALF.picture : HALF.time;
+	const veiled = at !== null && clearTo !== null && toS > clearTo();
 	const step = at && frames ? Math.floor(toS / frames.stepS) : null;
 
 	// Effects
@@ -89,7 +92,11 @@ export default function SeekPreview({ fileId, durationS }: SeekPreviewProps): Re
 					style={{ left: Math.min(Math.max(at.x, half), Math.max(half, at.wide - half)) }}
 					className="absolute bottom-full z-10 mb-3 flex -translate-x-1/2 flex-col items-center gap-1.5"
 				>
-					{picture && <img alt="" src={picture} className="w-52 max-w-none rounded-lg bg-black shadow-xl ring-1 ring-white/25" />}
+					{picture && (
+						<span className="block w-52 overflow-hidden rounded-lg bg-black shadow-xl ring-1 ring-white/25">
+							<img alt="" src={picture} className={cn("block w-full max-w-none", veiled && "scale-115 blur-md")} />
+						</span>
+					)}
 					<span className="rounded-full bg-black/80 px-2.5 py-0.5 text-[13px] font-semibold text-white tabular-nums">{clockText(toS)}</span>
 				</div>
 			)}

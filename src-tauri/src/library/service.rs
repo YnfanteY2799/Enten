@@ -37,6 +37,7 @@ use super::many::{self, ManyChange};
 use super::moving::{self, Kept, Mover, What};
 use super::order;
 use super::placing::{self, Piece};
+use super::prefs;
 use super::progress::{self, Progress, Step};
 use super::queue;
 use super::removed;
@@ -1062,6 +1063,19 @@ impl Library {
         let saved = categories::save(db, id, mode, change).await?;
         emit_changed(app, mode, &[]);
         Ok(saved)
+    }
+
+    /// `series_set_spoilers`.
+    pub async fn set_shield(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        series_id: i64,
+        shield: Option<bool>,
+    ) -> Result<(), IpcError> {
+        let mode = prefs::set_shield(db, series_id, shield).await?;
+        emit_changed(app, mode, &[series_id]);
+        Ok(())
     }
 
     /// `queue_add`.

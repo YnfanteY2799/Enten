@@ -5,6 +5,8 @@ import {
 	CircleIcon,
 	ClosedCaptioningIcon,
 	DownloadSimpleIcon,
+	EyeIcon,
+	EyeSlashIcon,
 	FolderOpenIcon,
 	InfoIcon,
 	ListChecksIcon,
@@ -58,6 +60,9 @@ export default function UnitMenu({ page, unit, onShare }: UnitMenuProps): ReactN
 	const at = leftAt(unit);
 	const queued = has(unit.id);
 	const name = `${detail.series.title} ${unitName(unit, t)}`;
+	const spoiler = page.asSpoiler(unit);
+	const shown = page.shield.isShown(spoiler);
+	const veiled = page.shield.hides("title", spoiler) || page.shield.hides("picture", spoiler);
 
 	return (
 		<>
@@ -103,6 +108,11 @@ export default function UnitMenu({ page, unit, onShare }: UnitMenuProps): ReactN
 			{!watched && (
 				<MenuItem icon={ListChecksIcon} onClick={(): void => markUpto(unit)}>
 					{t("series.upto", { mode })}
+				</MenuItem>
+			)}
+			{(veiled || (shown && !spoiler.seen)) && (
+				<MenuItem icon={shown ? EyeSlashIcon : EyeIcon} onClick={(): void => page.shield.show(spoiler, !shown)}>
+					{t(shown ? "series.shield.hide" : "series.shield.show")}
 				</MenuItem>
 			)}
 			{unit.kind === "special" && (

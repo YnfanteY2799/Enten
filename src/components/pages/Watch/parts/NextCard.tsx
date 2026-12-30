@@ -1,4 +1,5 @@
 import { unitLabel } from "@/components/pages/Series/utils/words.ts";
+import useShield from "@/utils/hooks/useShield.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { m, useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -9,6 +10,8 @@ import type { UpNext } from "../utils/useAutoPlay.ts";
 import type { ReactNode } from "react";
 
 type NextCardProps = UpNext & {
+	/** Of what plays now. */
+	seriesId: number | null;
 	/** In picture in picture there is only room for the essentials. */
 	small?: boolean;
 	onPlay: () => void;
@@ -21,17 +24,20 @@ type NextCardProps = UpNext & {
  *
  * @example
  * ```tsx
- * <NextCard unit={next} missing={null} leftS={8} asks={false} onPlay={play} onCancel={cancel} />
+ * <NextCard seriesId={4} unit={next} missing={null} leftS={8} asks={false} onPlay={play} onCancel={cancel} />
  * ```
  */
-export default function NextCard({ unit, missing, leftS, asks, small = false, onPlay, onCancel, className }: NextCardProps): ReactNode {
+export default function NextCard({ seriesId, unit, missing, leftS, asks, small = false, onPlay, onCancel, className }: NextCardProps): ReactNode {
 	// Hooks
 	const t = useT();
+	const shield = useShield("anime");
 	const reduce = Boolean(useReducedMotion());
 
 	// Constants
 	const seconds = leftS === null ? null : Math.ceil(leftS);
 	const label = unitLabel(unit, t);
+	// One of the queue can be from anywhere in its series; any other is the one to go on with.
+	const title = shield.titleOf({ ...unit, seriesId: unit.of?.seriesId ?? seriesId ?? 0, seen: false, next: !unit.of?.queued });
 	const name = unit.of ? `${unit.of.title} · ${label}` : label;
 
 	return (
@@ -49,7 +55,7 @@ export default function NextCard({ unit, missing, leftS, asks, small = false, on
 			</p>
 			<p className={cn("m-0 mt-0.5 font-semibold", small ? "text-[13px]" : "text-[15px]")}>
 				{name}
-				{!small && unit.title && <span className="mt-0.5 block truncate text-[13px] font-normal text-white/80">{unit.title}</span>}
+				{!small && title && <span className="mt-0.5 block truncate text-[13px] font-normal text-white/80">{title}</span>}
 			</p>
 			{missing !== null && <p className="m-0 mt-1 text-[12.5px] leading-snug text-amber-200">{t("watch.next.missing", { n: missing })}</p>}
 			<div className={cn("flex items-center gap-2", small ? "mt-2" : "mt-3")}>

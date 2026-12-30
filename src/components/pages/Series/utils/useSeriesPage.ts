@@ -24,6 +24,7 @@ import { languageOf, pickSubtitles, wholePairs } from "./subtitles.ts";
 import { matchSubtitles, type SubtitlePick } from "./season.ts";
 import { takeSubtitles } from "@/stores/addStore.ts";
 import { unitLabel } from "./words.ts";
+import useShield, { type Shield, type Spoilable } from "@/utils/hooks/useShield.ts";
 import { ownedOf } from "./owned.ts";
 import { useReducedMotion } from "motion/react";
 
@@ -108,6 +109,11 @@ export type SeriesPageModel = {
 	closeSubtitles: () => void;
 	inspecting: Inspected | null;
 	inspect: (what: Inspected | null) => void;
+	shield: Shield;
+	/** A unit as the spoiler shield knows it. */
+	asSpoiler: (unit: Unit) => Spoilable;
+	/** Its title, or `null` when there is none or it is not to be seen yet (F46). */
+	titleOf: (unit: Unit) => string | null;
 };
 
 const LEAST_ASKING_MS = 900;
@@ -160,6 +166,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 	const [params, patchParams] = useUrlParams();
 	const get = useSearchGet(mode, seriesId);
 	const { edits, binning, closeBin, bin } = useLibraryEdits(mode);
+	const shield = useShield(mode);
 	const { data: sources } = useQuery({ ...sourcesListOptions(mode), enabled: isTauriRuntime() });
 	// Changes when a download is added, removed or changes state, not with every percent.
 	const transfers = useTransfersStore((state) =>
@@ -228,6 +235,10 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 	useEffect(() => (takesDrops ? takeSubtitles((paths) => takeDrop(paths)) : undefined), [takesDrops]);
 
 	// Functions
+	function asSpoiler({ id, kind: of, number: n, state, progress }: Unit): Spoilable {
+		return { seriesId, kind: of, number: n, seen: state === "watched" || (progress !== null && progress.fraction > 0), next: next?.id === id };
+	}
+
 	function select(unit: Unit, show = false): void {
 		patchParams({ u: String(unit.number), kind: unit.kind === counted ? null : unit.kind });
 		if (!show) return;
@@ -449,5 +460,8 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		closeSubtitles: () => setSubtitling(null),
 		inspecting,
 		inspect,
+		shield,
+		asSpoiler,
+		titleOf: (unit) => shield.titleOf({ ...asSpoiler(unit), title: unit.title }),
 	};
 }

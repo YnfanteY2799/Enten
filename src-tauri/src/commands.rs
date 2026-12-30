@@ -2669,6 +2669,31 @@ pub async fn queue_list(
     library::queue_list(&db, store.get().await?.hide18()).await
 }
 
+/// The series that do not simply follow the spoiler shield of the settings (F46).
+#[tauri::command]
+pub async fn spoilers_list(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<library::SeriesShield>, IpcError> {
+    lock.require_unlocked()?;
+    library::series_shields(&db, mode).await
+}
+
+/// The spoiler shield of one series: on, off, or as in the settings.
+#[tauri::command]
+pub async fn series_set_spoilers(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    id: i64,
+    shield: Option<bool>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.set_shield(&app, &db, id, shield).await
+}
+
 /// Episodes into the play queue: at its end, or before all the others.
 #[tauri::command]
 pub async fn queue_add(

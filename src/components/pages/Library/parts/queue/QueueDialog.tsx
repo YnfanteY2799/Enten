@@ -5,6 +5,7 @@ import Button from "@/components/ui/animated/form/button/index.tsx";
 import usePlay from "@/components/session/utils/usePlay.ts";
 import { longText, unitName } from "../../utils/words.ts";
 import { minutesOf } from "../../utils/queue.ts";
+import useShield from "@/utils/hooks/useShield.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { PlayIcon, XIcon } from "@phosphor-icons/react";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
@@ -24,6 +25,7 @@ function QueueBody({ onClose }: { onClose: () => void }): ReactNode {
 	const { t, intl } = useIntl();
 	const play = usePlay();
 	const { queue, order, remove, clear } = useQueue();
+	const shield = useShield("anime");
 
 	// Constants
 	const minutes = minutesOf(queue);
@@ -41,7 +43,8 @@ function QueueBody({ onClose }: { onClose: () => void }): ReactNode {
 		return `${one.series} ${unitName(one, t)}`;
 	}
 
-	function factsOf({ kind, number, title, durationS, positionS, fileId }: Queued): string {
+	function factsOf({ seriesId, kind, number, title: own, fraction, durationS, positionS, fileId }: Queued): string {
+		const title = shield.titleOf({ seriesId, kind, number, title: own, seen: fraction > 0 });
 		const left = positionS !== null && positionS >= 5 ? t("queue.from", { at: clockText(positionS) }) : null;
 		return [unitName({ kind, number }, t), title, fileId === null ? t("queue.away") : durationS && longText(Math.round(durationS / 60), t), left]
 			.filter(Boolean)

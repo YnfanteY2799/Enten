@@ -34,6 +34,7 @@ import useWheel from "./utils/useWheel.ts";
 import Anime4kPanel from "./parts/panels/Anime4kPanel.tsx";
 import ElsewherePanel from "./parts/panels/ElsewherePanel.tsx";
 import QueueList from "./parts/panels/QueueList.tsx";
+import useShield from "@/utils/hooks/useShield.ts";
 import EpisodesPanel from "./parts/panels/EpisodesPanel.tsx";
 import InfoPanel from "./parts/panels/InfoPanel.tsx";
 import ArrivingRow from "./parts/panels/ArrivingRow.tsx";
@@ -108,6 +109,7 @@ export default function WatchPage(): ReactNode {
 	const drawn = useMotionValue<number>(0);
 	const { value: upscale } = useSettingsSlice("player.anime4k");
 	const { value: subsPrefs } = useSettingsSlice("player.subtitles");
+	const shield = useShield("anime");
 
 	// Constants
 	const target: WatchTarget | null = fileId !== null ? { fileId, startS: asked?.startS } : (download ?? video);
@@ -542,6 +544,7 @@ export default function WatchPage(): ReactNode {
 							onJump={jump}
 							onSeek={seek}
 							part={captures.part}
+							shielded={unit !== null && !unit.progress?.completed && shield.hides("picture", { ...unit, seriesId: state.seriesId ?? 0, seen: false })}
 							onToggle={toggle}
 							position={drawn}
 							fullscreen={fullscreen}
@@ -588,6 +591,7 @@ export default function WatchPage(): ReactNode {
 				{autoPlay.card && (
 					<NextCard
 						key="next"
+						seriesId={state?.seriesId ?? null}
 						small={pip}
 						{...autoPlay.card}
 						onPlay={autoPlay.play}
@@ -600,7 +604,13 @@ export default function WatchPage(): ReactNode {
 				{state && panel && (
 					<WatchPanel key={panel} title={t(`watch.panel.${panel}`)} onClose={(): void => setPanel(null)}>
 						{panel === "episodes" && (
-							<EpisodesPanel units={units} fileId={state.fileId} onOpen={openUnit} before={<QueueList fileId={state.fileId} onOpen={openUnit} />}>
+							<EpisodesPanel
+								seriesId={state.seriesId}
+								units={units}
+								fileId={state.fileId}
+								onOpen={openUnit}
+								before={<QueueList fileId={state.fileId} onOpen={openUnit} />}
+							>
 								{state.unitId !== null && <MarksEditor unitId={state.unitId} marks={state.marks} position={position} />}
 							</EpisodesPanel>
 						)}

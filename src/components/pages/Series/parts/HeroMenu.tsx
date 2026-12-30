@@ -38,6 +38,7 @@ import { useNavigate } from "react-router";
 import { useState } from "react";
 import { PILL } from "./card.ts";
 import HistoryDialog from "./HistoryDialog.tsx";
+import ShieldMenu from "./ShieldMenu.tsx";
 import PartDialog, { type PartKind } from "./joining/PartDialog.tsx";
 
 /** The choice for "the usual one". */
@@ -194,7 +195,8 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 									</Menu.RadioGroup>
 								</SubMenu>
 							)}
-							{(page.item ?? file) && <MenuRule />}
+							{series.seriesId && <ShieldMenu mode={mode} seriesId={series.seriesId} />}
+							{(page.item ?? file ?? series.seriesId) && <MenuRule />}
 							<MenuItem icon={MagnifyingGlassIcon} onClick={(): void => void navigate(`/Search?q=${encodeURIComponent(titleRomaji ?? title)}`)}>
 								{t("series.more.search")}
 							</MenuItem>

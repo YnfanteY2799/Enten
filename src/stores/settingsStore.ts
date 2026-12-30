@@ -317,11 +317,22 @@ export type SearchPrefs = {
 	libraryFirst: boolean;
 };
 
+/** The spoiler shield (F46), of what was not watched or read yet. A series can go its own way (`series_prefs.spoiler_shield`). */
+export type SpoilerPrefs = {
+	enabled: boolean;
+	hideTitles: boolean;
+	hideThumbnails: boolean;
+	hideSynopses: boolean;
+	/** The one to go on with stays to be seen. */
+	revealNext: boolean;
+};
+
 export type SliceMap = {
 	home: HomePrefs;
 	search: SearchPrefs;
 	library: LibraryPrefs;
 	ui: UiPrefs;
+	spoilers: SpoilerPrefs;
 	theme: ThemeBlurPrefs;
 	intake: IntakePrefs;
 	safety: SafetyPrefs;
@@ -377,6 +388,7 @@ const SLICE_DEFAULTS: SliceMap = {
 	home: { design: { anime: "original", manga: "original" }, continueFrames: true, tonight: true },
 	search: { showPlanList: true, recent: true, libraryFirst: true },
 	ui: { undoSeconds: 8 },
+	spoilers: { enabled: false, hideTitles: true, hideThumbnails: true, hideSynopses: true, revealNext: true },
 	theme: { blurEffects: "auto", blurLevel: "high" },
 	intake: { clipboard: false, dropAnywhere: true },
 	safety: { level: "balanced", scanEnabled: true },

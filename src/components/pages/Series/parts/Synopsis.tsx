@@ -8,22 +8,26 @@ import DitherCard from "@/components/ui/dither/DitherCard.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { CARD } from "./card.ts";
+import HiddenSynopsis from "./HiddenSynopsis.tsx";
 
-import type { SeriesDetail } from "@/api/Library/index.ts";
+import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 
 /** What shows before *Read more*. */
 const FOLDED_PX = 84;
 
 /**
  * *Synopsis*: what the series is about, as wide as the page. A long text shows its first lines, with *Read more*. While AniList is asked for it, its place is kept.
+ * With the spoiler shield on it waits behind *Show it* (F46).
  *
  * @example
  * ```tsx
- * <Synopsis detail={detail} />
+ * <Synopsis page={page} />
  * ```
  */
-export default function Synopsis({ detail }: { detail: SeriesDetail }): ReactNode {
-	const { synopsis, anilist } = detail;
+export default function Synopsis({ page }: { page: SeriesPageModel }): ReactNode {
+	const { shield, item } = page;
+	const { synopsis, anilist, series } = page.detail;
+	const seriesId = series.seriesId ?? 0;
 
 	// Refs
 	const textRef = useRef<HTMLParagraphElement>(null);
@@ -38,6 +42,7 @@ export default function Synopsis({ detail }: { detail: SeriesDetail }): ReactNod
 
 	// Constants
 	const folded = long && !open;
+	const hidden = synopsis !== null && shield.hidesSynopsis(seriesId, item !== null);
 
 	// Effects
 	// How many lines it has depends on the text and on how wide the page is.
@@ -50,10 +55,11 @@ export default function Synopsis({ detail }: { detail: SeriesDetail }): ReactNod
 		const observer = new ResizeObserver(measure);
 		observer.observe(text);
 		return () => observer.disconnect();
-	}, [synopsis]);
+	}, [synopsis, hidden]);
 
 	// Functions
 	function renderText(): ReactNode {
+		if (hidden) return <HiddenSynopsis onShow={(): void => shield.show(seriesId, true)} />;
 		if (synopsis)
 			return (
 				<m.div
@@ -82,7 +88,7 @@ export default function Synopsis({ detail }: { detail: SeriesDetail }): ReactNod
 				{t("series.synopsis")}
 			</SectionTitle>
 			{renderText()}
-			{long && (
+			{long && !hidden && (
 				<button
 					type="button"
 					aria-expanded={open}

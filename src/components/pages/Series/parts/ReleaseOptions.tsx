@@ -50,6 +50,7 @@ export default function ReleaseOptions({ page, side, onShare }: ReleaseOptionsPr
 
 	// Constants
 	const name = selected ? unitLabel(selected, t) : t("series.releases.everything");
+	const title = selected && page.titleOf(selected);
 	const [best] = releases;
 	// The one that is here never hides behind *Show all*.
 	const sorted = [...releases.filter(({ key }) => mine.has(key)), ...releases.filter(({ key }) => !mine.has(key))];
@@ -117,9 +118,9 @@ export default function ReleaseOptions({ page, side, onShare }: ReleaseOptionsPr
 						{releasesState === "ready" && releases.length > 0 && <span className="tabular-nums"> · {releases.length}</span>}
 					</h2>
 					<p className="truncate font-heading text-[19px] font-semibold">{name}</p>
-					{selected?.title && (
-						<p title={selected.title} className="truncate text-[13px] text-muted-foreground">
-							{selected.title}
+					{title && (
+						<p title={title} className="truncate text-[13px] text-muted-foreground">
+							{title}
 						</p>
 					)}
 				</div>

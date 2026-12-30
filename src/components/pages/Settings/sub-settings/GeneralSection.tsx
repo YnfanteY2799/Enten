@@ -12,6 +12,7 @@ import BackupGroup from "../parts/backup/BackupGroup.tsx";
 import TrayStartupGroup from "../parts/TrayStartupGroup.tsx";
 import ClipboardGroup from "../parts/ClipboardGroup.tsx";
 import ShortcutsGroup from "../parts/ShortcutsGroup.tsx";
+import SpoilersGroup from "../parts/SpoilersGroup.tsx";
 import WhenDoneGroup from "../parts/WhenDoneGroup.tsx";
 
 type GeneralSectionProps = {
@@ -74,6 +75,7 @@ export default function GeneralSection({ title, mark }: GeneralSectionProps): Re
 				options={UNDO_SECONDS.map((seconds) => ({ value: String(seconds), label: t("settings.general.seconds", { seconds }) }))}
 			/>
 
+			<SpoilersGroup />
 			<BackupGroup />
 			<TrayStartupGroup />
 			<WhenDoneGroup />

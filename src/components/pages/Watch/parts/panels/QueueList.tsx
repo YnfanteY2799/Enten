@@ -1,5 +1,6 @@
 import useQueue from "@/components/session/utils/useQueue.ts";
 import { unitName } from "@/components/pages/Library/utils/words.ts";
+import useShield from "@/utils/hooks/useShield.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { QueueIcon, XIcon } from "@phosphor-icons/react";
 import { RING } from "../RoundButton.tsx";
@@ -19,6 +20,7 @@ export default function QueueList({ fileId, onOpen }: { fileId: number | null; o
 	// Hooks
 	const t = useT();
 	const { queue, remove } = useQueue();
+	const shield = useShield("anime");
 
 	// Constants
 	const waiting = queue.flatMap((one) => (one.fileId !== null && one.fileId !== fileId ? [{ ...one, fileId: one.fileId }] : []));
@@ -28,7 +30,8 @@ export default function QueueList({ fileId, onOpen }: { fileId: number | null; o
 		<section aria-label={t("queue.title")} className="mb-3 border-b border-white/15 pb-3">
 			<h3 className="m-0 px-2.5 pb-1 text-[12.5px] font-semibold text-white/75">{t("queue.title")}</h3>
 			<ol className="m-0 flex list-none flex-col gap-0.5 p-0">
-				{waiting.map(({ unitId, seriesId, series, cover, kind, number, title, fileId: id }) => {
+				{waiting.map(({ unitId, seriesId, series, cover, kind, number, title: own, fraction, fileId: id }) => {
+					const title = shield.titleOf({ seriesId, kind, number, title: own, seen: fraction > 0 });
 					const unit = unitName({ kind, number }, t);
 					const name = `${series} ${unit}`;
 					return (

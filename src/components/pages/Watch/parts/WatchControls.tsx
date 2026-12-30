@@ -55,6 +55,8 @@ type WatchControlsProps = {
 	panel: PanelId | null;
 	/** The part that is marked for a clip. */
 	part: Part;
+	/** The spoiler shield counts for what plays (F46). */
+	shielded: boolean;
 	/** `null`: there is no next one here. */
 	onNext: (() => void) | null;
 	fullscreen: boolean;
@@ -73,12 +75,12 @@ type WatchControlsProps = {
  *
  * @example
  * ```tsx
- * <WatchControls state={state} position={position} panel={null} part={part} fullscreen={false} onNext={next} onSeek={seek} onJump={jump} onToggle={toggle} onPanel={open} onFullscreen={full} onPip={pip} onMini={mini} />
+ * <WatchControls state={state} position={position} panel={null} part={part} shielded={false} fullscreen={false} onNext={next} onSeek={seek} onJump={jump} onToggle={toggle} onPanel={open} onFullscreen={full} onPip={pip} onMini={mini} />
  * ```
  */
 export default function WatchControls(props: WatchControlsProps): ReactNode {
 	// Props
-	const { state, position, panel, part, onNext, fullscreen, onSeek, onJump, onToggle, onPanel, onFullscreen, onPip, onMini } = props;
+	const { state, position, panel, part, shielded, onNext, fullscreen, onSeek, onJump, onToggle, onPanel, onFullscreen, onPip, onMini } = props;
 	const { paused, durationS, volume, muted, marks, chapters, loop, seriesId, fileId, arriving } = state;
 
 	// Hooks
@@ -99,6 +101,8 @@ export default function WatchControls(props: WatchControlsProps): ReactNode {
 		<div className="px-6 pt-10 pb-5">
 			{durationS !== null && durationS > 0 && (
 				<SeekBar
+					key={fileId}
+					shielded={shielded}
 					position={position}
 					durationS={durationS}
 					fileId={fileId}

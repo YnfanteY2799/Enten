@@ -1,4 +1,5 @@
 import { CheckCircleIcon, PlayIcon } from "@phosphor-icons/react";
+import useShield from "@/utils/hooks/useShield.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { unitLabel } from "@/components/pages/Series/utils/words.ts";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -8,6 +9,7 @@ import { useEffect, useRef, type ReactNode } from "react";
 import type { Playable } from "../../utils/episodes.ts";
 
 type EpisodesPanelProps = {
+	seriesId: number | null;
 	units: ReadonlyArray<Playable>;
 	fileId: number | null;
 	onOpen: (unit: Playable) => void;
@@ -22,15 +24,21 @@ type EpisodesPanelProps = {
  *
  * @example
  * ```tsx
- * <EpisodesPanel units={units} fileId={12} onOpen={open} />
+ * <EpisodesPanel seriesId={4} units={units} fileId={12} onOpen={open} />
  * ```
  */
-export default function EpisodesPanel({ units, fileId, onOpen, before, children }: EpisodesPanelProps): ReactNode {
+export default function EpisodesPanel({ seriesId, units, fileId, onOpen, before, children }: EpisodesPanelProps): ReactNode {
 	// Refs
 	const nowRef = useRef<HTMLLIElement>(null);
 
 	// Hooks
 	const t = useT();
+	const shield = useShield("anime");
+
+	// Constants
+	const next = units.find(
+		(unit) => !unit.progress?.completed && unit.file.id !== fileId && unit.number > (units.find(({ file }) => file.id === fileId)?.number ?? 0),
+	);
 
 	// Effects
 	// In braces: newer WebView2 gives back a promise, and an effect may not.
@@ -45,6 +53,14 @@ export default function EpisodesPanel({ units, fileId, onOpen, before, children 
 				{units.map((unit) => {
 					const now = unit.file.id === fileId;
 					const done = unit.progress?.completed ?? false;
+					const title = shield.titleOf({
+						seriesId: seriesId ?? 0,
+						kind: unit.kind,
+						number: unit.number,
+						title: unit.title,
+						seen: now || (unit.progress?.fraction ?? 0) > 0,
+						next: unit.id === next?.id,
+					});
 					return (
 						<li key={unit.id} ref={now ? nowRef : undefined}>
 							<button
@@ -57,7 +73,7 @@ export default function EpisodesPanel({ units, fileId, onOpen, before, children 
 									{now ? <PlayIcon aria-hidden weight="fill" className="size-4" /> : unit.number}
 								</span>
 								<span className="min-w-0 flex-1">
-									<span className="block truncate font-medium">{unit.title ?? unitLabel(unit, t)}</span>
+									<span className="block truncate font-medium">{title ?? unitLabel(unit, t)}</span>
 									<span className="block text-[12.5px] text-white/70">
 										{now
 											? t("watch.episodes.now")

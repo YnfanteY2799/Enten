@@ -1,4 +1,4 @@
-import { DownloadSimpleIcon, PlayIcon, SpinnerGapIcon, WarningIcon, WaveformIcon } from "@phosphor-icons/react";
+import { DownloadSimpleIcon, EyeIcon, EyeSlashIcon, PlayIcon, SpinnerGapIcon, WarningIcon, WaveformIcon } from "@phosphor-icons/react";
 import { MoreButton, RightClickMenu } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
 import usePlay from "@/components/session/utils/usePlay.ts";
@@ -54,7 +54,7 @@ export default function EpisodeCard({ page, unit, index, stop, onStop, onShare }
 	const words = useIntl();
 	const play = usePlay();
 	const coming = useUnitFraction(unit.download);
-	const { picture, hidden } = useStill(page.detail.series, unit);
+	const { picture, hidden } = useStill(page.detail.series, unit, page.shield.hides("picture", page.asSpoiler(unit)));
 	const reduce = Boolean(useReducedMotion());
 	const on = usePlayerStore((state) => unit.file !== null && state.open.has(unit.file.id));
 
@@ -62,7 +62,9 @@ export default function EpisodeCard({ page, unit, index, stop, onStop, onShare }
 	const { t } = words;
 	const { detail, selected, select, next, finding, getUnit, releasesState } = page;
 	const { series, mode } = detail;
-	const { id, state, number, title, progress } = unit;
+	const { id, state, number, progress } = unit;
+	const title = page.titleOf(unit);
+	const veiled = unit.title !== null && page.shield.hides("title", page.asSpoiler(unit));
 	const label = unitLabel(unit, t);
 	const facts = unitFacts(unit, words);
 	const target = targetOf(detail, unit.file, unit);
@@ -158,13 +160,20 @@ export default function EpisodeCard({ page, unit, index, stop, onStop, onShare }
 							{title}
 						</span>
 					)}
+					{veiled && (
+						<span className="mt-2 flex items-center gap-1.5 px-0.5 text-[14px] font-semibold text-muted-foreground">
+							<EyeSlashIcon aria-hidden className="size-4 shrink-0" />
+							<span className="truncate">{label}</span>
+							<span className="sr-only">{t("series.shield.hidden")}</span>
+						</span>
+					)}
 					{here && unit.file?.problem && (
 						<span className="mt-1 flex items-center gap-1.5 px-0.5 text-[12.5px] font-medium text-amber-700 dark:text-amber-300">
 							<WarningIcon aria-hidden weight="fill" className="size-3.5 shrink-0" />
 							<span className="truncate">{t(`library.health.${unit.file.problem}`)}</span>
 						</span>
 					)}
-					{facts && <span className={cn("block truncate px-0.5 text-[12.5px] text-muted-foreground tabular-nums", !title && "mt-2")}>{facts}</span>}
+					{facts && <span className={cn("block truncate px-0.5 text-[12.5px] text-muted-foreground tabular-nums", !title && !veiled && "mt-2")}>{facts}</span>}
 				</button>
 				<span className="pointer-events-none absolute inset-x-0 top-0 block aspect-video">
 					{state !== "upcoming" && (
@@ -173,6 +182,21 @@ export default function EpisodeCard({ page, unit, index, stop, onStop, onShare }
 						</span>
 					)}
 					<span className="absolute right-2 bottom-2 flex items-center gap-1.5">
+						{(veiled || (hidden && page.shield.on(series.seriesId ?? 0))) && (
+							<button
+								type="button"
+								tabIndex={tabIndex}
+								title={t("series.shield.show")}
+								aria-label={`${t("series.shield.show")}: ${label}`}
+								onClick={(): void => page.shield.show(page.asSpoiler(unit), true)}
+								className={cn(
+									FOCUS_RING,
+									"pointer-events-auto grid size-8 place-items-center rounded-full bg-black/60 text-white opacity-0 transition-opacity group-focus-within/ep:opacity-100 group-hover/ep:opacity-100 hover:bg-white hover:text-black",
+								)}
+							>
+								<EyeIcon aria-hidden weight="bold" className="size-4" />
+							</button>
+						)}
 						<span className="pointer-events-auto rounded-full bg-black/60 opacity-0 transition-opacity group-focus-within/ep:opacity-100 group-hover/ep:opacity-100 has-data-popup-open:opacity-100 [&_button]:text-white [&_button:hover]:bg-white/20">
 							<MoreButton name={label} busy={false} tabIndex={tabIndex}>
 								<UnitMenu page={page} unit={unit} onShare={onShare} />

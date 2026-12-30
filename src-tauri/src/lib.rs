@@ -223,6 +223,8 @@ pub fn run() {
             commands::lost_list,
             commands::library_removed,
             commands::library_restore,
+            commands::spoilers_list,
+            commands::series_set_spoilers,
             commands::lost_restore,
             commands::lost_forget,
             commands::favorite_set,

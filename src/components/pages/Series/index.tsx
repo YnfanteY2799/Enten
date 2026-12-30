@@ -165,7 +165,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 				<PartsStrip page={page} />
 				<PlacedStrip page={page} />
 				<FactsStrip page={page} onEdit={(): void => setTracking(true)} />
-				<Synopsis detail={detail} />
+				<Synopsis page={page} />
 				<UnitTabs page={page} onShare={onShare} />
 				<CapturesRow detail={detail} />
 				<CreditsRow detail={detail} />

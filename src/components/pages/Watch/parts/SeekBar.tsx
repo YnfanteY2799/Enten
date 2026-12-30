@@ -22,6 +22,8 @@ type SeekBarProps = {
 	part: Part;
 	/** What is here of a download, both ends 0 to 1. Left out: all of it. */
 	arrived?: ReadonlyArray<[number, number]>;
+	/** The spoiler shield counts: the pictures past the furthest point that was played are blurred. */
+	shielded: boolean;
 	onSeek: (toS: number) => void;
 };
 
@@ -32,12 +34,13 @@ type SeekBarProps = {
  *
  * @example
  * ```tsx
- * <SeekBar position={position} durationS={1440} fileId={12} marks={marks} chapters={chapters} loop={loop} part={part} onSeek={seek} />
+ * <SeekBar position={position} durationS={1440} fileId={12} marks={marks} chapters={chapters} loop={loop} part={part} shielded={false} onSeek={seek} />
  * ```
  */
-export default function SeekBar({ position, durationS, fileId, marks, chapters, loop, part: taken, arrived, onSeek }: SeekBarProps): ReactNode {
+export default function SeekBar({ position, durationS, fileId, marks, chapters, loop, part: taken, arrived, shielded, onSeek }: SeekBarProps): ReactNode {
 	// Refs
 	const inputRef = useRef<HTMLInputElement>(null);
+	const furthest = useRef<number>(position.get());
 
 	// Hooks
 	const t = useT();
@@ -45,6 +48,7 @@ export default function SeekBar({ position, durationS, fileId, marks, chapters, 
 	const left = useTransform(part, (one) => `${String(one * 100)}%`);
 
 	useMotionValueEvent(position, "change", (now) => {
+		furthest.current = Math.max(furthest.current, now);
 		const input = inputRef.current;
 		if (!input) return;
 		input.value = String(now);
@@ -135,7 +139,7 @@ export default function SeekBar({ position, durationS, fileId, marks, chapters, 
 				}}
 				className="absolute inset-0 m-0 size-full cursor-pointer opacity-0"
 			/>
-			<SeekPreview fileId={fileId} durationS={durationS} />
+			<SeekPreview fileId={fileId} durationS={durationS} clearTo={shielded ? (): number => furthest.current : null} />
 		</div>
 	);
 }

@@ -560,6 +560,22 @@ export type Queued = {
 	durationS: number | null;
 };
 
+/** A series that does not simply follow the spoiler shield of the settings (F46). `shield`: its own word. `known`: it was finished before. */
+export type SeriesShield = { seriesId: number; shield: boolean | null; known: boolean };
+
+export function shieldsOptions(mode: Mode) {
+	return queryOptions({
+		queryKey: [LIBRARY_KEY, mode, "shields"] as const,
+		queryFn: () => invoke<ReadonlyArray<SeriesShield>>("spoilers_list", { mode }),
+		retry: false,
+	});
+}
+
+/** `null`: as in the settings. */
+export function seriesSetShield(id: number, shield: boolean | null): Promise<null> {
+	return invoke<null>("series_set_spoilers", { id, shield });
+}
+
 /** The small pictures along the bar of the player (D-93): the one of a moment is at `base` and the number of its step. */
 export type BarFrames = { base: string; stepS: number; count: number };
 

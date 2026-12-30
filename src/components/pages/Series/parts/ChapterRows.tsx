@@ -44,12 +44,12 @@ export default function ChapterRows({ page, units, label, onShare }: ChapterRows
 	return (
 		<ul ref={keys.ref} aria-label={label} onKeyDown={keys.onKeyDown} className="m-0 flex list-none flex-col p-0">
 			{units.map((unit, index) => {
-				const { id, number, title, state, volume, progress, file } = unit;
+				const { id, number, state, volume, progress, file } = unit;
 				const current = selected?.id === id;
 				const above = units[index - 1];
 				const heading = inVolumes && (!above || above.volume !== volume);
 				const name = unitLabel(unit, t);
-				const facts = [title, unitFacts(unit, words), file?.group].filter(Boolean).join(" · ");
+				const facts = [page.titleOf(unit), unitFacts(unit, words), file?.group].filter(Boolean).join(" · ");
 				const busy = finding === id;
 				return (
 					<RightClickMenu key={id} row={<li />} items={<UnitMenu page={page} unit={unit} onShare={onShare} />}>
