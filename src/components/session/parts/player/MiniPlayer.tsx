@@ -1,5 +1,5 @@
 import useCorner, { MINI } from "../../utils/useCorner.ts";
-import { usePlayerStore, type Playing } from "@/stores/playerStore.ts";
+import { usePlayerStore, watchRoute, type Playing } from "@/stores/playerStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { createPortal } from "react-dom";
 import MiniVideo from "./MiniVideo.tsx";
@@ -28,7 +28,7 @@ function MiniFrame({ playing }: { playing: Playing }): ReactNode {
 			style={{ x, y, width, height, borderRadius: radius }}
 			className="dark fixed top-0 left-0 z-45 overflow-hidden text-white shadow-2xl ring-1 ring-white/10 select-none"
 		>
-			<MiniVideo key={"fileId" in playing ? playing.fileId : playing.path} playing={playing} onMove={move} />
+			<MiniVideo key={"path" in playing ? playing.path : watchRoute(playing)} playing={playing} onMove={move} />
 		</m.section>,
 		document.body,
 	);

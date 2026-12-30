@@ -5,7 +5,7 @@ import useMediaSession from "@/components/pages/Watch/utils/useMediaSession.ts";
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import RoundButton, { RING } from "@/components/pages/Watch/parts/RoundButton.tsx";
 import useAutoPlay from "@/components/pages/Watch/utils/useAutoPlay.ts";
-import { usePlayerStore, type Playing } from "@/stores/playerStore.ts";
+import { usePlayerStore, watchRoute, type Playing } from "@/stores/playerStore.ts";
 import { ipcMessage, isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
 import { unitLabel } from "@/components/pages/Series/utils/words.ts";
 import NextCard from "@/components/pages/Watch/parts/NextCard.tsx";
@@ -103,7 +103,7 @@ export default function MiniVideo({ playing, onMove }: MiniVideoProps): ReactNod
 	}
 
 	function back(): void {
-		void navigate("fileId" in playing ? `/Watch/${String(playing.fileId)}` : "/Watch");
+		void navigate(watchRoute(playing));
 	}
 
 	// Memoized Functions

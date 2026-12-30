@@ -17,8 +17,8 @@ export type PlayTarget = {
 	startS?: number;
 };
 
-/** A file of the Library, or any other video. */
-export type Playing = { fileId: number } | { path: string };
+/** A file of the Library, any other video, or a download that still arrives. */
+export type Playing = { fileId: number } | { path: string } | { torrentId: number; index?: number };
 
 /** When the video stops by itself: after the episode, or at a time (`Date.now()`). */
 export type Sleep = "episode" | number | null;
@@ -34,6 +34,8 @@ type PlayerState = {
 	watching: PlayTarget | null;
 	/** A video outside the Library that Watch plays. `turn` tells the same one opened again from the first time. */
 	video: { path: string; turn: number } | null;
+	/** What to show of a download until it says it (F120). */
+	arriving: { torrentId: number; title: string; unit: string | null } | null;
 	/** Enten's own player is playing, not paused: the idle time of the lock waits. */
 	playing: boolean;
 	/** Episodes in a row that started by themselves, with nobody touching anything (F43). */
@@ -56,6 +58,7 @@ export const usePlayerStore = create<PlayerState>(() => ({
 	launch: null,
 	watching: null,
 	video: null,
+	arriving: null,
 	playing: false,
 	alone: 0,
 	sleep: null,
@@ -85,4 +88,18 @@ export function notePlayer(event: PlayerEvent): void {
 			asking: event.ask ? [...asking.filter((one) => one.fileId !== event.fileId), event] : asking,
 		};
 	});
+}
+
+/**
+ * The address of the Watch page for what plays.
+ *
+ * @example
+ * ```ts
+ * watchRoute({ torrentId: 4, index: 1 }); // "/Watch/Arriving/4/1"
+ * ```
+ */
+export function watchRoute(playing: Playing): string {
+	if ("fileId" in playing) return `/Watch/${String(playing.fileId)}`;
+	if ("path" in playing) return "/Watch";
+	return ["/Watch/Arriving", playing.torrentId, playing.index].filter((part) => part !== undefined).join("/");
 }
