@@ -3,6 +3,8 @@ import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
 import { fileKind, KIND_ICON, videoTags } from "@/utils/functions/fileKind.ts";
 import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { PlayIcon } from "@phosphor-icons/react";
+import RoundButton from "./RoundButton.tsx";
 import DitherProgress from "./DitherProgress.tsx";
 import { useId, type ReactNode } from "react";
 
@@ -22,6 +24,8 @@ type DownloadDetailFileProps = {
 	badge: SafetyBadge;
 	report: FileReport | undefined;
 	onToggle: (selected: boolean) => void;
+	/** `null`: it cannot be watched yet, or from somewhere else. */
+	onWatch: (() => void) | null;
 };
 
 /** What the file is in a few words: `Video · 1080p · HEVC`. */
@@ -48,12 +52,12 @@ function FileFacts({ file, release, badge }: Pick<DownloadDetailFileProps, "file
  *
  * @example
  * ```tsx
- * <DownloadDetailFile moving file={file} release={torrent.name} badge="clean" report={fileReport} doneBytes={0} locked={false} onToggle={pick} />
+ * <DownloadDetailFile moving file={file} release={torrent.name} badge="clean" report={fileReport} doneBytes={0} locked={false} onToggle={pick} onWatch={null} />
  * ```
  */
 export default function DownloadDetailFile(props: DownloadDetailFileProps): ReactNode {
 	// Props
-	const { file, release, locked, badge, report, moving, doneBytes, onToggle } = props;
+	const { file, release, locked, badge, report, moving, doneBytes, onToggle, onWatch } = props;
 
 	// Hooks
 	const t = useT();
@@ -91,6 +95,11 @@ export default function DownloadDetailFile(props: DownloadDetailFileProps): Reac
 				<p className="font-medium">{formatSizeBytes(file.sizeBytes)}</p>
 				{file.selected && fraction !== null && <p className="text-muted-foreground">{Math.floor(fraction * 100)}%</p>}
 			</div>
+			{onWatch && (
+				<div className="relative z-10 shrink-0">
+					<RoundButton icon={PlayIcon} busy={false} onClick={onWatch} name={file.path.slice(cut)} label={t("downloads.menu.watch")} />
+				</div>
+			)}
 		</li>
 	);
 }

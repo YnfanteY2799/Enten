@@ -1,7 +1,9 @@
+import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
 import DownloadDetailFile from "./DownloadDetailFile.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { fileBadge, isHeld, liveState, progressOf } from "../utils/index.ts";
 import { formatSizeBytes } from "@/utils/functions/helpers.ts";
+import useCanWatch from "../utils/useCanWatch.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 import type { MetaFile, Torrent, TorrentStats } from "@/api/Torrents/index.ts";
@@ -15,6 +17,7 @@ type DetailFilesProps = {
 	busy: boolean;
 	/** File indexes to download from now on. */
 	onSelect: (indexes: Array<number>) => void;
+	onWatch: (index: number) => void;
 };
 
 /** Bytes of one file that are here, or `null` when only the engine could say and it is not running. */
@@ -33,12 +36,13 @@ function doneBytes(file: MetaFile, torrent: Torrent, stats: TorrentStats | undef
  *
  * @example
  * ```tsx
- * <DetailFiles torrent={torrent} stats={stats} report={report} busy={false} onSelect={setFiles} />
+ * <DetailFiles torrent={torrent} stats={stats} report={report} busy={false} onSelect={setFiles} onWatch={watch} />
  * ```
  */
-export default function DetailFiles({ torrent, stats, report, busy, onSelect }: DetailFilesProps): ReactNode {
+export default function DetailFiles({ torrent, stats, report, busy, onSelect, onWatch }: DetailFilesProps): ReactNode {
 	// Hooks
 	const t = useT();
+	const canWatch = useCanWatch();
 
 	// Constants
 	const { files } = torrent;
@@ -46,7 +50,9 @@ export default function DetailFiles({ torrent, stats, report, busy, onSelect }: 
 	const isBlocked = (file: MetaFile): boolean => report?.files.find((row) => row.index === file.index)?.decision === "block";
 	const allowed = files.filter((file) => !isBlocked(file));
 	const main = files.reduce<MetaFile | undefined>((best, file) => (best && best.sizeBytes >= file.sizeBytes ? best : file), undefined);
-	const settled = progressOf(torrent, stats).fraction >= 1 || torrent.completedAt !== null || isHeld(torrent, liveState(torrent, stats));
+	const state = liveState(torrent, stats);
+	const videos = files.filter((file) => canWatch(torrent, state, file)).length;
+	const settled = progressOf(torrent, stats).fraction >= 1 || torrent.completedAt !== null || isHeld(torrent, state);
 
 	return (
 		<div className="flex flex-col gap-3">
@@ -68,24 +74,28 @@ export default function DetailFiles({ torrent, stats, report, busy, onSelect }: 
 					</Button>
 				)}
 			</div>
-			<ul className="m-0 list-none divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/70 bg-card/60 p-0">
-				{files.map((file) => {
-					const fileReport = report?.files.find((row) => row.index === file.index);
-					return (
-						<DownloadDetailFile
-							key={file.index}
-							file={file}
-							report={fileReport}
-							release={file === main ? torrent.name : ""}
-							badge={fileBadge(fileReport, report !== null)}
-							doneBytes={doneBytes(file, torrent, stats)}
-							moving={stats?.state === "downloading"}
-							locked={busy || settled || isBlocked(file) || (file.selected && selected.length === 1)}
-							onToggle={(on): void => onSelect(files.filter((row) => (row.index === file.index ? on : row.selected)).map((row) => row.index))}
-						/>
-					);
-				})}
-			</ul>
+			<Tooltip.Provider delay={300} side="top" sideOffset={8} preset="snappy">
+				<ul className="m-0 list-none divide-y divide-border/60 overflow-hidden rounded-2xl border border-border/70 bg-card/60 p-0">
+					{files.map((file) => {
+						const fileReport = report?.files.find((row) => row.index === file.index);
+						return (
+							<DownloadDetailFile
+								key={file.index}
+								file={file}
+								report={fileReport}
+								release={file === main ? torrent.name : ""}
+								badge={fileBadge(fileReport, report !== null)}
+								doneBytes={doneBytes(file, torrent, stats)}
+								moving={stats?.state === "downloading"}
+								locked={busy || settled || isBlocked(file) || (file.selected && selected.length === 1)}
+								// With one video the button under the list does the same.
+								onWatch={videos > 1 && canWatch(torrent, state, file) ? (): void => onWatch(file.index) : null}
+								onToggle={(on): void => onSelect(files.filter((row) => (row.index === file.index ? on : row.selected)).map((row) => row.index))}
+							/>
+						);
+					})}
+				</ul>
+			</Tooltip.Provider>
 			<p className="px-1 text-[12.5px] text-muted-foreground">{t("downloads.files.note")}</p>
 		</div>
 	);

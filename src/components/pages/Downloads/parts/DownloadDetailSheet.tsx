@@ -17,6 +17,7 @@ import DetailFiles from "./DetailFiles.tsx";
 import DetailPeers from "./DetailPeers.tsx";
 import DetailEmpty from "./DetailEmpty.tsx";
 import { useState, type ReactNode } from "react";
+import useCanWatch from "../utils/useCanWatch.ts";
 import SeriesTile from "./SeriesTile.tsx";
 import RowChips from "./RowChips.tsx";
 
@@ -151,6 +152,7 @@ export default function DownloadDetailSheet(props: DownloadDetailSheetProps): Re
 	// Hooks
 	const { t } = useIntl();
 	const details = useTorrentDetails(torrent?.id ?? null);
+	const canWatch = useCanWatch();
 
 	// Constants
 	const open = torrent !== null;
@@ -164,7 +166,16 @@ export default function DownloadDetailSheet(props: DownloadDetailSheetProps): Re
 	function renderTab(row: Torrent): ReactNode {
 		switch (tab) {
 			case "files":
-				return <DetailFiles torrent={row} stats={stats} report={report} busy={busy} onSelect={(indexes): void => onFiles(row.id, indexes)} />;
+				return (
+					<DetailFiles
+						busy={busy}
+						stats={stats}
+						torrent={row}
+						report={report}
+						onSelect={(indexes): void => onFiles(row.id, indexes)}
+						onWatch={(index): void => commands.watch(row.id, index)}
+					/>
+				);
 			case "options":
 				return <DetailOptions options={row.options} busy={busy} onChange={(options): void => onOptions(row.id, options)} />;
 			case "pieces":
@@ -233,6 +244,12 @@ export default function DownloadDetailSheet(props: DownloadDetailSheetProps): Re
 									<Button type="button" variant="outline" className={BUTTON} onClick={(): void => commands.openFolder(torrent.id)}>
 										<FolderOpenIcon weight="fill" />
 										{t("downloads.menu.folder")}
+									</Button>
+								)}
+								{canWatch(torrent, state) && (
+									<Button type="button" variant="outline" className={BUTTON} onClick={(): void => commands.watch(torrent.id)}>
+										<PlayIcon weight="fill" />
+										{t("downloads.menu.watch")}
 									</Button>
 								)}
 								{canPause(state) && (
