@@ -180,6 +180,15 @@ impl Prober {
         looked
     }
 
+    /// How long a file is. `None`: it does not open, or nobody knows.
+    pub async fn length(&mut self, path: &Path) -> Option<f64> {
+        let opened = self.open(path).await;
+        let length = self.mpv.number("duration");
+        self.shut();
+        opened.ok()?;
+        length.filter(|length| *length > 0.0)
+    }
+
     /// Opens a video to take pictures of this width out of it, and says how long it is.
     pub async fn open_for_frames(&mut self, path: &Path, wide: u32) -> Result<f64, String> {
         self.open(path).await?;
