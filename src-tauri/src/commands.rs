@@ -2062,6 +2062,32 @@ pub async fn skip_mark_clear(
     watching.clear_mark(&db, unit_id, r#type).await
 }
 
+#[tauri::command]
+pub async fn skip_mark_answer(
+    db: State<'_, Db>,
+    watching: State<'_, Watching>,
+    lock: State<'_, LockService>,
+    unit_id: i64,
+    r#type: watch::MarkType,
+    yes: Option<bool>,
+) -> Result<Vec<watch::SkipMark>, IpcError> {
+    lock.require_unlocked()?;
+    watching.answer_mark(&db, unit_id, r#type, yes).await
+}
+
+/// F42: looks for the opening and the ending of what plays.
+#[tauri::command]
+pub async fn skip_marks_find(
+    app: AppHandle,
+    db: State<'_, Db>,
+    watching: State<'_, Watching>,
+    lock: State<'_, LockService>,
+    private: bool,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    watching.find_marks(&app, &db, private).await
+}
+
 /// F124 *Open with*: the player for one series.
 #[tauri::command]
 pub async fn series_set_player(

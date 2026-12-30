@@ -261,6 +261,8 @@ pub fn run() {
             commands::player_anime4k,
             commands::skip_mark_set,
             commands::skip_mark_clear,
+            commands::skip_mark_answer,
+            commands::skip_marks_find,
             commands::series_set_player,
             commands::units_mark_upto,
             commands::units_set_done,
