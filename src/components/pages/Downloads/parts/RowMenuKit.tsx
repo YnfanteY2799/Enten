@@ -1,4 +1,4 @@
-import { DotsThreeIcon, type Icon } from "@phosphor-icons/react";
+import { CaretRightIcon, DotsThreeIcon, type Icon } from "@phosphor-icons/react";
 import { ContextMenu } from "@base-ui/react/context-menu";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
@@ -32,6 +32,31 @@ export function MenuItem({
 			<Glyph aria-hidden className="size-4 shrink-0 opacity-75" />
 			{children}
 		</Menu.Item>
+	);
+}
+
+/**
+ * Commands of one kind behind one line, so a long menu stays short. Opens on the pointer, and with the right arrow.
+ *
+ * @example
+ * ```tsx
+ * <SubMenu icon={FolderIcon} label={t("series.more.files")}>{items}</SubMenu>
+ * ```
+ */
+export function SubMenu({ icon: Glyph, label, children }: { icon: Icon; label: string; children: ReactNode }): ReactNode {
+	return (
+		<Menu.SubmenuRoot>
+			<Menu.SubmenuTrigger className={cn(MENU_ITEM, "data-popup-open:bg-foreground/7")}>
+				<Glyph aria-hidden className="size-4 shrink-0 opacity-75" />
+				{label}
+				<CaretRightIcon aria-hidden weight="bold" className="ml-auto size-3 opacity-60" />
+			</Menu.SubmenuTrigger>
+			<Menu.Portal>
+				<Menu.Positioner sideOffset={2} alignOffset={-6} collisionPadding={8} className="z-50 outline-none">
+					<Menu.Popup className={MENU_POPUP}>{children}</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.SubmenuRoot>
 	);
 }
 

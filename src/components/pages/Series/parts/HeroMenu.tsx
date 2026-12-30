@@ -13,9 +13,11 @@ import {
 	FolderSimpleIcon,
 	MagnifyingGlassIcon,
 	PencilSimpleIcon,
+	PlayIcon,
 	TextAaIcon,
+	WrenchIcon,
 } from "@phosphor-icons/react";
-import { MENU_ITEM, MENU_POPUP, MenuItem, MenuRule } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
+import { MENU_ITEM, MENU_POPUP, MenuItem, MenuRule, SubMenu } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
 import { playerDetectOptions, seriesSetPlayer } from "@/api/Player/index.ts";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
@@ -44,7 +46,8 @@ import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 import type { ReactNode } from "react";
 
 /**
- * *More*: *Edit*, its folder, *Tidy names* and *Move to…* (D-88, with two folders or more), a search of your own, its AniList page, the player this series opens in (F124), and *These files are another series*.
+ * *More*: *Edit*, watching it again and when it was watched; then by kind what is done with its *Files*, what is wrong with the entry itself, and
+ * the player this series opens in (F124); then a search of your own and its AniList page.
  *
  * @example
  * ```tsx
@@ -118,44 +121,58 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 									</MenuItem>
 								</>
 							)}
-							{file && (
-								<MenuItem icon={FolderOpenIcon} onClick={(): void => void revealFiles(file.path, t("series.file.gone"))}>
-									{t("series.more.folder")}
-								</MenuItem>
+							{(page.item ?? file) && <MenuRule />}
+							{(file ?? page.item) && (
+								<SubMenu icon={FolderSimpleIcon} label={t("series.more.files")}>
+									{file && (
+										<MenuItem icon={FolderOpenIcon} onClick={(): void => void revealFiles(file.path, t("series.file.gone"))}>
+											{t("series.more.folder")}
+										</MenuItem>
+									)}
+									{file && series.seriesId && (
+										<MenuItem icon={TextAaIcon} onClick={(): void => setTidying(true)}>
+											{t("library.tidy.title")}
+										</MenuItem>
+									)}
+									{file && page.item && folders.length > 1 && (
+										<MenuItem icon={FolderSimpleIcon} onClick={(): void => setMoving(true)}>
+											{t("library.move.action")}
+										</MenuItem>
+									)}
+									{page.item && (
+										<MenuItem icon={BroomIcon} onClick={(): void => setCleaning(true)}>
+											{t("library.cleanup.action")}
+										</MenuItem>
+									)}
+								</SubMenu>
 							)}
-							{file && series.seriesId && (
-								<MenuItem icon={TextAaIcon} onClick={(): void => setTidying(true)}>
-									{t("library.tidy.title")}
-								</MenuItem>
-							)}
-							{file && page.item && folders.length > 1 && (
-								<MenuItem icon={FolderSimpleIcon} onClick={(): void => setMoving(true)}>
-									{t("library.move.action")}
-								</MenuItem>
-							)}
-							{page.item && (
-								<MenuItem icon={BroomIcon} onClick={(): void => setCleaning(true)}>
-									{t("library.cleanup.action")}
-								</MenuItem>
-							)}
-							<MenuItem icon={MagnifyingGlassIcon} onClick={(): void => void navigate(`/Search?q=${encodeURIComponent(titleRomaji ?? title)}`)}>
-								{t("series.more.search")}
-							</MenuItem>
-							{anilistId > 0 && (
-								<MenuItem
-									icon={ArrowSquareOutIcon}
-									onClick={(): void => void openUrl(`https://anilist.co/${mode}/${String(anilistId)}`).catch(() => undefined)}
-								>
-									{t("series.more.anilist")}
-								</MenuItem>
+							{((page.item && !inside) || file) && (
+								<SubMenu icon={WrenchIcon} label={t("series.more.entry")}>
+									{page.item && !inside && (
+										<MenuItem icon={IntersectIcon} onClick={(): void => setParting("join")}>
+											{t("series.part.join.action")}
+										</MenuItem>
+									)}
+									{file && !inside && units.length > 1 && (
+										<MenuItem icon={ScissorsIcon} onClick={(): void => setParting("split")}>
+											{t("series.part.split.action")}
+										</MenuItem>
+									)}
+									{page.item && !inside && (
+										<MenuItem icon={ListPlusIcon} onClick={(): void => page.place("series")}>
+											{t("series.place.series.action")}
+										</MenuItem>
+									)}
+									{file && (
+										<MenuItem icon={ArrowsLeftRightIcon} onClick={onWrongSeries}>
+											{t("series.more.wrong")}
+										</MenuItem>
+									)}
+								</SubMenu>
 							)}
 							{usual !== "none" && (others.length > 0 || player !== null) && (
-								<>
-									<MenuRule />
+								<SubMenu icon={PlayIcon} label={t("series.more.openWith")}>
 									<Menu.RadioGroup aria-label={t("series.openWith")} value={player ?? USUAL} onValueChange={openWith}>
-										<p aria-hidden className="px-2.5 pt-1 pb-0.5 text-[12px] font-semibold text-muted-foreground">
-											{t("series.openWith")}
-										</p>
 										{[USUAL, ...others.map(({ kind }) => kind)].map((choice) => (
 											<Menu.RadioItem key={choice} value={choice} closeOnClick className={MENU_ITEM}>
 												<span className="grid size-4 shrink-0 place-items-center">
@@ -169,27 +186,18 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 											</Menu.RadioItem>
 										))}
 									</Menu.RadioGroup>
-								</>
+								</SubMenu>
 							)}
-							{(file ?? page.item) && !inside && <MenuRule />}
-							{page.item && !inside && (
-								<MenuItem icon={IntersectIcon} onClick={(): void => setParting("join")}>
-									{t("series.part.join.action")}
-								</MenuItem>
-							)}
-							{page.item && !inside && (
-								<MenuItem icon={ListPlusIcon} onClick={(): void => page.place("series")}>
-									{t("series.place.series.action")}
-								</MenuItem>
-							)}
-							{file && !inside && units.length > 1 && (
-								<MenuItem icon={ScissorsIcon} onClick={(): void => setParting("split")}>
-									{t("series.part.split.action")}
-								</MenuItem>
-							)}
-							{file && (
-								<MenuItem icon={ArrowsLeftRightIcon} onClick={onWrongSeries}>
-									{t("series.more.wrong")}
+							{(page.item ?? file) && <MenuRule />}
+							<MenuItem icon={MagnifyingGlassIcon} onClick={(): void => void navigate(`/Search?q=${encodeURIComponent(titleRomaji ?? title)}`)}>
+								{t("series.more.search")}
+							</MenuItem>
+							{anilistId > 0 && (
+								<MenuItem
+									icon={ArrowSquareOutIcon}
+									onClick={(): void => void openUrl(`https://anilist.co/${mode}/${String(anilistId)}`).catch(() => undefined)}
+								>
+									{t("series.more.anilist")}
 								</MenuItem>
 							)}
 						</Menu.Popup>
