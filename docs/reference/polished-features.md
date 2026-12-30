@@ -725,6 +725,7 @@ Approved by Yassett from t95u to t100u; ordered by `ROADMAP-PHASES.md` §7 (D-63
 
 #### F120 · Watch or read while downloading · v1.x · 18 (player) + 10 (reader) · M
 - **What:** librqbit streaming (`api_stream`, Range + seek), first and last pieces first, the file in order; magic bytes and archive contents checked before the first frame or page; MKV, faststart MP4, image folders and most CBZ first, CBR / PDF / non-faststart MP4 partly.
+- **Built (29 Dec 2026): the video half**, for Windows (D-97, `player.md` §3). Without a web address: libmpv asks Enten for the bytes. Reading goes with M10.
 - **Mode:** both. **Phase:** Phase 2. **Extends:** F37, F8, F82. **Asked:** t95u §1 (moved out of Later).
 - **Proposed keys:** `player.streamWhileDownloading` (default true), `reader.readWhileDownloading` (default true). **Needs:** F121 checks 1–2 before the first frame / page; piece priority via librqbit's stream API; the MVP external player gets a localhost URL only when the user enables it. **Risk:** CBR / PDF / non-faststart MP4 need the whole file.
 
@@ -927,6 +928,7 @@ Asked t102u–t108u, approved pt108u. Screen contract: **`rc19-screens.md`**; pr
 
 #### F166 · Downloads: ready-at, watchable, grouping, auto-priority · MVP · Phase 1 (M07; *watchable now* with F120) · S
 - **What:** Ready to watch at <time>, watchable now (enough pieces + checks passed), group by series, boost what's next.
+- **Built:** all of it; *watchable now* came with F120 (D-97).
 - **Mode:** per mode. **Phase:** Phase 1. **Extends:** F3, F82. **Asked:** t107u.
 
 #### F167 · Library quick edit, badge, aired sort · MVP · Phase 1 (M08) · S

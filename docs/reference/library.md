@@ -1232,7 +1232,7 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
 
 | What | Waits for |
 |---|---|
-| *Watchable now* (F166), streaming (F120) | M18 / M10, after the first-piece checks (F121) |
+| Reading while it downloads (F120) | M10. *Watchable now* (F166) and watching while it downloads are built (`player.md` §3) |
 | Reader | M10 |
 | Follow, rules, people's alerts | M09 |
 | Tracker status, favourites sync | M11 |
