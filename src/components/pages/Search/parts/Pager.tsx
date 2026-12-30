@@ -3,7 +3,8 @@ import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { m, useReducedMotion } from "motion/react";
-import { useId, type ReactNode } from "react";
+
+import type { ReactNode } from "react";
 
 /** Page numbers around the current one, with gaps: 1 … 4 5 6 … 12. Zero-based in, one-based out. */
 function pageNumbers(page: number, pages: number): Array<number | "gap"> {
@@ -16,6 +17,11 @@ function pageNumbers(page: number, pages: number): Array<number | "gap"> {
 		out.push(n);
 	}
 	return out;
+}
+
+/** How far the pill is from the first number, in rem: a number is 2 wide, a gap 1.25, and 0.25 lies between them. */
+function pillAt(numbers: ReadonlyArray<number | "gap">, page: number): number {
+	return numbers.slice(0, numbers.indexOf(page + 1)).reduce<number>((sum, n) => sum + (n === "gap" ? 1.5 : 2.25), 0);
 }
 
 type PagerProps = {
@@ -33,7 +39,7 @@ type PagerProps = {
 
 /**
  * A group's count and its page buttons (RC-11): "21–40 of 63" on the left, ‹ 1 2 3 › on the right, one pill gliding to the page turned
- * to. With one page it is the count alone, so a group still says how many it holds.
+ * to. Trap: no `layoutId` for the pill. It goes by the window, so a list that gets shorter sent it flying. With one page it is the count alone, so a group still says how many it holds.
  *
  * @example
  * ```tsx
@@ -44,12 +50,12 @@ export default function Pager({ page, pages, total, size, label, onPage, extra }
 	// Hooks
 	const t = useT();
 	const { intl } = useIntl();
-	const pillId = useId();
 	const reduced = Boolean(useReducedMotion());
 
 	// Constants
 	// A landmark only when there is somewhere to go.
 	const Shell = pages > 1 ? "nav" : "div";
+	const numbers = pageNumbers(page, pages);
 	const from = page * size + 1;
 	const to = Math.min(total, from + size - 1);
 	const step =
@@ -83,34 +89,35 @@ export default function Pager({ page, pages, total, size, label, onPage, extra }
 					>
 						<CaretLeftIcon aria-hidden weight="bold" className="size-3.5" />
 					</button>
-					{pageNumbers(page, pages).map((n, index) =>
-						n === "gap" ? (
-							// biome-ignore lint/suspicious/noArrayIndexKey: a gap has no identity of its own.
-							<span key={`gap-${index}`} aria-hidden className="w-5 text-center text-muted-foreground">
-								…
-							</span>
-						) : (
-							<button
-								key={n}
-								type="button"
-								aria-current={n - 1 === page ? "page" : undefined}
-								aria-label={t("search.pager.page", { n })}
-								onClick={(): void => onPage(n - 1)}
-								className={cn("relative", step, n - 1 === page ? "font-semibold text-primary-foreground" : "text-foreground hover:bg-foreground/6")}
-							>
-								{/* One pill that glides to the page you turned to. */}
-								{n - 1 === page && (
-									<m.span
-										aria-hidden
-										layoutId={pillId}
-										transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 480, damping: 38 }}
-										className="absolute inset-0 rounded-full bg-primary"
-									/>
-								)}
-								<span className="relative">{n}</span>
-							</button>
-						),
-					)}
+					<div className="relative flex items-center gap-1">
+						{/* One pill that glides to the page you turned to. */}
+						<m.span
+							aria-hidden
+							initial={false}
+							animate={{ x: `${String(pillAt(numbers, page))}rem` }}
+							transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 480, damping: 38 }}
+							className="absolute top-0 left-0 size-8 rounded-full bg-primary"
+						/>
+						{numbers.map((n, index) =>
+							n === "gap" ? (
+								// biome-ignore lint/suspicious/noArrayIndexKey: a gap has no identity of its own.
+								<span key={`gap-${index}`} aria-hidden className="w-5 text-center text-muted-foreground">
+									…
+								</span>
+							) : (
+								<button
+									key={n}
+									type="button"
+									aria-current={n - 1 === page ? "page" : undefined}
+									aria-label={t("search.pager.page", { n })}
+									onClick={(): void => onPage(n - 1)}
+									className={cn("relative", step, n - 1 === page ? "font-semibold text-primary-foreground" : "text-foreground hover:bg-foreground/6")}
+								>
+									{n}
+								</button>
+							),
+						)}
+					</div>
 					<button
 						type="button"
 						aria-label={t("search.pager.next")}

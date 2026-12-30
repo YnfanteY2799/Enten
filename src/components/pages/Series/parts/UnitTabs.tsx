@@ -8,10 +8,12 @@ import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { ownedOf } from "../utils/owned.ts";
 import { useState, type ReactNode } from "react";
-import { useReducedMotion } from "motion/react";
+import { AnimatePresence, m, useReducedMotion, type Variants } from "motion/react";
+import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import EpisodeGrid from "./EpisodeGrid.tsx";
 import ChapterRows from "./ChapterRows.tsx";
+import SmoothHeight from "./SmoothHeight.tsx";
 import VolumeShelf from "./VolumeShelf.tsx";
 import ReleaseRow from "./ReleaseRow.tsx";
 import ExtraFiles from "./ExtraFiles.tsx";
@@ -26,6 +28,12 @@ type Tab = "units" | "volumes" | "specials" | "packs" | "extras";
 
 /** A page of the list. A long series has more than a thousand episodes. */
 const PAGE_SIZE = 24;
+/** The page that goes leaves to where it lies among the others, and the next one comes from the other side. */
+const TURN: Variants = {
+	from: (way: number) => ({ opacity: 0, x: way * 32 }),
+	here: { opacity: 1, x: 0, transition: { duration: 0.36, ease: MOTION_EASE_SMOOTH } },
+	gone: (way: number) => ({ opacity: 0, x: way * -32, transition: { duration: 0.18 } }),
+};
 
 /**
  * The episodes or chapters of the series, its volumes, its packs and its other files, one tab each. A tab with nothing in it is not shown.
@@ -48,6 +56,8 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 	// Someone who has not begun looks for the first one.
 	const [newest, setNewest] = useState<boolean>(page.done > 0);
 	const [turned, setTurned] = useState<number | null>(null);
+	/** Which way the last page went: 1 on, -1 back, 0 when something else changed. */
+	const [way, setWay] = useState<number>(0);
 
 	// Constants
 	const list = newest ? [...units].reverse() : units;
@@ -60,6 +70,7 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 		) / PAGE_SIZE,
 	);
 	const at = Math.min(turned ?? home, pages - 1);
+	const slide = reduced ? 0 : way;
 	const shown = list.slice(at * PAGE_SIZE, (at + 1) * PAGE_SIZE);
 	const packs = seriesReleases.filter(isPack).sort(byBest);
 	const owned = ownedOf(
@@ -80,16 +91,25 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 	// Functions
 	function renderUnits(shownUnits: ReadonlyArray<Unit>, label: string): ReactNode {
 		if (counted === "volume" && shownUnits[0]?.kind === "volume") return <VolumeShelf page={page} units={units} onShare={onShare} />;
-		return mode === "anime" ? (
-			<EpisodeGrid page={page} units={shownUnits} label={label} onShare={onShare} />
-		) : (
-			<ChapterRows page={page} units={shownUnits} label={label} onShare={onShare} />
+		const View = mode === "anime" ? EpisodeGrid : ChapterRows;
+		const token = `${String(newest)}-${String(shownUnits[0]?.id ?? 0)}`;
+		return (
+			<SmoothHeight token={token}>
+				<AnimatePresence mode="popLayout" custom={slide}>
+					<m.div key={token} custom={slide} variants={TURN} initial="from" animate="here" exit="gone">
+						<View page={page} units={shownUnits} label={label} onShare={onShare} />
+					</m.div>
+				</AnimatePresence>
+			</SmoothHeight>
 		);
 	}
 
 	function turn(next: number): void {
+		setWay(Math.sign(next - at));
 		setTurned(next);
-		document.getElementById("series-units")?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
+		// In sight already: then nothing has to move under the pointer.
+		const top = document.getElementById("series-units");
+		if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
 	}
 
 	return (
@@ -115,6 +135,7 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 							onClick={(): void => {
 								setNewest((prev) => !prev);
 								setTurned(0);
+								setWay(0);
 							}}
 							className={cn(
 								FOCUS_RING,

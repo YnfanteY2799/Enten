@@ -200,6 +200,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - ***Detailed info*** is one card for what was *On disk* and the list of facts: size and files, how many of those that are out, quality, group, folder and *Get missing*; studio or author, season, status, dates, next one, format, length, genres and other names; when you added, started and finished it and last watched it. A row without an answer is left out.
 - **Episode cards** have a round check, *Play* or *Get* and *More* on the card. One that is not here is printed in dots, and fills in as it comes down. The next one says so.
 - ***Synopsis*** is a section of its own, as wide as the page.
+- **Turning a page** glides to the height of the next one, and the page goes to the side it lies on. The window only scrolls when the top of the list is out of sight.
 
 **After the second round (D-90), built 27 Dec 2026:**
 
