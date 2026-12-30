@@ -64,6 +64,10 @@ fn the_page_and_rust_use_the_same_words() {
         read(r#"{"do":"finish"}"#),
         Ok(PlayerAction::Finish)
     ));
+    assert!(matches!(
+        read(r#"{"do":"picture","picture":{"fill":true,"zoom":120,"shape":"2.35:1","lines":"off"}}"#),
+        Ok(PlayerAction::Picture { picture }) if picture.fill && picture.zoom == 120.0
+    ));
     // No way to give mpv a command of its own.
     assert!(read(r#"{"do":"command","words":["run","calc"]}"#).is_err());
 
@@ -86,6 +90,7 @@ fn the_page_and_rust_use_the_same_words() {
         marks: vec![],
         chapters: vec![],
         anime4k: Preset::Off,
+        picture: Shown::default(),
         video: None,
         sound: Sound {
             device: String::new(),
@@ -95,6 +100,7 @@ fn the_page_and_rust_use_the_same_words() {
         arriving: None,
     };
     let sent = serde_json::to_value(state).unwrap();
+    assert_eq!(sent["picture"]["shape"], "file");
     for key in ["fileId", "positionS", "durationS", "loop", "sound"] {
         assert!(sent.get(key).is_some(), "{key}");
     }

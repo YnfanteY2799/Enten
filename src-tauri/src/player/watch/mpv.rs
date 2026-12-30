@@ -243,7 +243,7 @@ pub(super) struct Mpv {
 }
 
 /// What the page is told about when it changes.
-const WATCHED: [&str; 20] = [
+const WATCHED: [&str; 21] = [
     "pause",
     "volume",
     "mute",
@@ -264,6 +264,7 @@ const WATCHED: [&str; 20] = [
     "audio-params",
     "hwdec-current",
     "paused-for-cache",
+    "deinterlace-active",
 ];
 
 fn text(value: &str) -> Result<CString, IpcError> {

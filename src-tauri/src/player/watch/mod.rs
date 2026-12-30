@@ -16,6 +16,7 @@ mod kinds;
 mod marks;
 mod mpv;
 mod opened;
+mod picture;
 mod pip;
 pub(crate) mod probe;
 mod sound;
@@ -46,6 +47,7 @@ pub use self::kinds::{KINDS as VIDEO_KINDS, is_video_name};
 pub use self::marks::{Chapter, MarkType, SkipMark};
 use self::mpv::{Mpv, Signal};
 use self::opened::{Habit, Picks};
+pub use self::picture::Picture;
 pub use self::sound::Dialogue;
 pub use self::style::Style;
 use self::surface::Surface;
@@ -110,6 +112,7 @@ pub struct WatchState {
     pub marks: Vec<SkipMark>,
     pub chapters: Vec<Chapter>,
     pub anime4k: Preset,
+    pub picture: Shown,
     pub video: Option<Video>,
     pub sound: Sound,
     /// It is still being downloaded (F120).
@@ -131,6 +134,14 @@ pub struct Delays {
 pub struct Loop {
     pub from_s: Option<f64>,
     pub to_s: Option<f64>,
+}
+
+#[derive(Debug, Clone, Default, Serialize)]
+pub struct Shown {
+    #[serde(flatten)]
+    pub picture: Picture,
+    /// The stripes of a recording are being taken out.
+    pub cleaned: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -210,6 +221,10 @@ pub enum PlayerAction {
     /// How the subtitles look. The page keeps it in the settings.
     Style {
         style: Style,
+    },
+    /// All of it, also what stays the same. The series keeps it.
+    Picture {
+        picture: Picture,
     },
     Device {
         id: String,
@@ -293,6 +308,7 @@ struct Session {
     filed: watch::Sender<bool>,
     marks: Mutex<Vec<SkipMark>>,
     anime4k: Mutex<Upscale>,
+    picture: Mutex<Picture>,
     loud: Mutex<Loud>,
     rules: Rules,
     /// `true` once it should end.
@@ -705,7 +721,9 @@ impl Watching {
         if place.is_some() {
             surface.place(app, place).await;
         }
+        let picture = picks.picture.unwrap_or_default().sane();
         let mut options = options(&settings);
+        options.extend(picture.options());
         options.extend([
             ("wid", surface.number().to_string()),
             ("vo", "gpu-next".into()),
@@ -788,6 +806,7 @@ impl Watching {
                 applied: Preset::Off,
                 drops: Drops::new(Instant::now()),
             }),
+            picture: Mutex::new(picture),
             loud: Mutex::new(Loud {
                 percent: volume_of(&settings),
                 dialogue: look(&settings, "dialogue")
@@ -813,7 +832,9 @@ impl Watching {
             aim: Mutex::new((start > 0.0).then(|| Aim::at(start))),
         });
         if session.item.get().is_none() {
-            let added = opened::subtitles(db, &session.file()).await.unwrap_or_default();
+            let added = opened::subtitles(db, &session.file())
+                .await
+                .unwrap_or_default();
             session.bring_back(added).await;
         }
         let prefer = |path, default| languages(&settings, path, default);
@@ -1007,6 +1028,16 @@ impl Watching {
                 .options()
                 .iter()
                 .try_for_each(|(name, value)| mpv.set(name, value)),
+            PlayerAction::Picture { picture } => {
+                let picture = picture.sane();
+                picture
+                    .options()
+                    .iter()
+                    .try_for_each(|(name, value)| mpv.set(name, value))?;
+                *session.picture.lock() = picture;
+                session.changed.store(true, Ordering::Relaxed);
+                session.habit(Habit::Picture(picture)).await
+            }
             PlayerAction::Device { id } => {
                 mpv.set("audio-device", if id.is_empty() { "auto" } else { &id })
             }
@@ -1329,6 +1360,7 @@ impl Session {
             let loud = self.loud.lock();
             (loud.percent, loud.dialogue)
         };
+        let picture = *self.picture.lock();
         let size = number("video-params/w").zip(number("video-params/h"));
         WatchState {
             file_id: self.item.get().map(|item| item.file_id),
@@ -1356,6 +1388,10 @@ impl Session {
             marks: self.marks.lock().clone(),
             chapters: self.chapters(),
             anime4k: self.anime4k.lock().applied,
+            picture: Shown {
+                picture,
+                cleaned: mpv.is("deinterlace-active"),
+            },
             video: size.map(|(width, height)| Video {
                 width: width as i64,
                 height: height as i64,

@@ -7,6 +7,7 @@ use sqlx::sqlite::{SqliteArguments, SqliteRow};
 use sqlx::{AssertSqlSafe, Row, Sqlite};
 
 use super::added::Elsewhere;
+use super::picture::Picture;
 use super::tracks::{Pick, TrackKind};
 use crate::db::{Db, Priority, path_key};
 use crate::error::IpcError;
@@ -21,6 +22,7 @@ pub(super) struct Picks {
     pub speed: Option<f64>,
     pub audio_delay_ms: Option<i64>,
     pub sub_delay_ms: Option<i64>,
+    pub picture: Option<Picture>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -35,6 +37,7 @@ pub(super) enum Habit {
     Speed(f64),
     /// In milliseconds. More: later.
     Delay(TrackKind, i64),
+    Picture(Picture),
 }
 
 impl Habit {
@@ -43,6 +46,7 @@ impl Habit {
             Self::Speed(_) => "speed",
             Self::Delay(TrackKind::Audio, _) => "audio_delay_ms",
             Self::Delay(TrackKind::Subs, _) => "sub_delay_ms",
+            Self::Picture(_) => "picture",
         }
     }
 
@@ -51,13 +55,14 @@ impl Habit {
         match self {
             Self::Speed(rate) => query.bind(Some(rate).filter(|rate| (rate - 1.0).abs() > 0.001)),
             Self::Delay(_, ms) => query.bind(Some(ms).filter(|ms| *ms != 0)),
+            Self::Picture(picture) => query.bind(picture.kept()),
         }
     }
 }
 
 type Bound = Query<'static, Sqlite, SqliteArguments>;
 
-const PICKS: &str = "audio_track, sub_track, speed, audio_delay_ms, sub_delay_ms";
+const PICKS: &str = "audio_track, sub_track, speed, audio_delay_ms, sub_delay_ms, picture";
 
 fn picks(row: &SqliteRow) -> Result<Picks, sqlx::Error> {
     Ok(Picks {
@@ -66,6 +71,9 @@ fn picks(row: &SqliteRow) -> Result<Picks, sqlx::Error> {
         speed: row.try_get("speed")?,
         audio_delay_ms: row.try_get("audio_delay_ms")?,
         sub_delay_ms: row.try_get("sub_delay_ms")?,
+        picture: row
+            .try_get::<Option<String>, _>("picture")?
+            .and_then(|text| serde_json::from_str(&text).ok()),
     })
 }
 
@@ -382,6 +390,18 @@ mod tests {
             let left = open(&db, &film).await.unwrap().picks;
             assert_eq!((left.sub_delay_ms, left.audio_delay_ms), (kept, None));
             assert_eq!(of_series(&db, 1).await.unwrap().sub_delay_ms, kept);
+        }
+        let filled = Picture {
+            fill: true,
+            ..Picture::default()
+        };
+        for (picture, kept) in [(filled, Some(filled)), (Picture::default(), None)] {
+            habit(&db, &film, Habit::Picture(picture)).await.unwrap();
+            habit_of_series(&db, 1, Habit::Picture(picture))
+                .await
+                .unwrap();
+            assert_eq!(open(&db, &film).await.unwrap().picks.picture, kept);
+            assert_eq!(of_series(&db, 1).await.unwrap().picture, kept);
         }
     }
 
