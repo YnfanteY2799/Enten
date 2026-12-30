@@ -781,7 +781,7 @@ There's a strict Tauri capability allowlist (fs is scoped to the library roots +
 - [ ] **F36 Accessibility, finished** (rest of the work)
 
 **Polished 1.0: watching anime**
-- [ ] **F42 Skip intro and credits** (M): from the file's chapters, your own markers, or AniSkip if you allow it
+- [ ] **F42 Skip intro and credits** (M): from the file's chapters, your own markers, the same sound in another episode, or AniSkip if you allow it
 - [ ] **F43 Next-up** (M): next episode counts down and plays; the next episodes and chapters download before you need them
 - [ ] **F44 Subtitle tools** (M): size, font, timing, full styled subtitles, remembered languages per show
 - [ ] **F45 Screenshot, clip and GIF** (M)
