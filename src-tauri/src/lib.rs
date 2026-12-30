@@ -260,6 +260,8 @@ pub fn run() {
             commands::player_start,
             commands::player_state,
             commands::player_do,
+            commands::player_add_subtitles,
+            commands::player_drop_subtitles,
             commands::player_stop,
             commands::player_pip,
             commands::player_place,

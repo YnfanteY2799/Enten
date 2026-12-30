@@ -6,6 +6,7 @@ use sqlx::query::Query;
 use sqlx::sqlite::{SqliteArguments, SqliteRow};
 use sqlx::{AssertSqlSafe, Row, Sqlite};
 
+use super::added::Elsewhere;
 use super::tracks::{Pick, TrackKind};
 use crate::db::{Db, Priority, path_key};
 use crate::error::IpcError;
@@ -166,19 +167,61 @@ pub(super) async fn picked(
     Ok(())
 }
 
-/// Where it was left and how long it is. It is forgotten here: it is in the Library now, or gone.
-pub(super) async fn take(db: &Db, path: &Path) -> Result<Option<(f64, f64)>, IpcError> {
+/// The subtitles that were added to it and lie elsewhere (F44).
+pub(super) async fn subtitles(db: &Db, path: &Path) -> Result<Vec<Elsewhere>, IpcError> {
+    let query = "SELECT sub_files FROM opened_videos WHERE path_key = ?1";
+    let kept: Option<Option<String>> = sqlx::query_scalar(query)
+        .bind(key(path))
+        .fetch_optional(&db.reader)
+        .await?;
+    Ok(elsewhere(kept.flatten()))
+}
+
+pub(super) async fn set_subtitles(
+    db: &Db,
+    path: &Path,
+    subtitles: &[Elsewhere],
+) -> Result<(), IpcError> {
+    let kept = (!subtitles.is_empty())
+        .then(|| serde_json::to_string(subtitles).ok())
+        .flatten();
+    let query = sqlx::query("UPDATE opened_videos SET sub_files = ?2 WHERE path_key = ?1");
+    db.execute(Priority::User, query.bind(key(path)).bind(kept))
+        .await?;
+    Ok(())
+}
+
+fn elsewhere(text: Option<String>) -> Vec<Elsewhere> {
+    text.and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+/// What was known of a video that is in the Library now, or gone.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub(super) struct Taken {
+    pub position_s: f64,
+    pub duration_s: f64,
+    pub subtitles: Vec<Elsewhere>,
+}
+
+/// It is forgotten here.
+pub(super) async fn take(db: &Db, path: &Path) -> Result<Option<Taken>, IpcError> {
     let key = key(path);
-    let left: Option<(f64, Option<f64>)> =
-        sqlx::query_as("SELECT position_s, duration_s FROM opened_videos WHERE path_key = ?1")
-            .bind(key.clone())
-            .fetch_optional(&db.reader)
-            .await?;
+    let left: Option<(f64, Option<f64>, Option<String>)> = sqlx::query_as(
+        "SELECT position_s, duration_s, sub_files FROM opened_videos WHERE path_key = ?1",
+    )
+    .bind(key.clone())
+    .fetch_optional(&db.reader)
+    .await?;
     if left.is_some() {
         let query = sqlx::query("DELETE FROM opened_videos WHERE path_key = ?1").bind(key);
         db.execute(Priority::User, query).await?;
     }
-    Ok(left.map(|(position_s, duration_s)| (position_s, duration_s.unwrap_or(0.0))))
+    Ok(left.map(|(position_s, duration_s, subtitles)| Taken {
+        position_s,
+        duration_s: duration_s.unwrap_or(0.0),
+        subtitles: elsewhere(subtitles),
+    }))
 }
 
 pub(super) async fn forget(db: &Db) -> Result<(), IpcError> {
@@ -357,6 +400,26 @@ mod tests {
             delay_file(&db, 1, ms).await.unwrap();
             assert_eq!(delay_of_file(&db, 1).await.unwrap(), ms);
         }
+    }
+
+    #[tokio::test]
+    async fn subtitles_from_elsewhere_go_with_their_video() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::open(&dir.path().join("enten.db")).await.unwrap();
+        let film = dir.path().join("Film.mkv");
+        let subs = [Elsewhere {
+            path: r"D:\subs\ñ.srt".into(),
+            lang: Some("es".into()),
+        }];
+        // Nothing is kept of a video that was forgotten meanwhile.
+        set_subtitles(&db, &film, &subs).await.unwrap();
+        assert!(subtitles(&db, &film).await.unwrap().is_empty());
+        open(&db, &film).await.unwrap();
+        set_subtitles(&db, &film, &subs).await.unwrap();
+        assert_eq!(subtitles(&db, &film).await.unwrap(), subs);
+        let taken = take(&db, &film).await.unwrap().unwrap();
+        assert_eq!(taken.subtitles, subs);
+        assert_eq!(take(&db, &film).await.unwrap(), None);
     }
 
     #[tokio::test]

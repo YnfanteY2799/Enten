@@ -59,7 +59,7 @@ use std::path::{Path, PathBuf};
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
 
-pub use self::adding::{AddHow, AddLook, AddPick};
+pub use self::adding::{AddHow, AddLook, AddPick, Refused};
 pub use self::again::{SeriesHistory, history as series_history};
 pub use self::bridge::SeriesLink;
 pub use self::categories::{Category, CategoryChange};
@@ -106,6 +106,9 @@ pub use self::seen::{SeenFiles, space};
 pub use self::service::{Library, OldFolder, Range, ScanSummary, TidyList};
 pub use self::sorting::{LibraryFile, Matched, TidyFile, UnsortedFile};
 pub use self::subtitles::{AddedSubtitles, NewSubtitle};
+pub(crate) use self::subtitles::{
+    is_still as is_still_subtitle, look_at as look_at_subtitle, places_of,
+};
 pub use self::tidying::{TidyUndo, Untidied};
 pub use self::whole::{Whole, WholeFile, whole};
 use crate::db::{Db, Priority, json_ids, path_key};

@@ -11,7 +11,7 @@ use tokio::runtime::Handle;
 use tokio::sync::watch;
 
 use super::mpv::{Mpv, SOURCE, Source};
-use super::{EVENT, Session, check, flag, looks_right, opened, settings_of, word};
+use super::{EVENT, Session, added, check, flag, looks_right, opened, settings_of, word};
 use crate::db::Db;
 use crate::engine::arriving::{Arrival, Arrived, Cut, Feed, Found, Phase, filed_as};
 use crate::engine::{Torrent, TorrentEngine, TorrentState};
@@ -500,12 +500,16 @@ pub(super) async fn keep_places(
         let Some(path) = contained_path(root, &file.path) else {
             continue;
         };
-        let Some((position_s, duration_s)) = opened::take(db, &path).await? else {
+        let Some(taken) = opened::take(db, &path).await? else {
             continue;
         };
         let Some(id) = filed_as(db, torrent.id, file.index).await? else {
             continue;
         };
+        if let Some(app) = app {
+            added::take_along(app, db, id, taken.subtitles);
+        }
+        let (position_s, duration_s) = (taken.position_s, taken.duration_s);
         if duration_s <= 0.0 || position_s < 5.0 {
             continue;
         }

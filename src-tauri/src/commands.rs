@@ -1959,6 +1959,31 @@ pub async fn player_do(
     watching.act(action).await
 }
 
+/// Subtitles for what plays, from anywhere on this computer (F44).
+#[tauri::command]
+pub async fn player_add_subtitles(
+    app: AppHandle,
+    db: State<'_, Db>,
+    watching: State<'_, Watching>,
+    lock: State<'_, LockService>,
+    files: Vec<library::NewSubtitle>,
+) -> Result<watch::AddedHere, IpcError> {
+    lock.require_unlocked()?;
+    watching.add_subtitles(&app, &db, files).await
+}
+
+/// `paths`: from `player_add_subtitles`. No file is deleted.
+#[tauri::command]
+pub async fn player_drop_subtitles(
+    db: State<'_, Db>,
+    watching: State<'_, Watching>,
+    lock: State<'_, LockService>,
+    paths: Vec<String>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    watching.drop_subtitles(&db, paths).await
+}
+
 /// Allowed while locked: it only closes something.
 #[tauri::command]
 pub async fn player_stop(app: AppHandle, watching: State<'_, Watching>) -> Result<(), IpcError> {

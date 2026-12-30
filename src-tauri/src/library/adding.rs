@@ -376,7 +376,7 @@ fn wrong(path: &Path) -> Option<&'static str> {
 }
 
 /// Why a file is not what its name says, as for a download.
-fn mismatch(path: &Path) -> Option<&'static str> {
+pub(super) fn mismatch(path: &Path) -> Option<&'static str> {
     match check_file_type(path) {
         (ScanDecision::Pass, _) => None,
         (_, Some(reason)) if reason == "file_missing" => Some(match path.exists() {

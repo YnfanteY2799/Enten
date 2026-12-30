@@ -3,6 +3,7 @@
 //! One thing plays at a time. A file of the Library is followed by the same [`Sitting`] as VLC and mpv, so progress is
 //! kept the same way. Any other video only remembers where it was left.
 
+mod added;
 mod anime4k;
 mod aniskip;
 mod arriving;
@@ -36,6 +37,7 @@ use tauri::{AppHandle, Emitter, Listener, Manager, WebviewWindow};
 use tokio::sync::mpsc::UnboundedReceiver;
 use tokio::sync::watch;
 
+pub use self::added::AddedHere;
 pub use self::anime4k::{Applied, Preset};
 use self::anime4k::{Drops, Facts};
 use self::arriving::{Coming, Running};
@@ -810,6 +812,10 @@ impl Watching {
             series_delay,
             aim: Mutex::new((start > 0.0).then(|| Aim::at(start))),
         });
+        if session.item.get().is_none() {
+            let added = opened::subtitles(db, &session.file()).await.unwrap_or_default();
+            session.bring_back(added).await;
+        }
         let prefer = |path, default| languages(&settings, path, default);
         session.pick_tracks(
             picks.audio.as_ref(),

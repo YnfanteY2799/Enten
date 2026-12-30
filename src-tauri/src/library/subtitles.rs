@@ -6,12 +6,12 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use tokio::sync::Mutex;
 
-use super::adding::Refused;
 use super::adding::bring::check;
+use super::adding::{Refused, mismatch};
 use super::filing::{Settled, admit, blocking, copy_checked, free_path};
 use super::layout::{base_of, ext_of, is_main, is_subtitle, strip_ext};
 use super::moving::{Halt, same_bytes, subtitles_of, why};
-use crate::db::{Db, path_key};
+use crate::db::{Db, json_ids, path_key};
 use crate::error::IpcError;
 use crate::settings::{Mode, Safety};
 
@@ -97,6 +97,52 @@ pub(super) async fn add(
         }
     }
     Ok(out)
+}
+
+/// What keeps one out that stays where it is and is only shown (F44). `None`: nothing.
+pub(crate) async fn look_at(
+    db: &Db,
+    safety: &Safety,
+    path: &str,
+    lang: Option<&str>,
+) -> Result<Option<String>, IpcError> {
+    if !Path::new(path).is_absolute() || !lang.is_none_or(is_language) {
+        return Err(IpcError::new("invalid_args", "that is no subtitle"));
+    }
+    if !is_subtitle(path) {
+        return Ok(Some("not_subtitle".into()));
+    }
+    let source = PathBuf::from(path);
+    for piece in blocking(move || Ok(pieces_of(&source))).await? {
+        let one = std::iter::once(&piece);
+        match check(db, safety, &piece, one, std::future::pending()).await {
+            Ok(()) => {}
+            Err(Halt::Stays(reason) | Halt::Ends(reason)) => return Ok(Some(reason)),
+            Err(Halt::Stopped) => return Ok(Some("file_missing".into())),
+        }
+    }
+    Ok(None)
+}
+
+/// It is there, and is what its name says.
+pub(crate) async fn is_still(path: &Path) -> bool {
+    let path = path.to_path_buf();
+    let looked = blocking(move || {
+        let is_named = is_subtitle(&path.to_string_lossy());
+        Ok(is_named && pieces_of(&path).iter().all(|one| mismatch(one).is_none()))
+    });
+    looked.await.unwrap_or(false)
+}
+
+/// Where files of the library are, in the order of `ids`.
+pub(crate) async fn places_of(db: &Db, ids: &[i64]) -> Result<Vec<PathBuf>, IpcError> {
+    let paths: Vec<String> = sqlx::query_scalar(
+        "SELECT files.path FROM json_each(?1) AS asked JOIN files ON files.id = asked.value ORDER BY asked.key",
+    )
+    .bind(json_ids(ids))
+    .fetch_all(&db.reader)
+    .await?;
+    Ok(paths.into_iter().map(PathBuf::from).collect())
 }
 
 /// Letters, as in a language tag. mpv takes nothing else between two dots for one.
