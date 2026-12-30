@@ -60,11 +60,12 @@ export default function useAutoPlay({ state, position, act }: Live, next: NextUp
 	const { value: prefs } = useSettingsSlice("player.autoplay");
 	const { value: skip } = useSettingsSlice("player.skip");
 	const alone = usePlayerStore((store) => store.alone);
+	const sleeps = usePlayerStore((store) => store.sleep === "episode");
 
 	// Constants
 	const { durationS = null, marks = [], paused = true, speed = 1, ended = false } = state ?? {};
 	const ending = durationS !== null && skip.mode !== "off" && skip.types.includes("ed") ? lastPart(marks, durationS) : null;
-	const itself = prefs.enabled && missing === null;
+	const itself = prefs.enabled && missing === null && !sleeps;
 	const takesEnding = itself && next !== null && ending !== null;
 	const asks = prefs.stillWatchingAfter > 0 && alone + 1 >= prefs.stillWatchingAfter;
 	const counts = itself && next !== null && (ended || place === "near") && !stays && !asks;

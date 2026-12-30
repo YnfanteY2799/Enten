@@ -12,6 +12,7 @@ import NextCard from "@/components/pages/Watch/parts/NextCard.tsx";
 import useLive from "@/components/pages/Watch/utils/useLive.ts";
 import useNext from "@/components/pages/Watch/utils/useNext.ts";
 import useSkip from "@/components/pages/Watch/utils/useSkip.ts";
+import useSleep from "@/components/pages/Watch/utils/useSleep.ts";
 import { seriesDetailOptions } from "@/api/Library/index.ts";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -79,6 +80,7 @@ export default function MiniVideo({ playing, onMove }: MiniVideoProps): ReactNod
 	// Dependant Hooks
 	const { card, takesEnding, play, cancel, present } = useAutoPlay(live, next, gapBefore(units, fileId, next), open);
 	useSkip(live, takesEnding);
+	useSleep(live);
 	useMediaSession(
 		state && !locked ? { title: series, subtitle: label ?? undefined, art: detail?.series.cover ?? null, playing: !state.paused } : null,
 		(key) => {

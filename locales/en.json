@@ -3977,6 +3977,7 @@
 	"watch.speed.series": "The series keeps it. + and − change it too.",
 	"watch.speed.video": "Enten remembers it for this video. + and − change it too.",
 	"watch.speed.untouched": "Your receiver decodes the sound, so the speed stays at 1×.",
+	"watch.sleep.over": "Paused: the time you set is over.",
 	"watch.chapters": "Chapters",
 	"watch.chapter": "Chapter {n}",
 	"watch.chapters.keys": "Page Up goes to the next one, Page Down back.",

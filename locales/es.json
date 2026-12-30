@@ -3977,6 +3977,7 @@
 	"watch.speed.series": "La serie la conserva. + y − también la cambian.",
 	"watch.speed.video": "Enten la recuerda para este video. + y − también la cambian.",
 	"watch.speed.untouched": "Tu receptor decodifica el sonido, así que la velocidad se queda en 1×.",
+	"watch.sleep.over": "En pausa: se acabó el tiempo que pusiste.",
 	"watch.chapters": "Capítulos",
 	"watch.chapter": "Capítulo {n}",
 	"watch.chapters.keys": "Re Pág va al siguiente, Av Pág vuelve.",

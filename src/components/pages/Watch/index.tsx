@@ -28,6 +28,7 @@ import useWatchKeys from "./utils/useWatchKeys.ts";
 import { DIALOGUE, chapterBeside, delayText, speedAfter } from "./utils/words.ts";
 import useNext from "./utils/useNext.ts";
 import useSkip from "./utils/useSkip.ts";
+import useSleep from "./utils/useSleep.ts";
 import useWheel from "./utils/useWheel.ts";
 
 import Anime4kPanel from "./parts/panels/Anime4kPanel.tsx";
@@ -341,6 +342,7 @@ export default function WatchPage(): ReactNode {
 	// Dependant Hooks
 	const autoPlay = useAutoPlay(watch, next, gapBefore(units, state?.fileId ?? null, next), openUnit);
 	const { mark, skip, refuse } = useSkip(watch, autoPlay.takesEnding);
+	useSleep(watch);
 	const turnWheel = useWheel((up, turning) => {
 		if (!state || state.sound.untouched) return;
 		say(t("watch.volume.now", { percent: Math.round(louder(up ? 5 : -5, turning)) }));
