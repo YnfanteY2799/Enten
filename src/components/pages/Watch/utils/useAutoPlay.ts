@@ -34,7 +34,7 @@ export type AutoPlay = {
 
 /** Where the last part begins: the ending, when nothing worth seeing comes after it. */
 function lastPart(marks: ReadonlyArray<SkipMark>, durationS: number): SkipMark | null {
-	return marks.find(({ type, startS, endS }) => type === "ed" && startS > durationS / 2 && endS >= durationS - SCENE_S) ?? null;
+	return marks.find(({ type, startS, endS, confirmed }) => confirmed && type === "ed" && startS > durationS / 2 && endS >= durationS - SCENE_S) ?? null;
 }
 
 /**
