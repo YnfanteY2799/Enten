@@ -51,6 +51,8 @@ serde_json_canonicalizer = "0.4.1"
 jsonschema = "0.68.0"
 # M18: libmpv is loaded from its own file, never linked (LGPL).
 libloading = "0.9"
+# F42: the part that two episodes share, by its sound. MIT, all Rust.
+rusty-chromaprint = "0.3"
 regex = "1"
 librqbit = "9.1.0"
 # The error type of librqbit's storage traits.
@@ -70,6 +72,10 @@ argon2 = "0.6"
 sha2 = { opt-level = 3 }
 digest = { opt-level = 3 }
 block-buffer = { opt-level = 3 }
+# The same for the sound of two episodes: minutes instead of a second.
+rusty-chromaprint = { opt-level = 3 }
+rustfft = { opt-level = 3 }
+rubato = { opt-level = 3 }
 
 [profile.release]
 codegen-units = 1
