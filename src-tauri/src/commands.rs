@@ -2726,6 +2726,23 @@ pub async fn series_set_skip(
     library.set_skip(&app, &db, id, skip).await
 }
 
+/// The last chapter an anime tells of its manga, from the page of either (F53). `None` forgets it.
+#[tauri::command]
+pub async fn series_link_set(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    id: i64,
+    other: i64,
+    covered_through: Option<f64>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library
+        .set_link(&app, &db, id, other, covered_through)
+        .await
+}
+
 /// Episodes into the play queue: at its end, or before all the others.
 #[tauri::command]
 pub async fn queue_add(

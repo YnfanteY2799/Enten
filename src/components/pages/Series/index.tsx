@@ -26,6 +26,9 @@ import { useScroll } from "motion/react";
 
 import PartsStrip from "./parts/joining/PartsStrip.tsx";
 import MarksDialog from "./parts/marks/MarksDialog.tsx";
+import Adaptations from "./parts/bridge/Adaptations.tsx";
+import BridgeStrip from "./parts/bridge/BridgeStrip.tsx";
+import BridgeDialog from "./parts/bridge/BridgeDialog.tsx";
 import PlaceDialog from "./parts/placing/PlaceDialog.tsx";
 import PlacedStrip from "./parts/placing/PlacedStrip.tsx";
 import SubtitleDialog from "./parts/SubtitleDialog.tsx";
@@ -88,7 +91,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 
 	// Constants
 	const { t } = words;
-	const { series, mode, previously, related, adaptations, extras, units } = detail;
+	const { series, mode, previously, related, extras, units } = detail;
 	const { nextAiring } = series;
 	const inStory = new Set(detail.story.map((part) => part.series.anilistId));
 	const { get } = page;
@@ -164,6 +167,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 			>
 				{previously && <PreviouslyCard detail={detail} previously={previously} />}
 				<PartsStrip page={page} />
+				<BridgeStrip page={page} />
 				<PlacedStrip page={page} />
 				<FactsStrip page={page} onEdit={(): void => setTracking(true)} />
 				<Synopsis page={page} />
@@ -175,7 +179,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 				<WatchOrder page={page} />
 				<RelatedSeries mode={mode} items={related.filter(({ series: { anilistId } }) => !inStory.has(anilistId))} />
 				<TryNextRow detail={detail} />
-				<RelatedSeries other mode={mode === "anime" ? "manga" : "anime"} items={adaptations} />
+				<Adaptations page={page} />
 			</PageShell.Item>
 			<GetConfirmDialog
 				busy={get.busy}
@@ -189,6 +193,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 			<ProgressDialog page={page} open={tracking} onClose={(): void => setTracking(false)} />
 			<PlaceDialog page={page} />
 			<MarksDialog page={page} />
+			<BridgeDialog page={page} />
 			<SubtitleDialog page={page} />
 			<FileDialog page={page} />
 			<WrongSeriesDialog detail={detail} files={files} open={moving} onClose={(): void => setMoving(false)} />

@@ -22,6 +22,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::{Mutex, Notify, OwnedMutexGuard, mpsc};
 
 use super::adding::bring::clean_up;
+use super::bridge;
 use super::categories::{self, Category, CategoryChange};
 use super::detail::{self, SeriesDetail};
 use super::duplicates::{self, Cleaned};
@@ -1102,6 +1103,22 @@ impl Library {
     ) -> Result<(), IpcError> {
         filler::set_skip(db, series_id, skip).await?;
         emit_changed(app, Mode::Anime, &[series_id]);
+        Ok(())
+    }
+
+    /// `series_link_set`. Both pages show it.
+    pub async fn set_link(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        id: i64,
+        other: i64,
+        covered_through: Option<f64>,
+    ) -> Result<(), IpcError> {
+        bridge::set(db, id, other, covered_through).await?;
+        for mode in [Mode::Anime, Mode::Manga] {
+            emit_changed(app, mode, &[id, other]);
+        }
         Ok(())
     }
 

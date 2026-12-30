@@ -15,7 +15,7 @@ type SeriesTileProps = {
 	/** It is being opened. */
 	busy: boolean;
 	onOpen: () => void;
-	/** Over the cover, and not part of the link. */
+	/** Over the cover or under the line, and not part of the link. */
 	children?: ReactNode;
 };
 

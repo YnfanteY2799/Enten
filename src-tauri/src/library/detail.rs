@@ -7,6 +7,7 @@ use serde::Serialize;
 use serde_json::Value;
 use sqlx::Row;
 
+use super::bridge::{self, SeriesLink};
 use super::filler::Marker;
 use super::frames;
 use super::franchise::{self, StoryPart};
@@ -70,6 +71,8 @@ pub struct SeriesDetail {
     pub story: Vec<StoryPart>,
     pub related: Vec<Relation>,
     pub adaptations: Vec<Relation>,
+    /// Where the anime ends in the manga, for the adaptations the user said it of (`bridge.rs`).
+    pub links: Vec<SeriesLink>,
     pub recommended: Vec<TryNext>,
     pub previously: Option<Previously>,
 }
@@ -311,6 +314,7 @@ pub(super) async fn get(
             story,
             related,
             adaptations,
+            links: bridge::of_series(db, id, hide18).await?,
             recommended,
             series: card.clone(),
         },

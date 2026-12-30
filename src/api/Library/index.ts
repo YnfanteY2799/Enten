@@ -269,6 +269,9 @@ export type Unit = {
 /** `relation`: AniList's word, such as `SEQUEL`. */
 export type SeriesRelation = { relation: string; series: SeriesCard };
 
+/** The same story in the other mode (F53). `coveredThrough`: the last chapter the anime tells. `at`: the last number done in `seriesId`, the other one. */
+export type SeriesLink = { seriesId: number; coveredThrough: number; at: number | null; finished: boolean };
+
 /** A part of the story of a series (D-88). `relation` is empty for the series itself. `apart`: a spin-off, another version, or one kept apart. */
 export type StoryPart = { relation: string; series: SeriesCard; apart: boolean };
 
@@ -333,6 +336,8 @@ export type SeriesDetail = {
 	related: Array<SeriesRelation>;
 	/** The other mode: opening one switches mode. */
 	adaptations: Array<SeriesRelation>;
+	/** Where the anime ends in the manga, for the adaptations the user said it of (F53). */
+	links: Array<SeriesLink>;
 	/** Same mode, the most votes first. Nothing you finished or dropped. */
 	recommended: Array<TryNext>;
 	/** Only after two weeks away. */
@@ -589,6 +594,11 @@ export function seriesSetShield(id: number, shield: boolean | null): Promise<nul
 /** Episodes of an anime. `null` takes the mark away. Errors: `not_found`. */
 export function unitsSetMarker(ids: ReadonlyArray<number>, marker: UnitMarker | null): Promise<null> {
 	return invoke<null>("units_set_marker", { ids, marker });
+}
+
+/** The last chapter an anime tells of its manga, from the page of either. `null` forgets it. Errors: `not_found`, `invalid_args`. */
+export function seriesLinkSet(id: number, other: number, coveredThrough: number | null): Promise<null> {
+	return invoke<null>("series_link_set", { id, other, coveredThrough });
 }
 
 /** Whether filler and recaps of a series are passed over. `null`: as in the settings. */

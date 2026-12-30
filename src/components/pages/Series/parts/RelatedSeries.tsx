@@ -1,4 +1,4 @@
-import { FilmSlateIcon, BookOpenIcon, GraphIcon } from "@phosphor-icons/react";
+import { GraphIcon } from "@phosphor-icons/react";
 import useShelfKeys from "@/components/pages/Library/utils/useShelfKeys.ts";
 import SectionTitle from "@/components/ui/SectionTitle.tsx";
 import useOpenSeries from "../utils/useOpenSeries.ts";
@@ -11,21 +11,19 @@ import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
 type RelatedSeriesProps = {
-	/** The mode of the series in the row. Another one than the page's switches the app over. */
 	mode: Mode;
-	other?: boolean;
 	items: ReadonlyArray<SeriesRelation>;
 };
 
 /**
- * A row of covers: what came before and after, or the same story in the other mode.
+ * A row of covers: what came before and after.
  *
  * @example
  * ```tsx
- * <RelatedSeries mode="manga" other items={detail.adaptations} />
+ * <RelatedSeries mode="manga" items={detail.related} />
  * ```
  */
-export default function RelatedSeries({ mode, other = false, items }: RelatedSeriesProps): ReactNode {
+export default function RelatedSeries({ mode, items }: RelatedSeriesProps): ReactNode {
 	// Hooks
 	const t = useT();
 	const keys = useShelfKeys(items.length);
@@ -33,19 +31,12 @@ export default function RelatedSeries({ mode, other = false, items }: RelatedSer
 
 	if (items.length === 0) return null;
 
-	// Constants
-	const id = other ? "series-adaptations" : "series-related";
-
 	return (
-		<section aria-labelledby={id}>
-			<SectionTitle
-				id={id}
-				mark={other ? (mode === "manga" ? "漫画" : "映像") : "関連"}
-				icon={other ? (mode === "manga" ? BookOpenIcon : FilmSlateIcon) : GraphIcon}
-			>
-				{t(other ? "series.adaptations" : "series.related", { mode })}
+		<section aria-labelledby="series-related">
+			<SectionTitle id="series-related" mark="関連" icon={GraphIcon}>
+				{t("series.related", { mode })}
 			</SectionTitle>
-			<ul ref={keys.ref} aria-labelledby={id} onKeyDown={keys.onKeyDown} className={TILES}>
+			<ul ref={keys.ref} aria-labelledby="series-related" onKeyDown={keys.onKeyDown} className={TILES}>
 				{items.map(({ relation, series }, index) => (
 					<SeriesTile
 						key={series.anilistId}

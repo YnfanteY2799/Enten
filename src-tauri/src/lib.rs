@@ -227,6 +227,7 @@ pub fn run() {
             commands::series_set_spoilers,
             commands::units_set_marker,
             commands::series_set_skip,
+            commands::series_link_set,
             commands::lost_restore,
             commands::lost_forget,
             commands::favorite_set,
