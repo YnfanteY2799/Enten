@@ -1,4 +1,4 @@
-import { ArrowDownIcon, ArrowUpIcon, GaugeIcon, LightningIcon, type Icon } from "@phosphor-icons/react";
+import { ArrowDownIcon, ArrowUpIcon, GaugeIcon, LightningIcon, PlayIcon, type Icon } from "@phosphor-icons/react";
 import SafetyBadgeChip from "@/components/ui/safety/SafetyBadgeChip.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -14,6 +14,8 @@ type RowChipsProps = {
 	badge: SafetyBadge;
 	/** First of the line. */
 	upNext: boolean;
+	/** Its video can begin now (F166). `null`: it cannot. */
+	onWatch: (() => void) | null;
 };
 
 function IconChip({ icon: Glyph, className, children }: { icon: Icon; className?: string; children: ReactNode }): ReactNode {
@@ -26,14 +28,14 @@ function IconChip({ icon: Glyph, className, children }: { icon: Icon; className?
 }
 
 /**
- * What is special about one download: boosted, its priority, its own speed limit, and what the Safety Check said.
+ * What is special about one download: that it can be watched already, boosted, its priority, its own speed limit, and what the Safety Check said.
  *
  * @example
  * ```tsx
- * <RowChips torrent={row} badge="clean" upNext={false} />
+ * <RowChips torrent={row} badge="clean" upNext={false} onWatch={null} />
  * ```
  */
-export default function RowChips({ torrent, badge, upNext }: RowChipsProps): ReactNode {
+export default function RowChips({ torrent, badge, upNext, onWatch }: RowChipsProps): ReactNode {
 	// Hooks
 	const t = useT();
 
@@ -42,6 +44,17 @@ export default function RowChips({ torrent, badge, upNext }: RowChipsProps): Rea
 
 	return (
 		<>
+			{onWatch && (
+				<button
+					type="button"
+					data-watchable
+					onClick={onWatch}
+					className="relative z-10 inline-flex min-h-6 items-center gap-1 rounded-full bg-emerald-600/14 px-2.5 text-[12px] font-semibold whitespace-nowrap text-emerald-800 transition-colors hover:bg-emerald-600/24 dark:text-emerald-300"
+				>
+					<PlayIcon aria-hidden weight="fill" className="size-3" />
+					{t("downloads.row.watchable")}
+				</button>
+			)}
 			{torrent.boosted && (
 				<IconChip icon={LightningIcon} className="bg-primary/12 text-primary">
 					{t("downloads.chip.boosted")}

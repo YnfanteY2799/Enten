@@ -7,6 +7,7 @@ import DitherProgress from "./DitherProgress.tsx";
 import { sentWords } from "@/utils/functions/sentWords.ts";
 import { rowCopy } from "../utils/rowCopy.ts";
 import RowActions from "./RowActions.tsx";
+import useCanWatch from "../utils/useCanWatch.ts";
 import SeriesTile from "./SeriesTile.tsx";
 import RowChips from "./RowChips.tsx";
 
@@ -117,12 +118,14 @@ export default function DownloadsRow(props: DownloadsRowProps): ReactNode {
 
 	// Hooks
 	const { t, locale } = useIntl();
+	const canWatch = useCanWatch();
 
 	// Constants
 	const { id } = torrent;
 	const state = liveState(torrent, stats);
 	const fullName = fullTitle(name, torrent.name);
 	const { sentence, figure, status } = rowCopy({ torrent, stats, ahead, locale, t });
+	const watchable = stats?.watchable === true && canWatch(torrent, state);
 	// In a series the waiting rows are one line of text and nothing else, so twelve episodes still fit on the screen.
 	const isShared = state === "seeding" || (state === "paused" && torrent.completedAt !== null);
 	const hasStats = !inSeries || INK_MOTION[state] !== undefined || isShared || state === "error";
@@ -161,7 +164,7 @@ export default function DownloadsRow(props: DownloadsRowProps): ReactNode {
 					>
 						{inSeries ? (name?.unit ?? torrent.name) : fullName}
 					</button>
-					<RowChips torrent={torrent} badge={badge} upNext={ahead === 0} />
+					<RowChips torrent={torrent} badge={badge} upNext={ahead === 0} onWatch={watchable ? (): void => commands.watch(id) : null} />
 					{inSeries && <p className="min-w-0 truncate text-[13px] text-foreground/75">{sentence}</p>}
 				</div>
 				{!inSeries && <p className="text-[13.5px] leading-snug text-foreground/85">{sentence}</p>}

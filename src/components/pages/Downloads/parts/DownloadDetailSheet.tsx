@@ -72,7 +72,7 @@ function DetailHead({ torrent, title, badge, ahead }: DetailHeadProps): ReactNod
 				<Title className="font-heading text-[25px] leading-tight font-bold tracking-tight text-balance">{title}</Title>
 				<Description className="mt-1.5 font-mono text-[12px] leading-snug break-all text-muted-foreground">{torrent.name}</Description>
 				<div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-					<RowChips torrent={torrent} badge={badge} upNext={ahead === 0} />
+					<RowChips torrent={torrent} badge={badge} upNext={ahead === 0} onWatch={null} />
 				</div>
 			</div>
 		</Header>

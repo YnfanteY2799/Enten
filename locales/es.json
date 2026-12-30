@@ -1124,6 +1124,7 @@
 	"kaeru.poke": "Toca a Kaeru, la rana",
 	"downloads.row.peers": "{count, plural, =0 {sin peers} one {# peer} other {# peers}}",
 	"downloads.row.pause": "Pausar",
+	"downloads.row.watchable": "Ya se puede ver",
 	"downloads.row.resume": "Reanudar",
 	"downloads.detail.progress": "Progreso",
 	"downloads.detail.down": "Bajada",
