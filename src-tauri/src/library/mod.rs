@@ -73,7 +73,7 @@ pub use self::hidden::{
 };
 pub use self::info::Cleared;
 use self::inside::Inside;
-pub use self::items::{LibraryItem, ListStatus};
+pub use self::items::{LibraryItem, ListStatus, NextUnit};
 pub use self::job::LibraryJob;
 pub(crate) use self::layout::clean as plain_name;
 use self::layout::{SeriesName, UnitKind};
@@ -85,7 +85,8 @@ pub use self::merging::{Parted, SeriesPart};
 pub use self::naming::NamePreview;
 use self::naming::Naming;
 pub use self::order::favorites;
-pub use self::placing::{Piece, Placed, PlacedIn};
+pub use self::placing::{Guest, Piece, Placed, PlacedIn};
+pub(crate) use self::placing::{Waiting, waiting as placed_waiting};
 pub use self::progress::{Progress, Step, keep_progress, units_in};
 pub use self::queue::{Queued, list as queue_list};
 use self::scan::Root;

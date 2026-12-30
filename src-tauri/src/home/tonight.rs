@@ -1,7 +1,7 @@
 //! Tonight (F161): one thing to watch or read for each length of evening, from what is on this computer.
 
 use std::cmp::Reverse;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use serde::Serialize;
 use sqlx::Row;
@@ -9,6 +9,7 @@ use sqlx::Row;
 use super::shelf::unit_minutes;
 use crate::db::Db;
 use crate::error::IpcError;
+use crate::library::{Guest, Waiting, placed_waiting};
 use crate::series::covers::cover_sql;
 use crate::settings::Mode;
 
@@ -40,6 +41,8 @@ pub struct TonightUnit {
     pub file_id: i64,
     pub kind: String,
     pub number: f64,
+    /// Another series that goes in this place (`library.md` §6.14-8).
+    pub of: Option<Guest>,
 }
 
 /// `TonightPick` in `ipc.md`.
@@ -110,11 +113,56 @@ fn in_a_row(mut units: Vec<Unit>) -> Vec<(TonightUnit, f64)> {
                     file_id: unit.file?,
                     kind: unit.kind,
                     number: unit.number,
+                    of: None,
                 },
                 left,
             ))
         })
         .collect()
+}
+
+/// The specials and OVAs that have a place go between, each once what is before its place is done. What is in the middle goes
+/// on first.
+fn with_places(
+    row: Vec<(TonightUnit, f64)>,
+    begun: bool,
+    mut done: f64,
+    mut waiting: Vec<Waiting>,
+    mode: Mode,
+) -> Vec<(TonightUnit, f64)> {
+    let mut out = Vec::new();
+    let mut take = |done: f64, out: &mut Vec<(TonightUnit, f64)>| {
+        waiting.retain(|one| {
+            let next = &one.next;
+            let Some(file_id) = next.file_id.filter(|_| one.has_its_turn(done)) else {
+                return true;
+            };
+            let unit = TonightUnit {
+                unit_id: next.unit_id,
+                file_id,
+                kind: next.kind.clone(),
+                number: next.number,
+                of: next.of.clone(),
+            };
+            let minutes = minutes_of(mode, &next.kind, next.duration_s, None);
+            out.push((unit, minutes * (1.0 - next.fraction)));
+            false
+        });
+    };
+    if !begun {
+        take(done, &mut out);
+    }
+    let mut row = row.into_iter().peekable();
+    while let Some((unit, left)) = row.next() {
+        let file = unit.file_id;
+        done = done.max(unit.number);
+        out.push((unit, left));
+        // Not in the middle of a file with two episodes.
+        if row.peek().is_none_or(|(next, _)| next.file_id != file) {
+            take(done, &mut out);
+        }
+    }
+    out
 }
 
 /// As many as fit, when they fill it.
@@ -234,24 +282,40 @@ pub(super) async fn tonight(
         run.touched_at = run.touched_at.max(unit.touched_at);
         units.push(unit);
     }
-    let runs = runs
-        .into_values()
-        .map(|(run, units)| {
-            // Volumes count only where no chapter is here: the same pages would be offered twice.
-            let chapters = units
+    let mut waiting = placed_waiting(&mut *db.reader.acquire().await?, None, hide18).await?;
+    // What goes in a place of another series is not offered by itself before its turn.
+    let mut not_yet: HashSet<i64> = HashSet::new();
+    let mut whole: Vec<Run> = Vec::new();
+    for (series_id, (run, units)) in runs {
+        // Volumes count only where no chapter is here: the same pages would be offered twice.
+        let chapters = units
+            .iter()
+            .any(|unit| unit.kind != "volume" && unit.file.is_some());
+        let units: Vec<Unit> = units
+            .into_iter()
+            .filter(|unit| (unit.kind == "volume") != chapters)
+            .collect();
+        let done = units
+            .iter()
+            .filter(|unit| unit.completed)
+            .fold(0.0, |last: f64, unit| last.max(unit.number));
+        let begun = units
+            .iter()
+            .any(|unit| !unit.completed && unit.fraction > 0.0);
+        let places = waiting.remove(&series_id).unwrap_or_default();
+        not_yet.extend(
+            places
                 .iter()
-                .any(|unit| unit.kind != "volume" && unit.file.is_some());
-            let units = units
-                .into_iter()
-                .filter(|unit| (unit.kind == "volume") != chapters)
-                .collect();
-            Run {
-                units: in_a_row(units),
-                ..run
-            }
-        })
-        .collect();
-    Ok(choose(runs))
+                .filter(|one| done <= one.after)
+                .filter_map(|one| one.next.of.as_ref().map(|of| of.series_id)),
+        );
+        whole.push(Run {
+            units: with_places(in_a_row(units), begun, done, places, mode),
+            ..run
+        });
+    }
+    whole.retain(|run| run.touched_at.is_some() || !not_yet.contains(&run.series_id));
+    Ok(choose(whole))
 }
 
 /// Three pages a minute.
@@ -352,6 +416,67 @@ mod tests {
         assert!(choose(vec![run(1, 0, None)]).is_empty());
     }
 
+    #[test]
+    fn what_has_a_place_goes_between() {
+        let waits = |after: f64, unit_id: i64, fraction: f64| Waiting {
+            id: unit_id,
+            after,
+            next: crate::library::NextUnit {
+                unit_id,
+                kind: "special".into(),
+                number: 1.0,
+                title: None,
+                file_id: Some(unit_id),
+                fraction,
+                position_s: None,
+                duration_s: Some(600),
+                of: None,
+            },
+        };
+        let row = |from: u32, to: u32| in_a_row((from..=to).map(|n| unit(n, true)).collect());
+        let ids = |units: Vec<(TonightUnit, f64)>| -> Vec<i64> {
+            units.iter().map(|(unit, _)| unit.unit_id).collect()
+        };
+        let places = || {
+            vec![
+                waits(2.0, 90, 0.5),
+                waits(3.5, 91, 0.0),
+                waits(9.0, 92, 0.0),
+            ]
+        };
+        let all = with_places(row(1, 4), false, 0.0, places(), Mode::Anime);
+        assert_eq!(all[2].1, 5.0);
+        assert_eq!(ids(all), [1, 2, 90, 3, 91, 4]);
+        // Its turn is now, also with no episode after it.
+        assert_eq!(
+            ids(with_places(row(3, 3), false, 2.0, places(), Mode::Anime)),
+            [90, 3, 91]
+        );
+        assert_eq!(
+            ids(with_places(Vec::new(), false, 9.0, places(), Mode::Anime)),
+            [92]
+        );
+        // The one in progress goes on first, and what was passed is not asked for again.
+        assert_eq!(
+            ids(with_places(row(3, 3), true, 2.0, places(), Mode::Anime)),
+            [3, 91]
+        );
+        // Episodes 1 and 2 are one file.
+        let mut double = vec![unit(1, true), unit(2, false), unit(3, true)];
+        double[0].file_to = Some(2.0);
+        let places = vec![waits(1.0, 90, 0.0), waits(2.0, 91, 0.0)];
+        assert_eq!(
+            ids(with_places(
+                in_a_row(double),
+                false,
+                0.0,
+                places,
+                Mode::Anime
+            )),
+            [1, 2, 91, 3]
+        );
+    }
+
     /// The query: only what is here, in this mode, still wanted, and never an adult series while they are hidden.
     #[tokio::test]
     async fn tonight_reads_the_library_as_it_is() {
@@ -389,5 +514,29 @@ mod tests {
         assert_eq!(shown(&manga), [(Length::HalfHour, 4, 2, 8)]);
         let first = &manga[0].units[0];
         assert_eq!((first.file_id, first.kind.as_str()), (4, "chapter"));
+
+        // An OVA of its own goes in its place, and not by itself before that.
+        db.write(crate::db::Priority::User, move |conn| {
+            Box::pin(async move {
+                for sql in [
+                    "INSERT INTO series (id, mode, title_romaji, created_at, updated_at) VALUES (6, 'anime', 'Show', 0, 0), (7, 'anime', 'Its OVA', 0, 0)",
+                    "INSERT INTO library_items (series_id, list_status, added_at, updated_at) VALUES (6, 'current', 0, 0), (7, 'planning', 0, 0)",
+                    "INSERT INTO units (id, series_id, kind, number, duration_s) VALUES (8, 6, 'episode', 1, 600), (9, 6, 'episode', 2, 600), (10, 7, 'episode', 1, 600)",
+                    "INSERT INTO files (id, path, size_bytes, mtime, series_id, unit_id, seen_at) VALUES \
+                     (10, 'h', 1, 0, 6, 8, 0), (11, 'i', 1, 0, 6, 9, 0), (12, 'j', 1, 0, 7, 10, 0)",
+                    "INSERT INTO placements (series_id, after, guest_id) VALUES (6, 1, 7)",
+                ] {
+                    sqlx::query(sql).execute(&mut *conn).await?;
+                }
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        let picks = tonight(&db, Mode::Anime, true).await.unwrap();
+        assert!(picks.iter().all(|pick| pick.series_id != 7));
+        let units = &picks[0].units;
+        assert_eq!((picks[0].series_id, picks[0].minutes), (6, 30));
+        assert_eq!(units[1].of.as_ref().unwrap().title, "Its OVA");
     }
 }

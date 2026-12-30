@@ -168,7 +168,14 @@ export type HomeBlockPayload = HomeSection & {
 	emptyReason?: HomeEmptyReason;
 };
 
-export type TonightUnit = { unitId: number; fileId: number; kind: HomeUnitKind; number: number };
+export type TonightUnit = {
+	unitId: number;
+	fileId: number;
+	kind: HomeUnitKind;
+	number: number;
+	/** Another series that goes in this place. */
+	of: { seriesId: number; title: string } | null;
+};
 
 /** F161: one series that fits a length of evening, from the episode or chapter you are on. */
 export type TonightPick = {

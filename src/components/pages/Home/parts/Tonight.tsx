@@ -20,12 +20,14 @@ import type { Mode } from "@/types/common.ts";
 
 const LENGTHS: ReadonlyArray<TonightPick["length"]> = ["half_hour", "evening", "long_night"];
 
-/** "E5", or "E5–E7". */
+/** "E5", "E5–E7", or "E12–E13 + Its OVA": what has a place between them is named on its own. */
 function unitsText(units: TonightPick["units"], t: IntlState["t"]): string {
-	const first = units[0];
-	const last = units[units.length - 1];
-	if (!first || !last) return "";
-	return first === last ? unitName(first, t) : `${unitName(first, t)}–${unitName(last, t)}`;
+	const own = units.filter(({ kind, of }) => kind !== "special" && !of);
+	const placed = units.filter((unit) => !own.includes(unit)).map((unit) => unitName(unit, t));
+	const first = own[0];
+	const last = own[own.length - 1];
+	const range = first && last ? [first === last ? unitName(first, t) : `${unitName(first, t)}–${unitName(last, t)}`] : [];
+	return [...range, ...placed].join(" + ");
 }
 
 /** What fits, with the button that starts it. */
@@ -69,7 +71,15 @@ function Pick({ mode, pick }: { mode: Mode; pick: TonightPick }): ReactNode {
 					aria-disabled={wait}
 					aria-label={t("home.tonight.startLabel", { title, unit: unitName(first, t) })}
 					onClick={(): void =>
-						play({ fileId: first.fileId, seriesId, series: title, cover, unit: { kind: first.kind, number: first.number }, name: null, path: null })
+						play({
+							fileId: first.fileId,
+							seriesId: first.of?.seriesId ?? seriesId,
+							series: first.of?.title ?? title,
+							cover: first.of ? null : cover,
+							unit: { kind: first.kind, number: first.number },
+							name: null,
+							path: null,
+						})
 					}
 					className={start}
 				>
@@ -82,7 +92,7 @@ function Pick({ mode, pick }: { mode: Mode; pick: TonightPick }): ReactNode {
 				</button>
 			) : (
 				// ponytail: it opens the chapter's page until the reader is in (M10).
-				<Link to={seriesPath(seriesId, first?.number)} className={start}>
+				<Link to={seriesPath(first?.of?.seriesId ?? seriesId, first?.number)} className={start}>
 					<BookOpenIcon aria-hidden weight="fill" className="size-4.5" />
 					{t("home.tonight.open")}
 				</Link>

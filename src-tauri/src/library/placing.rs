@@ -19,15 +19,22 @@ pub struct Guest {
 
 /// Something in its place that is here and not done.
 #[derive(Debug, Clone)]
-pub(super) struct Waiting {
+pub(crate) struct Waiting {
     /// The place.
     pub id: i64,
     pub after: f64,
     pub next: NextUnit,
 }
 
+impl Waiting {
+    /// `done` is the last number that is done in the series it goes in.
+    pub fn has_its_turn(&self, done: f64) -> bool {
+        self.after.floor() <= done && done <= self.after
+    }
+}
+
 /// What waits in its place, by the series it goes in, the first place first.
-pub(super) async fn waiting(
+pub(crate) async fn waiting(
     conn: &mut SqliteConnection,
     only: Option<i64>,
     hide18: bool,
@@ -87,7 +94,7 @@ pub(super) async fn waiting(
 pub(super) fn turn(waiting: Vec<Waiting>, done: f64) -> Option<NextUnit> {
     waiting
         .into_iter()
-        .find(|one| one.after.floor() <= done && done <= one.after)
+        .find(|one| one.has_its_turn(done))
         .map(|one| one.next)
 }
 

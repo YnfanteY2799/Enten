@@ -445,7 +445,7 @@ type PersonDetail = {
   upcoming: SeriesCard[];             // soonest first
   workedWith: Person[];               // a character's voices; a voice actor's characters, then at most six colleagues
 };
-type TonightPick = { length: "half_hour" | "evening" | "long_night"; seriesId: number; title: string; cover: string | null; units: { unitId: number; fileId: number; kind: "episode" | "chapter" | "volume"; number: number }[]; minutes: number };
+type TonightPick = { length: "half_hour" | "evening" | "long_night"; seriesId: number; title: string; cover: string | null; units: { unitId: number; fileId: number; kind: "episode" | "chapter" | "volume" | "special"; number: number; of: { seriesId: number; title: string } | null }[]; minutes: number }; // `of`: another series that goes in this place
 ```
 
 Error codes: `not_found`, `folder_offline` (the library folder cannot be reached), `trash_failed`, `filing_failed`, `file_missing`, `file_unsafe` (it failed the Safety Check), `player_not_set`, `player_not_found` (the saved path is gone), `player_failed`, `anilist_error`.

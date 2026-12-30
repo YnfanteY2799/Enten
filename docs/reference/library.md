@@ -1143,7 +1143,7 @@ Settings → Library → *Your list as a file*.
 - A place after the last episode makes it come next when the series is finished.
 - One thing has one place. It keeps its own progress, status and page: only the suggestion changes. The Series page lists what has a place, with *Take out*, and the other one says where it goes.
 - A dropped, hidden or adult series (while *Hide 18+* is on) is not suggested through another one.
-- Home's shelves do not use places.
+- *Tonight* on Home follows places too: `E12–E13 + Its OVA`. An OVA that has a place is not offered there by itself before its turn. *Continue* only has what was begun, so places do not change it.
 
 ### 9. Cleanup rules
 
