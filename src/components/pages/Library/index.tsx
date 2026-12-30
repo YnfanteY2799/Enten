@@ -28,6 +28,7 @@ import QueueDialog from "./parts/queue/QueueDialog.tsx";
 import HealthDialog from "./parts/health/HealthDialog.tsx";
 import CareDialog from "./parts/care/CareDialog.tsx";
 import CleanupDialog from "./parts/cleanup/CleanupDialog.tsx";
+import RemovedDialog from "./parts/removed/RemovedDialog.tsx";
 import SharedDialog from "./parts/SharedDialog.tsx";
 import ShareSeries from "./parts/ShareSeries.tsx";
 import SeriesEditor from "./parts/SeriesEditor.tsx";
@@ -44,7 +45,7 @@ import type { LibraryItem } from "@/api/Library/index.ts";
  * Trap: what is on the shelf lives in the address, so Back undoes it and other screens can link to it: the tab (`?tab=`, `cat-<id>` for a
  * category, or `own-<id>` for a shelf of the user's own), the filter (see `readFilter`), the order (`?sort= &group=`), the settings sheet (`?settings=1`), the series that is edited
  * (`?edit=<id>`), shared (`?share=<id>`) or looked into (`?look=<id>`), what the hero shows (`?hero=`), *What you share* (`?shared=1`), *Duplicates* (`?duplicates=1`), what
- * needs a look (`?check=1`), the lost files (`?lost=1`), *Check files* (`?health=1`), *Free up space* (`?space=1`), the play queue (`?queue=1`), *Cleanup rules* (`?clean=1`, `cat-<id>` for one of a category) and *Unsorted* (`?unsorted=1`). How the cards look is a setting.
+ * needs a look (`?check=1`), the lost files (`?lost=1`), *Check files* (`?health=1`), *Free up space* (`?space=1`), *Recently removed* (`?removed=1`), the play queue (`?queue=1`), *Cleanup rules* (`?clean=1`, `cat-<id>` for one of a category) and *Unsorted* (`?unsorted=1`). How the cards look is a setting.
  *
  * @example
  * ```tsx
@@ -167,6 +168,7 @@ export default function LibraryPage(): ReactNode {
 				open={params.get("check") === "1"}
 				onOpenChange={(open): void => patchParams({ check: open ? "1" : null })}
 			/>
+			<RemovedDialog mode={mode} open={params.get("removed") === "1"} onOpenChange={(open): void => patchParams({ removed: open ? "1" : null })} />
 			<SpaceDialog mode={mode} open={params.get("space") === "1"} onOpenChange={(open): void => patchParams({ space: open ? "1" : null })} />
 			<CleanupDialog
 				mode={mode}

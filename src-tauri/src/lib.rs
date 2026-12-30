@@ -221,6 +221,8 @@ pub fn run() {
             commands::subtitle_add,
             commands::file_details,
             commands::lost_list,
+            commands::library_removed,
+            commands::library_restore,
             commands::lost_restore,
             commands::lost_forget,
             commands::favorite_set,

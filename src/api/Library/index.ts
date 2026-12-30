@@ -197,6 +197,21 @@ export type Duplicate = {
 };
 
 /** A file that is not where it was (F60). `from`: the download that brought it, or a release that has to be found. */
+export type RemovedSeries = {
+	seriesId: number;
+	title: string;
+	cover: string | null;
+	coverColor: string | null;
+	year: number | null;
+	status: ListStatus;
+	score: number | null;
+	/** Episodes or chapters that were watched or read. */
+	done: number;
+	removedAt: number;
+	/** Its files that are still on this computer. */
+	files: number;
+};
+
 export type LostFile = {
 	seriesId: number;
 	/** `null` for a file that is no episode, chapter or volume. */
@@ -705,6 +720,21 @@ export function lostOptions(mode: Mode) {
 		// A download that was getting one back can be taken away on another screen, and then it is lost again.
 		refetchOnMount: "always",
 	});
+}
+
+/** What was taken out of the library, the last one first, 200 at most. Without the ones that went with a folder, or into another series. */
+export function removedOptions(mode: Mode) {
+	return queryOptions({
+		queryKey: [LIBRARY_KEY, mode, "removed"] as const,
+		queryFn: () => invoke<Array<RemovedSeries>>("library_removed", { mode }),
+		retry: false,
+		refetchOnMount: "always",
+	});
+}
+
+/** Puts a removed series back as it was. Its files are not touched: one in the recycle bin stays there. */
+export function libraryRestore(seriesId: number): Promise<null> {
+	return invoke<null>("library_restore", { seriesId });
 }
 
 /** Downloads these files again from the torrents that brought them. `search`: the units that need *Get missing*. */

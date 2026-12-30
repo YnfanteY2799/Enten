@@ -2823,6 +2823,32 @@ pub async fn duplicates_keep(
     library.keep_duplicates(&app, &db, unit_id, keep).await
 }
 
+/// What the user took out of the library, the last one first.
+#[tauri::command]
+pub async fn library_removed(
+    db: State<'_, Db>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<library::RemovedSeries>, IpcError> {
+    lock.require_unlocked()?;
+    let hide18 = store.get().await?.hide18();
+    library::removed_series(&db, mode, hide18).await
+}
+
+/// Puts a removed series back as it was.
+#[tauri::command]
+pub async fn library_restore(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    series_id: i64,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.restore(&app, &db, series_id).await
+}
+
 #[tauri::command]
 pub async fn lost_list(
     app: AppHandle,

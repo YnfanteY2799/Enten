@@ -39,6 +39,7 @@ use super::order;
 use super::placing::{self, Piece};
 use super::progress::{self, Progress, Step};
 use super::queue;
+use super::removed;
 use super::scan::{Report, Root, is_hidden, scan};
 use super::sorting::{Desk, Matched, TidyFile, UnsortedFile, tidy, unsorted};
 use super::tidying::{Log, Renamer, TidyUndo, Untidied};
@@ -1339,6 +1340,13 @@ impl Library {
     ) -> Result<(), IpcError> {
         let (series_id, mode) = progress::series_of(db, unit_id).await?;
         duplicates::keep(db, unit_id, keep).await?;
+        emit_changed(app, mode, &[series_id]);
+        Ok(())
+    }
+
+    /// `library_restore`.
+    pub async fn restore(&self, app: &AppHandle, db: &Db, series_id: i64) -> Result<(), IpcError> {
+        let mode = removed::restore(db, series_id).await?;
         emit_changed(app, mode, &[series_id]);
         Ok(())
     }

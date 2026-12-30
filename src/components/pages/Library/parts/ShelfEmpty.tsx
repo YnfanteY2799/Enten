@@ -1,8 +1,10 @@
+import { removedOptions } from "@/api/Library/index.ts";
 import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
-import { CheckSquareIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, CheckSquareIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
+import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { useQuery } from "@tanstack/react-query";
 import AddFilesMenu from "./AddFilesMenu.tsx";
 import { Link } from "react-router";
 
@@ -49,6 +51,7 @@ const FACES: Record<ShelfTab | "filtered" | "category", ReadonlyArray<string>> =
 export default function ShelfEmpty({ mode, tab, category, bare, onClear }: ShelfEmptyProps): ReactNode {
 	// Hooks
 	const t = useT();
+	const { data: removed } = useQuery({ ...removedOptions(mode), enabled: bare && isTauriRuntime() });
 
 	if (bare) {
 		return (
@@ -65,6 +68,12 @@ export default function ShelfEmpty({ mode, tab, category, bare, onClear }: Shelf
 							{t("library.empty.search")}
 						</Link>
 						<AddFilesMenu className={ACTION} />
+						{removed && removed.length > 0 && (
+							<Link to="/Library?removed=1" className={ACTION}>
+								<ArrowCounterClockwiseIcon aria-hidden weight="bold" className="size-3.5" />
+								{t("library.removed.title")}
+							</Link>
+						)}
 					</div>
 				}
 			/>

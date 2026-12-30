@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import type { LibraryItem } from "@/api/Library/index.ts";
 
 type ShelfPictureProps = {
-	item: LibraryItem;
+	item: Pick<LibraryItem, "title" | "titleNative" | "cover" | "banner" | "coverColor">;
 	/** The wide picture, or the cover when there is none. */
 	wide?: boolean;
 	/** Size and shape. */

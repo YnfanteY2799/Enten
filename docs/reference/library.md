@@ -1220,6 +1220,10 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
    - The first time it asks which program: the ones Enten finds (YACReader, CDisplayEx, NeeView, Honeyview, SumatraPDF; MComix and Zathura on Linux), the one the computer uses for such files, or any other. *Settings → Reader* changes it (`reader.external`).
    - The file is looked at first, like a video before it plays: what is not what it says does not open.
    - Such a program does not say how far you got. Enten says so when it asks, and marks nothing as read by itself.
+4. **Recently removed.** A series that was taken out can come back after its *Undo* is gone: `#/Library?removed=1`, from the gear of the Library, and from its empty shelf when something was removed. The last one is first, 200 at most, each with its shelf, how far you were, your score, when it went and how many of its files are still here.
+   - *Bring it back* gives it its progress, score, dates, notes and categories as they were. A planned one goes last in the plan.
+   - Files that went to the recycle bin stay there: Enten says so, and a scan finds them once they are restored.
+   - Not in the list: a series that went with its folder (adding the folder brings it back) or into another series (*Undo* on that one), and whatever is hidden.
 
 ## 7. Not in M08
 
