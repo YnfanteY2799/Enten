@@ -144,7 +144,8 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - **Still watching?** comes instead of the countdown after `stillWatchingAfter` episodes in a row (4; 0 is never) without a key or a click.
 - **An episode that is missing** in between is named, and nothing starts by itself. With auto-play off the card comes at the very end and only offers.
 - One place decides what is next (`useNext.ts`; the play queue goes first, `library.md` §6.14.12), for the card, the button, `N` and the media keys.
-- **Not built:** only canon (F27) and downloading the next episodes ahead.
+- **Filler and recaps** are passed over when they are skipped (F27, `library.md` §6.17-3), here and in the list of episodes.
+- **Not built:** downloading the next episodes ahead.
 
 ### The mini-player (F165)
 
@@ -314,7 +315,7 @@ CREATE TABLE opened_videos (  -- videos outside the Library; only the 200 opened
 | `player.openWith` | on, off | off |
 | `player.holdSpeed` | 1.25–4 | 2 |
 
-The others exist in `settings.schema.json`: `player.builtin`, `skip.mode`, `skip.types`, `skip.detect`, `skip.aniskip`, `subtitles.preferAudio`, `subtitles.*`, `autoplay.*` (not `canonOnly`), `anime4k.*`, `capture.*`, `mediaControls.*`. New under `capture`: `clipFormat` (`mp4`, `webm`) and `gif.format` (`gif`, `webp`).
+The others exist in `settings.schema.json`: `player.builtin`, `skip.mode`, `skip.types`, `skip.detect`, `skip.aniskip`, `subtitles.preferAudio`, `subtitles.*`, `autoplay.*`, `anime4k.*`, `capture.*`, `mediaControls.*`. New under `capture`: `clipFormat` (`mp4`, `webm`) and `gif.format` (`gif`, `webp`).
 
 ## 6. How it is checked
 

@@ -189,6 +189,8 @@ These entries replace the prose in the old §19. Their detailed milestones remai
 - **External:** an FFmpeg sidecar binary for clips (LGPL build; no `--enable-gpl`). Stills use libmpv's own screenshot. No upload and no share link: save and copy only. **Privacy:** files stay on disk; incognito series still capture locally but the gallery hides them behind the same cover blur.
 
 #### F46 · Spoiler shield · New · S · both
+> **Built 30 Dec 2026 (D-98), in M08:** `library.md` §6.17-1. Later characters (F54, F55) are not hidden yet; History and notifications follow with their milestones.
+
 - **Value:** browsing a series you are mid-way through no longer spoils it.
 - **Scope / acceptance:** when on, for units you have **not** completed (the next unit stays visible if `spoilers.revealNext`): episode and chapter **titles** become "Episode N", **thumbnails** and frame previews are blurred, and **synopses** are hidden behind "Show". Applies to the series page, Up Next, Home blocks, History previews of unseen units, the player's episode list, notifications (system and in-app show "Episode 28" only), and F54/F55 (later episodes' characters are not shown). A tap reveals one item for the session. A global default plus a **per-series override** (on / off / follow global). Acceptance: no unseen title string appears in the DOM when the shield is on (checked by a test over the series page).
 - **Data:** `series_prefs.spoiler_shield` (NULL = follow global). **Settings:** `spoilers.*`. **External / privacy:** none; purely local rendering.
@@ -233,6 +235,8 @@ These entries replace the prose in the old §19. Their detailed milestones remai
 - **Data:** `journal_entries(id, series_id, unit_id NULL, rating, body, updated_at, synced_at)` + FTS5 `journal_fts(body)`. Included in F18 backups; F34 export drops it (Mihon has no field). **Settings:** `journal.syncNotes`. **External:** tracker APIs only when sync is on. **Privacy:** local by default.
 
 #### F53 · Anime ↔ manga link-up · Extends §12.1 · M · both
+> **Built 30 Dec 2026 (D-98), in M08:** `library.md` §6.17-4, with what the user says. Not built: community lists and the rough estimate.
+
 - **Value:** "I finished the anime, where do I continue in the manga?" and the reverse.
 - **Scope / acceptance:** §12.1 already uses AniList `relations` (ADAPTATION/SOURCE) for "Also in your library" and "Adaptation". F53 adds the **position**: "The anime covers up to chapter 87 → *Continue from chapter 88*". There is **no authoritative source for this mapping** (neither AniList nor the trackers expose it), so Enten does not invent one. Positions come from (a) **the user** ("my anime ended at ch 87", saved per pair), (b) an **optional community mapping list** the user adds by URL, with the same trust model as repos and F27 (`community_lists`, kind `adaptation`, signed), and (c) an **opt-in rough estimate** shown with "≈" and a warning. The chip is a **mode-switching link**: it switches mode (the bloom) and opens the other series at that unit. **The libraries stay separate:** no list, grid, count or queue ever shows the other mode's items inline, and the link row stores only two series ids and a number. Spoiler caution: the "continue from" chip is shown only once the user has reached the end of the covered range or asks.
 - **Data:** `series_links(anime_series_id, manga_series_id, relation, covered_through REAL, origin user|community|estimate, updated_at, PRIMARY KEY(anime_series_id, manga_series_id))`; `community_lists.kind` gains `adaptation`. **Settings:** none. **External:** AniList (already used), optional community list URL. **Privacy:** local.
@@ -312,6 +316,8 @@ A readable log, per source, of what it was **allowed** and what it **did**: ever
 Per mode, Enten counts, for each release group, the releases the user **kept**, **finished**, **replaced via auto-upgrade** and **deleted early**, and suggests a group order for the F25 default ("You finished 41 of 44 releases from X"), with the evidence visible. It is a **suggestion only**: accepting writes the per-mode defaults; nothing changes automatically; no global reputation list is consulted or created. Needs ≥ 5 samples per group. Data: `group_stats(mode, group_name, samples, kept, finished, replaced, deleted_early, updated_at)`, rebuilt from `history` and `files`. No settings, no network.
 
 #### F27 (filler guide + canon-only) · S · Polished 1.0 · anime
+> **Built 30 Dec 2026 (D-98), in M08:** `library.md` §6.17-3, with the user's own marks. The global default is `filler.skip` in Settings → General; there is no second switch for auto-play. Not built: community lists.
+
 F27 still has **no data source**: markers come from the user or an optional community list URL (`community_lists`). Added: (1) a **Filler guide** view in the series page: runs of canon/filler/recap as a strip with ranges ("filler: 26–38"), built from whatever markers exist; (2) **canon-only mode** (per series and a global default under Settings → Playback): F43 auto-play skips filler and recap, F26 Up Next skips them (already specified), F51 plans exclude them, and the *Get missing* button gets an "only canon" toggle. Filler rules never delete anything. No new tables; the series flag is `series_prefs.canon_only`.
 
 #### F28 (seasonal chart + trailers + `.ics`) · M · Polished 1.0
@@ -384,6 +390,8 @@ On the Series page (*Watch order* / *Reading order*), built from AniList `relati
 - Acceptance: a franchise of 4 entries with 1 finished shows "n of N" and *Plan the rest* adds exactly the 3 unfinished ones.
 
 #### F76 · Filler / canon guide · Extends F27 · S · anime · Polished 1.0 (Arc 12 with F27; the badges alone can ship in v1.x)
+> **Built 30 Dec 2026 (D-98), in M08:** `library.md` §6.17-3. The marks are in `units.marker`, so there is no `filler_markers`. Not built: community lists, suggested recaps, `filler.countAsWatched` (M11), and automatic downloads that leave filler out (M09).
+
 Every episode carries **canon / mixed / filler / recap** when, and only when, a source for it exists: (1) the user's own marks, (2) a **user-added community list** (signed JSON, same trust model as source repos; format `filler-list.v1`: `{ anilistId, episodes: { "44": "filler", … }, source, signedBy }`), (3) a recap suggestion from release names (e.g. 総集編), shown as *suggested · confirm?*. **Enten bundles no filler data and does not scrape filler sites**; a list maintainer may derive theirs from public guides under those sites' terms. Without a list the Series page says so and offers *Add a community list* or *mark episodes yourself*.
 - UI: badges on episode cards and DDL rows, a legend with counts, **Skip filler in queue & auto-download** (global default + per rule). Skipped episodes appear in the queue as *skipped · filler* with *get anyway*; progress sync skips them (trackers count them as watched only if the user chooses `filler.countAsWatched`).
 - Data: `filler_markers(anime_id, episode, kind, origin: user|list|suggested, list_id)`, `community_lists(id, url, kind: filler|chrono|mapping, signed_by, fetched_at)`. Settings: `filler.skip` (false), `filler.countAsWatched` (true).

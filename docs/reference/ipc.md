@@ -338,9 +338,9 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 | `reader_open` | `{ fileId: number }` | `{ name: string \| null }`: opens a chapter or a volume in the program of `reader.external`. `name: null`: the one this computer uses. The file is looked at first; nothing is marked as read. Errors: `reader_not_set`, `reader_not_found`, `reader_failed`, `file_missing`, `file_unsafe`, `invalid_args` (no book), `not_found` | 08 (D-96) |
 | `player_detect` | none | `PlayerFound[]` (nothing is started). Enten itself comes first, with an empty `path`, where its own player works (M18) | 08 (F124) |
 | `player_open` | `{ fileId: number; startS?: number; player?: PlayerKind }` | `{ launched: boolean; player: PlayerKind }`. `player`: in this one, only this time (M18). With `player: "enten"` in the answer nothing plays yet: the Watch page calls `player_start`. Without `startS` it resumes where the unit stopped. `launched: false`: that file is open already, and nothing was started. Errors: `not_found`, `invalid_args` (not a video), `file_missing`, `file_unsafe`, `player_not_set`, `player_not_found`, `player_failed` | 08 |
-| `favorites_list` | `{ mode: Mode; kind: "series" }` | `number[]`, series ids in the user's order. Other kinds: [`favorites.md`](favorites.md), after M08 | 08 (F157) |
-| `favorite_set` | `{ mode: Mode; kind: "series"; ref: number; on: boolean }` | `null` | 08 (F157) |
-| `favorites_reorder` | `{ mode: Mode; kind: "series"; refs: number[] }` | `null` | 08 (F157) |
+| `favorites_list` | `{ mode: Mode; kind: FavoriteKind }` | `number[]`, ids of series, or of people for the other kinds (D-98), in the user's order | 08 (F157) |
+| `favorite_set` | `{ mode: Mode; kind: FavoriteKind; ref: number; on: boolean }` | `null`. Errors: `not_found`, also for someone of the other mode or of another kind | 08 (F157) |
+| `favorites_reorder` | `{ mode: Mode; kind: FavoriteKind; refs: number[] }` | `null` | 08 (F157) |
 | `people_list` | `{ mode: Mode; kind?: PersonKind; q?: string }` | `Person[]`, people credited in the user's library, the ones in most series first. Series whose credits are not known are asked about in the background, and `enten:library-changed` says when there are more people | 08 (F149) |
 | `people_get` | `{ id: number }` | `PersonDetail`. Waits for AniList the first time, then kept 30 days. When it does not answer, `anilist` is `failed`. Errors: `not_found` | 08 (F149) |
 | `home_tonight` | `{ mode: Mode }` | `TonightPick[]`, at most one per length | 08 (F161) |
@@ -363,6 +363,7 @@ type UnitKind = "episode" | "chapter" | "volume" | "special";
 type PlayerKind = "enten" | "mpv" | "vlc" | "mpc-hc" | "potplayer" | "iina" | "custom";
 type ShareLink = { magnet: string; torrentId: number; kind: "original" | "new"; leftOut: number };   // leftOut: ticked files of a private tracker that are not in it
 type PersonKind = "studio" | "staff" | "author" | "artist" | "character" | "va";
+type FavoriteKind = "series" | "character" | "studio" | "staff" | "author";   // a voice actor is in staff, an artist in author
 
 type LibraryItem = {
   seriesId: number; anilistId: number | null; mode: Mode;
@@ -395,6 +396,7 @@ type LibraryItem = {
   ready: number;                      // how many can be watched or read one after another from `next` on; their numbers go up by one
   finishBy: number | null;            // noon of the day, so that it stays on it in another time zone
   lost: number;                       // files that are gone and were not forgotten
+  skipped: number;                    // D-98: filler and recaps that are passed over and not begun; not in next, gaps and waiting
 };
 // A finished torrent that is shared, or paused while shared. `torrent_set_options` with `share: false` stops it.
 type LibraryShare = {
@@ -423,6 +425,8 @@ type SeriesDetail = {
   adaptations: { relation: string; series: SeriesCard }[];  // the other mode: a link that switches mode
   recommended: { votes: number; status: ListStatus | null; series: SeriesCard }[];   // D-90: AniList's, same mode, at most 12, the most votes first
   previously: { unit: { kind: UnitKind; number: number }; at: number; recent: { number: number; title: string | null }[] } | null;
+  skipFiller: boolean | null;         // D-98: null = as filler.skip says
+  links: SeriesLink[];                // D-98: where the anime ends in the manga, for the adaptations the user said it of
 };
 type Unit = {
   id: number; kind: UnitKind; number: number; volume: number | null;
@@ -431,6 +435,8 @@ type Unit = {
   progress: Progress | null;
   file: LibraryFile | null;
   download: { kind: "torrent" | "direct"; id: number; fraction: number } | null;
+  marker: UnitMarker | null;          // D-98: what the user says it is
+  skipped: boolean;                   // passed over, and not begun
 };
 type LibraryFile = {
   id: number; path: string; name: string; bytes: number; missing: boolean;
@@ -447,6 +453,7 @@ type Person = {
   role: string | null;                // what they are credited with most, in AniList's words; null for characters and voice actors
   inLibrary: number;
   seriesTitle: string | null;         // a character's series in the library
+  favorite: boolean;                  // D-98
 };
 type SeriesCredit = { person: Person; role: string; character: Person | null };   // role: "Director"; MAIN or SUPPORTING for a character and their voice
 type PersonDetail = {
@@ -460,6 +467,25 @@ type TonightPick = { length: "half_hour" | "evening" | "long_night"; seriesId: n
 ```
 
 Error codes: `not_found`, `folder_offline` (the library folder cannot be reached), `trash_failed`, `filing_failed`, `file_missing`, `file_unsafe` (it failed the Safety Check), `player_not_set`, `player_not_found` (the saved path is gone), `player_failed`, `anilist_error`.
+
+### Library, four from the plan (D-98)
+
+[`library.md`](library.md) §6.17. Each change says `enten:library-changed` for the modes it is about.
+
+| Command | Args | Result |
+|---|---|---|
+| `spoilers_list` | `{ mode: Mode }` | `SeriesShield[]`: only the series that do not simply follow `spoilers.enabled` (F46) |
+| `series_set_spoilers` | `{ id: number; shield: boolean \| null }` | `null`. `shield: null`: as in the settings. Errors: `not_found` |
+| `people_favorites` | `{ mode: Mode }` | `Person[]`: each list in the user's order, also who is in none of the library's series any more (F157) |
+| `units_set_marker` | `{ ids: number[]; marker: UnitMarker \| null }` | `null`. Episodes of an anime; `null` takes the mark away. All of them or none. Errors: `not_found` (F27) |
+| `series_set_skip` | `{ id: number; skip: boolean \| null }` | `null`. `skip: null`: as `filler.skip` says. Only for anime. Errors: `not_found` |
+| `series_link_set` | `{ id: number; other: number; coveredThrough: number \| null }` | `null`. An anime and a manga, in any order; `null` forgets it (F53). Errors: `not_found`, `invalid_args` |
+
+```ts
+type SeriesShield = { seriesId: number; shield: boolean | null; known: boolean };   // known: it was finished before, so without a word of its own there is nothing to hide
+type UnitMarker = "canon" | "mixed" | "filler" | "recap";                            // mixed: some of it is in the manga
+type SeriesLink = { seriesId: number; coveredThrough: number; at: number | null; finished: boolean };   // seriesId: the other one; at: the last number done in it
+```
 
 ### Library, twelve more (D-93)
 

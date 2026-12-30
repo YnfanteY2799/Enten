@@ -2,6 +2,8 @@
 
 > Decision **D-67**. Design: RC-19 `#/Favorites` (tabs `?tab=series|character|studio|staff|music|author`), Library `?tab=fav` and the Favorites shelf, hearts on series / people / themes.
 
+> **Built:** series (M08) and people (30 Dec 2026, D-98), in `library.md` §6.17-2. There is no page of its own: the people are the *Favorites* tab of People and a row in the Library's *Favorites*, where the series are. Not built: music (F81) and sync (F158, M11).
+
 ## Tabs per mode
 
 | Anime | Series · Characters · Studios · Staff · Music |
@@ -35,4 +37,4 @@
 
 ## IPC
 
-`favorites_list { mode, kind }`, `favorite_set { mode, kind, ref, on }`, `favorites_reorder`, `favorites_sync_now`.
+`favorites_list { mode, kind }`, `favorite_set { mode, kind, ref, on }`, `favorites_reorder`, `people_favorites { mode }`, `favorites_sync_now`.

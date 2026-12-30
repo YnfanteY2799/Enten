@@ -13,7 +13,7 @@ Anime and manga never mix: a manga author opened in anime mode shows *This profi
 
 ## Profile page
 
-*Built in M08 without **Follow**, the heart and the alerts: `library.md` §6.3.*
+*Built in M08 without **Follow** and the alerts: `library.md` §6.3. The heart and the *Favorites* tab: §6.17-2.*
 
 Header (glyph or image, kind, role, since), **Follow** (with undo), heart (F157), **New-work alerts** switch (per person; default from `people.newWorkAlerts`), *Coming next*, *In your anime / manga*, *Voiced by* (character) or *Characters* (VA), *Worked with*. Links in: series credits (Series → Credits), Following → *People you follow*, Search, Stats makers, Favorites.
 

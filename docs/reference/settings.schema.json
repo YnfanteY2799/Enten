@@ -580,11 +580,6 @@
        "minimum": 0,
        "maximum": 20,
        "default": 4
-      },
-      "canonOnly": {
-       "type": "boolean",
-       "default": false,
-       "description": "F27/F43 global default; per-series value lives in series_prefs.canon_only."
       }
      }
     },
@@ -1821,17 +1816,17 @@
     "skip": {
      "type": "boolean",
      "default": false,
-     "description": "Global default; each rule can override."
+     "description": "Filler and recaps are not next, not missing and not in Tonight, and auto-play passes them over (D-98). Per-series value: series_prefs.canon_only. A rule can override it (M09)."
     },
     "countAsWatched": {
      "type": "boolean",
      "default": true,
-     "description": "Skipped filler counts as watched for tracker progress."
+     "description": "Skipped filler counts as watched for tracker progress. Not built: M11."
     },
     "suggestRecaps": {
      "type": "boolean",
      "default": true,
-     "description": "Suggest 'recap' from release names (総集編), needs confirmation."
+     "description": "Suggest 'recap' from release names (総集編), needs confirmation. Not built."
     }
    }
   },

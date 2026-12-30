@@ -4,6 +4,22 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.36 · 30 Dec 2026 — Spoilers, favorite people, filler, and on to the manga
+
+**Why:** Yassett asked what else the docs name that could be built before M08 closes, and approved these four (D-98). `library.md` §6.17.
+
+### What changed
+
+- **The spoiler shield (F46):** titles, pictures and synopses of what you have not seen are hidden, for all series or one. Off until you switch it on. `spoilers_list`, `series_set_spoilers`, `spoilers.*`.
+- **Favorite people (F157):** the heart also works for characters, studios, staff and authors. `people_favorites`; `favorite_set`, `favorites_list` and `favorites_reorder` take their kinds.
+- **Filler and recaps (F27, F76):** mark episodes one by one or as a list, and skip filler and recaps everywhere at once. `units_set_marker`, `series_set_skip`, `filler.skip`. `player.autoplay.canonOnly` is gone: it was never built, and this switch does the same.
+- **From the anime to the manga (F53):** say once at which chapter the anime ends, and both pages lead to the other at the right place. `series_link_set`.
+- Migrations 0036, 0037 and 0038 (`schema-v18-library-four.sql`).
+- **Corrected:** `player.md` said that skipping filler was not built in auto-play. It is now.
+- **Corrected:** a series page went on with the first episode you had not seen, also when you had begun a later one. It goes on with the one you had begun, as the Library, Home and Ctrl K do.
+
+---
+
 ## v1.35 · 29 Dec 2026 — Watch while it downloads
 
 **Why:** Yassett asked for it as the next step of M18 (D-97).

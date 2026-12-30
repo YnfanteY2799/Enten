@@ -1228,6 +1228,34 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
 
 *All five were tried on 29 Dec 2026 in the running app, on Windows, with a small test library. The manga program was a stand-in: no real one was on that computer.*
 
+### 6.17 Four from the plan (30 Dec 2026)
+
+*Asked for by Yassett on 30 Dec 2026 (D-98). They were planned for later and wait for nothing.*
+
+1. **The spoiler shield (F46).** *Settings → General → Spoiler shield*, off until it is switched on. It hides what you have not watched or read: the **title** (*Episode 12* takes its place), the **picture** (blurred, and so is the preview on the seek bar past the point you reached) and the **synopsis** of a series in your library that you have not finished. Each of the three can be switched off.
+   - The next one keeps its title and picture, unless `spoilers.revealNext` is off.
+   - *More → Spoiler shield* on a series: as in Settings, on, or off for this one.
+   - A series you finished before has nothing to hide, unless you switch it on for that one.
+   - *Show title and picture* in the menu of an episode shows one until Enten closes. A hidden synopsis has *Show it*.
+   - It counts on the series page, on Home, in the queue and in Enten's player. A series that is not in your library keeps its synopsis, so you can choose what to watch.
+   - Not hidden: the names of files and folders in *File details*, the names of chapters inside a video, and characters who only come later.
+2. **Favorite people (the rest of F157).** The heart is on the profile and the tile of a character, a studio, staff, a voice actor, an author or an artist, with *Undo* on taking it away.
+   - *People → Favorites* (`#/People?kind=favorites`) has a list for each kind, in your order: drag by the handle, or Space and the arrows. A voice actor is among the staff, and an artist among the authors, as on AniList.
+   - The *Favorites* tab of the Library shows them in a row below the series.
+   - Whoever is in none of your series any more stays. Whoever is only in series that are hidden does not show.
+3. **Filler and recaps (F27, F76).** You say what an episode of an anime is: **canon**, **mixed**, **filler** or **recap**. Nothing is looked up, because no service publishes it.
+   - *Canon or filler* in the menu of an episode, or *More → Filler guide* for many at once: the numbers as a guide writes them, `26-38, 44`. What is no episode of the series stays in the field and is named. *Undo* on each.
+   - Marked episodes have a tag, and the page has a strip with the runs of the season.
+   - **Skip filler and recaps** is in *Settings → General → Filler* (`filler.skip`, off) and can be different for one series, in its guide. What is skipped is not next, not in *Play next* and auto-play, not a gap, not missing, not in *Tonight*, and not in the way of finishing the series. It stays where it is and can still be played. One you had begun goes on.
+   - *Get missing* leaves them out and offers *Get filler and recaps too*.
+   - Nothing is deleted by a mark. Joining two entries of a series keeps the marks.
+   - One definition for all: the view `skipped`.
+4. **From the anime to the manga (F53).** You say the last chapter of the manga that the anime tells, on either page. Nobody publishes this, so Enten does not guess it.
+   - **You finished the anime:** *The manga goes on at chapter 88*, and *Go on from chapter 88* opens the manga there. When it is not said yet and no sequel follows, it asks once on the page: *Open the manga* or *Say where the anime ends*.
+   - **On the manga,** when you finished the anime and have read less than it tells: *Mark up to chapter 87 as read*. When you have read all it tells: *Open the anime*.
+   - Each adaptation says *Anime up to ch. 87*, or offers to say it. *Forget it* takes it back, with *Undo*.
+   - The two libraries stay apart: what is kept is two series and a number.
+
 ## 7. Not in M08
 
 | What | Waits for |
@@ -1238,5 +1266,8 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
 | Tracker status, favourites sync | M11 |
 | History page, incognito. *Free up space* (F21) and cleanup rules are built here (§6.14) | M13 |
 | Collections that fill themselves by a rule, and the ones of trackers (rest of F39, F132, F140) | M21, M11 |
-| `#/Favorites` with characters, studios, staff and music (rest of F157) | After M08; music needs F81 |
+| Music among the favorites (F157) | F81 |
+| Community lists for filler and for where an anime ends (F27, F53) | The trust code of source lists |
+| Filler that counts as watched on a tracker (`filler.countAsWatched`) | M11 |
+| Automatic downloads that leave filler out (F76) | M09: they use the view `skipped` |
 | Hardlink / reflink filing (F61) | Post-MVP. Sharing no longer needs it |

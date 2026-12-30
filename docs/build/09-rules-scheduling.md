@@ -14,7 +14,7 @@ Follow a series once; Enten polls auto-download sources, applies release prefere
 
 **In:** follow toggle, rule editor, defaults + per-series prefs, poller (15 min default), dry run (14 days), run now, dedup and upgrade window, next-release ETA, Home week/season hooks (calendar page or Home tab, F28), bandwidth schedule data + engine hooks (F29), Up Next data (F26; the Home hero / continue block can already consume it).
 
-**Out:** visual polish of Home (M14), filler flags (F27 — needs a data source; do not invent one; only store `units.marker` if the user sets it).
+**Out:** visual polish of Home (M14), filler flags from a data source (F27; do not invent one). The user's own marks are built (`library.md` §6.17-3): a rule must not get what the view `skipped` names.
 
 ## Tasks
 
