@@ -965,6 +965,8 @@ pub struct LibraryView {
     pub card_show: LibraryShows,
     /// The hero follows the card under the pointer or the focus.
     pub hover_card: bool,
+    /// The hero is only its first line.
+    pub hero_folded: bool,
     pub sort: LibrarySort,
     pub group: LibraryGroups,
     /// The user's own shelves (D-80), in their order.
@@ -1019,6 +1021,7 @@ impl Default for LibraryView {
             card_size: LibrarySizes::default(),
             card_show: LibraryShows::default(),
             hover_card: true,
+            hero_folded: false,
             sort: LibrarySort::Recent,
             group: LibraryGroups::default(),
             shelves: Vec::new(),
@@ -1531,7 +1534,7 @@ mod tests {
             more: Default::default(),
         };
         let whole = serde_json::to_value(parse(defaults(&folders)).unwrap()).unwrap();
-        for (page, count) in [("library", 25), ("home", 4)] {
+        for (page, count) in [("library", 26), ("home", 4)] {
             let saved = &whole[page];
             let properties = &schema["properties"][page]["properties"];
             let mut fields: Vec<(String, &Value)> = Vec::new();

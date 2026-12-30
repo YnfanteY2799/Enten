@@ -144,6 +144,8 @@ export default function LibraryPage(): ReactNode {
 						onSort={openUnsorted}
 						onShared={openShared}
 						follows={prefs.hoverCard}
+						folded={prefs.heroFolded}
+						onFold={(heroFolded): void => patch({ heroFolded })}
 						onSpace={openSpace}
 						onDuplicates={openDuplicates}
 					/>

@@ -2323,6 +2323,7 @@
      "default": true,
      "description": "F155: the hero follows the hovered / focused card. Rust: Library.hover_card: bool."
     },
+    "heroFolded": { "type": "boolean", "default": false, "description": "The top of the Library is only its first line, so the shelf starts higher. Rust: LibraryView.hero_folded." },
     "sort": {
      "enum": [
       "recent",

@@ -2,6 +2,9 @@ import { READY, isJust, justThis, standFilter, standGroups, standOf, STANDS } fr
 import { NO_FILTER, filterText, readFilter, type ShelfFilter } from "../../utils/filter.ts";
 import { spaceColumns, standColumns, weekColumns } from "../../utils/heroColumns.ts";
 import { SMALL_TEXT_WASH } from "@/components/ui/cards/ink/utils/textWash.ts";
+import Fold from "@/components/pages/Search/parts/Fold.tsx";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import { CaretDownIcon } from "@phosphor-icons/react";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import { InkTextWash } from "@/components/ui/cards/ink/index.tsx";
 import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
@@ -36,6 +39,9 @@ type LibraryHeroProps = {
 	edits: LibraryEdits;
 	/** It shows the card under the pointer or the focus (`library.hoverCard`). */
 	follows: boolean;
+	/** Only its first line shows (`library.heroFolded`). */
+	folded: boolean;
+	onFold: (folded: boolean) => void;
 	/** Opens *Unsorted*. */
 	onSort: () => void;
 	/** Opens *What you share*. */
@@ -59,14 +65,18 @@ const KOI_OVER = 20;
  *
  * Why not the series you left off at, large: that is Home's. Here it is one small button.
  *
- * Trap: one height whatever it holds, so the shelf under it does not move while you point along it.
+ * Trap: one height whatever it holds, so the shelf under it does not move while you point along it. Only the caret folds it to its first line.
+ * What measures the sky is in that line, since the rest is gone while it is folded.
  *
  * @example
  * ```tsx
- * <LibraryHero mode="anime" items={items} edits={edits} follows onSort={openUnsorted} onShared={openShared} onDuplicates={openDuplicates} onSpace={openSpace} />
+ * <LibraryHero mode="anime" items={items} edits={edits} follows folded={false} onFold={fold} onSort={openUnsorted} onShared={openShared} onDuplicates={openDuplicates} onSpace={openSpace} />
  * ```
  */
-export default function LibraryHero({ mode, items, edits, follows, onSort, onShared, onDuplicates, onSpace }: LibraryHeroProps): ReactNode {
+export default function LibraryHero(props: LibraryHeroProps): ReactNode {
+	// Props
+	const { mode, items, edits, follows, folded, onFold, onSort, onShared, onDuplicates, onSpace } = props;
+
 	// State
 	const [day, setDay] = useState<string | null>(null);
 
@@ -163,7 +173,7 @@ export default function LibraryHero({ mode, items, edits, follows, onSort, onSha
 		>
 			<InkTextWash />
 			<div data-library-hero={view} className="relative px-6 pt-5 pb-6 max-md:px-4">
-				<div className="flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-1.5">
+				<div className="flex min-h-8 flex-wrap items-center gap-x-2.5 gap-y-1.5 pr-10.5">
 					<p className={cn(SMALL_TEXT_WASH, "mr-auto text-[14px] text-muted-foreground tabular-nums")}>
 						<b className="mr-2.5 text-[15px] font-semibold text-foreground">{t("library.hero.label")}</b>
 						{t("library.hero.series", { count: items.length })}
@@ -172,7 +182,7 @@ export default function LibraryHero({ mode, items, edits, follows, onSort, onSha
 					{mode === "anime" && <QueuePill onOpen={(): void => patchParams({ queue: "1" })} />}
 					<SharingPill count={sharing} onOpen={onShared} />
 					<UnsortedPill mode={mode} onSort={onSort} />
-					{views.length > 1 && (
+					{views.length > 1 && !folded && (
 						<Segmented
 							size="xs"
 							value={view}
@@ -181,15 +191,36 @@ export default function LibraryHero({ mode, items, edits, follows, onSort, onSha
 							options={views.map((value) => ({ value, label: t(`library.hero.view.${value}`) }))}
 						/>
 					)}
+					<button
+						type="button"
+						data-hero-fold
+						aria-expanded={!folded}
+						title={t(folded ? "library.hero.unfold" : "library.hero.fold")}
+						aria-label={t("library.hero.label")}
+						onClick={(): void => onFold(!folded)}
+						className={cn(
+							FOCUS_RING,
+							"absolute top-5 right-6 grid size-8 place-items-center rounded-full border border-border/70 bg-card/85 transition-colors hover:border-foreground/30 max-md:right-4",
+						)}
+					>
+						<CaretDownIcon
+							aria-hidden
+							weight="bold"
+							className={cn("size-3.5 transition-transform duration-300 motion-reduce:transition-none", !folded && "rotate-180")}
+						/>
+					</button>
 				</div>
-				<div className="mt-3 flex gap-8 @max-[50rem]:flex-col @max-[50rem]:gap-3">
-					<div ref={anchorRef} className="relative z-20 flex h-68 w-full max-w-[24.5rem] min-w-0 shrink-0 items-center @max-[50rem]:h-62 @max-[50rem]:max-w-96">
-						<div className="w-full min-w-0">{renderWords()}</div>
+				<div ref={anchorRef} aria-hidden className="h-0 max-w-[24.5rem] @max-[50rem]:max-w-96" />
+				<Fold open={!folded}>
+					<div className="mt-3 flex gap-8 @max-[50rem]:flex-col @max-[50rem]:gap-3">
+						<div className="relative z-20 flex h-68 w-full max-w-[24.5rem] min-w-0 shrink-0 items-center @max-[50rem]:h-62 @max-[50rem]:max-w-96">
+							<div className="w-full min-w-0">{renderWords()}</div>
+						</div>
+						<div className="h-68 min-w-0 flex-1 @max-[50rem]:h-60 @max-[50rem]:flex-none">
+							<TideChart label={t(`library.hero.water.${view}`)} columns={columns} pointed={shown && under ? { item: shown, key: under.key } : null} />
+						</div>
 					</div>
-					<div className="h-68 min-w-0 flex-1 @max-[50rem]:h-60 @max-[50rem]:flex-none">
-						<TideChart label={t(`library.hero.water.${view}`)} columns={columns} pointed={shown && under ? { item: shown, key: under.key } : null} />
-					</div>
-				</div>
+				</Fold>
 			</div>
 		</InkCard>
 	);

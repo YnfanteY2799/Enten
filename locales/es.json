@@ -2715,6 +2715,8 @@
 	"library.hero.showAll": "Mostrar todo",
 	"library.hero.back": "Volver a tu biblioteca",
 	"library.hero.view": "Qué muestra el encabezado",
+	"library.hero.fold": "Hacer más pequeña la parte de arriba",
+	"library.hero.unfold": "Mostrar la parte de arriba",
 	"library.hero.view.progress": "Avance",
 	"library.hero.view.space": "Espacio",
 	"library.hero.view.week": "Esta semana",
