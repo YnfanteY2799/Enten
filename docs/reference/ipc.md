@@ -18,7 +18,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 
 ### What is registered today
 
-`src-tauri/src/lib.rs` is the list of what exists; [`../STATUS.md`](../STATUS.md) keeps the count (156 on 27 Dec 2026). Every registered command is described below. These parts are **specified, not built**: `series_follow`, `series_set_incognito` and `history_list` of *Library, series, progress*, *Rules*, *Sync*, *Reader*, the built-in *Player* (M18), *Stats road and Recap*, *Library, Following and people*, and the v1.16 (RC-19) commands.
+`src-tauri/src/lib.rs` is the list of what exists; [`../STATUS.md`](../STATUS.md) keeps the count. Every registered command is described below. These parts are **specified, not built**: `series_follow`, `series_set_incognito` and `history_list` of *Library, series, progress*, *Rules*, *Sync*, *Reader*, *Stats road and Recap*, *Library, Following and people*, and the v1.16 (RC-19) commands.
 
 ## Commands
 

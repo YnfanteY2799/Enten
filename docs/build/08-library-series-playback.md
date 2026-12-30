@@ -36,6 +36,7 @@ Finished, safe downloads are filed into the library, show up in Library and Seri
 
 10. **Sixteen more** (D-88, `library.md` §6.13). *(Built 29 Dec 2026.)*
 11. **Twelve more** (D-93, `library.md` §6.14): gaps, *Check files*, join and split, export and import, hidden categories, *Free up space*, watched again, places, cleanup rules, pictures from the videos, badges, play queue. *(Built 29 Dec 2026.)*
+12. **Polish and more** (D-94, `library.md` §6.15): *Needs a look*, the folding hero, automatic backups, the play queue on Home, *Add a subtitle…*, *File details*, and the fixes that came with them. *(Built 29 Dec 2026.)*
 
 ## Acceptance criteria
 

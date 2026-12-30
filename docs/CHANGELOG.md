@@ -4,6 +4,23 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.32 · 29 Dec 2026 — M08 polished
+
+**Why:** Yassett asked for what was still rough in M08, and for five more things (D-94).
+
+### What changed
+
+- The contract is `library.md` §6.15.
+- **Backups by themselves.** Every week, and before an update of the database or a restore (SPEC §17.5). `backup_list`, `app_restart`, `storage.backupEvery`. Restoring says what is in the file first.
+- **Needs a look.** One list of what is lost, damaged, without a series or here twice (`?check=1`). `UnsortedPill` is gone, and *To do* on Home also has the lost and the damaged ones.
+- **The play queue on Home.** A new kind of section, `play_queue`. No migration: `home_blocks.type` takes it.
+- **Add a subtitle…** and **File details** in the menu of an episode. `subtitle_add`, `file_details`.
+- The hero of the Library folds (`library.heroFolded`). *Order* is a menu. *More* on a Series page is grouped, and long menus scroll.
+- *Tonight* puts specials and OVAs in their place. *Download finished* does not name a series that is out of sight. The dialog before a download says in words what is wrong with which file.
+- Corrected: `STATUS.md` said F115 was not built, and `ipc.md` that Enten's own player was not.
+
+---
+
 ## v1.31 · 29 Dec 2026 — Twelve more things for the Library
 
 **Why:** Yassett asked for twelve additions to M08 (D-93).
