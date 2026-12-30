@@ -580,6 +580,7 @@ impl LiveBackend {
             trackers,
             dht_nodes,
             private,
+            ..TorrentDetails::default()
         }
     }
 

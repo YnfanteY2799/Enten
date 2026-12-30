@@ -37,7 +37,8 @@ struct Inner {
 
 impl SharedFiles {
     /// Reads the table again. Called after anything that files, moves or forgets a file. A torrent that fetches a lost
-    /// file again (F60) is not in it: that is a download like any other, and it leaves the library alone.
+    /// file again (F60), or one more of its files, is not in it: that is a download like any other, and it leaves the
+    /// library alone.
     pub async fn load(&self, db: &Db) -> Result<(), IpcError> {
         let rows: Vec<(String, i64, String)> = sqlx::query_as(
             "SELECT lower(t.infohash), tf.index_in_torrent, f.path \
@@ -45,8 +46,8 @@ impl SharedFiles {
                    UNION SELECT torrent_file_id, file_id FROM shared_files) held JOIN files f ON f.id = held.file_id \
              JOIN torrent_files tf ON tf.id = held.torrent_file_id JOIN torrents t ON t.id = tf.torrent_id \
              WHERE f.missing_at IS NULL AND NOT (t.state IN ('downloading', 'queued', 'paused') AND EXISTS ( \
-                 SELECT 1 FROM torrent_files lost JOIN files gone ON gone.torrent_file_id = lost.id \
-                 WHERE lost.torrent_id = t.id AND lost.selected = 1 AND gone.missing_at IS NOT NULL))",
+                 SELECT 1 FROM torrent_files own JOIN files known ON known.torrent_file_id = own.id \
+                 WHERE own.torrent_id = t.id AND own.selected = (known.missing_at IS NOT NULL)))",
         )
         .fetch_all(&db.reader)
         .await?;

@@ -216,6 +216,10 @@ pub struct TorrentDetails {
     /// Nodes the DHT knows. `None` when it is off, or the torrent is private and may not use it.
     pub dht_nodes: Option<u32>,
     pub private: bool,
+    /// Files, by their place in it, that it brought already.
+    pub here: Vec<u32>,
+    /// Files the Safety Check keeps out, whatever the user picks.
+    pub refused: Vec<u32>,
 }
 
 /// Which parts are on disk. Long torrents are folded: one cell then stands for several pieces.

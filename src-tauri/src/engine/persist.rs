@@ -572,6 +572,20 @@ pub async fn magnet(db: &Db, id: i64) -> Result<Option<String>, IpcError> {
     Ok(magnet)
 }
 
+/// The files of a torrent that are in the library, or that a link shares from it.
+pub async fn files_here(db: &Db, id: i64) -> Result<Vec<u32>, IpcError> {
+    let here = sqlx::query_scalar(
+        "SELECT index_in_torrent FROM torrent_files tf WHERE tf.torrent_id = ?1 AND ( \
+            EXISTS (SELECT 1 FROM files f WHERE f.torrent_file_id = tf.id AND f.missing_at IS NULL) \
+            OR EXISTS (SELECT 1 FROM shared_files sf JOIN files f ON f.id = sf.file_id \
+                       WHERE sf.torrent_file_id = tf.id AND f.missing_at IS NULL)) ORDER BY index_in_torrent",
+    )
+    .bind(id)
+    .fetch_all(&db.reader)
+    .await?;
+    Ok(here)
+}
+
 /// Marks exactly the given indices selected, everything else deselected.
 pub async fn set_files_selected(
     db: &Db,
@@ -589,7 +603,8 @@ pub async fn set_files_selected(
     Ok(())
 }
 
-/// A finished torrent that downloads some of its files once more. Nothing else of it is selected meanwhile.
+/// A finished torrent that downloads again: files it lost, or ones the user left out before. Nothing else of it is
+/// selected meanwhile.
 pub async fn fetch_again(
     db: &Db,
     id: i64,
@@ -669,7 +684,7 @@ pub async fn was_fetching_lost(db: &Db, id: i64) -> Result<bool, IpcError> {
     Ok(found)
 }
 
-/// After the lost files arrived, the torrent is all of its files that are in the library again. Answers with how much
+/// After the lost files arrived, or the ones it was left without, the torrent is all of its files that are in the library again. Answers with how much
 /// that is, and with `None` for one that had nothing else.
 pub async fn whole_again(db: &Db, id: i64) -> Result<Option<i64>, IpcError> {
     let query = sqlx::query(

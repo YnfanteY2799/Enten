@@ -82,6 +82,11 @@ impl Phases {
             told.send_replace(phase);
         }
     }
+
+    /// The download starts once more, for other files. Whoever has one of the files it brought before keeps that one.
+    pub fn begin_again(&self, id: i64) {
+        self.0.lock().remove(&id);
+    }
 }
 
 /// One file of a download, and how to follow it.
@@ -720,5 +725,18 @@ mod tests {
         drop(one);
         let _two = phases.follow(2);
         assert_eq!(phases.0.lock().len(), 1);
+    }
+
+    #[test]
+    fn a_file_that_is_here_does_not_follow_the_next_one_of_its_download() {
+        let phases = Phases::default();
+        let first = phases.follow(1);
+        phases.set(1, Phase::Filed);
+        phases.begin_again(1);
+        let second = phases.follow(1);
+        assert_eq!(*second.borrow(), Phase::Arriving);
+        phases.set(1, Phase::Gone);
+        assert_eq!(*first.borrow(), Phase::Filed);
+        assert_eq!(*second.borrow(), Phase::Gone);
     }
 }

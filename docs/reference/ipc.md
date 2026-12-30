@@ -126,7 +126,7 @@ type SavedSearch = { id: number; mode: Mode; query: string; filters: Record<stri
 | `torrent_resume` | `{ id: number }` | `Torrent` | 04 |
 | `torrent_remove` | `{ id: number; deleteFiles: boolean }` | `{ ok: true }` | 04 |
 | `torrent_reorder` | `{ ids: number[] }` | `Torrent[]` | 04 |
-| `torrent_set_files` | `{ id: number; selected: number[] }` | `Torrent` | 04 / 05 |
+| `torrent_set_files` | `{ id: number; selected: number[] }`, every file it should have | `Torrent`. A finished download goes back to `downloading` or `queued` with only the files that are not in `here`; what it brought stays as it is, and it is shared again once it is done, if it was. Without new files, one that was getting more is finished again. A file in `refused` is left out. `restore_busy` while the Safety Check runs, `disk_reserve` as in `torrent_add` | 04 / 05 |
 | `torrent_start_now` | `{ id: number }` | `Torrent` (starts a queued or paused torrent even when every slot is taken) | 07 |
 | `torrent_set_options` | `{ id: number; options: TransferOptions }` | `Torrent` (migration 0009) | 07 (F82) |
 | `torrent_details` | `{ id: number }` | `TorrentDetails`, asked once a second while the detail sheet is open | 07 (F82) |
@@ -160,6 +160,8 @@ type TorrentDetails = {
   trackers: string[];
   dhtNodes: number | null; // null when DHT is off or the torrent is private
   private: boolean;
+  here: number[]; // indexes of the files it brought already; not `selected` while it gets others
+  refused: number[]; // indexes of the files the Safety Check keeps out
 };
 ```
 

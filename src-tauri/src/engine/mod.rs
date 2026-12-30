@@ -1288,7 +1288,12 @@ impl TorrentEngine {
     }
 
     /// Pieces, peers and trackers for the detail sheet.
-    pub async fn details(&self, db: &Db, id: i64) -> Result<TorrentDetails, IpcError> {
+    pub async fn details(
+        &self,
+        db: &Db,
+        id: i64,
+        level: SafetyLevel,
+    ) -> Result<TorrentDetails, IpcError> {
         let torrent = persist::get(db, id).await?;
         let magnet = persist::magnet(db, id).await?.filter(|m| !m.is_empty());
         let staged = disk::completed_root(&self.app_data).join(&torrent.infohash);
@@ -1305,11 +1310,14 @@ impl TorrentEngine {
             magnet: magnet
                 .unwrap_or_else(|| filed::magnet_of(&torrent.infohash, &torrent.name, &[])),
             folder,
+            here: self.files_here(db, &torrent).await?,
+            refused: again::refused(&torrent, persist::torrent_mode(db, id).await?, level),
             ..self.backend.details(&torrent.infohash)
         })
     }
 
-    pub async fn set_files(
+    /// For a torrent that has not finished. [`Self::choose_files`] is what a tick in the list does.
+    async fn set_files(
         &self,
         app: Option<&AppHandle>,
         db: &Db,
@@ -1320,6 +1328,8 @@ impl TorrentEngine {
         let current = persist::get(db, id).await?;
         self.backend.set_files(&current.infohash, &selected).await?;
         persist::set_files_selected(db, id, &selected).await?;
+        // Another video can be the first one now.
+        self.watchable.lock().remove(&id);
         let torrent = persist::get(db, id).await?;
         self.emit_event(app, &torrent, "state");
         Ok(torrent)
@@ -2484,7 +2494,12 @@ mod tests {
                 .await
                 .unwrap();
         assert_eq!((status.as_str(), units, bytes), ("current", 2, 20));
-        let folder = engine.details(&db, row.id).await.unwrap().folder.unwrap();
+        let folder = engine
+            .details(&db, row.id, SafetyLevel::Balanced)
+            .await
+            .unwrap()
+            .folder
+            .unwrap();
         assert!(folder.ends_with("Frieren - S01E01 [Kira][1080p].mkv"));
     }
 
@@ -2884,6 +2899,151 @@ mod tests {
         let now = persist::get(&db, row.id).await.unwrap();
         assert_eq!(now.state, TorrentState::Completed);
         assert_eq!(selected(&now), vec![0, 1, 2]);
+    }
+
+    /// A torrent of three episodes and a program. The user wanted only the first episode, and has it.
+    async fn only_the_first() -> (Db, tempfile::TempDir, MockBackend, TorrentEngine, Torrent) {
+        let files = [
+            ("Frieren - 01.mkv", 10),
+            ("Frieren - 02.mkv", 10),
+            ("Frieren - 03.mkv", 10),
+            ("setup.exe", 10),
+        ];
+        let (db, dir, mock, engine, row) = added_for("Frieren", "Frieren - 01-03", &files).await;
+        let now = tick(&engine, &db, row.id, &[0]).await;
+        assert_eq!((now.state, selected(&now)), (row.state, vec![0]));
+        assert_eq!(mock.only_files(&row.infohash), Some(vec![0]));
+        // Nothing left to fetch would be the end of it.
+        let now = tick(&engine, &db, row.id, &[]).await;
+        assert_eq!((now.state, selected(&now)), (row.state, vec![0]));
+        comes(&engine, &db, &dir, &mock, &now).await;
+        let copy = qb::torrent_copy_path(dir.path(), &row.infohash);
+        std::fs::create_dir_all(copy.parent().unwrap()).unwrap();
+        std::fs::write(&copy, b"d").unwrap();
+        std::fs::write(episode(&dir, 1), "mine 1").unwrap();
+        (db, dir, mock, engine, row)
+    }
+
+    async fn tick(engine: &TorrentEngine, db: &Db, id: i64, files: &[usize]) -> Torrent {
+        let chosen = engine.choose_files(None, db, 3, id, files.to_vec());
+        chosen.await.unwrap()
+    }
+
+    /// Everything it was asked for has arrived.
+    async fn comes(
+        engine: &TorrentEngine,
+        db: &Db,
+        dir: &tempfile::TempDir,
+        mock: &MockBackend,
+        row: &Torrent,
+    ) {
+        mock.remove(&row.infohash, false).await.unwrap();
+        let wanted = Torrent {
+            files: (row.files.iter().filter(|file| file.selected).cloned()).collect(),
+            ..row.clone()
+        };
+        arrive(engine, db, &wanted, dir).await;
+    }
+
+    async fn here(engine: &TorrentEngine, db: &Db, id: i64) -> Vec<u32> {
+        let details = engine.details(db, id, SafetyLevel::Balanced).await.unwrap();
+        assert!(details.refused == [3] || details.refused.is_empty());
+        details.here
+    }
+
+    #[tokio::test]
+    async fn a_finished_download_goes_on_with_the_files_that_were_left_out() {
+        let (db, dir, mock, engine, row) = only_the_first().await;
+        assert_eq!(state_of(&db, &row).await, TorrentState::Completed);
+        assert_eq!(here(&engine, &db, row.id).await, vec![0]);
+
+        // Nothing new, and a file that is never let in.
+        for ticked in [vec![0], vec![0, 3]] {
+            let now = tick(&engine, &db, row.id, &ticked).await;
+            assert_eq!(now.state, TorrentState::Completed);
+            assert!(!mock.contains(&row.infohash));
+        }
+
+        let now = tick(&engine, &db, row.id, &[0, 1]).await;
+        assert_eq!(
+            (now.state, now.completed_at),
+            (TorrentState::Downloading, None)
+        );
+        assert_eq!(mock.only_files(&row.infohash), Some(vec![1]));
+        assert_eq!(here(&engine, &db, row.id).await, vec![0]);
+        assert!(!engine.shared.holds(&row.infohash), "it reads the library");
+        let now = tick(&engine, &db, row.id, &[0, 1, 2]).await;
+        assert_eq!(mock.only_files(&row.infohash), Some(vec![1, 2]));
+
+        comes(&engine, &db, &dir, &mock, &now).await;
+        let now = persist::get(&db, row.id).await.unwrap();
+        assert_eq!(now.state, TorrentState::Completed);
+        assert_eq!((selected(&now), now.done_bytes), (vec![0, 1, 2], 30));
+        assert_eq!(here(&engine, &db, row.id).await, vec![0, 1, 2]);
+        assert_eq!(std::fs::read_to_string(episode(&dir, 1)).unwrap(), "mine 1");
+        assert!(episode(&dir, 2).is_file() && episode(&dir, 3).is_file());
+        assert!(engine.shared.holds(&row.infohash));
+    }
+
+    #[tokio::test]
+    async fn files_that_are_not_wanted_after_all_leave_the_download_as_it_was() {
+        for shares in [false, true] {
+            let (db, dir, mock, engine, row) = only_the_first().await;
+            persist::set_purpose(&db, row.id, None, Some(shares))
+                .await
+                .unwrap();
+            tick(&engine, &db, row.id, &[0, 1]).await;
+            let folder = disk::quarantine_dir(dir.path(), &row.infohash);
+            std::fs::create_dir_all(&folder).unwrap();
+            std::fs::write(folder.join("Frieren - 02.mkv"), b"half").unwrap();
+
+            let now = tick(&engine, &db, row.id, &[0]).await;
+            assert!(now.completed_at.is_some());
+            assert_eq!((selected(&now), now.done_bytes), (vec![0], 10));
+            assert!(!folder.exists());
+            assert!(episode(&dir, 1).is_file() && !episode(&dir, 2).exists());
+            assert_eq!(now.state == TorrentState::Seeding, shares);
+            assert_eq!(mock.contains(&row.infohash), shares);
+        }
+    }
+
+    #[tokio::test]
+    async fn a_download_that_gets_more_files_can_go_without_the_ones_it_had() {
+        let (db, dir, _mock, engine, row) = only_the_first().await;
+        tick(&engine, &db, row.id, &[0, 1]).await;
+        engine.remove(None, &db, 3, row.id, true).await.unwrap();
+        assert!(episode(&dir, 1).is_file());
+    }
+
+    /// The user deleted the episode since then: it can be ticked again.
+    #[tokio::test]
+    async fn an_episode_that_left_the_library_can_be_picked_again() {
+        let (db, dir, mock, engine, row) = only_the_first().await;
+        lose(&engine, &db, &dir, 1).await;
+        let gone = sqlx::query("DELETE FROM files");
+        db.execute(crate::db::Priority::User, gone).await.unwrap();
+        assert!(here(&engine, &db, row.id).await.is_empty());
+        let now = tick(&engine, &db, row.id, &[0]).await;
+        assert_eq!(now.state, TorrentState::Downloading);
+        assert_eq!(mock.only_files(&row.infohash), Some(vec![0]));
+    }
+
+    /// An import from qBittorrent gets them next to what it has.
+    #[tokio::test]
+    async fn an_import_gets_more_files_where_it_is() {
+        let (db, dir, mock, engine, row) = only_the_first().await;
+        let mine = dir.path().parent().unwrap().join("qbittorrent");
+        let gone = sqlx::query("DELETE FROM files");
+        db.execute(crate::db::Priority::User, gone).await.unwrap();
+        let moved = sqlx::query("UPDATE torrents SET save_path = ?1")
+            .bind(mine.to_string_lossy().into_owned());
+        db.execute(crate::db::Priority::User, moved).await.unwrap();
+        assert_eq!(here(&engine, &db, row.id).await, vec![0]);
+
+        let now = tick(&engine, &db, row.id, &[0, 1]).await;
+        assert_eq!(now.state, TorrentState::Downloading);
+        assert_eq!(Path::new(&now.save_path), mine);
+        assert_eq!(mock.only_files(&row.infohash), Some(vec![0, 1]));
     }
 
     async fn file_id(db: &Db) -> i64 {

@@ -1339,11 +1339,13 @@ pub async fn torrent_set_options(
 pub async fn torrent_details(
     db: State<'_, Db>,
     engine: State<'_, TorrentEngine>,
+    settings: State<'_, SettingsStore>,
     lock: State<'_, LockService>,
     id: i64,
 ) -> Result<TorrentDetails, IpcError> {
     lock.require_unlocked()?;
-    engine.details(&db, id).await
+    let level = settings.get().await?.safety.level;
+    engine.details(&db, id, level).await
 }
 
 #[derive(Debug, Clone, serde::Serialize)]
@@ -1580,12 +1582,15 @@ pub async fn torrent_set_files(
     app: AppHandle,
     db: State<'_, Db>,
     engine: State<'_, TorrentEngine>,
+    settings: State<'_, SettingsStore>,
     lock: State<'_, LockService>,
     id: i64,
     selected: Vec<usize>,
 ) -> Result<Torrent, IpcError> {
     lock.require_unlocked()?;
-    engine.set_files(Some(&app), &db, id, selected).await
+    let max_active = max_active(&settings).await?;
+    let chosen = engine.choose_files(Some(&app), &db, max_active, id, selected);
+    chosen.await
 }
 
 #[tauri::command]
