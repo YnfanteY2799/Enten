@@ -2,6 +2,7 @@ import { Content, Description, Dialog, Footer, Header, Title, Close } from "@/co
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { reasonsOf } from "./utils/reasons.ts";
 
 import type { SafetyReport } from "@/api/Safety/index.ts";
 import type { ReactNode } from "react";
@@ -18,7 +19,7 @@ type GetConfirmDialogProps = {
 };
 
 /**
- * Safety confirm before `torrent_add`. Shows warnings / deselected counts.
+ * Safety confirm before `torrent_add`: how many warnings and files left out, and in words what is wrong with which file.
  *
  * @example
  * ```tsx
@@ -38,6 +39,7 @@ export default function GetConfirmDialog(props: GetConfirmDialogProps): ReactNod
 	const deselected = report?.files.filter((file) => !file.selected || file.decision === "deselect" || file.decision === "block").length ?? 0;
 	const warnings = report?.warnings.length ?? 0;
 	const blocked = report?.blocked === true;
+	const reasons = report ? reasonsOf(report) : [];
 
 	// Functions
 	function onOpenChange(next: boolean): void {
@@ -56,10 +58,17 @@ export default function GetConfirmDialog(props: GetConfirmDialogProps): ReactNod
 					{blocked && <FormError className="text-[13px]">{t("search.get.blocked")}</FormError>}
 					{warnings > 0 && <p className="text-[13px] text-amber-700 dark:text-amber-200/90">{t("search.get.warnings", { count: warnings })}</p>}
 					{deselected > 0 && !blocked && <p className="text-[13px] text-muted-foreground">{t("search.get.deselected", { count: deselected })}</p>}
-					{report && report.warnings.length > 0 && (
-						<ul className="list-inside list-disc text-[12.5px] leading-relaxed text-muted-foreground">
-							{report.warnings.slice(0, 4).map((warning) => (
-								<li key={warning}>{warning}</li>
+					{report && reasons.length > 0 && (
+						<ul className="m-0 flex max-h-56 list-none flex-col gap-2.5 overflow-y-auto p-0 [scrollbar-width:thin]">
+							{reasons.map(({ key, files: [first, ...rest] }) => (
+								<li key={key} className="text-[13.5px] leading-relaxed">
+									{t(`search.get.why.${key}`, { mode: report.mode })}
+									{first !== undefined && (
+										<span className="block text-[12.5px] break-all text-muted-foreground">
+											{rest.length > 0 ? t("search.get.why.more", { name: first, count: rest.length }) : first}
+										</span>
+									)}
+								</li>
 							))}
 						</ul>
 					)}
