@@ -1512,7 +1512,7 @@ impl TorrentEngine {
                         "enten:download-completed",
                         json!({ "id": torrent.id, "seriesId": filed.series_id, "unitIds": filed.unit_ids }),
                     );
-                    crate::desktop::notify_finished(app, &torrent.name).await;
+                    crate::desktop::notify_finished(app, &torrent.name, filed.series_id).await;
                 }
             }
             Some(reason) => {

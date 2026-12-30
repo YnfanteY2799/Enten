@@ -1112,7 +1112,8 @@ Settings → Library → *Your list as a file*.
 - While they are hidden the row does not say how many there are.
 - A series that is also in a category in sight is still hidden.
 - A hidden category does not take the new series.
-- **Not hidden**: Downloads, notifications, the files and folders on disk, and what a player shows. This keeps eyes off the shelf. It encrypts nothing.
+- *Download finished* does not name a download of a hidden series, and neither does it one of an adult series while *Hide 18+* is on: it says that a download is ready.
+- **Not hidden**: Downloads, the files and folders on disk, and what a player shows. This keeps eyes off the shelf. It encrypts nothing.
 
 ### 6. Free up space
 

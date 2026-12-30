@@ -517,7 +517,9 @@ async fn hide_to_tray(app: &AppHandle, first_close: bool) {
 ///
 /// Why: the page already says so while Enten is in front. The notification is for when it is not,
 /// such as in the tray or behind a game.
-pub async fn notify_finished(app: &AppHandle, name: &str) {
+///
+/// Anyone can see it, so it does not name what is out of sight in the library.
+pub async fn notify_finished(app: &AppHandle, name: &str, series_id: Option<i64>) {
     let Ok(settings) = app.state::<SettingsStore>().get().await else {
         return;
     };
@@ -530,11 +532,29 @@ pub async fn notify_finished(app: &AppHandle, name: &str) {
     if in_front {
         return;
     }
-    let title = match settings.locale.as_str() {
-        "es" => "Descarga terminada",
-        _ => "Download finished",
+    let (title, ready) = match settings.locale.as_str() {
+        "es" => ("Descarga terminada", "Tienes una descarga lista"),
+        _ => ("Download finished", "A download is ready"),
     };
-    let _ = app.notification().builder().title(title).body(name).show();
+    let named = may_name(&app.state::<Db>(), series_id, settings.hide18()).await;
+    let body = if named { name } else { ready };
+    let _ = app.notification().builder().title(title).body(body).show();
+}
+
+/// Not of a series in a hidden category, nor of an adult one while those are hidden. When it cannot be told: no.
+async fn may_name(db: &Db, series_id: Option<i64>, hide18: bool) -> bool {
+    let Some(series_id) = series_id else {
+        return true;
+    };
+    sqlx::query_scalar(
+        "SELECT NOT EXISTS (SELECT 1 FROM series WHERE id = ?1 AND (id IN (SELECT series_id FROM veiled) \
+           OR ?2 AND COALESCE(json_extract(metadata_json, '$.adult'), 0)))",
+    )
+    .bind(series_id)
+    .bind(hide18)
+    .fetch_one(&db.reader)
+    .await
+    .unwrap_or(false)
 }
 
 pub(super) async fn toggle_pause_all(app: &AppHandle) -> Result<(), IpcError> {
@@ -631,5 +651,37 @@ fn autostart_enabled(app: &AppHandle) -> bool {
     {
         let _ = app;
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_notification_does_not_name_what_is_out_of_sight() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::open(&dir.path().join("enten.db")).await.unwrap();
+        db.write(crate::db::Priority::User, |conn| {
+            Box::pin(async move {
+                for sql in [
+                    "INSERT INTO series (id, mode, title_romaji, metadata_json, created_at, updated_at) VALUES \
+                     (1, 'anime', 'Open', NULL, 0, 0), (2, 'anime', 'Adult', '{\"adult\":true}', 0, 0), (3, 'anime', 'Hidden', NULL, 0, 0)",
+                    "INSERT INTO collections (id, mode, name, hidden, position, created_at) VALUES (1, 'anime', 'Mine', 1, 0, 0)",
+                    "INSERT INTO collection_items (collection_id, series_id, position) VALUES (1, 3, 0)",
+                    "INSERT INTO app_state (key, value, updated_at) VALUES ('veil', '1', 0)",
+                ] {
+                    sqlx::query(sql).execute(&mut *conn).await?;
+                }
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        assert!(may_name(&db, None, true).await);
+        assert!(may_name(&db, Some(1), true).await);
+        assert!(!may_name(&db, Some(2), true).await);
+        assert!(may_name(&db, Some(2), false).await);
+        assert!(!may_name(&db, Some(3), false).await);
     }
 }

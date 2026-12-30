@@ -682,7 +682,8 @@ impl DirectEngine {
                 && let Ok(row) = store::get(&db, id).await
                 && row.state == TorrentState::Completed
             {
-                crate::desktop::notify_finished(app, &row.name).await;
+                let series = store::series_id(&db, id).await.ok().flatten();
+                crate::desktop::notify_finished(app, &row.name, series).await;
             }
         });
     }
