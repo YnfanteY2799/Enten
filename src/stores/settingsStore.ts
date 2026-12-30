@@ -133,7 +133,14 @@ export type CapturePrefs = {
 
 export type GifPrefs = { format: "gif" | "webp"; maxSeconds: number; width: number; fps: number };
 
-export type SkipPrefs = { mode: "off" | "button" | "auto"; types: Array<string> };
+export type SkipPrefs = {
+	mode: "off" | "button" | "auto";
+	types: Array<string>;
+	/** Finds them by the sound two episodes share. */
+	detect: boolean;
+	/** Asks AniSkip, which then learns what is watched. */
+	aniskip: boolean;
+};
 
 export type TrackPrefs = SubtitleStyle & {
 	/** The languages of the first episode of a series; after that it goes by what was picked. */
@@ -389,7 +396,7 @@ const SLICE_DEFAULTS: SliceMap = {
 		dialogue: "off",
 		miniPlayer: true,
 	},
-	"player.skip": { mode: "button", types: ["op", "ed", "recap"] },
+	"player.skip": { mode: "button", types: ["op", "ed", "recap"], detect: true, aniskip: false },
 	"player.capture": { folder: "", stillFormat: "png", stillSource: "subtitles", copyToClipboard: true, clipFormat: "mp4" },
 	"player.capture.gif": { format: "gif", maxSeconds: 8, width: 480, fps: 15 },
 	"player.autoplay": { enabled: true, countdownSec: 8, stillWatchingAfter: 4 },

@@ -55,7 +55,15 @@ export type Anime4kPreset = "off" | "fast" | "balanced" | "quality";
 export type MarkType = "op" | "ed" | "recap";
 
 /** Where the opening, the ending or the recap is, in seconds. */
-export type SkipMark = { type: MarkType; startS: number; endS: number; origin: "chapters" | "user" };
+export type SkipMark = {
+	type: MarkType;
+	startS: number;
+	endS: number;
+	/** `detected`: another episode has the same sound. */
+	origin: "chapters" | "user" | "aniskip" | "detected";
+	/** `false`: it was found by its sound, and nobody has said yet that it is one. */
+	confirmed: boolean;
+};
 
 /** `title` is empty when it has none. */
 export type Chapter = { title: string; startS: number };
@@ -194,6 +202,19 @@ export function skipMarkSet(unitId: number, type: "op" | "ed", startS: number, e
 
 export function skipMarkClear(unitId: number, type: "op" | "ed"): Promise<Array<SkipMark>> {
 	return invoke<Array<SkipMark>>("skip_mark_clear", { unitId, type });
+}
+
+/** Whether the part that was found is the opening, or the ending. It holds for the series. `null` takes the answer back. */
+export function skipMarkAnswer(unitId: number, type: MarkType, yes: boolean | null): Promise<Array<SkipMark>> {
+	return invoke<Array<SkipMark>>("skip_mark_answer", { unitId, type, yes });
+}
+
+/**
+ * Looks for the opening and the ending of what plays, when its file does not say it (F42). What it finds comes with `enten:watch`.
+ * `private`: nobody else is asked.
+ */
+export function skipMarksFind(isPrivate: boolean): Promise<null> {
+	return invoke<null>("skip_marks_find", { private: isPrivate });
 }
 
 /** *Open with* for one series. `null` goes back to the usual player. */
