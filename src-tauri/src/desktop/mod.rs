@@ -8,6 +8,7 @@ pub mod shortcuts;
 pub mod when_done;
 
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use serde::Serialize;
@@ -35,7 +36,11 @@ const WHEN_DONE_ROWS: [(&str, &str, WhenDoneAction); 4] = [
 
 /// Live tray widgets + whether the OS accepted a tray icon.
 pub struct DesktopService {
+    /// Trap: whoever changes the tray holds this while the main thread does the work. The main thread must never wait for
+    /// it, or both stand still for good.
     inner: Mutex<DesktopInner>,
+    /// Whether `inner` has a tray, for the main thread.
+    tray_on: AtomicBool,
     when_done: AsyncMutex<when_done::WhenDoneInner>,
     clipboard: Mutex<clipboard::ClipboardInner>,
     media: Mutex<media_session::MediaSessionInner>,
@@ -91,6 +96,7 @@ impl DesktopService {
                 when_done_once: true,
                 guard_enabled: false,
             }),
+            tray_on: AtomicBool::new(false),
             when_done: AsyncMutex::new(when_done::WhenDoneInner::new()),
             clipboard: Mutex::new(clipboard::ClipboardInner::new()),
             media: Mutex::new(media_session::MediaSessionInner::new()),
@@ -102,9 +108,9 @@ impl DesktopService {
         self.inner.lock().map(|g| g.tray_available).unwrap_or(false)
     }
 
-    /// Tray icon is currently installed (settings.tray on and build succeeded).
+    /// Tray icon is currently installed (settings.tray on and build succeeded). Waits for nothing.
     fn tray_active(&self) -> bool {
-        self.inner.lock().map(|g| g.tray.is_some()).unwrap_or(false)
+        self.tray_on.load(Ordering::Relaxed)
     }
 
     fn note_when_done(&self, action: WhenDoneAction, once: bool) {
@@ -310,6 +316,7 @@ fn ensure_tray(app: &AppHandle, service: &DesktopService, desktop: &Desktop) {
         Ok(tray) => {
             guard.tray_available = true;
             guard.tray = Some(tray);
+            service.tray_on.store(true, Ordering::Relaxed);
         }
         Err(e) => {
             tracing::warn!(error = %e, "tray icon unavailable");
@@ -322,6 +329,7 @@ fn remove_tray(service: &DesktopService) {
     let Ok(mut guard) = service.inner.lock() else {
         return;
     };
+    service.tray_on.store(false, Ordering::Relaxed);
     if let Some(tray) = guard.tray.take() {
         let _ = tray.icon.set_visible(false);
     }
@@ -657,6 +665,18 @@ fn autostart_enabled(app: &AppHandle) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closing_the_window_does_not_wait_for_the_tray() {
+        let service = DesktopService::new();
+        std::thread::scope(|scope| {
+            // As while the speed is written into its menu.
+            let _writing = service.inner.lock().unwrap();
+            let asked = scope.spawn(|| service.tray_active());
+            std::thread::sleep(Duration::from_millis(200));
+            assert!(asked.is_finished());
+        });
+    }
 
     #[tokio::test]
     async fn a_notification_does_not_name_what_is_out_of_sight() {
