@@ -1,8 +1,10 @@
-import { skipMarkClear, skipMarkSet, type SkipMark } from "@/api/Player/index.ts";
+import { skipMarkAnswer, skipMarkClear, skipMarkSet, type SkipMark } from "@/api/Player/index.ts";
 import { ipcMessage } from "@/utils/functions/helpers.ts";
 import { clockText } from "@/components/session/utils/players.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { showToast } from "@/stores/undoStore.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
+import PanelSwitch from "./PanelSwitch.tsx";
 import { PanelTitle } from "../WatchPanel.tsx";
 import { useState, type ReactNode } from "react";
 import { PILL } from "../RoundButton.tsx";
@@ -16,7 +18,8 @@ type MarksEditorProps = {
 };
 
 /**
- * Where the opening and the ending are, for files that do not say it (F42): two presses while it plays. It then counts for the later episodes too.
+ * Where the opening and the ending are (F42), and how that is known. For files that do not say it: two presses while it plays, which count for the
+ * later episodes too, or what Enten found by itself, which one press confirms.
  *
  * @example
  * ```tsx
@@ -29,8 +32,18 @@ export default function MarksEditor({ unitId, marks, position }: MarksEditorProp
 
 	// Hooks
 	const t = useT();
+	const { value: prefs, ready, patch } = useSettingsSlice("player.skip");
 
 	// Functions
+	function where({ startS, endS, origin, confirmed }: SkipMark): string {
+		const from = origin === "user" ? null : t(confirmed ? `watch.marks.${origin}` : "watch.marks.unsure");
+		return [`${clockText(startS)}–${clockText(endS)}`, from].filter(Boolean).join(" · ");
+	}
+
+	function answer(type: "op" | "ed", yes: boolean): void {
+		skipMarkAnswer(unitId, type, yes).catch(failed);
+	}
+
 	function failed(cause: unknown): void {
 		showToast({ key: "watch-mark", tone: "error", text: ipcMessage(cause, t("undo.failed")) });
 	}
@@ -57,11 +70,7 @@ export default function MarksEditor({ unitId, marks, position }: MarksEditorProp
 						<div className="min-w-0 flex-1">
 							<span className="block">{t("watch.mark", { type })}</span>
 							<span className="block text-[12.5px] text-white/70 tabular-nums">
-								{from !== null
-									? t("watch.marks.from", { at: clockText(from) })
-									: mark
-										? `${clockText(mark.startS)}–${clockText(mark.endS)}${mark.origin === "chapters" ? ` · ${t("watch.marks.chapters")}` : ""}`
-										: t("watch.marks.none")}
+								{from !== null ? t("watch.marks.from", { at: clockText(from) }) : mark ? where(mark) : t("watch.marks.none")}
 							</span>
 						</div>
 						{from !== null ? (
@@ -80,7 +89,17 @@ export default function MarksEditor({ unitId, marks, position }: MarksEditorProp
 										{t("watch.marks.remove")}
 									</button>
 								)}
-								{mark?.origin !== "chapters" && (
+								{mark?.origin === "detected" && !mark.confirmed && (
+									<button type="button" className={PILL} aria-label={t("watch.marks.yesName", { type })} onClick={(): void => answer(type, true)}>
+										{t("watch.marks.yes")}
+									</button>
+								)}
+								{mark?.origin === "detected" && (
+									<button type="button" className={PILL} aria-label={t("watch.marks.noName", { type })} onClick={(): void => answer(type, false)}>
+										{t("watch.marks.no")}
+									</button>
+								)}
+								{mark?.origin !== "chapters" && mark?.confirmed !== false && (
 									<button
 										type="button"
 										className={PILL}
@@ -95,6 +114,17 @@ export default function MarksEditor({ unitId, marks, position }: MarksEditorProp
 					</div>
 				);
 			})}
+			{prefs.mode !== "off" && (
+				<div className="mt-2">
+					<PanelSwitch
+						disabled={!ready}
+						checked={prefs.aniskip}
+						label={t("settings.playback.own.aniskip")}
+						hint={t("settings.playback.own.aniskip.hint")}
+						onChange={(aniskip): void => patch({ aniskip })}
+					/>
+				</div>
+			)}
 		</>
 	);
 }
