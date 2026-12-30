@@ -416,3 +416,78 @@ async fn a_profile_joins_the_library_and_what_anilist_says() {
     let nobody = matcher.person(&db, &offline(), 999, true).await;
     assert_eq!(nobody.unwrap_err().code, "not_found");
 }
+
+#[tokio::test]
+async fn hearts_for_people_keep_their_order_and_outlive_the_series() {
+    let (_dir, db) = open().await;
+    let shown = add(&db, Mode::Anime, 1, false, true).await;
+    let adult = add(&db, Mode::Anime, 2, true, true).await;
+    for sql in [
+        "INSERT INTO people (id, mode, kind, anilist_id, name) VALUES (1, 'anime', 'studio', 1, 'Madhouse'), (2, 'anime', 'staff', 2, 'Director'), \
+         (3, 'anime', 'va', 3, 'Voice'), (4, 'anime', 'character', 4, 'Hidden one'), (5, 'manga', 'artist', 5, 'Artist')",
+    ] {
+        db.execute(Priority::User, sqlx::query(sql)).await.unwrap();
+    }
+    for (series, person) in [(shown, 1), (shown, 2), (shown, 3), (adult, 4)] {
+        let query = sqlx::query(
+            "INSERT INTO people_credits (person_id, series_id, role) VALUES (?1, ?2, 'MAIN')",
+        );
+        db.execute(Priority::User, query.bind(person).bind(series))
+            .await
+            .unwrap();
+    }
+    let staff = FavoriteKind::Staff;
+    let names = async |mode, hide18| -> Vec<String> {
+        let all = favorites(&db, mode, hide18).await.unwrap();
+        all.into_iter().map(|one| one.name).collect()
+    };
+    for (kind, id) in [
+        (FavoriteKind::Studio, 1),
+        (staff, 2),
+        (staff, 3),
+        (staff, 3),
+        (FavoriteKind::Character, 4),
+    ] {
+        set_favorite(&db, Mode::Anime, kind, id, true)
+            .await
+            .unwrap();
+    }
+    set_favorite(&db, Mode::Manga, FavoriteKind::Author, 5, true)
+        .await
+        .unwrap();
+    // Of the other mode, of another kind, or nobody.
+    for (kind, id) in [(FavoriteKind::Author, 5), (staff, 1), (staff, 99)] {
+        let refused = set_favorite(&db, Mode::Anime, kind, id, true).await;
+        assert_eq!(refused.unwrap_err().code, "not_found");
+    }
+    assert_eq!(
+        names(Mode::Anime, false).await,
+        ["Hidden one", "Director", "Voice", "Madhouse"]
+    );
+    assert_eq!(names(Mode::Manga, true).await, ["Artist"]);
+    reorder(&db, Mode::Anime, staff, &[3, 77]).await.unwrap();
+    assert_eq!(
+        names(Mode::Anime, true).await,
+        ["Voice", "Director", "Madhouse"]
+    );
+
+    // The heart shows where people are listed, and stays when the series leaves the library.
+    let listed = list(&db, Mode::Anime, Some(PersonKind::Va), None, true)
+        .await
+        .unwrap();
+    assert!(listed[0].favorite);
+    db.execute(
+        Priority::User,
+        sqlx::query("UPDATE library_items SET deleted_at = 1"),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        names(Mode::Anime, true).await,
+        ["Voice", "Director", "Madhouse"]
+    );
+    set_favorite(&db, Mode::Anime, staff, 3, false)
+        .await
+        .unwrap();
+    assert_eq!(names(Mode::Anime, true).await, ["Director", "Madhouse"]);
+}

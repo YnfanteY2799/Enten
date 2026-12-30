@@ -3,7 +3,9 @@ import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { personRole } from "../utils/words.ts";
+import HeartButton from "@/components/pages/Library/parts/HeartButton.tsx";
 import PersonAvatar from "./PersonAvatar.tsx";
+import useLoved from "../utils/useLoved.ts";
 
 import type { PersonDetail } from "@/api/People/index.ts";
 import type { SeriesCard } from "@/api/Search/index.ts";
@@ -92,6 +94,7 @@ function Bio({ text }: { text: string }): ReactNode {
 export default function ProfileHero({ detail, art }: { detail: PersonDetail; art: SeriesCard | null }): ReactNode {
 	// Hooks
 	const t = useT();
+	const { has, set } = useLoved(detail.person.mode);
 
 	// Constants
 	const { person, bio, anilist } = detail;
@@ -113,6 +116,12 @@ export default function ProfileHero({ detail, art }: { detail: PersonDetail; art
 									{person.nameNative}
 								</span>
 							)}
+							<HeartButton
+								title={person.name}
+								on={has(person.id)}
+								onChange={(on): void => set(person, on)}
+								className="ml-3 inline-grid size-10 bg-foreground/8 align-middle tracking-normal hover:bg-foreground/14"
+							/>
 						</h1>
 					</div>
 				</div>

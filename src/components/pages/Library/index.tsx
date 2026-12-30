@@ -28,6 +28,7 @@ import QueueDialog from "./parts/queue/QueueDialog.tsx";
 import HealthDialog from "./parts/health/HealthDialog.tsx";
 import CareDialog from "./parts/care/CareDialog.tsx";
 import CleanupDialog from "./parts/cleanup/CleanupDialog.tsx";
+import LovedRow from "./parts/LovedRow.tsx";
 import RemovedDialog from "./parts/removed/RemovedDialog.tsx";
 import SharedDialog from "./parts/SharedDialog.tsx";
 import ShareSeries from "./parts/ShareSeries.tsx";
@@ -149,6 +150,7 @@ export default function LibraryPage(): ReactNode {
 					/>
 				)}
 				{renderShelf()}
+				{params.get("tab") === "favorites" && !isPending && <LovedRow mode={mode} />}
 			</PageShell.Item>
 			<UnsortedDialog mode={mode} open={params.get("unsorted") === "1"} onOpenChange={(open): void => patchParams({ unsorted: open ? "1" : null })} />
 			<SeriesEditor item={named("edit")} edits={edits} onClose={(): void => patchParams({ edit: null })} />

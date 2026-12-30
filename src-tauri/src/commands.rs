@@ -28,7 +28,7 @@ use crate::player::{self, Capture, CaptureKind, Launched, PlayerFound, PlayerKin
 use crate::reader::{self, ReaderFound, ReaderOpened};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::saved_searches::{self, SavedSearch};
-use crate::series::people::{self, Person, PersonDetail, PersonKind, SeriesCredit};
+use crate::series::people::{self, FavoriteKind, Person, PersonDetail, PersonKind, SeriesCredit};
 use crate::series::pictures::Pictures;
 use crate::series::{AniSeason, GenreShelf, SeasonSeries, SeriesMatch, SeriesMatcher, covers};
 use crate::settings::{
@@ -2918,13 +2918,7 @@ pub async fn lost_forget(
     library.forget_lost(&app, &db, &file_ids).await
 }
 
-/// What can be a favorite. Characters, studios, staff and authors come with the rest of F157.
-#[derive(serde::Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum FavoriteKind {
-    Series,
-}
-
+/// The heart, of a series or of someone behind it (F157).
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn favorite_set(
@@ -2940,10 +2934,27 @@ pub async fn favorite_set(
     lock.require_unlocked()?;
     match kind {
         FavoriteKind::Series => library.set_favorite(&app, &db, mode, r#ref, on).await,
+        _ => {
+            people::set_favorite(&db, mode, kind, r#ref, on).await?;
+            library::emit_changed(&app, mode, &[]);
+            Ok(())
+        }
     }
 }
 
-/// The favorite series of a mode, in the user's order.
+/// Everyone of a mode the user has a heart for, each kind in the user's order.
+#[tauri::command]
+pub async fn people_favorites(
+    db: State<'_, Db>,
+    store: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<Person>, IpcError> {
+    lock.require_unlocked()?;
+    people::favorites(&db, mode, store.get().await?.hide18()).await
+}
+
+/// The favorites of one kind, in the user's order: ids of series or of people.
 #[tauri::command]
 pub async fn favorites_list(
     db: State<'_, Db>,
@@ -2953,9 +2964,16 @@ pub async fn favorites_list(
     kind: FavoriteKind,
 ) -> Result<Vec<i64>, IpcError> {
     lock.require_unlocked()?;
-    match kind {
-        FavoriteKind::Series => library::favorites(&db, mode, store.get().await?.hide18()).await,
+    let hide18 = store.get().await?.hide18();
+    if kind == FavoriteKind::Series {
+        return library::favorites(&db, mode, hide18).await;
     }
+    let people = people::favorites(&db, mode, hide18).await?;
+    Ok(people
+        .into_iter()
+        .filter(|one| one.kind.favorite() == kind)
+        .map(|one| one.id)
+        .collect())
 }
 
 /// `refs` in their new order. One it leaves out goes last.
@@ -2973,6 +2991,11 @@ pub async fn favorites_reorder(
     lock.require_unlocked()?;
     match kind {
         FavoriteKind::Series => library.reorder_favorites(&app, &db, mode, refs).await,
+        _ => {
+            people::reorder(&db, mode, kind, &refs).await?;
+            library::emit_changed(&app, mode, &[]);
+            Ok(())
+        }
     }
 }
 

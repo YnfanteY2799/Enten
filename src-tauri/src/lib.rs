@@ -248,6 +248,7 @@ pub fn run() {
             commands::series_credits,
             commands::people_list,
             commands::people_get,
+            commands::people_favorites,
             commands::progress_set,
             commands::player_detect,
             commands::reader_detect,

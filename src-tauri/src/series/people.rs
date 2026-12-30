@@ -5,6 +5,7 @@
 //! the works of a profile that was opened in `app_state` under `people:<id>`, both for 30 days.
 
 mod keep;
+mod loved;
 mod read;
 #[cfg(test)]
 mod tests;
@@ -14,6 +15,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 use self::keep::{keep_credits, keep_profile, kept, without_credits};
+pub use self::loved::{FavoriteKind, favorites, reorder, set_favorite};
 pub use self::read::list;
 use self::read::{by_ids, credits_in, profile};
 use super::anilist::people::Profile;
@@ -85,6 +87,8 @@ pub struct Person {
     pub in_library: i64,
     /// A character's series in the library.
     pub series_title: Option<String>,
+    /// The user has a heart for them.
+    pub favorite: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

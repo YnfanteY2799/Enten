@@ -37,7 +37,15 @@ export default function TabsList(props: TabsListProps): ReactNode {
 		setBox((prev) => (prev && prev.x === next.x && prev.y === next.y && prev.width === next.width && prev.height === next.height ? prev : next));
 	}
 
+	function showSelected(): void {
+		const list = listRef.current;
+		const active = list?.querySelector<HTMLElement>(`[role="tab"][data-tab-value="${CSS.escape(value)}"]`);
+		if (!overflow || !list || !active) return;
+		scrollTabIntoList(list, (active.closest("[data-tabs-trigger-root]") as HTMLElement | null) ?? active, orientation, motionOn);
+	}
+
 	// Dependant Hooks
+	const showSelectedEvent = useEffectEvent(showSelected);
 	const measureListEvent = useEffectEvent(measureList);
 
 	/**
@@ -131,7 +139,9 @@ export default function TabsList(props: TabsListProps): ReactNode {
 		const list = listRef.current;
 		if (!list) return;
 
+		/** A count that arrives late makes the tabs wider, and would leave the selected one half out of sight. */
 		const resize = new ResizeObserver((): void => {
+			showSelectedEvent();
 			measureListEvent();
 		});
 
@@ -160,18 +170,7 @@ export default function TabsList(props: TabsListProps): ReactNode {
 	/** Selection / chrome changes — remeasure without tearing down observers. */
 	useLayoutEffect(measureList, [value, variant, orientation, listRef]);
 
-	useLayoutEffect(() => {
-		if (!overflow) return;
-
-		const list = listRef.current;
-		if (!list) return;
-
-		const active = list.querySelector<HTMLElement>(`[role="tab"][data-tab-value="${CSS.escape(value)}"]`);
-		if (!active) return;
-
-		const measureEl = (active.closest("[data-tabs-trigger-root]") as HTMLElement | null) ?? active;
-		scrollTabIntoList(list, measureEl, orientation, animate && !reduce);
-	}, [overflow, value, listRef, animate, reduce, orientation]);
+	useLayoutEffect(showSelected, [overflow, value, listRef, motionOn, orientation]);
 
 	return (
 		<div

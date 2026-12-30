@@ -28,7 +28,9 @@ macro_rules! shelf {
 macro_rules! person_columns {
     () => {
         "p.id, p.mode, p.kind, p.name, p.name_native, p.role, COUNT(DISTINCT shelf.id) AS in_library, \
-         MIN(CASE WHEN p.kind = 'character' THEN shelf.title END) AS series_title"
+         MIN(CASE WHEN p.kind = 'character' THEN shelf.title END) AS series_title, \
+         EXISTS (SELECT 1 FROM favorites f WHERE f.mode = p.mode AND f.ref = p.id \
+           AND f.kind = CASE p.kind WHEN 'va' THEN 'staff' WHEN 'artist' THEN 'author' ELSE p.kind END) AS favorite"
     };
 }
 
@@ -42,6 +44,7 @@ fn person(row: &SqliteRow) -> Result<Person, sqlx::Error> {
         role: row.try_get("role")?,
         in_library: row.try_get("in_library")?,
         series_title: row.try_get("series_title")?,
+        favorite: row.try_get("favorite")?,
     })
 }
 
@@ -101,6 +104,12 @@ pub(super) async fn by_ids(
         .map(|row| person(row).map(|one| (one.id, one)))
         .collect::<Result<_, _>>()?;
     Ok(people)
+}
+
+/// The same, in the order of `ids`.
+pub(super) async fn persons(db: &Db, hide18: bool, ids: &[i64]) -> Result<Vec<Person>, IpcError> {
+    let mut people = by_ids(db, hide18, ids).await?;
+    Ok(ids.iter().filter_map(|id| people.remove(id)).collect())
 }
 
 pub(super) async fn credits_in(

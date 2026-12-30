@@ -7,6 +7,9 @@ import type { Mode } from "@/types/common.ts";
 
 export type PersonKind = "studio" | "staff" | "author" | "artist" | "character" | "va";
 
+/** The lists of favorite people. A voice actor is in `staff`, an artist in `author`. */
+export type FavoriteKind = "character" | "studio" | "staff" | "author";
+
 /** Anime and manga never mix: someone who writes a manga and directs an anime is two people here. */
 export type Person = {
 	id: number;
@@ -20,6 +23,8 @@ export type Person = {
 	inLibrary: number;
 	/** A character's series in the library. */
 	seriesTitle: string | null;
+	/** The user has a heart for them (F157). */
+	favorite: boolean;
 };
 
 /** `role`: "Director", or `MAIN` / `SUPPORTING` for a character and their voice. */
@@ -41,7 +46,7 @@ export type PersonDetail = {
 	workedWith: Array<Person>;
 };
 
-// All three are under the library's key: `enten:library-changed` also says that more people are known.
+// All of them are under the library's key: `enten:library-changed` also says that more people are known.
 
 /** Everyone credited in the library. Asking also makes Enten look up the series nobody opened yet. */
 export function peopleListOptions(mode: Mode) {
@@ -49,6 +54,24 @@ export function peopleListOptions(mode: Mode) {
 		queryKey: [LIBRARY_KEY, mode, "people"] as const,
 		queryFn: () => invoke<Array<Person>>("people_list", { mode }),
 	});
+}
+
+/** Everyone the user has a heart for, each list in their order. Also who is in none of the library's series any more. */
+export function peopleFavoritesOptions(mode: Mode) {
+	return queryOptions({
+		queryKey: [LIBRARY_KEY, mode, "loved"] as const,
+		queryFn: () => invoke<ReadonlyArray<Person>>("people_favorites", { mode }),
+		retry: false,
+	});
+}
+
+/** Errors: `not_found` (of the other mode, or not in this list). */
+export function peopleFavoriteSet(mode: Mode, kind: FavoriteKind, id: number, on: boolean): Promise<null> {
+	return invoke<null>("favorite_set", { mode, kind, ref: id, on });
+}
+
+export function peopleFavoritesReorder(mode: Mode, kind: FavoriteKind, ids: ReadonlyArray<number>): Promise<null> {
+	return invoke<null>("favorites_reorder", { mode, kind, refs: ids });
 }
 
 export function personOptions(mode: Mode, id: number) {

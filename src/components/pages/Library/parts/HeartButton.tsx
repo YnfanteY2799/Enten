@@ -12,18 +12,20 @@ type HeartButtonProps = {
 	onChange: (on: boolean) => void;
 	/** Over artwork the button is dark with white lines, whatever the theme. */
 	onArt?: boolean;
+	/** In a list with one tab stop. */
+	tabIndex?: number;
 	className?: string;
 };
 
 /**
- * The heart that makes a series a favorite (F157).
+ * The heart that makes a series, or someone behind it, a favorite (F157).
  *
  * @example
  * ```tsx
  * <HeartButton title={item.title} on={item.favorite !== null} onChange={(on) => edits.setFavorite(item, on)} />
  * ```
  */
-export default function HeartButton({ title, on, onChange, onArt = false, className }: HeartButtonProps): ReactNode {
+export default function HeartButton({ title, on, onChange, onArt = false, tabIndex, className }: HeartButtonProps): ReactNode {
 	// Hooks
 	const t = useT();
 	const reduce = Boolean(useReducedMotion());
@@ -32,6 +34,7 @@ export default function HeartButton({ title, on, onChange, onArt = false, classN
 		<button
 			type="button"
 			aria-pressed={on}
+			tabIndex={tabIndex}
 			title={t("library.editor.favorite")}
 			aria-label={t("library.favorite", { name: title })}
 			onClick={(): void => onChange(!on)}

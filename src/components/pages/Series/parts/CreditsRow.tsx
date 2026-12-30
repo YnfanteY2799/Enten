@@ -1,5 +1,5 @@
-import PersonAvatar from "@/components/pages/People/parts/PersonAvatar.tsx";
-import { personPath, roleText } from "@/components/pages/People/utils/words.ts";
+import PersonTile from "@/components/pages/People/parts/PersonTile.tsx";
+import { roleText } from "@/components/pages/People/utils/words.ts";
 import useShelfKeys from "@/components/pages/Library/utils/useShelfKeys.ts";
 import { ArrowRightIcon, UsersThreeIcon } from "@phosphor-icons/react";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
@@ -88,23 +88,12 @@ export default function CreditsRow({ detail }: { detail: SeriesDetail }): ReactN
 			>
 				{credited.map(({ person, roles, characters }, index) => (
 					<li key={person.id} className="shrink-0">
-						<Link
-							data-shelf-link
-							to={personPath(person.id)}
-							tabIndex={index === keys.stop ? 0 : -1}
-							onFocus={(): void => keys.onStop(index)}
-							className={cn(FOCUS_RING, "flex w-31 flex-col items-center gap-2 rounded-2xl p-2 text-center transition-colors hover:bg-foreground/5")}
-						>
-							<PersonAvatar person={person} className="size-18 text-[26px]" />
-							<span className="w-full min-w-0">
-								<span title={person.name} className="line-clamp-2 text-[13px] leading-snug font-semibold">
-									{person.name}
-								</span>
-								<span className="mt-0.5 line-clamp-2 text-[12px] leading-snug text-muted-foreground">
-									{characters.length > 0 ? t("people.credits.as", { name: characters.join(", ") }) : roleText(roles, t)}
-								</span>
-							</span>
-						</Link>
+						<PersonTile
+							person={person}
+							stop={index === keys.stop}
+							onStop={(): void => keys.onStop(index)}
+							line={characters.length > 0 ? t("people.credits.as", { name: characters.join(", ") }) : roleText(roles, t)}
+						/>
 					</li>
 				))}
 			</ul>
