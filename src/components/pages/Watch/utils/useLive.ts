@@ -1,4 +1,4 @@
-import { playerDo, playerState, type PlayerAction, type WatchEvent, type WatchState } from "@/api/Player/index.ts";
+import { playerDo, playerState, type PlayerAction, type Waits, type WatchEvent, type WatchState } from "@/api/Player/index.ts";
 import { ipcCode, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useMotionValue, type MotionValue } from "motion/react";
@@ -12,6 +12,8 @@ import { showToast } from "@/stores/undoStore.ts";
 export type Live = {
 	/** `null` until the video is there. */
 	state: WatchState | null;
+	/** A download that cannot begin yet, and why. */
+	waits: Waits | null;
 	/** In seconds. It moves without drawing the page again. */
 	position: MotionValue<number>;
 	act: (action: PlayerAction) => void;
@@ -25,20 +27,22 @@ const FOLLOWS_MS = 90;
 
 /**
  * Follows the video that plays, for the Watch page and the mini-player. `take` gives it a state from elsewhere, `null` for none, and `ask` looks
- * again. `onClosed`: the video it shows is gone.
+ * again. `onClosed`: the video it shows is gone, and why when it says so.
  *
  * @example
  * ```ts
  * const { state, position, act, seek, take } = useLive(() => setProblem("closed"));
  * ```
  */
-export default function useLive(onClosed: () => void): Live & { take: (now: WatchState | null) => void; ask: () => Promise<void> } {
+export default function useLive(onClosed: (why: string | null) => void): Live & { take: (now: WatchState | null) => void; ask: () => Promise<void> } {
 	// Refs
 	const heldUntil = useRef<number>(0);
+	const why = useRef<string | null>(null);
 	const next = useRef<{ toS: number; timer: number | null }>({ toS: 0, timer: null });
 
 	// State
 	const [state, setState] = useState<WatchState | null>(null);
+	const [waits, setWaits] = useState<Waits | null>(null);
 
 	// Hooks
 	const t = useT();
@@ -51,6 +55,8 @@ export default function useLive(onClosed: () => void): Live & { take: (now: Watc
 	// Functions
 	function take(now: WatchState | null): void {
 		setState(now);
+		setWaits(null);
+		why.current = null;
 		if (now && Date.now() >= heldUntil.current) position.set(now.positionS);
 	}
 
@@ -88,12 +94,24 @@ export default function useLive(onClosed: () => void): Live & { take: (now: Watc
 			// The one before it closed, or this one did. Only the second leaves the page without a video.
 			if (state !== null) {
 				setState(null);
-				onClosed();
+				onClosed(why.current);
 			}
 			return;
 		}
 		if ("tracks" in event) {
 			if (state !== null) take(event);
+			return;
+		}
+		if ("waits" in event) {
+			setWaits(event);
+			return;
+		}
+		if ("arriving" in event) {
+			setState((now) => now && { ...now, arriving: event.arriving });
+			return;
+		}
+		if ("failed" in event) {
+			why.current = event.failed;
 			return;
 		}
 		if ("positionS" in event) {
@@ -118,5 +136,5 @@ export default function useLive(onClosed: () => void): Live & { take: (now: Watc
 		return (): void => usePlayerStore.setState({ playing: false });
 	}, [playing]);
 
-	return { state, position, act, seek, take, ask };
+	return { state, waits, position, act, seek, take, ask };
 }

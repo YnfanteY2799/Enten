@@ -85,6 +85,7 @@ export const DEMO_STATS: Record<number, TorrentStats> = {
 		seeds: 6,
 		etaSecs: 392,
 		fileProgress: [420_000_000, 1_200],
+		watchable: true,
 	},
 	2: {
 		id: 2,
@@ -99,6 +100,7 @@ export const DEMO_STATS: Record<number, TorrentStats> = {
 		seeds: 0,
 		etaSecs: null,
 		fileProgress: [0],
+		watchable: false,
 	},
 	3: {
 		id: 3,
@@ -113,6 +115,7 @@ export const DEMO_STATS: Record<number, TorrentStats> = {
 		seeds: 1,
 		etaSecs: null,
 		fileProgress: [800_000_000],
+		watchable: false,
 	},
 };
 

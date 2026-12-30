@@ -102,14 +102,47 @@ export type WatchState = {
 	video: { width: number; height: number; codec: string; hardware: boolean; hdr: boolean } | null;
 	/** `device` is empty for the usual one. `untouched`: the receiver decodes it. */
 	sound: { device: string; untouched: boolean; dialogue: Dialogue };
+	/** It is still being downloaded (F120). `null`, also for the same video, once it is in the Library. */
+	arriving: Arriving | null;
 };
+
+/** What plays while it still arrives. */
+export type Arriving = {
+	torrentId: number;
+	/** Its place in the torrent. */
+	index: number;
+	/** `checking`: all of it is here, and the Safety Check looks at it. */
+	stage: "arriving" | "paused" | "checking";
+	/** The video stands still until more is here. */
+	waiting: boolean;
+	/** The rest is here before it is needed. `null`: nobody knows yet. */
+	keepsUp: boolean | null;
+	/** 0 to 1. */
+	fraction: number;
+	/** What is here, from where to where, both 0 to 1 of the file. */
+	parts: Array<[number, number]>;
+	/** Bytes a second. */
+	bps: number;
+	peers: number;
+};
+
+/** Nothing plays yet: the start of the download is not here, or the antivirus looks at it. */
+export type Waits = { waits: "start" | "check"; fraction: number; bps: number; peers: number };
 
 /**
  * `enten:watch`. All of it when something changed, only `positionS` four times a second, and `reason` when Enten did something by itself.
+ * Of a download: `waits` twice a second until it begins, `arriving` every second, and `failed` right before it closes for that reason.
  * `null`: nothing plays any more.
  */
 export type WatchEvent =
-	WatchState | { positionS: number } | { anime4k: Anime4kPreset; reason: "battery" | "drops" } | { reason: "device" | "untouched" } | null;
+	| WatchState
+	| Waits
+	| { arriving: Arriving }
+	| { failed: "file_threat" | "download_gone" }
+	| { positionS: number }
+	| { anime4k: Anime4kPreset; reason: "battery" | "drops" }
+	| { reason: "device" | "untouched" }
+	| null;
 
 export type PlayerAction =
 	/** `finish`: the next one is about to start, so this one counts as watched. */
@@ -147,8 +180,15 @@ export type SubtitleStyle = {
 
 export type AudioDevice = { id: string; name: string };
 
-/** Plays a file of the Library, or any video by its path. It closes what was playing. */
-export function playerStart(target: { fileId: number; startS?: number } | { path: string; startS?: number }): Promise<WatchState> {
+/**
+ * Plays a file of the Library, any video by its path, or a download that still arrives (F120). It closes what was playing.
+ *
+ * A download may take a while: it settles once the start of it is here and checked. `player_stop`, or starting another one, ends the wait with
+ * `cancelled`. Without `index` it is the first episode.
+ */
+export function playerStart(
+	target: { fileId: number; startS?: number } | { path: string; startS?: number } | { torrentId: number; index?: number },
+): Promise<WatchState> {
 	return invoke<WatchState>("player_start", target);
 }
 

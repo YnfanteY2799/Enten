@@ -119,6 +119,8 @@ export type TorrentStats = {
 	seeds: number;
 	etaSecs: number | null;
 	fileProgress: Array<number>;
+	/** The start of its video is here and is what its name says (F166). */
+	watchable: boolean;
 };
 
 export type TorrentEventKind = "queued" | "state" | "completed" | "error" | "metadata";
