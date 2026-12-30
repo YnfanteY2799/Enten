@@ -672,9 +672,10 @@ mod tests {
         std::thread::scope(|scope| {
             // As while the speed is written into its menu.
             let _writing = service.inner.lock().unwrap();
-            let asked = scope.spawn(|| service.tray_active());
-            std::thread::sleep(Duration::from_millis(200));
-            assert!(asked.is_finished());
+            let (tell, told) = std::sync::mpsc::channel();
+            let service = &service;
+            scope.spawn(move || tell.send(service.tray_active()));
+            assert_eq!(told.recv_timeout(Duration::from_secs(10)), Ok(false));
         });
     }
 
