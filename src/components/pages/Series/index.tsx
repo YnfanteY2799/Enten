@@ -25,6 +25,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import { useScroll } from "motion/react";
 
 import PartsStrip from "./parts/joining/PartsStrip.tsx";
+import MarksDialog from "./parts/marks/MarksDialog.tsx";
 import PlaceDialog from "./parts/placing/PlaceDialog.tsx";
 import PlacedStrip from "./parts/placing/PlacedStrip.tsx";
 import SubtitleDialog from "./parts/SubtitleDialog.tsx";
@@ -187,6 +188,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 			<CompareDialog page={page} comparison={comparison} />
 			<ProgressDialog page={page} open={tracking} onClose={(): void => setTracking(false)} />
 			<PlaceDialog page={page} />
+			<MarksDialog page={page} />
 			<SubtitleDialog page={page} />
 			<FileDialog page={page} />
 			<WrongSeriesDialog detail={detail} files={files} open={moving} onClose={(): void => setMoving(false)} />

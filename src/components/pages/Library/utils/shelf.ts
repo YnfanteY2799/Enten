@@ -74,8 +74,8 @@ function newest(a: number | null, b: number | null): number {
 const byTitle = (a: LibraryItem, b: LibraryItem): number => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: "base" });
 
 /** What is left of it. One that is not begun, is over, or has no known end is not close to it. */
-export function leftOf({ done, totalUnits, status }: LibraryItem): number {
-	const left = (totalUnits ?? Number.POSITIVE_INFINITY) - done;
+export function leftOf({ done, totalUnits, status, skipped }: LibraryItem): number {
+	const left = (totalUnits ?? Number.POSITIVE_INFINITY) - done - skipped;
 	return done === 0 || left <= 0 || status === "completed" ? Number.POSITIVE_INFINITY : left;
 }
 

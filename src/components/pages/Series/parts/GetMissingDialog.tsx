@@ -3,6 +3,7 @@ import { CheckIcon, SpinnerGapIcon, WarningIcon } from "@phosphor-icons/react";
 import useMissingPlan, { type MissingWay } from "../utils/useMissingPlan.ts";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
+import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { qualityTags } from "@/components/pages/Search/utils/index.ts";
 import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
 import { formatSizeBytes, ipcMessage } from "@/utils/functions/helpers.ts";
@@ -194,6 +195,17 @@ export default function GetMissingDialog({ page, open, only = null, onClose }: G
 								{ value: "pack", label: t("series.missing.way.pack") },
 							]}
 						/>
+					)}
+					{plan.aside.count > 0 && (
+						<div className="mt-4 flex shrink-0 items-center justify-between gap-4 text-[14px]">
+							<span aria-hidden>{t("series.missing.filler", { count: plan.aside.count })}</span>
+							<Switch
+								disabled={working}
+								checked={plan.aside.on}
+								onCheckedChange={plan.aside.set}
+								ariaLabel={t("series.missing.filler", { count: plan.aside.count })}
+							/>
+						</div>
 					)}
 					<ul
 						aria-label={t("series.missing.list")}

@@ -26,6 +26,7 @@ import useRead from "@/components/session/utils/useRead.ts";
 import useQueue from "@/components/session/utils/useQueue.ts";
 import { unitName } from "@/components/pages/Library/utils/words.ts";
 import { bookOf, leftAt, targetOf } from "../utils/play.ts";
+import MarkMenu from "./marks/MarkMenu.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
@@ -115,6 +116,7 @@ export default function UnitMenu({ page, unit, onShare }: UnitMenuProps): ReactN
 					{t(shown ? "series.shield.hide" : "series.shield.show")}
 				</MenuItem>
 			)}
+			{unit.kind === "episode" && <MarkMenu page={page} unit={unit} />}
 			{unit.kind === "special" && (
 				<MenuItem icon={ListPlusIcon} onClick={(): void => place(unit)}>
 					{t("series.place.action")}

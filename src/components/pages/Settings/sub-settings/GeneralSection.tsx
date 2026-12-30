@@ -13,6 +13,7 @@ import TrayStartupGroup from "../parts/TrayStartupGroup.tsx";
 import ClipboardGroup from "../parts/ClipboardGroup.tsx";
 import ShortcutsGroup from "../parts/ShortcutsGroup.tsx";
 import SpoilersGroup from "../parts/SpoilersGroup.tsx";
+import FillerRow from "../parts/FillerRow.tsx";
 import WhenDoneGroup from "../parts/WhenDoneGroup.tsx";
 
 type GeneralSectionProps = {
@@ -76,6 +77,7 @@ export default function GeneralSection({ title, mark }: GeneralSectionProps): Re
 			/>
 
 			<SpoilersGroup />
+			<FillerRow />
 			<BackupGroup />
 			<TrayStartupGroup />
 			<WhenDoneGroup />

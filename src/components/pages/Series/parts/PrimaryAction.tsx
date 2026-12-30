@@ -43,7 +43,7 @@ export default function PrimaryAction({ page, compact = false }: { page: SeriesP
 		return units.length > 0 && page.done > 0 ? (
 			<span className={cn("inline-flex h-11 items-center gap-2 text-[14.5px] font-semibold", size)}>
 				<CheckCircleIcon aria-hidden weight="fill" className="size-5 text-primary" />
-				{t(page.done >= units.length ? "series.primary.finished" : "series.primary.upToDate")}
+				{t(page.done + units.filter((unit) => unit.skipped).length >= units.length ? "series.primary.finished" : "series.primary.upToDate")}
 			</span>
 		) : null;
 	}

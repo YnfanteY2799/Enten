@@ -6,8 +6,8 @@ export type Stack = { id: number; title: string; parts: ReadonlyArray<LibraryIte
 /** A place on the shelf: a series, or the part that stands for its story. */
 export type Slot = { item: LibraryItem; stack: Stack | null };
 
-const isOver = ({ status, done, totalUnits }: LibraryItem): boolean =>
-	status === "completed" || status === "dropped" || (totalUnits !== null && done >= totalUnits);
+const isOver = ({ status, done, totalUnits, skipped }: LibraryItem): boolean =>
+	status === "completed" || status === "dropped" || (totalUnits !== null && done + skipped >= totalUnits);
 
 /**
  * The part to go on with: the one you are in, else the first that is not over, else the first. Of two you are in, the one touched last.

@@ -66,6 +66,7 @@ pub async fn settings_set(
     let touches_sources = patch.get("sources").is_some();
     let touches_folders = patch.get("folders").is_some();
     let touches_library = patch.get("library").is_some();
+    let touches_filler = patch.get("filler").is_some();
     // Waits for a running blocklist edit: the session must not load lists older than the saved ones.
     let lists_guard = if touches_downloads || touches_network {
         Some(engine.blocklists().lock_edits().await)
@@ -101,6 +102,9 @@ pub async fn settings_set(
     }
     if touches_library {
         app.state::<Library>().infos_due();
+    }
+    if touches_filler && library::follow_skip(&db, settings.skips_filler()).await? {
+        library::emit_changed(&app, Mode::Anime, &[]);
     }
     if touches_power {
         let status = engine.power_step(Some(&app), &db, &settings).await;
@@ -2692,6 +2696,34 @@ pub async fn series_set_spoilers(
 ) -> Result<(), IpcError> {
     lock.require_unlocked()?;
     library.set_shield(&app, &db, id, shield).await
+}
+
+/// What episodes are: canon, mixed, filler or a recap (F27), or nothing any more.
+#[tauri::command]
+pub async fn units_set_marker(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    ids: Vec<i64>,
+    marker: Option<library::Marker>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.mark_units(&app, &db, &ids, marker).await
+}
+
+/// Whether filler and recaps of one series are passed over: yes, no, or as in the settings.
+#[tauri::command]
+pub async fn series_set_skip(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    id: i64,
+    skip: Option<bool>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.set_skip(&app, &db, id, skip).await
 }
 
 /// Episodes into the play queue: at its end, or before all the others.

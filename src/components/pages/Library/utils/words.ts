@@ -42,7 +42,7 @@ export function rateText({ perDay, every }: Rate, days: number, t: IntlState["t"
 
 /** Where a series goes on: "Next · E28", "Start · E1", or why there is nothing to go on with. With a date to finish by, "E28 · 2 a day". */
 export function nextText(item: LibraryItem, { t, intl }: Words): string {
-	const { next, nextAiring, done, totalUnits, mode, status } = item;
+	const { next, nextAiring, done, totalUnits, mode, status, skipped } = item;
 	if (next) {
 		const unit = unitName(next, t);
 		const finish = runningOf(item);
@@ -57,7 +57,7 @@ export function nextText(item: LibraryItem, { t, intl }: Words): string {
 		const when = intl.formatDate(nextAiring.at, near ? { weekday: "long" } : { day: "numeric", month: "short" });
 		return t("library.next.airs", { unit: unitName({ kind: mode === "anime" ? "episode" : "chapter", number: nextAiring.unit }, t), when });
 	}
-	if (status === "completed" || (totalUnits !== null && done >= totalUnits)) return t("library.next.finished");
+	if (status === "completed" || (totalUnits !== null && done + skipped >= totalUnits)) return t("library.next.finished");
 	return totalUnits === null ? t("library.next.unknown") : t("library.next.length", { mode, count: totalUnits });
 }
 
@@ -113,8 +113,8 @@ export function standText(item: LibraryItem, words: Words): string {
 }
 
 /** Where you are, in words: "Episode 18 of 24", "One left. Almost there". */
-export function placeText({ done, totalUnits, mode, status }: LibraryItem, t: IntlState["t"]): string {
-	const left = totalUnits === null ? null : totalUnits - done;
+export function placeText({ done, totalUnits, mode, status, skipped }: LibraryItem, t: IntlState["t"]): string {
+	const left = totalUnits === null ? null : totalUnits - done - skipped;
 	if (status === "completed" || (left !== null && left <= 0)) return t("library.next.finished");
 	if (done === 0) return t("library.place.unopened");
 	if (left === 1) return t("library.place.last");

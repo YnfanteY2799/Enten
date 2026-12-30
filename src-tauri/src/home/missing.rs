@@ -25,6 +25,8 @@ struct Shelf {
     seen: u32,
     /// Watched, on disk, or on its way.
     held: BTreeSet<u32>,
+    /// Filler and recaps that are passed over: nobody waits for them.
+    skipped: BTreeSet<u32>,
     /// The last one with a known date in the past.
     dated: u32,
     /// Only volumes are kept of it: which chapters are in them is not known.
@@ -39,7 +41,7 @@ fn whole(number: f64) -> Option<u32> {
 /// What is out and not held, after the last one seen. A hole before that is one you did without.
 fn gaps(shelf: &Shelf, out: u32) -> Vec<u32> {
     (shelf.seen + 1..=out.min(MOST))
-        .filter(|number| !shelf.held.contains(number))
+        .filter(|number| !shelf.held.contains(number) && !shelf.skipped.contains(number))
         .collect()
 }
 
@@ -71,7 +73,8 @@ pub(super) async fn missing(db: &Db, mode: Mode) -> Result<Vec<HomeBlockItem>, I
     .await?;
     let units = sqlx::query(
         "SELECT u.series_id, u.kind, u.number, COALESCE(p.completed, 0) AS completed, \
-                COALESCE(u.aired_at <= ?2, 0) AS aired, f.unit_id IS NOT NULL AS here, f.unit_to \
+                COALESCE(u.aired_at <= ?2, 0) AS aired, f.unit_id IS NOT NULL AS here, f.unit_to, \
+                u.id IN (SELECT unit_id FROM skipped) AS skipped \
          FROM library_items li JOIN series s ON s.id = li.series_id JOIN units u ON u.series_id = s.id \
          LEFT JOIN progress p ON p.unit_id = u.id \
          LEFT JOIN (SELECT unit_id, MAX(unit_to) AS unit_to FROM files \
@@ -108,6 +111,9 @@ pub(super) async fn missing(db: &Db, mode: Mode) -> Result<Vec<HomeBlockItem>, I
         }
         if row.try_get("aired")? {
             shelf.dated = shelf.dated.max(number);
+        }
+        if row.try_get("skipped")? {
+            shelf.skipped.insert(number);
         }
         if here {
             // One file can hold several, and is linked to the first.
@@ -164,7 +170,7 @@ pub(super) async fn missing(db: &Db, mode: Mode) -> Result<Vec<HomeBlockItem>, I
         let Some(&first) = gaps.first() else { continue };
         let touched: Option<i64> = row.try_get("touched_at")?;
         found.push((
-            first == shelf.seen + 1,
+            (shelf.seen + 1..first).all(|number| shelf.skipped.contains(&number)),
             touched.unwrap_or(0),
             HomeBlockItem {
                 note: Some(HomeNote::Missing {
@@ -271,5 +277,18 @@ mod tests {
             found(missing(&db, Mode::Manga).await.unwrap()),
             [("Chapters".to_string(), 3, vec![2, 3, 4])]
         );
+
+        // Filler that is passed over is not missed, and what comes after it is the very next one.
+        for sql in [
+            "UPDATE units SET marker = 'filler' WHERE id = 10",
+            "INSERT INTO units (series_id, kind, number, marker) VALUES (1, 'episode', 4, 'recap')",
+            "INSERT INTO series_prefs (series_id, canon_only, updated_at) VALUES (1, 1, 0)",
+        ] {
+            db.execute(crate::db::Priority::User, sqlx::query(sql))
+                .await
+                .unwrap();
+        }
+        let after = found(missing(&db, Mode::Anime).await.unwrap());
+        assert!(after.contains(&("Holes".to_string(), 2, vec![6, 8])));
     }
 }

@@ -374,7 +374,7 @@ async fn begin(conn: &mut SqliteConnection, series_id: i64, now: i64) -> Result<
     Ok(())
 }
 
-/// The last one of a series that has ended: the series is finished.
+/// The last one of a series that has ended: the series is finished. What is passed over does not keep it open.
 pub(super) async fn finish(
     conn: &mut SqliteConnection,
     series_id: i64,
@@ -391,8 +391,8 @@ pub(super) async fn finish(
         "UPDATE library_items SET list_status = 'completed', completed_at = COALESCE(completed_at, ?2) \
          WHERE series_id = ?1 AND list_status IN ('current', 'repeating') AND EXISTS ( \
            SELECT 1 FROM series s WHERE s.id = ?1 AND s.status = 'FINISHED' AND ( \
-             (s.total_units > 0 AND s.total_units <= (SELECT COUNT(*) FROM units u JOIN progress p ON p.unit_id = u.id \
-                WHERE u.series_id = ?1 AND p.completed = 1 AND u.number = CAST(u.number AS INTEGER) AND u.kind IN ('episode', 'chapter'))) \
+             (s.total_units > 0 AND s.total_units <= (SELECT COUNT(*) FROM units u LEFT JOIN progress p ON p.unit_id = u.id \
+                WHERE u.series_id = ?1 AND (p.completed = 1 OR u.id IN (SELECT unit_id FROM skipped)) AND u.number = CAST(u.number AS INTEGER) AND u.kind IN ('episode', 'chapter'))) \
              OR (s.total_volumes > 0 AND s.total_volumes <= (SELECT COUNT(*) FROM units u JOIN progress p ON p.unit_id = u.id \
                 WHERE u.series_id = ?1 AND p.completed = 1 AND u.kind = 'volume'))))",
     )

@@ -92,6 +92,8 @@ pub struct LibraryItem {
     pub on_disk: u32,
     /// On disk and not watched or read.
     pub waiting: u32,
+    /// Filler and recaps that are passed over, and not begun (`filler.rs`). They are in none of `next`, `gaps` and `waiting`.
+    pub skipped: u32,
     pub bytes: i64,
     pub next: Option<NextUnit>,
     /// How many can be watched or read one after another from `next` on.
@@ -246,6 +248,8 @@ struct Unit {
     file: Option<i64>,
     /// The last unit in the same file, for "E01-E02".
     file_to: Option<f64>,
+    /// Filler or a recap that is passed over. Not one that was begun.
+    skipped: bool,
 }
 
 /// The whole library of `mode`, by title. `hide18` leaves adult series out.
@@ -302,7 +306,8 @@ async fn read(
     .await?;
     let units = sqlx::query(
         "SELECT u.id, u.series_id, u.kind, u.number, CAST(u.volume AS REAL) AS volume, u.title, u.duration_s, u.aired_at, \
-                p.fraction, p.completed, p.position_s, p.updated_at, f.file_id, f.unit_to \
+                p.fraction, p.completed, p.position_s, p.updated_at, f.file_id, f.unit_to, \
+                COALESCE(p.fraction, 0) = 0 AND COALESCE(p.completed, 0) = 0 AND u.id IN (SELECT unit_id FROM skipped) AS skipped \
          FROM library_items li JOIN series s ON s.id = li.series_id JOIN units u ON u.series_id = s.id \
          LEFT JOIN progress p ON p.unit_id = u.id \
          LEFT JOIN (SELECT unit_id, MIN(id) AS file_id, MAX(unit_to) AS unit_to FROM files \
@@ -357,20 +362,22 @@ async fn read(
         .map(|row| {
             let id: i64 = row.try_get("id")?;
             let units = by_series.remove(&id).unwrap_or_default();
-            let done = units
+            let behind = units
                 .iter()
-                .filter(|unit| unit.completed && unit.kind != "special")
-                .map(|unit| (unit.kind.clone(), unit.number))
+                .filter(|unit| (unit.completed || unit.skipped) && unit.kind != "special")
+                .map(|unit| (unit.kind.clone(), unit.number, unit.completed))
                 .collect::<Vec<_>>();
             let mut item = item(row, units, now)?;
             // What is in the middle goes on first.
             if item.next.as_ref().is_none_or(|next| next.fraction == 0.0)
                 && let Some(waiting) = waiting.remove(&id)
             {
-                let last = done
-                    .iter()
-                    .filter(|(kind, _)| *kind == item.counted)
-                    .fold(0.0, |last: f64, (_, number)| last.max(*number));
+                let last = passed(
+                    behind
+                        .iter()
+                        .filter(|(kind, ..)| *kind == item.counted)
+                        .map(|(_, number, done)| (*number, *done)),
+                );
                 if let Some(next) = placing::turn(waiting, last) {
                     item.ready = 1;
                     item.next = Some(next);
@@ -440,6 +447,7 @@ fn unit(row: &SqliteRow) -> Result<Unit, sqlx::Error> {
         touched_at: row.try_get("updated_at")?,
         file: row.try_get("file_id")?,
         file_to: row.try_get("unit_to")?,
+        skipped: row.try_get("skipped")?,
     })
 }
 
@@ -471,7 +479,8 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
     let shelved = |unit: &Unit| unit.kind != "special" && unit.file.is_some();
     let done = count(&|unit| unit.kind == counted && unit.completed);
     let on_disk = count(&shelved);
-    let waiting = count(&|unit| shelved(unit) && !unit.completed);
+    let waiting = count(&|unit| shelved(unit) && !unit.completed && !unit.skipped);
+    let skipped = count(&|unit| unit.kind == counted && unit.skipped);
 
     let next_at: Option<i64> = row.try_get("next_airing_at")?;
     let next_unit: Option<f64> = row.try_get("next_airing_unit")?;
@@ -539,6 +548,7 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
         done,
         on_disk,
         waiting,
+        skipped,
         bytes: row.try_get("on_disk_bytes")?,
         next_airing: next_at
             .zip(next_unit)
@@ -630,7 +640,10 @@ fn gaps(units: &[Unit], counted: &str, released: &Released) -> Vec<i64> {
     main[first..=last]
         .iter()
         .filter(|unit| {
-            !held(unit) && !bound(unit) && released.has(&unit.kind, unit.number, unit.aired_at)
+            !held(unit)
+                && !unit.skipped
+                && !bound(unit)
+                && released.has(&unit.kind, unit.number, unit.aired_at)
         })
         .map(|unit| unit.number as i64)
         .collect()
@@ -648,6 +661,7 @@ fn next(units: &[Unit], counted: &str, released: &Released) -> Option<usize> {
             units.iter().enumerate().find(|(_, unit)| {
                 unit.kind == counted
                     && !unit.completed
+                    && !unit.skipped
                     && (unit.file.is_some() || released.has(&unit.kind, unit.number, unit.aired_at))
             })
         })
@@ -669,6 +683,24 @@ fn ready(units: &[Unit]) -> u32 {
                 && unit.file.is_some()
         })
         .fold(0, |count, _| count + 1)
+}
+
+/// The last number that is done, and past it the ones that are passed over: `(number, done)` in order.
+pub(crate) fn passed(behind: impl Iterator<Item = (f64, bool)>) -> f64 {
+    let (mut last, mut over) = (0.0_f64, Vec::new());
+    for (number, done) in behind {
+        if done {
+            last = last.max(number);
+        } else {
+            over.push(number);
+        }
+    }
+    for number in over {
+        if number > last && number <= last.floor() + 1.0 {
+            last = number;
+        }
+    }
+    last
 }
 
 fn next_unit_of(unit: Unit) -> NextUnit {
@@ -845,6 +877,18 @@ mod tests {
     }
 
     #[test]
+    fn what_is_passed_over_counts_as_behind_when_it_follows() {
+        let at = |behind: &[(f64, bool)]| passed(behind.iter().copied());
+        assert_eq!(at(&[]), 0.0);
+        assert_eq!(at(&[(1.0, true), (2.0, true)]), 2.0);
+        assert_eq!(
+            at(&[(1.0, true), (2.0, false), (3.0, false), (5.0, false)]),
+            3.0
+        );
+        assert_eq!(at(&[(1.0, false), (2.0, true)]), 2.0);
+    }
+
+    #[test]
     fn ready_counts_the_next_ones_that_are_here_in_a_row() {
         let unit = |number: f64, file: bool, completed: bool| Unit {
             id: 0,
@@ -860,6 +904,7 @@ mod tests {
             touched_at: None,
             file: file.then_some(1),
             file_to: None,
+            skipped: false,
         };
         let here = |number| unit(number, true, false);
         assert_eq!(ready(&[]), 0);

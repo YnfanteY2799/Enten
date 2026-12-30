@@ -9,7 +9,7 @@ use sqlx::Row;
 use super::shelf::unit_minutes;
 use crate::db::Db;
 use crate::error::IpcError;
-use crate::library::{Guest, Waiting, placed_waiting};
+use crate::library::{Guest, Waiting, passed, placed_waiting};
 use crate::series::covers::cover_sql;
 use crate::settings::Mode;
 
@@ -82,6 +82,8 @@ struct Unit {
     file: Option<i64>,
     /// The last unit in the same file, for "E01-E02".
     file_to: Option<f64>,
+    /// Filler or a recap that is passed over. Not one that was begun.
+    skipped: bool,
 }
 
 /// From the unit in progress, else from the first one that is not done, for as long as the next one is here too.
@@ -94,6 +96,7 @@ fn in_a_row(mut units: Vec<Unit>) -> Vec<(TonightUnit, f64)> {
             _ => {}
         }
     }
+    units.retain(|unit| !unit.skipped);
     let start = units
         .iter()
         .enumerate()
@@ -231,7 +234,7 @@ pub(super) async fn tonight(
         cover_sql!(),
         " AS cover_url, li.list_status, po.position, COALESCE(po.starred, 0) AS starred, \
                 u.id, u.kind, u.number, u.duration_s, COALESCE(p.fraction, 0.0) AS fraction, COALESCE(p.completed, 0) AS completed, \
-                p.updated_at, COALESCE(p.pages, CASE WHEN held.files > 2 THEN held.files END) AS pages, held.file_id, held.unit_to \
+                p.updated_at, COALESCE(p.pages, CASE WHEN held.files > 2 THEN held.files END) AS pages, held.file_id, held.unit_to, u.id IN (SELECT unit_id FROM skipped) AS skipped \
          FROM library_items li JOIN series s ON s.id = li.series_id JOIN units u ON u.series_id = s.id \
          LEFT JOIN plan_order po ON po.series_id = s.id LEFT JOIN progress p ON p.unit_id = u.id LEFT JOIN held ON held.unit_id = u.id \
          WHERE s.mode = ?1 AND li.deleted_at IS NULL AND li.list_status IN ('current', 'repeating', 'planning') AND u.kind <> 'special' \
@@ -278,7 +281,10 @@ pub(super) async fn tonight(
             touched_at: row.try_get("updated_at")?,
             file: row.try_get("file_id")?,
             file_to: row.try_get("unit_to")?,
+            skipped: row.try_get("skipped")?,
         };
+        let skipped = unit.skipped && !unit.completed && unit.fraction == 0.0;
+        let unit = Unit { skipped, ..unit };
         run.touched_at = run.touched_at.max(unit.touched_at);
         units.push(unit);
     }
@@ -295,10 +301,12 @@ pub(super) async fn tonight(
             .into_iter()
             .filter(|unit| (unit.kind == "volume") != chapters)
             .collect();
-        let done = units
-            .iter()
-            .filter(|unit| unit.completed)
-            .fold(0.0, |last: f64, unit| last.max(unit.number));
+        let done = passed(
+            units
+                .iter()
+                .filter(|unit| unit.completed || unit.skipped)
+                .map(|unit| (unit.number, unit.completed)),
+        );
         let begun = units
             .iter()
             .any(|unit| !unit.completed && unit.fraction > 0.0);
@@ -347,6 +355,7 @@ mod tests {
             touched_at: None,
             file: file.then(|| i64::from(number) + 100),
             file_to: None,
+            skipped: false,
         }
     }
 
@@ -381,6 +390,17 @@ mod tests {
 
         // The next one is not here, so nothing after it helps.
         assert!(in_a_row(vec![unit(1, false), unit(2, true)]).is_empty());
+
+        // Filler that is passed over is neither offered nor a hole.
+        let mut filler: Vec<Unit> = (1..=5).map(|n| unit(n, n != 3)).collect();
+        for at in [0, 2] {
+            filler[at].skipped = true;
+        }
+        let numbers: Vec<f64> = in_a_row(filler)
+            .iter()
+            .map(|(unit, _)| unit.number)
+            .collect();
+        assert_eq!(numbers, [2.0, 4.0, 5.0]);
 
         // One file with two episodes counts for both.
         let mut double = vec![unit(1, true), unit(2, false), unit(3, false)];

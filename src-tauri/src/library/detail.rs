@@ -7,6 +7,7 @@ use serde::Serialize;
 use serde_json::Value;
 use sqlx::Row;
 
+use super::filler::Marker;
 use super::frames;
 use super::franchise::{self, StoryPart};
 use super::items::{self, LibraryItem, Released, counted_kind};
@@ -53,6 +54,8 @@ pub struct SeriesDetail {
     pub folder: Option<String>,
     pub bytes: i64,
     pub player: Option<String>,
+    /// Whether filler and recaps are passed over here. `None`: as in the settings.
+    pub skip_filler: Option<bool>,
     /// The kind the series is counted in.
     pub counted: String,
     pub units: Vec<Unit>,
@@ -113,6 +116,9 @@ pub struct Unit {
     pub progress: Option<Progress>,
     pub file: Option<LibraryFile>,
     pub download: Option<Download>,
+    pub marker: Option<Marker>,
+    /// It is passed over, and was not begun (`filler.rs`).
+    pub skipped: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -165,6 +171,7 @@ pub(super) async fn get(
         "SELECT ",
         series_columns!(),
         ", s.synonyms, (SELECT player_kind FROM series_prefs WHERE series_id = s.id) AS player_kind, \
+           (SELECT canon_only FROM series_prefs WHERE series_id = s.id) AS canon_only, \
            EXISTS (SELECT 1 FROM favorites f WHERE f.mode = s.mode AND f.kind = 'series' AND f.ref = s.id) AS favorite \
          FROM series s WHERE s.id = ?1 AND s.id NOT IN (SELECT series_id FROM veiled)",
     ))
@@ -293,6 +300,7 @@ pub(super) async fn get(
             folder: first.map(|file| folder_of(&file.path, roots, &naming.homes(mode))),
             bytes,
             player: row.try_get("player_kind")?,
+            skip_filler: row.try_get("canon_only")?,
             counted: counted.to_string(),
             previously: previously(&units, now),
             units,
@@ -318,7 +326,8 @@ type Dates = Vec<(String, f64, i64)>;
 async fn units(db: &Db, series_id: i64) -> Result<(Vec<Unit>, Dates), IpcError> {
     let rows = sqlx::query(
         "SELECT u.id, u.kind, u.number, u.volume, u.title, u.aired_at, u.duration_s, p.unit_id IS NOT NULL AS begun, \
-                p.position_s, p.page, p.pages, p.fraction, p.completed, p.completed_at, p.updated_at \
+                p.position_s, p.page, p.pages, p.fraction, p.completed, p.completed_at, p.updated_at, u.marker, \
+                COALESCE(p.fraction, 0) = 0 AND COALESCE(p.completed, 0) = 0 AND u.id IN (SELECT unit_id FROM skipped) AS skipped \
          FROM units u LEFT JOIN progress p ON p.unit_id = u.id WHERE u.series_id = ?1 ORDER BY u.kind, u.number",
     )
     .bind(series_id)
@@ -342,6 +351,8 @@ async fn units(db: &Db, series_id: i64) -> Result<(Vec<Unit>, Dates), IpcError> 
                 progress: begun.then(|| Progress::of(id, row)).transpose()?,
                 file: None,
                 download: None,
+                marker: row.try_get("marker")?,
+                skipped: row.try_get("skipped")?,
             };
             if let Some(at) = unit.aired_at {
                 dates.push((unit.kind.clone(), unit.number, at));
@@ -620,7 +631,9 @@ fn previously(units: &[Unit], now: i64) -> Option<Previously> {
             .unwrap_or(std::cmp::Ordering::Equal)
     })?;
     let left = units.iter().any(|unit| {
-        unit.kind == last.kind && !matches!(unit.state, UnitState::Watched | UnitState::Upcoming)
+        unit.kind == last.kind
+            && !unit.skipped
+            && !matches!(unit.state, UnitState::Watched | UnitState::Upcoming)
     });
     if now - at < AWAY_MS || !left {
         return None;
@@ -932,6 +945,8 @@ mod tests {
             }),
             file: None,
             download: None,
+            marker: None,
+            skipped: false,
         }
     }
 

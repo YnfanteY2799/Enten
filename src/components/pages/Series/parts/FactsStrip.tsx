@@ -62,7 +62,7 @@ export default function FactsStrip({ page, onEdit }: { page: SeriesPageModel; on
 	const { detail, item, edits, units, done, total, next } = page;
 	const { averageScore, series, mode, counted } = detail;
 	const minutes = mode === "anime" ? (usualMinutes(units) ?? item?.minutes ?? null) : null;
-	const left = total === null ? null : Math.max(0, total - done);
+	const left = total === null ? null : Math.max(0, total - done - units.filter((unit) => unit.skipped).length);
 	const going = done > 0 && left !== null && left > 0;
 	const time = minutes !== null && total !== null ? minutes * (going ? left : total) : null;
 	const kind = counted === "special" ? "episode" : counted;

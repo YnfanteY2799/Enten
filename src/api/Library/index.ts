@@ -85,6 +85,8 @@ export type LibraryItem = {
 	onDisk: number;
 	/** On disk and not watched or read: the badge. */
 	waiting: number;
+	/** Filler and recaps that are passed over, and not begun (F27). They are not in `next`, `gaps` and `waiting`. */
+	skipped: number;
 	bytes: number;
 	next: NextUnit | null;
 	/** How many can be watched or read one after another from `next` on. Their numbers follow each other. */
@@ -243,6 +245,9 @@ export type Progress = {
 export type UnitState = "watched" | "in_progress" | "on_disk" | "downloading" | "upcoming" | "missing";
 
 /** An episode, a chapter or a volume, whether it is here or not. */
+/** What the user says an episode is (F27, F76). `mixed`: some of it is in the manga. */
+export type UnitMarker = "canon" | "mixed" | "filler" | "recap";
+
 export type Unit = {
 	id: number;
 	kind: UnitKind;
@@ -256,6 +261,9 @@ export type Unit = {
 	progress: Progress | null;
 	file: LibraryFile | null;
 	download: { kind: "torrent" | "direct"; id: number; fraction: number } | null;
+	marker: UnitMarker | null;
+	/** It is passed over, and was not begun (F27). */
+	skipped: boolean;
 };
 
 /** `relation`: AniList's word, such as `SEQUEL`. */
@@ -306,6 +314,8 @@ export type SeriesDetail = {
 	folder: string | null;
 	bytes: number;
 	player: string | null;
+	/** Whether filler and recaps are passed over here. `null`: as in the settings. */
+	skipFiller: boolean | null;
 	/** What its progress is counted in: chapters, or volumes when only those are kept. */
 	counted: UnitKind;
 	units: Array<Unit>;
@@ -574,6 +584,16 @@ export function shieldsOptions(mode: Mode) {
 /** `null`: as in the settings. */
 export function seriesSetShield(id: number, shield: boolean | null): Promise<null> {
 	return invoke<null>("series_set_spoilers", { id, shield });
+}
+
+/** Episodes of an anime. `null` takes the mark away. Errors: `not_found`. */
+export function unitsSetMarker(ids: ReadonlyArray<number>, marker: UnitMarker | null): Promise<null> {
+	return invoke<null>("units_set_marker", { ids, marker });
+}
+
+/** Whether filler and recaps of a series are passed over. `null`: as in the settings. */
+export function seriesSetSkip(id: number, skip: boolean | null): Promise<null> {
+	return invoke<null>("series_set_skip", { id, skip });
 }
 
 /** The small pictures along the bar of the player (D-93): the one of a moment is at `base` and the number of its step. */

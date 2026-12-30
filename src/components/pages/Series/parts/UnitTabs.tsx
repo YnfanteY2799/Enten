@@ -16,6 +16,7 @@ import VolumeShelf from "./VolumeShelf.tsx";
 import ReleaseRow from "./ReleaseRow.tsx";
 import ExtraFiles from "./ExtraFiles.tsx";
 import GapStrip from "./GapStrip.tsx";
+import MarksBar from "./marks/MarksBar.tsx";
 
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 import type { LibraryFile, Unit } from "@/api/Library/index.ts";
@@ -133,6 +134,7 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 					{units.length > 0 ? (
 						<>
 							<GapStrip page={page} />
+							<MarksBar page={page} />
 							{renderUnits(shown, main)}
 							{pages > 1 && counted !== "volume" && (
 								<div className="mt-5">

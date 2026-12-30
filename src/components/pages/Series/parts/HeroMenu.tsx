@@ -15,6 +15,7 @@ import {
 	MagnifyingGlassIcon,
 	PencilSimpleIcon,
 	PlayIcon,
+	TagIcon,
 	TextAaIcon,
 	WrenchIcon,
 } from "@phosphor-icons/react";
@@ -24,6 +25,7 @@ import { playerDetectOptions, seriesSetPlayer } from "@/api/Player/index.ts";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { playerName } from "@/components/session/utils/players.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { cn, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
@@ -67,6 +69,7 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 	// Hooks
 	const t = useT();
 	const navigate = useNavigate();
+	const [, patchParams] = useUrlParams();
 
 	const { value: external } = useSettingsSlice("player.external");
 	const { value: prefs } = useSettingsSlice("player");
@@ -196,6 +199,11 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 								</SubMenu>
 							)}
 							{series.seriesId && <ShieldMenu mode={mode} seriesId={series.seriesId} />}
+							{mode === "anime" && page.units.length > 0 && (
+								<MenuItem icon={TagIcon} onClick={(): void => patchParams({ guide: "1" })}>
+									{t("series.marks.title")}
+								</MenuItem>
+							)}
 							{(page.item ?? file ?? series.seriesId) && <MenuRule />}
 							<MenuItem icon={MagnifyingGlassIcon} onClick={(): void => void navigate(`/Search?q=${encodeURIComponent(titleRomaji ?? title)}`)}>
 								{t("series.more.search")}

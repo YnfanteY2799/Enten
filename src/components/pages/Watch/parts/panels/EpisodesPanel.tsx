@@ -73,7 +73,14 @@ export default function EpisodesPanel({ seriesId, units, fileId, onOpen, before,
 									{now ? <PlayIcon aria-hidden weight="fill" className="size-4" /> : unit.number}
 								</span>
 								<span className="min-w-0 flex-1">
-									<span className="block truncate font-medium">{title ?? unitLabel(unit, t)}</span>
+									<span className="flex items-center gap-2 font-medium">
+										<span className="truncate">{title ?? unitLabel(unit, t)}</span>
+										{unit.marker && unit.marker !== "canon" && (
+											<span className={cn("shrink-0 rounded-full bg-white/14 px-2 text-[12px] font-semibold", unit.skipped && "text-white/70")}>
+												{t("series.marks.kind", { kind: unit.marker })}
+											</span>
+										)}
+									</span>
 									<span className="block text-[12.5px] text-white/70">
 										{now
 											? t("watch.episodes.now")

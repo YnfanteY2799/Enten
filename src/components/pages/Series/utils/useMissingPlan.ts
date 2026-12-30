@@ -18,6 +18,8 @@ export type MissingPlan = {
 	setWay: (way: MissingWay) => void;
 	/** The pack that has the most of what is missing, and how much that is. */
 	pack: { release: Release; holds: number } | null;
+	/** Filler and recaps among what is missing, and whether they are in the list too (F27). */
+	aside: { count: number; on: boolean; set: (on: boolean) => void };
 	/** What was found so far, in order. */
 	rows: ReadonlyArray<MissingRow>;
 	looking: boolean;
@@ -64,10 +66,11 @@ export function pickReleases(found: ReadonlyArray<{ unit: Unit; releases: Readon
  * ```
  */
 export default function useMissingPlan(page: SeriesPageModel, open: boolean, only: ReadonlyArray<Unit> | null = null): MissingPlan {
-	const { detail, missing, quality, seriesReleases } = page;
+	const { detail, missing, aside, quality, seriesReleases } = page;
 
 	// State
-	const [units, setUnits] = useState<ReadonlyArray<Unit>>([]);
+	const [asked, setAsked] = useState<{ all: ReadonlyArray<Unit>; aside: ReadonlySet<number> }>({ all: [], aside: new Set() });
+	const [withAside, setWithAside] = useState<boolean>(false);
 	const [found, setFound] = useState<ReadonlyMap<number, ReadonlyArray<Release>>>(new Map());
 	const [chosen, setChosen] = useState<MissingWay | null>(null);
 
@@ -75,6 +78,7 @@ export default function useMissingPlan(page: SeriesPageModel, open: boolean, onl
 	const client = useQueryClient();
 
 	// Memoized Constants
+	const units = useMemo(() => (withAside ? asked.all : asked.all.filter(({ id }) => !asked.aside.has(id))), [asked, withAside]);
 	const pack = useMemo(
 		() =>
 			bestPack(
@@ -104,7 +108,13 @@ export default function useMissingPlan(page: SeriesPageModel, open: boolean, onl
 	// biome-ignore lint/correctness/useExhaustiveDependencies: see above.
 	useEffect(() => {
 		if (!open) return;
-		setUnits(only ?? missing);
+		const wanted = new Set(missing);
+		setAsked(
+			only
+				? { all: only, aside: new Set() }
+				: { all: page.units.filter((unit) => wanted.has(unit) || aside.includes(unit)), aside: new Set(aside.map(({ id }) => id)) },
+		);
+		setWithAside(aside.some((unit) => wanted.has(unit)));
 		setFound(new Map());
 		setChosen(null);
 	}, [open]);
@@ -131,5 +141,13 @@ export default function useMissingPlan(page: SeriesPageModel, open: boolean, onl
 		};
 	}, [open, way, units]);
 
-	return { way, setWay: setChosen, pack, rows, total: units.length, looking: way === "single" && rows.length < units.length };
+	return {
+		way,
+		setWay: setChosen,
+		aside: { count: asked.aside.size, on: withAside, set: setWithAside },
+		pack,
+		rows,
+		total: units.length,
+		looking: way === "single" && rows.length < units.length,
+	};
 }

@@ -48,6 +48,8 @@ pub struct ShelfRow {
     /// Units Enten knows of.
     pub known: u32,
     pub done: u32,
+    /// Filler and recaps that are passed over, and not seen.
+    pub skipped: u32,
     /// Units begun and not finished.
     pub started: u32,
     /// Unfinished units with a file.
@@ -64,7 +66,8 @@ pub struct ShelfRow {
 
 impl ShelfRow {
     fn left(&self) -> Option<u32> {
-        self.total.map(|total| total.saturating_sub(self.done))
+        self.total
+            .map(|total| total.saturating_sub(self.done + self.skipped))
     }
 
     fn begun(&self) -> bool {
@@ -135,7 +138,7 @@ pub async fn load(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<ShelfRow>, Ip
         card_columns!(),
         ", s.season_year, s.total_units, json_extract(s.metadata_json, '$.genres') AS genres, \
            li.list_status, li.score, li.tags, li.added_at, po.position AS plan, \
-           u.known, u.done, u.started, u.on_disk, u.seconds, u.touched_at, \
+           u.known, u.done, u.skipped, u.started, u.on_disk, u.seconds, u.touched_at, \
            CASE WHEN ?1 = 'manga' THEN ( \
              SELECT COUNT(*) FROM units v LEFT JOIN progress q ON q.unit_id = v.id \
              WHERE v.series_id = s.id AND v.kind = ?2 AND COALESCE(q.completed, 0) = 0 AND v.volume = ( \
@@ -147,6 +150,7 @@ pub async fn load(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<ShelfRow>, Ip
          LEFT JOIN plan_order po ON po.series_id = s.id \
          LEFT JOIN ( \
            SELECT un.series_id, COUNT(*) AS known, SUM(COALESCE(p.completed, 0)) AS done, \
+                  SUM(COALESCE(p.completed, 0) = 0 AND un.id IN (SELECT unit_id FROM skipped)) AS skipped, \
                   SUM(COALESCE(p.completed, 0) = 0 AND COALESCE(p.fraction, 0) > 0) AS started, \
                   SUM(COALESCE(p.completed, 0) = 0 AND EXISTS ( \
                     SELECT 1 FROM files f WHERE f.unit_id = un.id AND f.superseded_by IS NULL AND f.missing_at IS NULL)) AS on_disk, \
@@ -184,6 +188,7 @@ pub async fn load(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<ShelfRow>, Ip
                 total: Some(count(row, "total_units")?).filter(|&n| n > 0),
                 known: count(row, "known")?,
                 done: count(row, "done")?,
+                skipped: count(row, "skipped")?,
                 started: count(row, "started")?,
                 on_disk: count(row, "on_disk")?,
                 volume_left: Some(count(row, "volume_left")?).filter(|&n| n > 0),

@@ -78,7 +78,7 @@ export default function MiniVideo({ playing, onMove }: MiniVideoProps): ReactNod
 	const label = unit ? unitLabel(unit, t) : null;
 
 	// Dependant Hooks
-	const { card, takesEnding, play, cancel, present } = useAutoPlay(live, next, gapBefore(units, fileId, next), open);
+	const { card, takesEnding, play, cancel, present } = useAutoPlay(live, next, gapBefore(units, fileId, next, detail?.units), open);
 	useSkip(live, takesEnding);
 	useSleep(live);
 	useMediaSession(

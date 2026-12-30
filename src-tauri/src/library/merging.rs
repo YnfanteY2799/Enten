@@ -631,7 +631,8 @@ async fn move_units(
             "UPDATE OR IGNORE cleanup_keep SET unit_id = ?2 WHERE unit_id = ?1",
             "UPDATE OR IGNORE skip_markers SET unit_id = ?2 WHERE unit_id = ?1",
             "UPDATE units AS u SET title = COALESCE(u.title, o.title), aired_at = COALESCE(u.aired_at, o.aired_at), \
-               duration_s = COALESCE(u.duration_s, o.duration_s), volume = COALESCE(u.volume, o.volume) FROM units o WHERE u.id = ?2 AND o.id = ?1",
+               duration_s = COALESCE(u.duration_s, o.duration_s), volume = COALESCE(u.volume, o.volume), \
+               marker = COALESCE(u.marker, o.marker), marker_src = COALESCE(u.marker_src, o.marker_src) FROM units o WHERE u.id = ?2 AND o.id = ?1",
             "DELETE FROM units WHERE id = ?1 AND ?2 <> id",
         ] {
             sqlx::query(sql)

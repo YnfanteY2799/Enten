@@ -24,6 +24,7 @@ import { languageOf, pickSubtitles, wholePairs } from "./subtitles.ts";
 import { matchSubtitles, type SubtitlePick } from "./season.ts";
 import { takeSubtitles } from "@/stores/addStore.ts";
 import { unitLabel } from "./words.ts";
+import { isAside } from "./marks.ts";
 import useShield, { type Shield, type Spoilable } from "@/utils/hooks/useShield.ts";
 import { ownedOf } from "./owned.ts";
 import { useReducedMotion } from "motion/react";
@@ -62,8 +63,10 @@ export type SeriesPageModel = {
 	next: Unit | null;
 	/** Another series goes in this place, and is next (D-93). */
 	between: LibraryItem | null;
-	/** Out, not watched, not here, not on its way. */
+	/** Out, not watched, not here, not on its way, and not passed over. */
 	missing: ReadonlyArray<Unit>;
+	/** Filler and recaps that are not here. In `missing` too, unless they are passed over (F27). */
+	aside: ReadonlyArray<Unit>;
 	/** The missing ones between the first and the last that is here or done (D-93). */
 	gaps: ReadonlyArray<Unit>;
 	/** The one the release picker is about. */
@@ -122,7 +125,7 @@ const byNumber = (a: Unit, b: Unit): number => a.number - b.number;
 
 /** What the page shows while *Mark up to here*, or a new count from *Edit*, can still be undone. */
 function asWatched(unit: Unit): Unit {
-	return unit.state === "watched" ? unit : { ...unit, state: "watched" };
+	return unit.state === "watched" ? unit : { ...unit, state: "watched", skipped: false };
 }
 
 /** What a unit is again once it is not watched any more. */
@@ -200,12 +203,13 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 	const special = item && waits === undefined && item.next?.kind === "special" && !item.next.of ? item.next.unitId : null;
 	const next =
 		specials.find((unit) => unit.id === special && unit.state !== "watched") ??
-		units.find((unit) => unit.state !== "watched" && unit.state !== "upcoming") ??
+		units.find((unit) => unit.state !== "watched" && unit.state !== "upcoming" && !unit.skipped) ??
 		null;
 	const hasVideos = mode === "anime" && [...units, ...specials].some(({ file }) => file && !file.missing);
 	const takesDrops = hasVideos && subtitling === null;
 	const between = item && waits === undefined && item.next?.of ? item : null;
-	const missing = units.filter((unit) => unit.state === "missing");
+	const missing = units.filter((unit) => unit.state === "missing" && !unit.skipped);
+	const aside = units.filter((unit) => unit.state === "missing" && isAside(unit));
 	const gaps = missing.filter((unit) => inLibrary?.gaps.includes(unit.number));
 	const kind = params.get("kind") ?? counted;
 	const number = params.get("u");
@@ -431,6 +435,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		next,
 		between,
 		missing,
+		aside,
 		gaps,
 		selected,
 		select,

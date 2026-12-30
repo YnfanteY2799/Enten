@@ -27,6 +27,7 @@ use super::detail::{self, SeriesDetail};
 use super::duplicates::{self, Cleaned};
 use super::edit::{self, Change};
 use super::filing::blocking;
+use super::filler;
 use super::folders::{self, LibraryFolder};
 use super::franchise::{self, StoryChange};
 use super::info::{self, Cleared};
@@ -1075,6 +1076,32 @@ impl Library {
     ) -> Result<(), IpcError> {
         let mode = prefs::set_shield(db, series_id, shield).await?;
         emit_changed(app, mode, &[series_id]);
+        Ok(())
+    }
+
+    /// `units_set_marker`.
+    pub async fn mark_units(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        unit_ids: &[i64],
+        marker: Option<filler::Marker>,
+    ) -> Result<(), IpcError> {
+        let series = filler::mark(db, unit_ids, marker).await?;
+        emit_changed(app, Mode::Anime, &series);
+        Ok(())
+    }
+
+    /// `series_set_skip`.
+    pub async fn set_skip(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        series_id: i64,
+        skip: Option<bool>,
+    ) -> Result<(), IpcError> {
+        filler::set_skip(db, series_id, skip).await?;
+        emit_changed(app, Mode::Anime, &[series_id]);
         Ok(())
     }
 

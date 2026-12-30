@@ -350,7 +350,7 @@ export default function WatchPage(): ReactNode {
 	}
 
 	// Dependant Hooks
-	const autoPlay = useAutoPlay(watch, next, gapBefore(units, state?.fileId ?? null, next), openUnit);
+	const autoPlay = useAutoPlay(watch, next, gapBefore(units, state?.fileId ?? null, next, detail?.units), openUnit);
 	const { mark, skip, refuse } = useSkip(watch, autoPlay.takesEnding);
 	useSleep(watch);
 	const turnWheel = useWheel((up, turning) => {

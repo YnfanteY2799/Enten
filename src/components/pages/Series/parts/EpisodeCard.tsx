@@ -10,6 +10,7 @@ import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { m, useReducedMotion } from "motion/react";
 import { targetOf } from "../utils/play.ts";
+import MarkTag from "./marks/MarkTag.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import UnitBadge from "./UnitBadge.tsx";
 import UnitCheck from "./UnitCheck.tsx";
@@ -128,6 +129,7 @@ export default function EpisodeCard({ page, unit, index, stop, onStop, onShare }
 								style={{ ...picture, clipPath: `inset(0 ${String(Math.round((1 - printed) * 1000) / 10)}% 0 0)` }}
 								className={cn(
 									"absolute inset-0 transition-[clip-path,opacity,filter] duration-500 ease-out motion-reduce:transition-none",
+									unit.skipped && "opacity-45 group-hover/ep:opacity-100",
 									state === "watched" && "opacity-65 saturate-50 group-hover/ep:opacity-100 group-hover/ep:saturate-100",
 								)}
 							/>
@@ -173,7 +175,12 @@ export default function EpisodeCard({ page, unit, index, stop, onStop, onShare }
 							<span className="truncate">{t(`library.health.${unit.file.problem}`)}</span>
 						</span>
 					)}
-					{facts && <span className={cn("block truncate px-0.5 text-[12.5px] text-muted-foreground tabular-nums", !title && !veiled && "mt-2")}>{facts}</span>}
+					{(facts || unit.marker) && (
+						<span className={cn("flex items-center gap-2 px-0.5 text-[12.5px] text-muted-foreground tabular-nums", title || veiled ? "mt-0.5" : "mt-2")}>
+							{unit.marker && <MarkTag marker={unit.marker} />}
+							<span className="truncate">{facts}</span>
+						</span>
+					)}
 				</button>
 				<span className="pointer-events-none absolute inset-x-0 top-0 block aspect-video">
 					{state !== "upcoming" && (

@@ -43,11 +43,11 @@ export default function useNext(units: ReadonlyArray<Playable>, fileId: number |
 		const special = between(detail, now.number, next?.number ?? Number.POSITIVE_INFINITY);
 		if (special ?? next) return special ?? next;
 		// The last one of an OVA: back to the series it goes in.
-		const after = host && playable(whole).find(({ number, progress }) => number > host.after && !progress?.completed);
+		const after = host && playable(whole).find(({ number, progress, skipped }) => number > host.after && !progress?.completed && !skipped);
 		return after && whole && host ? { ...after, of: { ...host.series, cover: whole.series.cover } } : null;
 	}
 	// A special: the series goes on after its place.
 	const mine = detail?.units.find(({ file }) => file?.id === fileId);
 	const place = detail?.placed.find(({ unitId }) => unitId === mine?.id)?.after;
-	return place === undefined || !mine ? null : (units.find(({ number }) => number > place) ?? null);
+	return place === undefined || !mine ? null : (units.find(({ number, skipped }) => number > place && !skipped) ?? null);
 }

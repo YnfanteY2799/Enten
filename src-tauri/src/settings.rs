@@ -59,6 +59,9 @@ pub struct Settings {
     pub compatibility: Map<String, Value>,
     #[serde(default)]
     pub filing: Map<String, Value>,
+    /// F27 / F76: `skip`.
+    #[serde(default)]
+    pub filler: Map<String, Value>,
     #[serde(default)]
     pub image_search: Map<String, Value>,
     #[serde(default)]
@@ -858,6 +861,14 @@ impl Settings {
             .get("hide18")
             .and_then(|v| v.as_bool())
             .unwrap_or(true)
+    }
+
+    /// `filler.skip`: filler and recaps are passed over, off by default (F76).
+    pub fn skips_filler(&self) -> bool {
+        self.filler
+            .get("skip")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
     }
 
     /// `notifications.onDownloadFinished` — default on (F82): a system notification when a download is ready.

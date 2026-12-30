@@ -225,6 +225,8 @@ pub fn run() {
             commands::library_restore,
             commands::spoilers_list,
             commands::series_set_spoilers,
+            commands::units_set_marker,
+            commands::series_set_skip,
             commands::lost_restore,
             commands::lost_forget,
             commands::favorite_set,
@@ -368,6 +370,8 @@ pub fn run() {
                 &settings,
             ))
             .map_err(|e| std::io::Error::other(e.message))?;
+            tauri::async_runtime::block_on(library::follow_skip(&db, loaded.skips_filler()))
+                .map_err(|e| std::io::Error::other(e.message))?;
             tauri::async_runtime::block_on(library::settle_hidden(&db, &lock))
                 .map_err(|e| std::io::Error::other(e.message))?;
             app.manage(db.clone());

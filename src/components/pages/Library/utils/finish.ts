@@ -42,7 +42,9 @@ function outBy({ nextAiring }: LibraryItem, day: number): number {
 }
 
 function leftBy(item: LibraryItem, day: number): Pick<Finish, "left" | "later" | "open"> {
-	const { totalUnits, out, done } = item;
+	const { totalUnits, out, skipped } = item;
+	// What is passed over is behind you, as far as a date goes.
+	const done = item.done + skipped;
 	const end = totalUnits === null ? out : Math.min(totalUnits, outBy(item, day));
 	return { left: Math.max(0, end - done), later: totalUnits === null ? 0 : totalUnits - Math.max(end, done), open: totalUnits === null };
 }
@@ -90,8 +92,8 @@ export type Goal = ReturnType<typeof goalsOf>[number];
 
 /** Whether a date makes sense for it at all. */
 export function canFinish(item: LibraryItem): boolean {
-	const { status, totalUnits, out, done } = item;
-	return status !== "completed" && (totalUnits ?? out) > done;
+	const { status, totalUnits, out, done, skipped } = item;
+	return status !== "completed" && (totalUnits ?? out) > done + skipped;
 }
 
 export type Offer = { at: number; rate: Rate | null };
@@ -103,8 +105,8 @@ const OFFERS = 3;
 
 /** Dates to pick in one press: at one, two or three a day, or more of them for a long one. While it still airs, only the day it ends. */
 export function offersFor(item: LibraryItem): ReadonlyArray<Offer> {
-	const { totalUnits, nextAiring, done, out } = item;
-	const left = (totalUnits ?? out) - done;
+	const { totalUnits, nextAiring, done, out, skipped } = item;
+	const left = (totalUnits ?? out) - done - skipped;
 	if (left <= 0) return [];
 	if (totalUnits !== null && nextAiring) {
 		const weeks = Math.max(0, totalUnits - Math.ceil(nextAiring.unit));

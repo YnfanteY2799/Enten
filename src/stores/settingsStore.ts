@@ -317,6 +317,9 @@ export type SearchPrefs = {
 	libraryFirst: boolean;
 };
 
+/** `filler` (F27, F76). `skip`: filler and recaps are passed over. A series can go its own way (`series_prefs.canon_only`). */
+export type FillerPrefs = { skip: boolean };
+
 /** The spoiler shield (F46), of what was not watched or read yet. A series can go its own way (`series_prefs.spoiler_shield`). */
 export type SpoilerPrefs = {
 	enabled: boolean;
@@ -333,6 +336,7 @@ export type SliceMap = {
 	library: LibraryPrefs;
 	ui: UiPrefs;
 	spoilers: SpoilerPrefs;
+	filler: FillerPrefs;
 	theme: ThemeBlurPrefs;
 	intake: IntakePrefs;
 	safety: SafetyPrefs;
@@ -388,6 +392,7 @@ const SLICE_DEFAULTS: SliceMap = {
 	home: { design: { anime: "original", manga: "original" }, continueFrames: true, tonight: true },
 	search: { showPlanList: true, recent: true, libraryFirst: true },
 	ui: { undoSeconds: 8 },
+	filler: { skip: false },
 	spoilers: { enabled: false, hideTitles: true, hideThumbnails: true, hideSynopses: true, revealNext: true },
 	theme: { blurEffects: "auto", blurLevel: "high" },
 	intake: { clipboard: false, dropAnywhere: true },
