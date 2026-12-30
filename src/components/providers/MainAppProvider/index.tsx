@@ -14,6 +14,7 @@ import SourcesStoppedToast from "@/components/session/parts/SourcesStoppedToast.
 import SourcesBackToast from "@/components/session/parts/SourcesBackToast.tsx";
 import SourcesUpdatedToast from "@/components/session/parts/SourcesUpdatedToast.tsx";
 import PlayerSession from "@/components/session/parts/player/PlayerSession.tsx";
+import ReaderPickDialog from "@/components/session/parts/reader/ReaderPickDialog.tsx";
 import AddToLibrary from "@/components/session/parts/add/AddToLibrary.tsx";
 import LibraryJobNotice from "@/components/session/parts/library/LibraryJobNotice.tsx";
 import VolumeNotice from "@/components/session/parts/library/VolumeNotice.tsx";
@@ -49,6 +50,7 @@ const OVERLAYS: ReactNode = (
 		<SourcesBackToast />
 		<BackupTroubleToast />
 		<PlayerSession />
+		<ReaderPickDialog />
 		<LibraryJobNotice />
 		<VolumeNotice />
 		<Toasts />

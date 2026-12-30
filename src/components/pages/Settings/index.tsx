@@ -8,8 +8,6 @@ import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 
-import PlaceholderSection from "./parts/PlaceholderSection.tsx";
-
 import AppearanceSection from "./sub-settings/AppearanceSection.tsx";
 import DownloadsSection from "./sub-settings/DownloadsSection.tsx";
 import LibrarySection from "./sub-settings/LibrarySection.tsx";
@@ -20,6 +18,7 @@ import SafetySection from "./sub-settings/SafetySection.tsx";
 import SecuritySection from "./sub-settings/SecuritySection.tsx";
 import DevicesSection from "./sub-settings/DevicesSection.tsx";
 import PlaybackSection from "./sub-settings/PlaybackSection.tsx";
+import ReaderSection from "./sub-settings/ReaderSection.tsx";
 import AboutSection from "./sub-settings/AboutSection.tsx";
 import SettingsNav from "./parts/SettingsNav.tsx";
 
@@ -102,7 +101,7 @@ export default function SettingsPage(): ReactNode {
 							{group === "security" ? <SecuritySection title={title} mark={mark} /> : null}
 							{group === "devices" ? <DevicesSection title={title} mark={mark} /> : null}
 							{group === "playback" ? <PlaybackSection title={title} mark={mark} /> : null}
-							{group === "reader" ? <PlaceholderSection title={title} mark={mark} hintKey="settings.reader.stub" /> : null}
+							{group === "reader" ? <ReaderSection title={title} mark={mark} /> : null}
 							{group === "about" ? <AboutSection title={title} mark={mark} /> : null}
 						</m.div>
 					</AnimatePresence>

@@ -1,5 +1,6 @@
 import {
 	ArrowsLeftRightIcon,
+	BookOpenIcon,
 	CheckCircleIcon,
 	CircleIcon,
 	ClosedCaptioningIcon,
@@ -19,9 +20,10 @@ import { MenuItem, MenuRule } from "@/components/pages/Downloads/parts/RowMenuKi
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
 import { clockText } from "@/components/session/utils/players.ts";
 import usePlay from "@/components/session/utils/usePlay.ts";
+import useRead from "@/components/session/utils/useRead.ts";
 import useQueue from "@/components/session/utils/useQueue.ts";
 import { unitName } from "@/components/pages/Library/utils/words.ts";
-import { leftAt, targetOf } from "../utils/play.ts";
+import { bookOf, leftAt, targetOf } from "../utils/play.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
@@ -42,6 +44,7 @@ export default function UnitMenu({ page, unit, onShare }: UnitMenuProps): ReactN
 	// Hooks
 	const t = useT();
 	const play = usePlay();
+	const read = useRead();
 	const { has, add, remove } = useQueue();
 
 	// Constants
@@ -51,6 +54,7 @@ export default function UnitMenu({ page, unit, onShare }: UnitMenuProps): ReactN
 	const here = file && !file.missing ? file : null;
 	const watched = state === "watched";
 	const target = targetOf(detail, file, unit);
+	const book = bookOf(detail, file, unit, t);
 	const at = leftAt(unit);
 	const queued = has(unit.id);
 	const name = `${detail.series.title} ${unitName(unit, t)}`;
@@ -77,7 +81,12 @@ export default function UnitMenu({ page, unit, onShare }: UnitMenuProps): ReactN
 					</MenuItem>
 				</>
 			)}
-			{(target ?? (mode === "anime" && unit.download)) && <MenuRule />}
+			{book && (
+				<MenuItem icon={BookOpenIcon} onClick={(): void => read(book)}>
+					{t("reader.action")}
+				</MenuItem>
+			)}
+			{(target ?? book ?? (mode === "anime" && unit.download)) && <MenuRule />}
 			{!here && !unit.download && state !== "upcoming" && (
 				<MenuItem icon={DownloadSimpleIcon} onClick={(): void => void getUnit(unit)}>
 					{t("series.menu.get")}

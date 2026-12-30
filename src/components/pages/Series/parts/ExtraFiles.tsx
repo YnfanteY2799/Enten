@@ -1,8 +1,9 @@
-import { FolderOpenIcon, InfoIcon, PlayIcon, ShareNetworkIcon } from "@phosphor-icons/react";
+import { BookOpenIcon, FolderOpenIcon, InfoIcon, PlayIcon, ShareNetworkIcon } from "@phosphor-icons/react";
 import { MenuItem, MoreButton } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
 import usePlay from "@/components/session/utils/usePlay.ts";
-import { targetOf } from "../utils/play.ts";
+import useRead from "@/components/session/utils/useRead.ts";
+import { bookOf, targetOf } from "../utils/play.ts";
 import { formatSizeBytes } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
@@ -22,13 +23,21 @@ export default function ExtraFiles({ page, onShare }: { page: SeriesPageModel; o
 	// Hooks
 	const t = useT();
 	const play = usePlay();
+	const read = useRead();
 
 	// Constants
 	const { detail } = page;
 
 	// Functions
-	function renderWatch(file: LibraryFile): ReactNode {
+	function renderOpen(file: LibraryFile): ReactNode {
 		const target = targetOf(detail, file, null);
+		const book = bookOf(detail, file, null, t);
+		if (book)
+			return (
+				<MenuItem icon={BookOpenIcon} onClick={(): void => read(book)}>
+					{t("reader.action")}
+				</MenuItem>
+			);
 		return (
 			target && (
 				<MenuItem icon={PlayIcon} onClick={(): void => play(target)}>
@@ -49,7 +58,7 @@ export default function ExtraFiles({ page, onShare }: { page: SeriesPageModel; o
 						{file.missing ? t("series.file.missing") : formatSizeBytes(file.bytes)}
 					</span>
 					<MoreButton name={file.name} busy={file.missing}>
-						{renderWatch(file)}
+						{renderOpen(file)}
 						<MenuItem icon={FolderOpenIcon} onClick={(): void => void revealFiles(file.path, t("series.file.gone"))}>
 							{t("series.menu.show")}
 						</MenuItem>

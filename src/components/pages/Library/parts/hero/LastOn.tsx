@@ -1,8 +1,8 @@
-import { MagnifyingGlassIcon, PlayIcon } from "@phosphor-icons/react";
-import { findPath, shelfPath } from "../../utils/shelf.ts";
+import { BookOpenIcon, MagnifyingGlassIcon, PlayIcon } from "@phosphor-icons/react";
 import usePlay from "@/components/session/utils/usePlay.ts";
-import { unitName, watchText } from "../../utils/words.ts";
-import { targetOfItem } from "../../utils/play.ts";
+import useRead from "@/components/session/utils/useRead.ts";
+import { goOnText, unitName } from "../../utils/words.ts";
+import { goOnOf } from "../../utils/play.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -17,7 +17,7 @@ const QUIET = "max-w-60 border border-border/70 bg-card/85 hover:border-foregrou
 const MAIN = "max-w-80 bg-primary text-primary-foreground hover:bg-primary/90";
 
 /**
- * The series you were on last, as one small button that goes on with it: plays the next episode when it is here, else opens where to find it.
+ * The series you were on last, as one small button that goes on with it: opens the next episode or chapter when it is here, else opens where to find it.
  *
  * `main`: it is the one thing to press, so it takes the ink.
  *
@@ -30,36 +30,42 @@ export default function LastOn({ item, main = false }: { item: LibraryItem; main
 	// Hooks
 	const t = useT();
 	const play = usePlay();
+	const read = useRead();
 
 	// Constants
 	const { next, title } = item;
-	if (!next) return null;
-	const target = targetOfItem(item);
+	const way = goOnOf(item, t);
+	if (!next || !way) return null;
 	const unit = unitName(next, t);
-	const missing = next.fileId === null;
-	const says = target ? watchText(next, t) : missing ? t("library.hero.find", { unit }) : t("library.hero.here", { unit });
+	const says = goOnText(way.kind, next, t);
 	const look = cn(CHIP, main ? MAIN : QUIET);
-	const Icon = missing ? MagnifyingGlassIcon : PlayIcon;
+	const Icon = way.kind === "find" ? MagnifyingGlassIcon : way.kind === "read" ? BookOpenIcon : PlayIcon;
 
 	const inside = (
 		<>
 			<ShelfPicture item={item} className="size-7.5 shrink-0 rounded-full" />
 			<span className="truncate">{title}</span>
 			<span className={cn("flex shrink-0 items-center gap-1 tabular-nums", !main && "text-foreground/80")}>
-				{(target || missing) && <Icon aria-hidden weight="fill" className={cn("size-3", !main && "text-primary")} />}
+				<Icon aria-hidden weight="fill" className={cn("size-3", !main && "text-primary")} />
 				{unit}
 			</span>
 		</>
 	);
 
-	if (target)
+	if (way.kind !== "find")
 		return (
-			<button type="button" title={says} aria-label={`${title}: ${says}`} onClick={(): void => play(target)} className={look}>
+			<button
+				type="button"
+				title={says}
+				aria-label={`${title}: ${says}`}
+				onClick={(): void => (way.kind === "play" ? play(way.target) : read(way.target))}
+				className={look}
+			>
 				{inside}
 			</button>
 		);
 	return (
-		<Link title={says} aria-label={`${title}: ${says}`} to={missing ? findPath(item) : shelfPath(item)} className={look}>
+		<Link title={says} aria-label={`${title}: ${says}`} to={way.path} className={look}>
 			{inside}
 		</Link>
 	);

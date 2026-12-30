@@ -861,6 +861,25 @@
      "default": "auto",
      "description": "F8 (v1.0). 'auto' detects per series."
     },
+    "external": {
+     "type": "object",
+     "additionalProperties": false,
+     "description": "D-96. What opens a chapter until Enten has its own reader (M10). path is for program; system: what this computer uses for such files.",
+     "properties": {
+      "kind": {
+       "enum": [
+        "none",
+        "system",
+        "program"
+       ],
+       "default": "none"
+      },
+      "path": {
+       "type": "string",
+       "default": ""
+      }
+     }
+    },
     "imageTools": {
      "type": "object",
      "additionalProperties": false,

@@ -1,12 +1,13 @@
-import { CheckCircleIcon, DownloadSimpleIcon, FolderOpenIcon, PlayIcon, SpinnerGapIcon, WaveformIcon } from "@phosphor-icons/react";
+import { BookOpenIcon, CheckCircleIcon, DownloadSimpleIcon, FolderOpenIcon, PlayIcon, SpinnerGapIcon, WaveformIcon } from "@phosphor-icons/react";
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
 import GoOnButton from "@/components/pages/Library/parts/GoOnButton.tsx";
 import { unitName } from "@/components/pages/Library/utils/words.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { clockText } from "@/components/session/utils/players.ts";
 import usePlay from "@/components/session/utils/usePlay.ts";
+import useRead from "@/components/session/utils/useRead.ts";
 import { usePlayerStore } from "@/stores/playerStore.ts";
-import { leftAt, targetOf } from "../utils/play.ts";
+import { bookOf, leftAt, targetOf } from "../utils/play.ts";
 import useUnitFraction from "../utils/useUnitFraction.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -17,9 +18,7 @@ import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 import type { ReactNode } from "react";
 
 /**
- * Where to go on: watch the next episode from where it was left, see how far its download is, or get it.
- *
- * ponytail: a chapter that is here only shows its folder until the reader is in (M10).
+ * Where to go on: watch the next episode from where it was left, read the next chapter, see how far its download is, or get it.
  *
  * @example
  * ```tsx
@@ -30,6 +29,7 @@ export default function PrimaryAction({ page, compact = false }: { page: SeriesP
 	// Hooks
 	const t = useT();
 	const play = usePlay();
+	const read = useRead();
 	const fraction = useUnitFraction(page.next?.download ?? null);
 	const starting = usePlayerStore((state) => state.starting);
 	const now = usePlayerStore((state) => (page.next?.file ? (state.open.get(page.next.file.id) ?? null) : null));
@@ -79,6 +79,15 @@ export default function PrimaryAction({ page, compact = false }: { page: SeriesP
 					<PlayIcon aria-hidden weight="fill" className="size-4.5" />
 				)}
 				{at === null ? t("player.watch", { unit }) : t("player.resume", { unit, at: clockText(at) })}
+			</button>
+		);
+	}
+	const book = bookOf(detail, file, next, t);
+	if (book) {
+		return (
+			<button type="button" onClick={(): void => read(book)} className={cn(FOCUS_RING, PRIMARY, "tabular-nums", size)}>
+				<BookOpenIcon aria-hidden weight="fill" className="size-4.5" />
+				{t("reader.read", { unit })}
 			</button>
 		);
 	}

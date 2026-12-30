@@ -25,6 +25,7 @@ use crate::parse::{self, ParsedRelease};
 use crate::platform::{self, PlatformInfo};
 use crate::player::watch::{self, PlayerAction, WatchState, Watching};
 use crate::player::{self, Capture, CaptureKind, Launched, PlayerFound, PlayerKind, Players};
+use crate::reader::{self, ReaderFound, ReaderOpened};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::saved_searches::{self, SavedSearch};
 use crate::series::people::{self, Person, PersonDetail, PersonKind, SeriesCredit};
@@ -1868,6 +1869,27 @@ pub async fn player_detect(
 ) -> Result<Vec<PlayerFound>, IpcError> {
     lock.require_unlocked()?;
     player::players(&app).await
+}
+
+/// The programs for comics this computer has.
+#[tauri::command]
+pub async fn reader_detect(lock: State<'_, LockService>) -> Result<Vec<ReaderFound>, IpcError> {
+    lock.require_unlocked()?;
+    tokio::task::spawn_blocking(reader::detect)
+        .await
+        .map_err(|e| IpcError::new("internal", e.to_string()))
+}
+
+/// Opens a chapter or a volume of the library in the user's manga program.
+#[tauri::command]
+pub async fn reader_open(
+    app: AppHandle,
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    file_id: i64,
+) -> Result<ReaderOpened, IpcError> {
+    lock.require_unlocked()?;
+    reader::open(&app, &db, file_id).await
 }
 
 /// Plays a file of the library in the user's player, from where it was left.

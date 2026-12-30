@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
-import { unitName, watchText } from "@/components/pages/Library/utils/words.ts";
+import { goOnText } from "@/components/pages/Library/utils/words.ts";
 import { seriesPath } from "@/components/pages/Series/utils/paths.ts";
-import { BooksIcon, MagnifyingGlassIcon, PlayIcon } from "@phosphor-icons/react";
+import { BookOpenIcon, BooksIcon, MagnifyingGlassIcon, PlayIcon } from "@phosphor-icons/react";
 import useGoOn from "@/components/pages/Library/utils/useGoOn.ts";
 import { goOnOf } from "@/components/pages/Library/utils/play.ts";
 import { plain } from "@/components/pages/Library/utils/filter.ts";
@@ -74,7 +74,7 @@ export default function useSeriesSearch(mode: Mode, open: boolean): (query: stri
 				.slice(0, MOST_SERIES)
 				.flatMap(({ item }, at) => {
 					const { seriesId, title, cover, next } = item;
-					const way = at < MOST_TO_PLAY ? goOnOf(item) : null;
+					const way = at < MOST_TO_PLAY ? goOnOf(item, t) : null;
 					const opens: CommandItem = {
 						group,
 						label: title,
@@ -83,13 +83,13 @@ export default function useSeriesSearch(mode: Mode, open: boolean): (query: stri
 						image: cover ?? undefined,
 						onSelect: (): void => void navigate(seriesPath(seriesId)),
 					};
-					if (!next || !way || way.kind === "here") return [opens];
+					if (!next || !way) return [opens];
 					const plays: CommandItem = {
 						group,
 						id: `series-go-${seriesId}`,
-						icon: way.kind === "play" ? PlayIcon : MagnifyingGlassIcon,
+						icon: way.kind === "find" ? MagnifyingGlassIcon : way.kind === "read" ? BookOpenIcon : PlayIcon,
 						onSelect: (): void => goOnRef.current(item),
-						label: `${way.kind === "play" ? watchText(next, t) : t("library.hero.find", { unit: unitName(next, t) })} · ${title}`,
+						label: `${goOnText(way.kind, next, t)} · ${title}`,
 					};
 					return [opens, plays];
 				});

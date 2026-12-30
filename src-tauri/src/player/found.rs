@@ -63,7 +63,7 @@ pub(super) fn name_of(kind: PlayerKind, path: &str) -> String {
 
 /// A program on `PATH`.
 #[cfg(any(target_os = "windows", target_os = "linux", target_os = "macos"))]
-fn on_path(file: &str) -> Vec<PathBuf> {
+pub(crate) fn on_path(file: &str) -> Vec<PathBuf> {
     std::env::var_os("PATH")
         .map(|path| {
             std::env::split_paths(&path)
@@ -146,7 +146,7 @@ const EXES: [(PlayerKind, &str, &str); 8] = [
 
 /// Where Windows says a program is: what an installer wrote down, and what is behind *Open with*.
 #[cfg(target_os = "windows")]
-fn registered(file: &str) -> Vec<PathBuf> {
+pub(crate) fn registered(file: &str) -> Vec<PathBuf> {
     use windows_registry::{CURRENT_USER, LOCAL_MACHINE};
     let keys = [
         format!(r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{file}"),

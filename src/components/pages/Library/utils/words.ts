@@ -23,6 +23,12 @@ export function watchText(next: NextUnit, t: IntlState["t"]): string {
 	return next.positionS !== null && next.positionS >= 5 ? t("player.resume", { unit, at: clockText(next.positionS) }) : t("player.watch", { unit });
 }
 
+/** What goes on with it: "Resume E28 at 12:30", "Read Ch. 12", "Find E28". */
+export function goOnText(kind: "play" | "read" | "find", next: NextUnit, t: IntlState["t"]): string {
+	if (kind === "play") return watchText(next, t);
+	return t(kind === "read" ? "reader.read" : "library.hero.find", { unit: unitName(next, t) });
+}
+
 /** "48 min", "1 h 36 min". */
 export function longText(minutes: number, t: IntlState["t"]): string {
 	return minutes < 60 ? t("library.pick.fit.min", { minutes }) : t("library.pick.fit.hours", { hours: Math.floor(minutes / 60), minutes: minutes % 60 });

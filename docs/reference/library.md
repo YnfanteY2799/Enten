@@ -899,7 +899,7 @@ How it works (added while building):
 
 **Built 29 Dec 2026** (`engine/sent.rs`, `engine/persist.rs`, `engine/net.rs`, `lib.rs`; `src/utils/functions/sentWords.ts`, `Library/parts/SharedRow.tsx`, `Downloads/parts/DownloadsRow.tsx`, `DownloadDetailSheet.tsx`). Tests cover a count that begins again, a restart, a goal reached over two sessions, sharing again after the goal and after a restart in between, a pause by hand, a goal that was lowered, a new limit, and *Remove* at the goal. In the running app, with a second client on the same computer: three downloads of a torrent counted three times its size, also when the window was closed within the 30 seconds; after a restart, with 2 as its goal, it stopped at once; shared again and ended by force, it stopped at exactly five times its size; a transfer of 26 MB whose limit was changed halfway lost nothing. In the mocked preview: both pages, dark and light, English and Spanish, 800 to 1280 px. Not tried for real: other people on the internet, a private tracker, Windows shutting down, macOS and Linux.
 
-**15. Play from the keyboard.** `P` on a card, focused or under the pointer, does what its button does: *Watch E12*, or *Find E12* when it is not here. Manga that is here opens its Series page until the reader exists (M10).
+**15. Play from the keyboard.** `P` on a card, focused or under the pointer, does what its button does: *Watch E12*, or *Find E12* when it is not here. Manga that is here opens in your manga program (§6.16-3).
 
 - **Changed from the docs:** they also give *Space* to it. *Space* already opens *A look inside* (§6.6), and stays so. The note on the shortcuts says both.
 
@@ -1216,6 +1216,10 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
    - They go in episode by episode, checked and named as in §6.15-5. One that cannot go in keeps nobody else out: it stays in the list with the reason, and can go to another episode. One *Undo* takes all of them away.
    - Dropped anywhere else, a subtitle is a file like any other for *Drop to add*, which now says where it belongs.
 2. **A series with Ctrl K.** Two letters or more also look in the titles of the series of the mode you are in: its own, the English, the Japanese and the one you gave it, without minding accents. A title that begins with it comes first, then one with a word that does, then any other; among equals, the one you were at last. Up to six show with their covers, before the commands, unless a command begins with what is typed. *Enter* opens it. The first two also have what comes next: *Watch E12*, or *Find E12* when it is not here. What is hidden is not found.
+3. **A chapter in your own manga program**, until Enten has a reader (M10). *Read Ch. 12* takes the place of *Show in its folder* on a series, and is in the menu of a chapter, a volume or another book, on the cards of the Library, in *P* and in Ctrl K.
+   - The first time it asks which program: the ones Enten finds (YACReader, CDisplayEx, NeeView, Honeyview, SumatraPDF; MComix and Zathura on Linux), the one the computer uses for such files, or any other. *Settings → Reader* changes it (`reader.external`).
+   - The file is looked at first, like a video before it plays: what is not what it says does not open.
+   - Such a program does not say how far you got. Enten says so when it asks, and marks nothing as read by itself.
 
 ## 7. Not in M08
 

@@ -50,10 +50,10 @@ export function withProgram({ paths }: ExternalPlayerPrefs, { kind, path }: Retu
 }
 
 /** Asks for a program. `null` when nothing was chosen. */
-export async function chooseProgram(t: IntlState["t"]): Promise<Pick<ExternalPlayerPrefs, "kind" | "path"> | null> {
+export async function chooseProgram(t: IntlState["t"], title = t("player.choose.title")): Promise<Pick<ExternalPlayerPrefs, "kind" | "path"> | null> {
 	const chosen = await open({
 		multiple: false,
-		title: t("player.choose.title"),
+		title,
 		filters: WINDOWS ? [{ name: t("player.choose.programs"), extensions: ["exe"] }] : undefined,
 	});
 	return typeof chosen === "string" && chosen !== "" ? externalFor(chosen) : null;

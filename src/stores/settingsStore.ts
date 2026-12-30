@@ -171,6 +171,9 @@ export type ExternalPlayerPrefs = {
 	options: Partial<Record<PlayerKind, string>>;
 };
 
+/** What opens a chapter until Enten has its own reader. `path` is for `program`; `system`: the one this computer uses for such files. */
+export type ExternalReaderPrefs = { kind: "none" | "system" | "program"; path: string };
+
 export type MediaControlsPrefs = { enabled: boolean; showTitles: boolean };
 
 /** F82 / F29 bandwidth door. Stored as an untyped Map on the Rust side until the weekly grid lands. */
@@ -336,6 +339,7 @@ export type SliceMap = {
 	"player.anime4k": Anime4kPrefs;
 	"player.external": ExternalPlayerPrefs;
 	"player.mediaControls": MediaControlsPrefs;
+	"reader.external": ExternalReaderPrefs;
 	"network.proxy": ProxyPrefs;
 	"network.blocklists": BlocklistsPrefs;
 	sources: SourcesPrefs;
@@ -419,6 +423,7 @@ const SLICE_DEFAULTS: SliceMap = {
 	"player.anime4k": { preset: "off", offOnBattery: true, offOnDrops: true, toggleKey: true },
 	"player.external": { kind: "none", path: "", args: "{file}", paths: {}, options: {} },
 	"player.mediaControls": { enabled: true, showTitles: true },
+	"reader.external": { kind: "none", path: "" },
 	"network.blocklists": { enabled: true },
 	bandwidth: { scheduleEnabled: true, idleOnly: false, idleAfterMin: 5, override: null, gamingMode: false, gamingAction: "limit", gamingLimitKbps: 1024 },
 	folders: { anime: "", manga: "" },

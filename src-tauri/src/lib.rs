@@ -17,6 +17,7 @@ pub mod parse;
 pub mod percent;
 pub mod platform;
 pub mod player;
+pub mod reader;
 pub mod safety;
 pub mod saved_searches;
 pub mod series;
@@ -245,6 +246,8 @@ pub fn run() {
             commands::people_get,
             commands::progress_set,
             commands::player_detect,
+            commands::reader_detect,
+            commands::reader_open,
             commands::player_open,
             commands::player_start,
             commands::player_state,

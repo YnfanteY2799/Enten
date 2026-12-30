@@ -31,6 +31,10 @@ pub use self::captures::{
     Capture, CaptureKind, of_series as captures_of, set_note as set_capture_note,
     whole as whole_capture,
 };
+#[cfg(target_os = "linux")]
+pub(crate) use self::found::on_path;
+#[cfg(target_os = "windows")]
+pub(crate) use self::found::registered;
 pub use self::found::{PlayerFound, detect};
 use self::launch::Launch;
 use self::session::{Kept, Sitting};
@@ -484,7 +488,7 @@ fn name_of(item: &Item) -> String {
 
 /// The Safety Check of the moment: a file that is not what its name says does not open. One that was put in the folder by
 /// hand was never looked at before.
-async fn check(path: &Path) -> Result<(), IpcError> {
+pub(crate) async fn check(path: &Path) -> Result<(), IpcError> {
     let path = path.to_path_buf();
     let looked = tokio::task::spawn_blocking(move || check_file_type(&path));
     // A drive that is asleep takes a while; one that hangs is let go.
@@ -540,4 +544,4 @@ async fn save_for_series(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
