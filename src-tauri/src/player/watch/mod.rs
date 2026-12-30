@@ -7,6 +7,7 @@ mod anime4k;
 mod aniskip;
 mod capture;
 mod encode;
+mod find;
 mod gpu;
 mod heard;
 mod kinds;
@@ -21,6 +22,7 @@ mod style;
 mod surface;
 mod tracks;
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -53,6 +55,7 @@ use crate::error::IpcError;
 use crate::library::emit_changed;
 use crate::lock::library_events_allowed;
 use crate::settings::{Mode, Settings, SettingsStore};
+use crate::sources::SourceEngine;
 
 const EVENT: &str = "enten:watch";
 const EVENT_OPEN: &str = "enten:open-video";
@@ -71,6 +74,8 @@ const FASTEST: f64 = 4.0;
 const LATEST_MS: i64 = 60_000;
 /// Shorter, and mpv would only jump.
 const SHORTEST_LOOP_S: f64 = 0.2;
+/// The video goes first: what is not marked is looked for once it runs.
+const FINDS_AFTER: Duration = Duration::from_secs(3);
 /// What a receiver can decode itself.
 const UNTOUCHED: &str = "ac3,eac3,dts,dts-hd,truehd";
 
@@ -245,6 +250,8 @@ struct Inner {
     place: Mutex<Option<Place>>,
     /// A clip or a GIF is on its way.
     writes: tokio::sync::Mutex<()>,
+    /// The files whose opening and ending are looked for now.
+    finding: Mutex<HashSet<i64>>,
     /// How the window was before picture in picture.
     pip: tokio::sync::Mutex<Option<pip::Before>>,
 }
@@ -948,6 +955,62 @@ impl Watching {
         self.marks_of(db, unit_id).await
     }
 
+    /// The user says whether the part that was found is the opening, or the ending.
+    pub async fn answer_mark(
+        &self,
+        db: &Db,
+        unit_id: i64,
+        kind: MarkType,
+        yes: Option<bool>,
+    ) -> Result<Vec<SkipMark>, IpcError> {
+        marks::answer(db, unit_id, kind, yes).await?;
+        self.marks_of(db, unit_id).await
+    }
+
+    /// Looks for the opening and the ending of what plays, beside it. The page hears of them with `enten:watch`.
+    ///
+    /// `private`: nothing is asked elsewhere, as while Enten is incognito.
+    pub async fn find_marks(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        private: bool,
+    ) -> Result<(), IpcError> {
+        let session = self.playing()?;
+        let settings = settings_of(app).await?;
+        if word(&settings, "skip/mode") == "off" {
+            return Ok(());
+        }
+        let Some(file_id) = session.item.as_ref().map(|item| item.file_id) else {
+            return Ok(());
+        };
+        let asks = flag(&settings, "skip/aniskip", false) && !private;
+        let Some(episode) = find::of_file(db, file_id).await? else {
+            return Ok(());
+        };
+        let search = find::Search {
+            db: db.clone(),
+            watching: self.clone(),
+            session,
+            episode,
+            library: resources(app)?,
+            client: asks.then(|| app.state::<SourceEngine>().http().client()),
+            hears: flag(&settings, "skip/detect", true),
+        };
+        if !self.0.finding.lock().insert(file_id) {
+            return Ok(());
+        }
+        let own = self.clone();
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(FINDS_AFTER).await;
+            if let Err(e) = search.run().await {
+                tracing::warn!(error = %e.message, "looking for the opening failed");
+            }
+            own.0.finding.lock().remove(&file_id);
+        });
+        Ok(())
+    }
+
     pub async fn audio_devices(&self, app: &AppHandle) -> Result<Vec<AudioDevice>, IpcError> {
         if let Some(session) = self.current() {
             return Ok(devices(&session.mpv));
@@ -1304,7 +1367,7 @@ impl Session {
     async fn read_marks(&self) {
         let duration = self.mpv.number("duration").unwrap_or(0.0);
         let chapters = self.chapters();
-        let user = match self.unit() {
+        let known = match self.unit() {
             Some(unit) => marks::known_of(&self.db, unit).await.unwrap_or_else(|e| {
                 tracing::warn!(error = %e.message, "reading the marks of an episode failed");
                 Vec::new()
@@ -1312,7 +1375,23 @@ impl Session {
             None => Vec::new(),
         };
         *self.marks.lock() =
-            marks::joined(marks::from_chapters(&chapters, duration), user, duration);
+            marks::joined(marks::from_chapters(&chapters, duration), known, duration);
+    }
+
+    /// They are read again, and the page hears of it.
+    async fn marks_changed(&self) {
+        self.read_marks().await;
+        self.changed.store(true, Ordering::Relaxed);
+    }
+
+    /// Neither the file nor anybody else says where it is. A mark of an earlier episode is only a guess.
+    fn missing(&self) -> Vec<MarkType> {
+        let marks = self.marks.lock();
+        let is_there = |kind| marks.iter().any(|mark| mark.kind == kind && !mark.guessed);
+        [MarkType::Op, MarkType::Ed]
+            .into_iter()
+            .filter(|kind| !is_there(*kind))
+            .collect()
     }
 
     fn facts(&self) -> Facts {
