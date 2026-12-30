@@ -164,9 +164,23 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - A video outside the Library can be captured too; it has no gallery.
 - **Not built:** finding out what anime a still is from (F56).
 
+### Watching while it downloads (F120)
+
+- **From where:** *Watch* in the menu and in the details of a download, for every video of a pack too, and *Watchable now* (F166) on a download whose video can begin. Route: `#/Watch/Arriving/:torrentId/:index`; without `index` it is the first episode of the download. A paused download goes on when it is watched.
+- **When it begins:** the start of the file is here, it is a video and what its name says (D-64), and the antivirus has looked at what arrived. `player.streamSafety` `balanced` leaves that last one out. At the strict safety level, no antivirus means it does not begin. Meanwhile the page says what it waits for.
+- **How it reads:** libmpv asks Enten for the bytes (`mpv_stream_cb_add_ro`), and Enten reads them from the torrent, which fetches what is read first. There is no web address and no open port (`engine/arriving.rs`, `mpv.rs`).
+- **Jumping** works anywhere: that part then comes first. The lighter part of the seek bar is what is here. A jump to a part that is missing lands on the next whole picture, and only the last of several jumps counts.
+- **When it stands still** it says why: the part is on its way, or the download is paused. The chip at the top has how much is here, and that it is slower than the video when it is. *File info* has *Go on downloading*.
+- **When all of it is here** the Safety Check looks at the whole file as always. The file moves to the Library while the video goes on, and from then on it is an episode: progress, marks, *Next*. If the check refuses it, the video closes and the page says so.
+- **Where it was left** is kept until then, and becomes the progress of the episode. Removing the download forgets it.
+- A still works while it arrives. A clip waits for the whole file.
+- An MP4 with its index at the end needs that end first, so it begins a little later.
+- **Only in Enten's own player,** on Windows. Other players would need a web address on this computer.
+- **Reading** while it downloads belongs to the reader (M10).
+
 ### After M18
 
-Streaming (F120), watch party and casting.
+Watch party and casting.
 
 **Not planned:** Blu-ray and DVD in any form other than an ordinary video file, `.iso` files, and a Library for films and series that are not anime. Enten is built around two modes and AniList, so that last one is a decision of its own. macOS and Linux keep external players until someone can test there.
 
@@ -174,14 +188,14 @@ Streaming (F120), watch party and casting.
 
 | Command | Args | Result |
 |---|---|---|
-| `player_start` | `{ fileId: number; startS?: number } \| { path: string; startS?: number }` | `WatchState`. Closes what was playing. Errors: those of `player_open`, `player_missing` (no libmpv), `player_unsupported` (this system), `video_kind` (not one of the kinds in §3) |
+| `player_start` | `{ fileId: number; startS?: number } \| { path: string; startS?: number } \| { torrentId: number; index?: number }` | `WatchState`. Closes what was playing. Errors: those of `player_open`, `player_missing` (no libmpv), `player_unsupported` (this system), `video_kind` (not one of the kinds in §3). `torrentId` answers when the download can begin, which may take long; `player_stop`, another start or the lock end the wait with `cancelled`. Its own errors: `stream_off`, `download_gone`, `download_failed`, `file_threat`, `scan_missing` |
 | `player_state` | none | `WatchState \| null` |
 | `player_do` | `{ action: PlayerAction }` | `null`. `not_playing` |
 | `player_stop` | none | `null`, once the position is written |
 | `player_pip` | `{ on: boolean }` | `null`. `not_playing` |
 | `player_place` | `{ part: { x: number; y: number; width: number; height: number } \| null }` | `null`. In pixels of the window; `invalid_args` for a side under 16. `null` is the whole window. It holds for the next video too, until `player_stop` |
 | `capture_still` | none | `Capture`. Saved, and copied when `copyToClipboard` is on. Errors: `not_playing`, `capture_failed` |
-| `capture_clip` | `{ gif: boolean; fromS: number; toS: number }` | `Capture`, when it is written. Errors: `not_playing`, `invalid_args` (under 0.2 s), `capture_busy` (one is on its way), `capture_failed` |
+| `capture_clip` | `{ gif: boolean; fromS: number; toS: number }` | `Capture`, when it is written. Errors: `not_playing`, `invalid_args` (under 0.2 s), `capture_busy` (one is on its way), `clip_arriving` (the video is still downloading), `capture_failed` |
 | `captures_list` | `{ seriesId: number }` | `Capture[]`, the newest first |
 | `capture_note` | `{ id: number; note: string }` | `null`. At most 2000 characters; empty takes it away. `not_found`, `invalid_args` |
 | `capture_remove` | `{ id: number }` | `null`. Its file goes to the recycle bin. `not_found`, `capture_failed` |
@@ -237,10 +251,19 @@ type WatchState = {
   anime4k: "off" | "fast" | "balanced" | "quality";
   video: { width: number; height: number; codec: string; hardware: boolean; hdr: boolean } | null;
   sound: { device: string; untouched: boolean; dialogue: "off" | "more" | "most" };
+  arriving: Arriving | null;                 // null: all of it is in the Library, or it never was a download
+};
+type Arriving = {
+  torrentId: number; index: number;
+  stage: "arriving" | "paused" | "checking"; // checking: all of it is here, and the Safety Check looks at it
+  waiting: boolean;                          // the video stands still until more is here
+  keepsUp: boolean | null;                   // the rest is here before it is needed; null: nobody knows yet
+  fraction: number; parts: [number, number][];   // what is here, both 0 to 1 of the file
+  bps: number; peers: number;
 };
 ```
 
-`enten:watch` sends `WatchState` on every change, and only `{ positionS }` four times a second while it plays; the other forms are in `ipc.md`. `player_open` takes an optional `player`: *Open in another player* uses it for one time. `enten:open-video` (`{ path: string }`) says that a video was opened from Windows while Enten runs. `PlayerKind` gains `"enten"`.
+`enten:watch` sends `WatchState` on every change, and only `{ positionS }` four times a second while it plays; the other forms are in `ipc.md`. A download sends `{ waits, fraction, bps, peers }` twice a second until it begins, `{ arriving }` every second while it plays, and `{ failed }` right before it closes for that reason. `player_open` takes an optional `player`: *Open in another player* uses it for one time. `enten:open-video` (`{ path: string }`) says that a video was opened from Windows while Enten runs. `PlayerKind` gains `"enten"`.
 
 ## 5. Database and settings
 
@@ -304,4 +327,5 @@ The others exist in `settings.schema.json`: `player.builtin`, `skip.mode`, `skip
 - That Enten goes on when libmpv hangs: its decoding threads held in the real app, then *Try again*, the lock, and closing Enten.
 - One made-up video for each kind in §3 and each codec there, 42 in all, on 29 Dec 2026: each one opened on the page, jumped to a moment and went on, had its sound, and the window was measured to show its picture. VC-1 and RealVideo could not be made here and were not tried.
 - Openings and endings by their sound: in tests with made-up music, on 12 real episodes, and in the real app with six made-up ones, from the question to skipping by itself. AniSkip was asked for real for one episode.
+- Watching while it downloads: made-up videos from a second torrent client on the same computer that was kept slow. In the test and in the real app: the start, jumps to missing parts, a paused download, a pack, an MP4 with its index at the end, the move to the Library while it plays (also in the mini-player), a program that calls itself a video, the lock at several moments, and Enten closed and started again. At 1 MB/s a jump to a missing part took under 3 s. Not tried: a real swarm with many peers.
 - By people, not by a test: a receiver.
