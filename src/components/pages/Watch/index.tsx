@@ -42,6 +42,7 @@ import SoundPanel from "./parts/panels/SoundPanel.tsx";
 import TracksPanel from "./parts/panels/TracksPanel.tsx";
 import NextCard from "./parts/NextCard.tsx";
 import PipView from "./parts/PipView.tsx";
+import SkipOffer from "./parts/SkipOffer.tsx";
 import WatchControls, { type PanelId } from "./parts/WatchControls.tsx";
 import WatchPanel from "./parts/WatchPanel.tsx";
 import WatchTop from "./parts/WatchTop.tsx";
@@ -336,7 +337,7 @@ export default function WatchPage(): ReactNode {
 
 	// Dependant Hooks
 	const autoPlay = useAutoPlay(watch, next, gapBefore(units, state?.fileId ?? null, next), openUnit);
-	const { mark, skip } = useSkip(watch, autoPlay.takesEnding);
+	const { mark, skip, refuse } = useSkip(watch, autoPlay.takesEnding);
 
 	// Functions
 	/** With the card up it is over: the episode counts as watched. */
@@ -550,23 +551,13 @@ export default function WatchPage(): ReactNode {
 			</div>
 			<AnimatePresence>
 				{mark && !pip && (
-					<m.div
-						key="skip"
-						data-watch-skip
-						exit={{ opacity: 0 }}
-						initial={{ opacity: 0, y: reduce ? 0 : 10 }}
-						animate={{ opacity: 1, y: 0 }}
-						className={cn("absolute bottom-32 z-10", panel ? "right-[calc(360px+2rem)]" : "right-6")}
-					>
-						<button
-							type="button"
-							onClick={skip}
-							className={`${RING} inline-flex h-11 items-center gap-2 rounded-full bg-white px-5 text-[14.5px] font-semibold whitespace-nowrap text-black shadow-xl`}
-						>
-							<FastForwardIcon aria-hidden weight="fill" className="size-4.5" />
-							{t("watch.skip", { type: mark.type })}
-						</button>
-					</m.div>
+					<SkipOffer
+						mark={mark}
+						onSkip={skip}
+						onRefuse={refuse}
+						key={mark.confirmed ? "skip" : "ask"}
+						className={panel ? "right-[calc(360px+2rem)]" : "right-6"}
+					/>
 				)}
 			</AnimatePresence>
 			<AnimatePresence>
