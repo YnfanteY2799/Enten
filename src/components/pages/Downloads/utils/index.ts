@@ -223,8 +223,10 @@ export function addCounts(a: Record<DownloadsTab, number>, b: Record<DownloadsTa
 	return sum;
 }
 
+/** How much of it is here. The files the user left out do not count: they never come. */
 export function progressOf(torrent: Torrent, stats: TorrentStats | undefined): { done: number; total: number; fraction: number } {
-	const total = stats?.totalBytes ?? torrent.sizeBytes ?? 0;
+	const picked = torrent.files.reduce((sum, file) => sum + (file.selected ? file.sizeBytes : 0), 0);
+	const total = stats?.totalBytes ?? (picked || (torrent.sizeBytes ?? 0));
 	const done = stats?.progressBytes ?? torrent.doneBytes;
 	const fraction = stats ? stats.doneFraction : total > 0 ? done / total : 0;
 	return { done, total, fraction: Math.min(1, Math.max(0, fraction)) };
