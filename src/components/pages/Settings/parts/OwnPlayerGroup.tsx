@@ -18,7 +18,7 @@ import type { ReactNode } from "react";
 const LANGUAGES: ReadonlyArray<string> = ["ja", "en", "es", "pt", "fr", "de", "it", "ko", "zh", "ar", "ru"];
 
 /**
- * Settings → Playback → Enten's own player (M18): the languages it starts with, what it skips, Anime4K, and what it does with HDR, a receiver and
+ * Settings → Playback → Enten's own player (M18): the languages it starts with, watching while it downloads, what it skips, Anime4K, and what it does with HDR, a receiver and
  * *Open with* in Windows.
  *
  * @example
@@ -73,6 +73,23 @@ export default function OwnPlayerGroup(): ReactNode {
 				onChange={(first): void => patchTracks({ preferFull: first === "full" })}
 				options={(["full", "signs"] as const).map((value) => ({ value, label: t(`settings.playback.own.preferFull.${value}`) }))}
 			/>
+			<SwitchRow
+				disabled={!ready}
+				checked={player.streamWhileDownloading}
+				title={t("settings.playback.own.stream")}
+				hint={t("settings.playback.own.stream.hint")}
+				onChange={(streamWhileDownloading): void => patch({ streamWhileDownloading })}
+			/>
+			{player.streamWhileDownloading && (
+				<SegmentedRow
+					disabled={!ready}
+					value={player.streamSafety}
+					title={t("settings.playback.own.streamSafety")}
+					hint={t(`settings.playback.own.streamSafety.${player.streamSafety}Hint`)}
+					onChange={(streamSafety): void => patch({ streamSafety })}
+					options={(["strict", "balanced"] as const).map((value) => ({ value, label: t(`setup.watching.streamSafety.${value}`) }))}
+				/>
+			)}
 			<SegmentedRow
 				disabled={!ready}
 				value={skip.mode}

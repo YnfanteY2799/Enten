@@ -119,6 +119,10 @@ export type PlayerPrefs = {
 	holdSpeed: number;
 	/** F165: a video goes on in the corner when its page is left. */
 	miniPlayer: boolean;
+	/** F120: a download plays before all of it is here. */
+	streamWhileDownloading: boolean;
+	/** F120: `strict` also waits for the antivirus before the first picture. */
+	streamSafety: "strict" | "balanced";
 };
 
 /** F43. `stillWatchingAfter`: episodes in a row that nobody touched, 0 for never. */
@@ -403,6 +407,8 @@ const SLICE_DEFAULTS: SliceMap = {
 		volumeBoostMax: "150",
 		dialogue: "off",
 		miniPlayer: true,
+		streamWhileDownloading: true,
+		streamSafety: "strict",
 	},
 	"player.skip": { mode: "button", types: ["op", "ed", "recap"], detect: true, aniskip: false },
 	"player.capture": { folder: "", stillFormat: "png", stillSource: "subtitles", copyToClipboard: true, clipFormat: "mp4" },
