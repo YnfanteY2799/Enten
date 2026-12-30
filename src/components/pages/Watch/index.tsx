@@ -36,6 +36,7 @@ import ElsewherePanel from "./parts/panels/ElsewherePanel.tsx";
 import QueueList from "./parts/panels/QueueList.tsx";
 import EpisodesPanel from "./parts/panels/EpisodesPanel.tsx";
 import InfoPanel from "./parts/panels/InfoPanel.tsx";
+import ArrivingRow from "./parts/panels/ArrivingRow.tsx";
 import KeysPanel from "./parts/panels/KeysPanel.tsx";
 import MarksEditor from "./parts/panels/MarksEditor.tsx";
 import CapturePanel from "./parts/panels/CapturePanel.tsx";
@@ -526,6 +527,8 @@ export default function WatchPage(): ReactNode {
 						title={title}
 						cover={cover}
 						onBack={back}
+						arriving={state?.arriving ?? null}
+						onArriving={(): void => setPanel((now) => (now === "info" ? null : "info"))}
 						subtitle={subtitle}
 						favorite={state?.seriesId ? (detail?.favorite ?? false) : null}
 						onSafety={(): void => setPanel((now) => (now === "safety" ? null : "safety"))}
@@ -611,6 +614,7 @@ export default function WatchPage(): ReactNode {
 								bytes={unit?.file.bytes ?? null}
 							/>
 						)}
+						{panel === "info" && state.arriving && <ArrivingRow arriving={state.arriving} />}
 					</WatchPanel>
 				)}
 			</AnimatePresence>
