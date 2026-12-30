@@ -136,6 +136,10 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - **Two kinds in one language:** all the dialogue comes first, or only signs and songs (`preferFull`), for who understands what is said. It only decides the first episode; after that the series goes by what was picked.
 - **Timing** is under *Extras*. It is kept for the series, or for one episode.
 - Subtitle files beside the video with its name play too.
+- **Added while it plays:** *Add subtitles…* in the panel, or drop the files on the video. The first one is shown at once, and *Undo* takes them out again. The file check, and the antivirus when it is on, look at them first. The language comes from the name of the file.
+  - An episode of the Library gets a copy beside its video, as with *Add a subtitle…* on the Series page (`library.md` §6.15).
+  - For a video outside the Library nothing is written to its folder. The file stays where it is, and Enten finds it again the next time that video is opened, until *Forget opened videos*. One that is gone is left out.
+  - While a download arrives it is the same. Once the download is in the Library, its episode gets the copy.
 
 ### The next episode (F43)
 
@@ -193,6 +197,8 @@ Watch party and casting.
 | `player_state` | none | `WatchState \| null` |
 | `player_do` | `{ action: PlayerAction }` | `null`. `not_playing` |
 | `player_stop` | none | `null`, once the position is written |
+| `player_add_subtitles` | `{ files: { path: string; lang: string \| null }[] }` | `AddedSubtitles & { paths: string[] }` (`subtitle_add` in `ipc.md`, with the same reasons in `left`). At most 20. The first one that goes in is shown. `fileIds` has the copies of an episode of the Library, and is empty for another video. Errors: `not_playing`, `invalid_args`, `file_missing` |
+| `player_drop_subtitles` | `{ paths: string[] }` | `null`. For *Undo*, with the `paths` from before: they leave the player and are not remembered. No file is deleted: the copies go with `files_bin`. `not_playing` |
 | `player_pip` | `{ on: boolean }` | `null`. `not_playing` |
 | `player_place` | `{ part: { x: number; y: number; width: number; height: number } \| null }` | `null`. In pixels of the window; `invalid_args` for a side under 16. `null` is the whole window. It holds for the next video too, until `player_stop` |
 | `capture_still` | none | `Capture`. Saved, and copied when `copyToClipboard` is on. Errors: `not_playing`, `capture_failed` |
@@ -301,6 +307,8 @@ CREATE TABLE opened_videos (  -- videos outside the Library; only the 200 opened
 **Migration 0034** (F42): `sound_prints` (both ends of a file as numbers, with its size and date), `skip_verdicts` (what the user said, by series, kind and length) and `skip_lookups` (when AniSkip was asked). What is found goes into `skip_markers`.
 
 **Migration 0035** (F123): `file_delays`, the subtitle delay of one file. Both are in `schema-v17-player-more.sql`.
+
+**Migration 0039** (F44): `opened_videos` gains `sub_files`, the subtitles that were added to a video outside the Library, as `[{ path, lang }]`. In `schema-v19-player-picture.sql`.
 
 **New settings**
 
