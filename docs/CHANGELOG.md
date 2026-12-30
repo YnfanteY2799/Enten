@@ -4,6 +4,20 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.40 · 30 Dec 2026 — Subtitles while watching, and the picture
+
+**Why:** Yassett asked what was still missing in M18 and could add value, and picked these two (D-99).
+
+### What changed
+
+- **F44, subtitles:** they can be added while a video plays, from the panel or by dropping them on it. `player_add_subtitles`, `player_drop_subtitles`, migration 0039.
+- **The picture (F37):** fill the window (`W`), zoom, shape, and no stripes in old TV and DVD recordings. Kept for a series, or for a video outside the Library. The panel *Anime4K* is *Picture & Anime4K* now. `PlayerAction` has `picture`, and so has `WatchState`. Migration 0040.
+- **Corrected:** clips and GIFs take the subtitles from the same file as the player, also when several lie beside the video.
+- **Corrected:** a GIF, a WebP or the small picture of a clip from a DVD came out squashed.
+- **Corrected:** `STATUS.md` still said that HDR, integrated graphics, picture subtitles and screen scales had not been tried in the player.
+
+---
+
 ## v1.38 · 30 Dec 2026 — M08 is closed
 
 **Why:** all tests and the whole acceptance list passed in the running app, and Yassett asked to mark it as done then.
