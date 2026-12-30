@@ -4025,6 +4025,8 @@
 	"watch.delay.earlier": "Earlier",
 	"watch.delay.later": "Later",
 	"watch.delay.none": "Back to 0",
+	"watch.delay.only": "Only for this episode",
+	"watch.delay.only.hint": "Z brings them earlier, X later. Only this episode keeps it.",
 	"watch.sound.untouched": "Your receiver decodes the sound, so its own remote changes the volume.",
 	"watch.device": "Plays on",
 	"watch.device.usual": "The one Windows uses",

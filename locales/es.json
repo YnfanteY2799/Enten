@@ -4025,6 +4025,8 @@
 	"watch.delay.earlier": "Antes",
 	"watch.delay.later": "Más tarde",
 	"watch.delay.none": "Volver a 0",
+	"watch.delay.only": "Solo para este episodio",
+	"watch.delay.only.hint": "Z los adelanta y X los atrasa. Solo este episodio lo conserva.",
 	"watch.sound.untouched": "Tu receptor decodifica el sonido, así que el volumen se cambia con su mando.",
 	"watch.device": "Se oye en",
 	"watch.device.usual": "El que usa Windows",
