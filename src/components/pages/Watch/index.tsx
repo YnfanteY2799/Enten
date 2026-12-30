@@ -622,7 +622,7 @@ export default function WatchPage(): ReactNode {
 							<PlaybackPanel act={act} state={state} onSeek={seek} onLoop={loopNext} position={position} onKeys={(): void => setPanel("keys")} />
 						)}
 						{panel === "capture" && <CapturePanel captures={captures} series={state.seriesId === null ? null : title} />}
-						{panel === "anime4k" && <Anime4kPanel preset={state.anime4k} onPick={setAnime4k} />}
+						{panel === "anime4k" && <Anime4kPanel state={state} act={act} onPick={setAnime4k} />}
 						{panel === "elsewhere" && <ElsewherePanel onOpen={(kind): void => void openIn(kind)} />}
 						{panel === "safety" && <SafetyPanel arriving={state.arriving !== null} />}
 						{panel === "keys" && <KeysPanel />}

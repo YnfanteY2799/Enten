@@ -73,6 +73,18 @@ export type Dialogue = "off" | "more" | "most";
 
 export type WatchTrack = { id: number; kind: "audio" | "subs"; lang: string | null; title: string | null; selected: boolean };
 
+/** How the picture is shown. The series keeps it. */
+export type Picture = {
+	/** No black bars: what does not fit is cut off. */
+	fill: boolean;
+	/** Percent, 100–200. */
+	zoom: number;
+	/** Its width by its height. */
+	shape: "file" | "4:3" | "16:9" | "2.35:1";
+	/** Whether the stripes of old recordings are taken out. `auto`: where the file says that it has them. */
+	lines: "auto" | "on" | "off";
+};
+
 /** What Enten's own player shows and plays (`docs/reference/player.md` §4). */
 export type WatchState = {
 	/** `null`: a video outside the Library. */
@@ -99,6 +111,8 @@ export type WatchState = {
 	marks: Array<SkipMark>;
 	chapters: Array<Chapter>;
 	anime4k: Anime4kPreset;
+	/** `cleaned`: the stripes of a recording are being taken out. */
+	picture: Picture & { cleaned: boolean };
 	video: { width: number; height: number; codec: string; hardware: boolean; hdr: boolean } | null;
 	/** `device` is empty for the usual one. `untouched`: the receiver decodes it. */
 	sound: { device: string; untouched: boolean; dialogue: Dialogue };
@@ -161,6 +175,8 @@ export type PlayerAction =
 	| { do: "loop"; fromS: number | null; toS: number | null }
 	| { do: "audio" | "subs"; track: number | null }
 	| { do: "style"; style: SubtitleStyle }
+	/** All of it, also what stays the same. */
+	| { do: "picture"; picture: Picture }
 	| { do: "device"; id: string };
 
 /** How subtitles look (F44), as `player.subtitles` keeps it. */
