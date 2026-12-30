@@ -1204,6 +1204,7 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
 3. **Order** is a menu like the other controls of its line. *More* on a Series page is grouped, and any menu stays inside the window and scrolls.
 4. **The play queue** is a section of Home (`play_queue`, *home.md*), in its order: what is next, how long each one is, and which are not on this computer. It is offered in *Add a section*; nobody's Home changes by itself.
 5. **Add a subtitle…** in the menu of an episode takes subtitles from anywhere on this computer. The language is read from the name of each file and can be changed. They are checked as anything that is added (§6.13-11) and copied beside the video with its name and the language: `Name.es.srt`. A second one in the same language is `Name.es-x-b.srt`, because mpv finds nothing where more than a language follows the name (tried with libmpv: `Name.es (1).srt` and `Name.es-419.srt` are not found). An `.idx` goes with its `.sub`. What is there already with the same content does not go in twice. *Undo* sends the copies to the recycle bin. The video is looked at again after either, so its badges are right.
+6. **File details** in the menu of an episode, a chapter, a volume or an extra: the picture, how long, how big, the group, when it came, where it is, each audio track and each subtitle inside, and the subtitles that lie beside it. Those can be sent to the recycle bin there. A video that was not looked at yet says so. A chapter has its pages.
 
 ## 7. Not in M08
 

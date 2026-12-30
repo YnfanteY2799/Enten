@@ -2715,6 +2715,16 @@ pub async fn files_bin(
     library.bin_files(&app, &db, &file_ids).await
 }
 
+#[tauri::command]
+pub async fn file_details(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    file_id: i64,
+) -> Result<library::FileDetails, IpcError> {
+    lock.require_unlocked()?;
+    library::file_details(&db, file_id).await
+}
+
 /// `files`: with the language of each, as `es`.
 #[tauri::command]
 pub async fn subtitle_add(

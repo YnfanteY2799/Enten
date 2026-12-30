@@ -28,6 +28,7 @@ import PartsStrip from "./parts/joining/PartsStrip.tsx";
 import PlaceDialog from "./parts/placing/PlaceDialog.tsx";
 import PlacedStrip from "./parts/placing/PlacedStrip.tsx";
 import SubtitleDialog from "./parts/SubtitleDialog.tsx";
+import FileDialog from "./parts/FileDialog.tsx";
 import WrongSeriesDialog from "./parts/WrongSeriesDialog.tsx";
 import GetMissingDialog from "./parts/GetMissingDialog.tsx";
 import CompareDialog from "./parts/CompareDialog.tsx";
@@ -187,6 +188,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 			<ProgressDialog page={page} open={tracking} onClose={(): void => setTracking(false)} />
 			<PlaceDialog page={page} />
 			<SubtitleDialog page={page} />
+			<FileDialog page={page} />
 			<WrongSeriesDialog detail={detail} files={files} open={moving} onClose={(): void => setMoving(false)} />
 			<ShareDialog seriesId={series.seriesId ?? 0} name={series.title} files={shared} shares={shares} first={sharing} onClose={(): void => setSharing(null)} />
 			<SeriesEditor item={page.editing ? page.item : null} edits={page.edits} onClose={page.closeEditor} />

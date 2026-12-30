@@ -1,4 +1,4 @@
-import { FolderOpenIcon, PlayIcon, ShareNetworkIcon } from "@phosphor-icons/react";
+import { FolderOpenIcon, InfoIcon, PlayIcon, ShareNetworkIcon } from "@phosphor-icons/react";
 import { MenuItem, MoreButton } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
 import usePlay from "@/components/session/utils/usePlay.ts";
@@ -6,7 +6,8 @@ import { targetOf } from "../utils/play.ts";
 import { formatSizeBytes } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
-import type { LibraryFile, SeriesDetail } from "@/api/Library/index.ts";
+import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
+import type { LibraryFile } from "@/api/Library/index.ts";
 import type { ReactNode } from "react";
 
 /**
@@ -14,13 +15,16 @@ import type { ReactNode } from "react";
  *
  * @example
  * ```tsx
- * <ExtraFiles detail={detail} onShare={setSharing} />
+ * <ExtraFiles page={page} onShare={setSharing} />
  * ```
  */
-export default function ExtraFiles({ detail, onShare }: { detail: SeriesDetail; onShare: (file: LibraryFile) => void }): ReactNode {
+export default function ExtraFiles({ page, onShare }: { page: SeriesPageModel; onShare: (file: LibraryFile) => void }): ReactNode {
 	// Hooks
 	const t = useT();
 	const play = usePlay();
+
+	// Constants
+	const { detail } = page;
 
 	// Functions
 	function renderWatch(file: LibraryFile): ReactNode {
@@ -51,6 +55,9 @@ export default function ExtraFiles({ detail, onShare }: { detail: SeriesDetail; 
 						</MenuItem>
 						<MenuItem icon={ShareNetworkIcon} onClick={(): void => onShare(file)}>
 							{t("series.menu.share")}
+						</MenuItem>
+						<MenuItem icon={InfoIcon} onClick={(): void => page.inspect({ file, unit: null })}>
+							{t("series.details.title")}
 						</MenuItem>
 					</MoreButton>
 				</li>

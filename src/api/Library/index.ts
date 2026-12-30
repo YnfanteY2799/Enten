@@ -641,6 +641,45 @@ export function filesBin(fileIds: ReadonlyArray<number>): Promise<Cleaned> {
 	return invoke<Cleaned>("files_bin", { fileIds });
 }
 
+/** A track in a video. `lang` as the file writes it: `jpn`, `es-419`. */
+export type MediaLine = { lang: string | null; title: string | null; codec: string | null };
+
+export type VideoDetails = {
+	durationS: number | null;
+	width: number | null;
+	height: number | null;
+	codec: string | null;
+	depth: number | null;
+	hdr: string | null;
+	audio: ReadonlyArray<MediaLine>;
+	/** Only the ones inside it. */
+	subs: ReadonlyArray<MediaLine>;
+};
+
+export type FileDetails = {
+	id: number;
+	path: string;
+	name: string;
+	/** Of all its pages, for a chapter made of images. */
+	bytes: number;
+	addedAt: number | null;
+	group: string | null;
+	pages: number | null;
+	/** `null` until it was looked at. */
+	video: VideoDetails | null;
+	/** Subtitles with the name of the video. `id`: `null` for one that was not scanned yet. */
+	beside: ReadonlyArray<{ id: number | null; name: string; lang: string | null }>;
+};
+
+/** For *File details* (§6.15). */
+export function fileDetailsOptions(mode: Mode, fileId: number) {
+	return queryOptions({
+		queryKey: [LIBRARY_KEY, mode, "file", fileId] as const,
+		queryFn: () => invoke<FileDetails>("file_details", { fileId }),
+		retry: false,
+	});
+}
+
 /** `lang`: as `es`. `null` when nobody said. */
 export type NewSubtitle = { path: string; lang: string | null };
 

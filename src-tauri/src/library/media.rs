@@ -254,14 +254,14 @@ pub(super) fn look_at_book(path: &Path) -> Option<Looked> {
 pub(super) struct Media {
     whole: String,
     error: Option<String>,
-    duration_s: Option<f64>,
-    width: Option<i64>,
-    height: Option<i64>,
-    codec: Option<String>,
-    depth: Option<i64>,
-    hdr: Option<String>,
-    audio: Vec<Line>,
-    subs: Vec<Line>,
+    pub duration_s: Option<f64>,
+    pub width: Option<i64>,
+    pub height: Option<i64>,
+    pub codec: Option<String>,
+    pub depth: Option<i64>,
+    pub hdr: Option<String>,
+    pub audio: Vec<Line>,
+    pub subs: Vec<Line>,
     fine: bool,
 }
 

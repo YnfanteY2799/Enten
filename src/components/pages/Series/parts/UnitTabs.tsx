@@ -164,7 +164,7 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 					</ul>
 				</Tabs.Content>
 				<Tabs.Content tabStop={false} value="extras" className="mt-3">
-					<ExtraFiles detail={page.detail} onShare={onShare} />
+					<ExtraFiles page={page} onShare={onShare} />
 				</Tabs.Content>
 			</Tabs>
 		</section>

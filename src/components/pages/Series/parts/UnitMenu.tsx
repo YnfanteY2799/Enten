@@ -5,6 +5,7 @@ import {
 	ClosedCaptioningIcon,
 	DownloadSimpleIcon,
 	FolderOpenIcon,
+	InfoIcon,
 	ListChecksIcon,
 	ListPlusIcon,
 	PlayIcon,
@@ -44,7 +45,7 @@ export default function UnitMenu({ page, unit, onShare }: UnitMenuProps): ReactN
 	const { has, add, remove } = useQueue();
 
 	// Constants
-	const { setWatched, markUpto, getUnit, compare, releasesState, detail, place, addSubtitles } = page;
+	const { setWatched, markUpto, getUnit, compare, releasesState, detail, place, addSubtitles, inspect } = page;
 	const { mode } = detail;
 	const { state, file } = unit;
 	const here = file && !file.missing ? file : null;
@@ -113,6 +114,9 @@ export default function UnitMenu({ page, unit, onShare }: UnitMenuProps): ReactN
 					)}
 					<MenuItem icon={ShareNetworkIcon} onClick={(): void => onShare(here)}>
 						{t("series.menu.share")}
+					</MenuItem>
+					<MenuItem icon={InfoIcon} onClick={(): void => inspect({ file: here, unit })}>
+						{t("series.details.title")}
 					</MenuItem>
 				</>
 			)}

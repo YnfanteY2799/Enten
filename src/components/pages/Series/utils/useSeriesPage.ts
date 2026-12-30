@@ -32,6 +32,9 @@ import type { LibraryFile, NewSubtitle, SeriesDetail, Unit, UnitKind, UnitState 
 /** Subtitles that were picked for the video of an episode. */
 export type Subtitling = { unit: Unit; file: LibraryFile; picks: ReadonlyArray<NewSubtitle> };
 
+/** The file that *File details* is open for. Extras have no unit. */
+export type Inspected = { file: LibraryFile; unit: Unit | null };
+
 export type SeriesPageModel = {
 	detail: SeriesDetail;
 	/** Its place in the library, or `null`, also while a remove waits for its undo. */
@@ -99,6 +102,8 @@ export type SeriesPageModel = {
 	/** Asks for the files first. */
 	addSubtitles: (unit: Unit, file: LibraryFile) => void;
 	closeSubtitles: () => void;
+	inspecting: Inspected | null;
+	inspect: (what: Inspected | null) => void;
 };
 
 const LEAST_ASKING_MS = 900;
@@ -141,6 +146,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 	const [asking, setAsking] = useState<boolean>(false);
 	const [placing, place] = useState<Unit | "series" | null>(null);
 	const [subtitling, setSubtitling] = useState<Subtitling | null>(null);
+	const [inspecting, inspect] = useState<Inspected | null>(null);
 
 	// Hooks
 	const { t } = useIntl();
@@ -366,7 +372,9 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		if (!isTauriRuntime()) return;
 		try {
 			const picks = await pickSubtitles(t("series.subtitle.pick"), t("series.subtitle.kind"));
-			if (picks.length > 0) setSubtitling({ unit, file, picks });
+			if (picks.length === 0) return;
+			inspect(null);
+			setSubtitling({ unit, file, picks });
 		} catch (cause) {
 			showToast({ key: "subtitle-pick", tone: "error", text: ipcMessage(cause, t("undo.failed")) });
 		}
@@ -414,5 +422,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		subtitling,
 		addSubtitles: (unit, file) => void addSubtitles(unit, file),
 		closeSubtitles: () => setSubtitling(null),
+		inspecting,
+		inspect,
 	};
 }

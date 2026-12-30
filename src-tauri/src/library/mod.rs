@@ -15,6 +15,7 @@ mod again;
 mod categories;
 mod cleanup;
 mod detail;
+mod details;
 mod duplicates;
 mod edit;
 mod filing;
@@ -62,6 +63,7 @@ pub use self::cleanup::{
     list as cleanup_rules, look as cleanup_look, told as cleanup_told,
 };
 pub use self::detail::SeriesDetail;
+pub use self::details::{FileDetails, details as file_details};
 pub use self::duplicates::{Cleaned, Duplicate};
 pub use self::edit::Change;
 pub use self::filing::{Filed, From, Incoming, Release};
