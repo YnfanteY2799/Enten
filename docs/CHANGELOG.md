@@ -4,6 +4,19 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.35 · 29 Dec 2026 — Watch while it downloads
+
+**Why:** Yassett asked for it as the next step of M18 (D-97).
+
+### What changed
+
+- **F120, the video half:** Enten's own player plays a download before all of it is here, and goes on when the file moves to the Library. `player.md` §3. Reading while it downloads stays with M10.
+- **F166 is complete:** *Watchable now* on a download, and *Watch* in its menu and details.
+- `player_start` takes `torrentId` and `index`; `WatchState.arriving`; three new forms of `enten:watch`; `TorrentStats.watchable`. `player.streamWhileDownloading` and `player.streamSafety` are in Settings → Playback and do something now. No new command and no migration.
+- **Corrected:** the lock screen did not show while a video had the window. Since Enten's own player came (v1.29), a lock during an episode left it black, without a place for the PIN.
+
+---
+
 ## v1.34 · 29 Dec 2026 — Five last things for M08
 
 **Why:** Yassett asked what else could be added before M08 closes, and approved these five (D-96). `library.md` §6.16.
