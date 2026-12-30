@@ -228,7 +228,7 @@ Contract, `PlayerAction`, `SkipMark` and `WatchState`: `player.md` §4. Windows 
 
 | Command | Args | Result | Milestone |
 |---|---|---|---|
-| `player_start` | `{ fileId: number; startS?: number } \| { path: string; startS?: number }` | `WatchState`. Closes what was playing. A `path` that belongs to a file of the Library plays as that file. Errors: those of `player_open`, `player_missing` (no libmpv), `player_unsupported`, `video_kind` | 18 |
+| `player_start` | `{ fileId: number; startS?: number } \| { path: string; startS?: number } \| { torrentId: number; index?: number }` | `WatchState`. Closes what was playing. A `path` that belongs to a file of the Library plays as that file. `torrentId`: a download that still arrives (F120); it answers when that can begin, and has errors of its own (`player.md` §4). Errors: those of `player_open`, `player_missing` (no libmpv), `player_unsupported`, `video_kind` | 18 |
 | `player_state` | none | `WatchState \| null` | 18 |
 | `player_do` | `{ action: PlayerAction }` | `null`. Error: `not_playing` | 18 |
 | `player_stop` | none | `null`, once the position is written | 18 |
@@ -634,7 +634,7 @@ Listen with `listen(name, handler)` from `@tauri-apps/api/event`.
 
 | Event | Payload | Rate / when |
 |---|---|---|
-| `enten:torrent-stats` | `{ items: TorrentStats[] }` | 1 Hz while any torrent is active |
+| `enten:torrent-stats` | `{ items: TorrentStats[] }` | 1 Hz while any torrent is active. `TorrentStats.watchable: boolean`: its video can begin now (F166) |
 | `enten:torrent-event` | `{ id: number; kind: "metadata" \| "queued" \| "state" \| "completed" \| "error"; torrent: Torrent }` | on change |
 | `enten:direct-stats` | `{ items: { id: number; doneBytes: number; totalBytes: number \| null; downloadBps: number; etaSecs: number \| null }[] }` | 1 Hz while a direct download runs, and once more (empty) when the last one stops |
 | `enten:direct-event` | `{ id: number }` (0 when it is not about one row) | the list of direct downloads changed: ask `direct_list` again |
@@ -644,7 +644,7 @@ Listen with `listen(name, handler)` from `@tauri-apps/api/event`.
 | `enten:backup-looked` | `{ news: "away" \| "failed" \| null }`: Enten looked after the automatic backups. `news` only the first time something is wrong; ask `backup_trouble` for the rest | 08 |
 | `enten:library-changed` | `{ mode: Mode; seriesIds: number[]; binned?: { seriesId: number; title: string; volume: number; chapters: number } }` (`seriesIds` empty: ask for the whole library again; `binned`: a volume came and this many of its loose chapters went to the recycle bin, D-88) | 08 · after filing, a scan or a match; while matching, at most one a second. After `library_set`, `library_remove` and `favorite_set` too. After fresh AniList data, and while the credits of the library are being asked for |
 | `enten:player` | `{ fileId: number; unitId: number \| null; unitIds: number[]; seriesId: number \| null; title: string \| null; unit: { kind: UnitKind; number: number } \| null; player: PlayerKind; state: "opening" \| "playing" \| "paused" \| "ended"; positionS: number \| null; durationS: number \| null; ask: boolean; watched: boolean }` | 08 · on change, and about every 5 s while it is open. `unitIds` has every episode in the file. `ask` with `ended`: the player gave no position, so ask whether it was finished; `positionS` is then a guess from the time it was open. `watched`: it reached the mark in this sitting. While the app is locked nothing is sent, and `ended` waits for the unlock |
-| `enten:watch` | `WatchState \| { positionS: number } \| { anime4k: string; reason: "battery" \| "drops" } \| { reason: "device" \| "untouched" } \| null` | 18 · all of it when something changed, only the position four times a second while it plays, a `reason` when Enten changed something by itself (the sound device went away, or the receiver refused the untouched sound), and `null` when nothing plays any more |
+| `enten:watch` | `WatchState \| { positionS: number } \| { waits: "start" \| "check"; fraction: number; bps: number; peers: number } \| { arriving: Arriving } \| { failed: "file_threat" \| "download_gone" } \| { anime4k: string; reason: "battery" \| "drops" } \| { reason: "device" \| "untouched" } \| null` | 18 · all of it when something changed, only the position four times a second while it plays, a `reason` when Enten changed something by itself (the sound device went away, or the receiver refused the untouched sound), the three forms of a download that still arrives (`player.md` §4), and `null` when nothing plays any more |
 | `enten:open-video` | `{ path: string }` | 18 · a video was opened from Windows while Enten runs |
 | `enten:safety-status` | `SafetyReport` | after inspect, after scan, on policy skip |
 | `enten:search-results` | `{ handle: string; status: "partial" \| "done" \| "error"; items: SearchHit[]; errors?: IpcError[]; sources: SourceAnswer[] }` (`SourceAnswer = { id: string; state: "asking" \| "answered" \| "failed" \| "timeout" \| "waiting" \| "skipped"; ms: number \| null }`, one per source in the user's order; `ms` counts from the start of the search. The first event lists every source as `asking`, before any answers; in order, the line after its first source starts `waiting`, and the sources the line never reaches end `skipped`) | streaming |
