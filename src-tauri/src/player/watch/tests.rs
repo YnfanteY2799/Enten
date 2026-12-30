@@ -92,6 +92,7 @@ fn the_page_and_rust_use_the_same_words() {
             untouched: false,
             dialogue: Dialogue::Off,
         },
+        arriving: None,
     };
     let sent = serde_json::to_value(state).unwrap();
     for key in ["fileId", "positionS", "durationS", "loop", "sound"] {
@@ -260,7 +261,9 @@ async fn opened(path: &Path, start: f64) -> (Arc<Mpv>, UnboundedReceiver<Signal>
         ("start", format!("{start:.3}")),
     ]);
     let (mpv, mut signals) = Mpv::new(&library(), &options).unwrap();
-    loaded(&mpv, path, &mut signals).await.unwrap();
+    loaded(&mpv, &path.to_string_lossy(), &mut signals)
+        .await
+        .unwrap();
     (mpv, signals)
 }
 
@@ -414,4 +417,111 @@ async fn nothing_leads_to_the_network() {
     }
     assert!(reached.is_empty(), "{reached:?}");
     assert!(rig.episode.is_file());
+}
+
+/// Seconds until the video is this far. It says how long that took.
+async fn reaches(mpv: &Mpv, from: f64, to: f64, within: u64) -> f64 {
+    let began = Instant::now();
+    loop {
+        // Half a second later: while mpv jumps it already says where it will be.
+        let there = |at: &f64| (from + 0.5..to).contains(at) && !mpv.is("seeking");
+        if let Some(at) = mpv.number("time-pos").filter(there) {
+            println!("  at {at:.1} after {:.1} s", began.elapsed().as_secs_f64());
+            return began.elapsed().as_secs_f64();
+        }
+        assert!(
+            began.elapsed() < Duration::from_secs(within),
+            "it is at {:?}, seeking {}, waiting {}, ended {}",
+            mpv.number("time-pos"),
+            mpv.is("seeking"),
+            mpv.is("paused-for-cache"),
+            mpv.is("eof-reached"),
+        );
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// The episode comes from a second client with 1 MB a second, which is twice as fast as it plays.
+#[tokio::test(flavor = "multi_thread")]
+#[ignore = "needs libmpv"]
+async fn an_episode_plays_while_it_arrives_and_when_it_moves() {
+    use crate::engine::arriving::{filed_as, rig::Rig as Slow};
+
+    let episode = PathBuf::from(std::env::var("ENTEN_TEST_EPISODE").unwrap());
+    let slow = Slow::new(&episode, 1_000_000).await;
+    let arrival = slow.arrival().await;
+    let began = Instant::now();
+    let mut feed = arrival.open(Arc::default()).await.unwrap();
+    feed.begins(256 * 1024).await.unwrap();
+    println!("its start: {:.1} s", began.elapsed().as_secs_f64());
+    looks_right(&arrival.path).await.unwrap();
+    drop(feed);
+
+    let settings = crate::player::tests::settings(serde_json::json!({})).await;
+    let mut options = options(&settings);
+    options.extend([("vo", "null".into()), ("ao", "null".into())]);
+    options.extend(arriving::options());
+    let (mpv, mut signals) = Mpv::new(&library(), &options).unwrap();
+    let running = Arc::new(Running::new(arrival.clone()));
+    mpv.serve(running.supply()).unwrap();
+    loaded(&mpv, &running.address(), &mut signals)
+        .await
+        .unwrap();
+    println!("open: {:.1} s", began.elapsed().as_secs_f64());
+    assert_eq!(tracks::read(&mpv.get("track-list").unwrap()).len(), 4);
+    let length = mpv.number("duration").unwrap();
+    assert!((length - 60.0).abs() < 2.0, "{length}");
+    mpv.set("pause", "no").unwrap();
+    reaches(&mpv, 1.0, 5.0, 10).await;
+
+    let (own, plays) = (Arc::clone(&running), Arc::clone(&mpv));
+    let jumps = tokio::spawn(async move { own.jumps(&plays).await });
+    let jump = |to: f64| {
+        running.wish.send_replace(to);
+    };
+    // Nothing of that is here yet, and it does not wait for what lies between.
+    println!("jump to 50 with {:.2}", arrival.arrived().fraction);
+    jump(50.0);
+    // The last full picture before it can be ten seconds earlier.
+    assert!(reaches(&mpv, 39.0, 55.0, 15).await < 6.0);
+    let arrived = arrival.arrived();
+    println!("{:.2} {:?}", arrived.fraction, arrived.parts);
+    assert!(arrived.fraction < 0.8 && arrived.parts.len() > 1);
+    assert!(!mpv.is("eof-reached"));
+    println!("back to 3");
+    jump(3.0);
+    reaches(&mpv, 3.0, 8.0, 5).await;
+    // Like a bar that is dragged.
+    println!("dragged");
+    for to in [40.0, 30.0, 44.0, 25.0, 35.0] {
+        jump(to);
+        tokio::time::sleep(Duration::from_millis(90)).await;
+    }
+    reaches(&mpv, 24.5, 40.0, 15).await;
+    assert!(!mpv.is("eof-reached") && !mpv.is("pause"));
+
+    jump(8.0);
+    reaches(&mpv, 8.0, 12.0, 15).await;
+    while !slow.is_whole() {
+        assert!(began.elapsed() < Duration::from_secs(60));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    println!("whole: {:.1} s", began.elapsed().as_secs_f64());
+    assert!(arrival.path.is_file());
+    let at = mpv.number("time-pos").unwrap();
+    slow.file().await;
+    let id = filed_as(&slow.db, slow.row.id, 0).await.unwrap().unwrap();
+    let filed = item(&slow.db, id, false).await.unwrap().path;
+    assert!(filed.is_file() && !arrival.path.exists(), "{filed:?}");
+    println!("filed as {filed:?}");
+    reaches(&mpv, at + 1.0, at + 8.0, 10).await;
+    for to in [55.0, 20.0] {
+        jump(to);
+        reaches(&mpv, to, to + 3.0, 5).await;
+    }
+    jumps.abort();
+    mpv.close();
+    // Nothing of the download is left behind.
+    let row = slow.row.clone();
+    assert!(!Path::new(&row.save_path).exists(), "{}", row.save_path);
 }

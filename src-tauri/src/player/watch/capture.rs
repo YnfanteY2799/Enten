@@ -161,7 +161,7 @@ impl Session {
         if !root.is_absolute() {
             return Err(failed("the folder for captures is not a whole path"));
         }
-        let item = self.item.as_ref();
+        let item = self.item.get();
         let series = item.and_then(|item| item.title.as_deref()).map(plain_name);
         let folder = match &series {
             Some(series) => root.join(series),
@@ -179,7 +179,7 @@ impl Session {
     }
 
     fn taken(&self, kind: CaptureKind, path: PathBuf, at: f64, length: Option<f64>) -> Taken {
-        let item = self.item.as_ref();
+        let item = self.item.get();
         Taken {
             series_id: item.and_then(|item| item.series_id),
             unit_id: self.unit(),
@@ -228,7 +228,7 @@ impl Session {
                 let _ = tokio::fs::create_dir_all(folder).await;
             }
             let part = self.part(settings, false, (at, at));
-            if let Err(e) = encode::write(library, &self.path, Form::Small, &part, &small).await {
+            if let Err(e) = encode::write(library, &self.file(), Form::Small, &part, &small).await {
                 tracing::warn!(error = %e.message, "the small picture of a capture failed");
                 capture.picture = None;
             }
@@ -289,7 +289,7 @@ impl Watching {
         let subtitles = rules.still_source != StillSource::Video;
         let part = session.part(&settings, subtitles, (from, to));
         let path = session.place(&rules, from, form.extension()).await?;
-        encode::write(&library, &session.path, form, &part, &path).await?;
+        encode::write(&library, &session.file(), form, &part, &path).await?;
         let taken = session.taken(kind, path, from, Some(to - from));
         session.keep_capture(&library, &settings, taken).await
     }

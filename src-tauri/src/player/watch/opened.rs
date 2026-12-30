@@ -125,6 +125,16 @@ pub(super) async fn leave(
     } else {
         position_s
     };
+    note(db, path, position_s, duration_s).await
+}
+
+/// Where it is, also at the end: a download that is not in the Library yet can have been watched already (F120).
+pub(super) async fn note(
+    db: &Db,
+    path: &Path,
+    position_s: f64,
+    duration_s: f64,
+) -> Result<(), IpcError> {
     db.execute(
         Priority::Background,
         sqlx::query(
@@ -154,6 +164,21 @@ pub(super) async fn picked(
     )
     .await?;
     Ok(())
+}
+
+/// Where it was left and how long it is. It is forgotten here: it is in the Library now, or gone.
+pub(super) async fn take(db: &Db, path: &Path) -> Result<Option<(f64, f64)>, IpcError> {
+    let key = key(path);
+    let left: Option<(f64, Option<f64>)> =
+        sqlx::query_as("SELECT position_s, duration_s FROM opened_videos WHERE path_key = ?1")
+            .bind(key.clone())
+            .fetch_optional(&db.reader)
+            .await?;
+    if left.is_some() {
+        let query = sqlx::query("DELETE FROM opened_videos WHERE path_key = ?1").bind(key);
+        db.execute(Priority::User, query).await?;
+    }
+    Ok(left.map(|(position_s, duration_s)| (position_s, duration_s.unwrap_or(0.0))))
 }
 
 pub(super) async fn forget(db: &Db) -> Result<(), IpcError> {

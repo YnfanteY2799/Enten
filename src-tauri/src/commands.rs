@@ -1909,6 +1909,7 @@ pub async fn player_open(
 
 /// Plays a file of the Library, or any video by its path, in Enten itself (M18).
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn player_start(
     app: AppHandle,
     db: State<'_, Db>,
@@ -1916,12 +1917,15 @@ pub async fn player_start(
     lock: State<'_, LockService>,
     file_id: Option<i64>,
     path: Option<String>,
+    torrent_id: Option<i64>,
+    index: Option<u32>,
     start_s: Option<f64>,
 ) -> Result<WatchState, IpcError> {
     lock.require_unlocked()?;
-    let target = match (file_id, path) {
-        (Some(id), None) => watch::Target::File(id),
-        (None, Some(path)) => watch::Target::Path(path.into()),
+    let target = match (file_id, path, torrent_id) {
+        (Some(id), None, None) => watch::Target::File(id),
+        (None, Some(path), None) => watch::Target::Path(path.into()),
+        (None, None, Some(id)) => watch::Target::Arriving(id, index),
         _ => return Err(IpcError::new("invalid_args", "one file, please")),
     };
     watching.start(&app, &db, target, start_s).await
