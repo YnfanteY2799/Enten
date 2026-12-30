@@ -1,6 +1,7 @@
 import { m, useMotionValueEvent, useTransform, type MotionValue } from "motion/react";
 import { clockText } from "@/components/session/utils/players.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
 import { useRef, type ReactNode } from "react";
 import { MARK_SHORT } from "../utils/words.ts";
 import SeekPreview from "./SeekPreview.tsx";
@@ -70,14 +71,15 @@ export default function SeekBar({ position, durationS, fileId, marks, chapters, 
 						/>
 					),
 			)}
-			{marks.map(({ type, startS, endS }) => (
+			{marks.map(({ type, startS, endS, confirmed }) => (
 				<div
 					key={`${type}-${String(startS)}`}
 					style={{ left: `${String((startS / durationS) * 100)}%`, width: `${String(((endS - startS) / durationS) * 100)}%` }}
-					className="absolute top-1/2 h-2.5 min-w-1 -translate-y-1/2 rounded-sm bg-amber-300/60"
+					className={cn("absolute top-1/2 h-2.5 min-w-1 -translate-y-1/2 rounded-sm bg-amber-300/60", !confirmed && "bg-amber-300/25")}
 				>
 					<span aria-hidden className="absolute -top-4 left-0 text-[10px] font-bold text-amber-200">
 						{MARK_SHORT[type]}
+						{!confirmed && "?"}
 					</span>
 				</div>
 			))}
