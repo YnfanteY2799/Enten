@@ -4,6 +4,17 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.37 · 30 Dec 2026 — More files of a finished download
+
+**Why:** Yassett could not get another file of a torrent once the first one was done, without removing it and searching for it again.
+
+### What changed
+
+- **Corrected:** the files of a finished download can be ticked in its details, and only those are downloaded. `torrent_set_files` does it, and `torrent_details` also says what is here and what the Safety Check keeps out.
+- **Corrected:** how far a stopped download is counts only the files that were picked.
+
+---
+
 ## v1.36 · 30 Dec 2026 — Spoilers, favorite people, filler, and on to the manga
 
 **Why:** Yassett asked what else the docs name that could be built before M08 closes, and approved these four (D-98). `library.md` §6.17.
