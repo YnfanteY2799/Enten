@@ -11,3 +11,21 @@ export function addToLibrary(paths: ReadonlyArray<string>): void {
 export function closeAdding(): void {
 	useAddStore.setState({ paths: [] });
 }
+
+/** The page that has use for subtitles right now: the series that is open. */
+let subtitleTaker: ((paths: ReadonlyArray<string>) => void) | null = null;
+
+/** From now on dropped subtitles come here. Returns what ends it. */
+export function takeSubtitles(taker: (paths: ReadonlyArray<string>) => void): () => void {
+	subtitleTaker = taker;
+	return (): void => {
+		if (subtitleTaker === taker) subtitleTaker = null;
+	};
+}
+
+/** Whether an open page took them. Else they are like any other file. */
+export function offerSubtitles(paths: ReadonlyArray<string>): boolean {
+	if (!subtitleTaker || paths.length === 0) return false;
+	subtitleTaker(paths);
+	return true;
+}

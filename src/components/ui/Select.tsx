@@ -13,6 +13,8 @@ type SelectProps<T extends string> = {
 	/** Leave it out inside a `<label>` that already names it. */
 	ariaLabel?: string;
 	disabled?: boolean;
+	/** Someone is about to open it: the time to fill in options that are too many to have ready. */
+	onNear?: () => void;
 	/** `md` is as tall as the round buttons it stands beside. */
 	size?: "sm" | "md";
 	className?: string;
@@ -31,7 +33,7 @@ type SelectProps<T extends string> = {
  */
 export default function Select<T extends string>(props: SelectProps<T>): ReactNode {
 	// Props
-	const { value, options, onChange, empty, ariaLabel, disabled = false, size = "sm", className } = props;
+	const { value, options, onChange, empty, ariaLabel, onNear, disabled = false, size = "sm", className } = props;
 
 	// Functions
 	function pick(next: string): void {
@@ -44,7 +46,9 @@ export default function Select<T extends string>(props: SelectProps<T>): ReactNo
 		<select
 			disabled={disabled}
 			value={value ?? ""}
+			onFocus={onNear}
 			aria-label={ariaLabel}
+			onPointerEnter={onNear}
 			onChange={(event): void => pick(event.target.value)}
 			className={cn(FIELD_CLASS, "cursor-pointer disabled:cursor-default", size === "md" && "h-10 text-[14px] font-medium", className)}
 		>

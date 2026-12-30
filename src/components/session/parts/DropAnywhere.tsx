@@ -6,8 +6,8 @@ import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { TrayArrowDownIcon } from "@phosphor-icons/react";
 import useTorrentAdd from "@/utils/hooks/useTorrentAdd.ts";
 import useFileDrop from "@/utils/hooks/useFileDrop.ts";
-import { addToLibrary } from "@/stores/addStore.ts";
-import { isVideoPath } from "@/utils/consts/video.ts";
+import { addToLibrary, offerSubtitles } from "@/stores/addStore.ts";
+import { isSubtitlePath, isVideoPath } from "@/utils/consts/video.ts";
 import useOpenVideo from "../utils/useOpenVideo.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -24,7 +24,8 @@ const TOAST = "drop";
 
 /**
  * Drop something anywhere on the window to add it (F171, `intake.dropAnywhere`): a .torrent or a magnet goes to Downloads, and any other file or
- * folder to the dialog that brings it into the library (D-88). A video dropped on the Watch page plays there.
+ * folder to the dialog that brings it into the library (D-88). A video dropped on the Watch page plays there, and
+ * subtitles dropped on a series go to its episodes.
  *
  * A torrent goes through Safety like any other add: a report with warnings or skipped files opens the confirm dialog.
  * An open dialog that takes drops (Add magnet) wins over this one. What happened shows in the shared toasts.
@@ -51,7 +52,7 @@ export default function DropAnywhere(): ReactNode {
 			if (useSessionStore.getState().locked) return;
 			// Over a video that plays, another one is meant to be watched.
 			if (paths.length === 1 && isVideoPath(paths[0]) && window.location.hash.startsWith("#/Watch")) video.play(paths[0]);
-			else addToLibrary(paths);
+			else if (!(paths.every(isSubtitlePath) && offerSubtitles(paths))) addToLibrary(paths);
 		},
 		onText: (text): void => {
 			if (MAGNET.test(text)) void add({ magnet: text });

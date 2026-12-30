@@ -683,9 +683,9 @@ export function fileDetailsOptions(mode: Mode, fileId: number) {
 /** `lang`: as `es`. `null` when nobody said. */
 export type NewSubtitle = { path: string; lang: string | null };
 
-/** Why a subtitle did not go in. Anything else is what the computer said. */
+/** Why a subtitle did not go in. `no_video`: the page says so when the video of its episode is gone. Anything else is what the computer said. */
 export type SubtitleReason =
-	"already_there" | "type_mismatch" | "not_subtitle" | "no_permission" | "file_missing" | "disk_full" | "in_use" | "threat" | "not_checked";
+	"already_there" | "type_mismatch" | "not_subtitle" | "no_permission" | "file_missing" | "disk_full" | "in_use" | "threat" | "not_checked" | "no_video";
 
 export type SubtitleLeft = { path: string; reason: string };
 

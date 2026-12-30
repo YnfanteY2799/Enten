@@ -18,19 +18,21 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { sourcesListOptions } from "@/api/Sources/index.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { waitingDone, withDone } from "@/components/pages/Library/utils/shelf.ts";
-import { pickSubtitles } from "./subtitles.ts";
+import { languageOf, pickSubtitles, wholePairs } from "./subtitles.ts";
+import { matchSubtitles, type SubtitlePick } from "./season.ts";
+import { takeSubtitles } from "@/stores/addStore.ts";
 import { unitLabel } from "./words.ts";
 import { ownedOf } from "./owned.ts";
 import { useReducedMotion } from "motion/react";
 
 import type { ProgressChange } from "@/components/pages/Library/utils/several.ts";
-import type { LibraryFile, NewSubtitle, SeriesDetail, Unit, UnitKind, UnitState } from "@/api/Library/index.ts";
+import type { LibraryFile, SeriesDetail, Unit, UnitKind, UnitState } from "@/api/Library/index.ts";
 
 /** Everything the parts of the Series page share. */
-/** Subtitles that were picked for the video of an episode. */
-export type Subtitling = { unit: Unit; file: LibraryFile; picks: ReadonlyArray<NewSubtitle> };
+/** Subtitles that were picked: for the video of an episode, or without a `unit` for the season, each with its own. */
+export type Subtitling = { unit: Unit | null; file: LibraryFile | null; picks: ReadonlyArray<SubtitlePick> };
 
 /** The file that *File details* is open for. Extras have no unit. */
 export type Inspected = { file: LibraryFile; unit: Unit | null };
@@ -101,6 +103,8 @@ export type SeriesPageModel = {
 	subtitling: Subtitling | null;
 	/** Asks for the files first. */
 	addSubtitles: (unit: Unit, file: LibraryFile) => void;
+	/** Asks for the subtitles of several episodes. `null` while there is no video to put them beside. */
+	addSeason: (() => void) | null;
 	closeSubtitles: () => void;
 	inspecting: Inspected | null;
 	inspect: (what: Inspected | null) => void;
@@ -191,6 +195,8 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		specials.find((unit) => unit.id === special && unit.state !== "watched") ??
 		units.find((unit) => unit.state !== "watched" && unit.state !== "upcoming") ??
 		null;
+	const hasVideos = mode === "anime" && [...units, ...specials].some(({ file }) => file && !file.missing);
+	const takesDrops = hasVideos && subtitling === null;
 	const between = item && waits === undefined && item.next?.of ? item : null;
 	const missing = units.filter((unit) => unit.state === "missing");
 	const gaps = missing.filter((unit) => inLibrary?.gaps.includes(unit.number));
@@ -209,12 +215,17 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 	const allReleases = found.data ?? [];
 	const mine = ownedOf(allReleases, [...(selected?.file ? [selected.file] : []), ...detail.extras]);
 
+	// Memoized Functions
+	const takeDrop = useEffectEvent((paths: ReadonlyArray<string>): void => void matchSeason(paths));
+
 	// Effects
 	useEffect(() => {
 		if (transfersRef.current !== null && transfersRef.current !== transfers)
 			void client.invalidateQueries({ queryKey: [LIBRARY_KEY, mode, "series", seriesId] });
 		transfersRef.current = transfers;
 	}, [transfers, client, mode, seriesId]);
+
+	useEffect(() => (takesDrops ? takeSubtitles((paths) => takeDrop(paths)) : undefined), [takesDrops]);
 
 	// Functions
 	function select(unit: Unit, show = false): void {
@@ -368,13 +379,26 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		});
 	}
 
+	async function matchSeason(paths: ReadonlyArray<string>): Promise<void> {
+		if (paths.length > 0) setSubtitling({ unit: null, file: null, picks: await matchSubtitles(paths, [...units, ...specials]) });
+	}
+
+	async function addSeason(): Promise<void> {
+		if (!isTauriRuntime()) return;
+		try {
+			await matchSeason(await pickSubtitles(t("series.subtitle.pick"), t("series.subtitle.kind")));
+		} catch (cause) {
+			showToast({ key: "subtitle-pick", tone: "error", text: ipcMessage(cause, t("undo.failed")) });
+		}
+	}
+
 	async function addSubtitles(unit: Unit, file: LibraryFile): Promise<void> {
 		if (!isTauriRuntime()) return;
 		try {
-			const picks = await pickSubtitles(t("series.subtitle.pick"), t("series.subtitle.kind"));
-			if (picks.length === 0) return;
+			const paths = await pickSubtitles(t("series.subtitle.pick"), t("series.subtitle.kind"));
+			if (paths.length === 0) return;
 			inspect(null);
-			setSubtitling({ unit, file, picks });
+			setSubtitling({ unit, file, picks: wholePairs(paths).map((path) => ({ path, lang: languageOf(path), unitId: unit.id })) });
 		} catch (cause) {
 			showToast({ key: "subtitle-pick", tone: "error", text: ipcMessage(cause, t("undo.failed")) });
 		}
@@ -421,6 +445,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		place,
 		subtitling,
 		addSubtitles: (unit, file) => void addSubtitles(unit, file),
+		addSeason: hasVideos ? (): void => void addSeason() : null,
 		closeSubtitles: () => setSubtitling(null),
 		inspecting,
 		inspect,

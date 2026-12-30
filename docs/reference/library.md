@@ -1206,6 +1206,16 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
 5. **Add a subtitle…** in the menu of an episode takes subtitles from anywhere on this computer. The language is read from the name of each file and can be changed. They are checked as anything that is added (§6.13-11) and copied beside the video with its name and the language: `Name.es.srt`. A second one in the same language is `Name.es-x-b.srt`, because mpv finds nothing where more than a language follows the name (tried with libmpv: `Name.es (1).srt` and `Name.es-419.srt` are not found). An `.idx` goes with its `.sub`. What is there already with the same content does not go in twice. *Undo* sends the copies to the recycle bin. The video is looked at again after either, so its badges are right.
 6. **File details** in the menu of an episode, a chapter, a volume or an extra: the picture, how long, how big, the group, when it came, where it is, each audio track and each subtitle inside, and the subtitles that lie beside it. Those can be sent to the recycle bin there. A video that was not looked at yet says so. A chapter has its pages.
 
+### 6.16 Five last things (29 Dec 2026)
+
+*Asked for by Yassett on 29 Dec 2026 (D-96), before M08 closes. The first one, a folder of your own for the backups, is in SPEC §17.5.*
+
+1. **Subtitles for a season.** *More → Files → Add subtitles for the season…* on a series takes several files, and so does dropping them on its page. Each one gets its episode from the number in its name, and its language as in §6.15-5; both are shown and can be changed before anything is copied, and one language can be given to all.
+   - When a file has a number the series does not count to (a second season whose files go on from the first), the numbers in the names of the videos decide.
+   - A file without an episode is at the top and stays out until it gets one. When its episode has no video here, it says so.
+   - They go in episode by episode, checked and named as in §6.15-5. One that cannot go in keeps nobody else out: it stays in the list with the reason, and can go to another episode. One *Undo* takes all of them away.
+   - Dropped anywhere else, a subtitle is a file like any other for *Drop to add*, which now says where it belongs.
+
 ## 7. Not in M08
 
 | What | Waits for |

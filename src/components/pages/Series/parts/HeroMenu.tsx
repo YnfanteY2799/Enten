@@ -7,6 +7,7 @@ import {
 	DotsThreeCircleIcon,
 	IntersectIcon,
 	ScissorsIcon,
+	SubtitlesIcon,
 	BroomIcon,
 	ListPlusIcon,
 	FolderOpenIcon,
@@ -127,6 +128,11 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 									{file && (
 										<MenuItem icon={FolderOpenIcon} onClick={(): void => void revealFiles(file.path, t("series.file.gone"))}>
 											{t("series.more.folder")}
+										</MenuItem>
+									)}
+									{page.addSeason && (
+										<MenuItem icon={SubtitlesIcon} onClick={page.addSeason}>
+											{t("series.subtitle.seasonAction")}
 										</MenuItem>
 									)}
 									{file && series.seriesId && (

@@ -1,9 +1,7 @@
+import { SUBTITLE_KINDS } from "@/utils/consts/video.ts";
 import { open } from "@tauri-apps/plugin-dialog";
 
-import type { NewSubtitle, SubtitleReason } from "@/api/Library/index.ts";
-
-/** What Enten takes for a subtitle (`layout.rs`). */
-const KINDS: ReadonlyArray<string> = ["srt", "ass", "ssa", "sub", "idx", "mks", "vtt", "sup"];
+import type { SubtitleReason } from "@/api/Library/index.ts";
 
 /** Each language with what files call it, besides its own code. */
 const CALLED: Readonly<Record<string, ReadonlyArray<string>>> = {
@@ -39,6 +37,7 @@ const REASONS: ReadonlySet<string> = new Set<SubtitleReason>([
 	"in_use",
 	"threat",
 	"not_checked",
+	"no_video",
 ]);
 
 /** Trying these again changes nothing. */
@@ -75,11 +74,13 @@ export function languageOf(path: string): string | null {
 	return null;
 }
 
+/** `.idx` and `.sub` are one, and Enten takes the other half along: without the `.sub` of each pair. */
+export function wholePairs(paths: ReadonlyArray<string>): ReadonlyArray<string> {
+	const there = new Set(paths.map((path) => path.toLowerCase()));
+	return paths.filter((path) => !(/\.sub$/i.test(path) && there.has(path.toLowerCase().replace(/sub$/, "idx"))));
+}
+
 /** Asks for the files. Empty when none was picked. */
-export async function pickSubtitles(title: string, kind: string): Promise<ReadonlyArray<NewSubtitle>> {
-	const picked = await open({ multiple: true, title, filters: [{ name: kind, extensions: [...KINDS] }] });
-	const paths = picked ?? [];
-	// `.idx` and `.sub` are one. Enten takes the other half along.
-	const alone = paths.filter((path) => !(/\.sub$/i.test(path) && paths.some((other) => other.toLowerCase() === path.toLowerCase().replace(/sub$/, "idx"))));
-	return alone.map((path) => ({ path, lang: languageOf(path) }));
+export async function pickSubtitles(title: string, kind: string): Promise<ReadonlyArray<string>> {
+	return (await open({ multiple: true, title, filters: [{ name: kind, extensions: [...SUBTITLE_KINDS] }] })) ?? [];
 }
