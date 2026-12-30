@@ -102,6 +102,10 @@ export type TorrentDetails = {
 	/** `null` when DHT is off, or the torrent is private and may not use it. */
 	dhtNodes: number | null;
 	private: boolean;
+	/** Indexes of the files it brought already. While a finished download gets more of its files, these are not `selected`. */
+	here: Array<number>;
+	/** Indexes of the files the Safety Check keeps out. Picking one changes nothing. */
+	refused: Array<number>;
 };
 
 /** One row of the 1 Hz `enten:torrent-stats` event. */
@@ -189,6 +193,10 @@ export function torrentReorder(ids: Array<number>): Promise<Array<Torrent>> {
 	return invoke<Array<Torrent>>("torrent_reorder", { ids });
 }
 
+/**
+ * Every file it should have. A finished download goes on with the new ones, and what it brought stays as it is. Without new ones a download that
+ * was getting more is finished again.
+ */
 export function torrentSetFiles(id: number, selected: Array<number>): Promise<Torrent> {
 	return invoke<Torrent>("torrent_set_files", { id, selected });
 }

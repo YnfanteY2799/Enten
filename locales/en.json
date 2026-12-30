@@ -1051,6 +1051,8 @@
 	"downloads.detail.tab.trackers": "Trackers",
 	"downloads.files.selected": "{n} of {total, plural, one {# file} other {# files}} selected",
 	"downloads.files.all": "Select all",
+	"downloads.files.rest": "Download the rest",
+	"downloads.files.more": "Tick a file to download it too. What you have stays as it is.",
 	"downloads.files.note": "Files the safety check skipped stay out either way.",
 	"downloads.files.kind.video": "Video",
 	"downloads.files.kind.subtitles": "Subtitles",

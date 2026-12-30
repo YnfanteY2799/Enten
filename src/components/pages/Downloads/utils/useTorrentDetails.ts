@@ -1,5 +1,6 @@
 import { torrentDetails, type PeerInfo, type TorrentDetails } from "@/api/Torrents/index.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { useQuery } from "@tanstack/react-query";
 import { useRef } from "react";
 
@@ -45,7 +46,7 @@ export default function useTorrentDetails(id: number | null): DetailFeed | undef
 	const lastRef = useRef<Sample | null>(null);
 
 	// Hooks
-	const { data } = useQuery({
+	const { data, refetch } = useQuery({
 		gcTime: 0,
 		refetchInterval: 1000,
 		queryKey: ["torrent-details", id],
@@ -58,6 +59,11 @@ export default function useTorrentDetails(id: number | null): DetailFeed | undef
 			lastRef.current = { id, at, peers: new Map(peers.map((peer) => [peer.address, peer])) };
 			return { ...details, peers };
 		},
+	});
+
+	// The files that are here change with its state, and the list of torrents is read again right then too.
+	useTauriEvent("enten:torrent-event", () => {
+		if (id !== null) void refetch();
 	});
 
 	return data ?? undefined;

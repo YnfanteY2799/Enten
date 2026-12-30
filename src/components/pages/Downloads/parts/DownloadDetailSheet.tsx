@@ -172,6 +172,7 @@ export default function DownloadDetailSheet(props: DownloadDetailSheetProps): Re
 						stats={stats}
 						torrent={row}
 						report={report}
+						details={details}
 						onSelect={(indexes): void => onFiles(row.id, indexes)}
 						onWatch={(index): void => commands.watch(row.id, index)}
 					/>

@@ -1051,6 +1051,8 @@
 	"downloads.detail.tab.trackers": "Trackers",
 	"downloads.files.selected": "{n} de {total, plural, one {# archivo} other {# archivos}}",
 	"downloads.files.all": "Elegir todo",
+	"downloads.files.rest": "Descargar lo demás",
+	"downloads.files.more": "Marca un archivo para descargarlo también. Lo que ya tienes se queda como está.",
 	"downloads.files.note": "Lo que la revisión de seguridad saltó se queda fuera de todos modos.",
 	"downloads.files.kind.video": "Video",
 	"downloads.files.kind.subtitles": "Subtítulos",
