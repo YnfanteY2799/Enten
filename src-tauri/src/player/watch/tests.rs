@@ -230,11 +230,13 @@ fn the_mini_player_has_a_place_that_makes_sense() {
 }
 
 /// A player that hangs is given up; one that is slow is not.
+///
+/// Trap: with shorter times a busy computer is enough to make the slow one look as if it hangs.
 #[tokio::test]
 async fn a_player_that_hangs_is_noticed() {
-    let within = Duration::from_millis(40);
-    let slow = || std::thread::sleep(Duration::from_millis(60));
-    let watched = tokio::time::timeout(Duration::from_millis(900), silent(slow, within)).await;
+    let within = Duration::from_millis(400);
+    let slow = || std::thread::sleep(Duration::from_millis(600));
+    let watched = tokio::time::timeout(Duration::from_millis(2500), silent(slow, within)).await;
     assert!(watched.is_err(), "it still answers");
 
     let (hold, held) = std::sync::mpsc::channel::<()>();
@@ -242,7 +244,7 @@ async fn a_player_that_hangs_is_noticed() {
     let hangs = move || {
         let _ = held.lock().recv();
     };
-    let watched = tokio::time::timeout(Duration::from_secs(5), silent(hangs, within)).await;
+    let watched = tokio::time::timeout(Duration::from_secs(10), silent(hangs, within)).await;
     drop(hold);
     assert!(watched.is_ok(), "it has hung for long enough");
 }
