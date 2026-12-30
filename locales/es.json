@@ -4039,6 +4039,7 @@
 	"watch.safety.scripts": "El reproductor no ejecuta scripts ni lee ajustes de otros programas.",
 	"watch.safety.network": "Solo abre este archivo y los subtítulos que están a su lado. Rechaza un archivo que lleve a una dirección web.",
 	"watch.safety.shaders": "Nada de lo que ves sale de este ordenador.",
+	"watch.safety.aniskip": "A AniSkip se le pregunta dónde están los openings y endings, así que sabe qué episodio ves. Nada más sale de este ordenador.",
 	"watch.info.file": "Archivo",
 	"watch.info.video": "Vídeo",
 	"watch.info.decoding": "Lo decodifica",

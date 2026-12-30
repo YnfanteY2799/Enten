@@ -4039,6 +4039,7 @@
 	"watch.safety.scripts": "The player runs no scripts and reads no settings from other programs.",
 	"watch.safety.network": "It opens only this file and the subtitles beside it. A file that leads to a web address is refused.",
 	"watch.safety.shaders": "Nothing about what you watch leaves this computer.",
+	"watch.safety.aniskip": "AniSkip is asked where openings and endings are, so it learns which episode you watch. Nothing else leaves this computer.",
 	"watch.info.file": "File",
 	"watch.info.video": "Video",
 	"watch.info.decoding": "Decoded by",

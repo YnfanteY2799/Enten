@@ -1,4 +1,5 @@
 import { CheckCircleIcon } from "@phosphor-icons/react";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 import type { ReactNode } from "react";
@@ -16,13 +17,17 @@ const CHECKS = ["kind", "scripts", "network", "shaders"] as const;
 export default function SafetyPanel(): ReactNode {
 	// Hooks
 	const t = useT();
+	const { value: skip } = useSettingsSlice("player.skip");
+
+	// Constants
+	const asks = skip.aniskip && skip.mode !== "off";
 
 	return (
 		<ul className="m-0 flex list-none flex-col gap-3 p-0">
 			{CHECKS.map((check) => (
 				<li key={check} className="flex items-start gap-2.5">
 					<CheckCircleIcon aria-hidden weight="fill" className="mt-0.5 size-4.5 shrink-0 text-emerald-300" />
-					<span className="text-pretty">{t(`watch.safety.${check}`)}</span>
+					<span className="text-pretty">{t(check === "shaders" && asks ? "watch.safety.aniskip" : `watch.safety.${check}`)}</span>
 				</li>
 			))}
 		</ul>
