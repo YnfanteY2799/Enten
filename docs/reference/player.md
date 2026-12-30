@@ -274,6 +274,10 @@ CREATE TABLE opened_videos (  -- videos outside the Library; only the 200 opened
 
 **Migration 0025** (F45): `captures`: `series_id`, `unit_id`, `kind`, `path`, `position_s`, `duration_s`, `note`, `created_at`. The files belong to the user, so a series that is removed leaves them alone.
 
+**Migration 0034** (F42): `sound_prints` (both ends of a file as numbers, with its size and date), `skip_verdicts` (what the user said, by series, kind and length) and `skip_lookups` (when AniSkip was asked). What is found goes into `skip_markers`.
+
+**Migration 0035** (F123): `file_delays`, the subtitle delay of one file. Both are in `schema-v17-player-more.sql`.
+
 **New settings**
 
 | Key | Values | Default |
@@ -287,7 +291,7 @@ CREATE TABLE opened_videos (  -- videos outside the Library; only the 200 opened
 | `player.openWith` | on, off | off |
 | `player.holdSpeed` | 1.25–4 | 2 |
 
-The others exist in `settings.schema.json`: `player.builtin`, `skip.mode`, `skip.types`, `subtitles.preferAudio`, `subtitles.*`, `autoplay.*` (not `canonOnly`), `anime4k.*`, `capture.*`, `mediaControls.*`. New under `capture`: `clipFormat` (`mp4`, `webm`) and `gif.format` (`gif`, `webp`).
+The others exist in `settings.schema.json`: `player.builtin`, `skip.mode`, `skip.types`, `skip.detect`, `skip.aniskip`, `subtitles.preferAudio`, `subtitles.*`, `autoplay.*` (not `canonOnly`), `anime4k.*`, `capture.*`, `mediaControls.*`. New under `capture`: `clipFormat` (`mp4`, `webm`) and `gif.format` (`gif`, `webp`).
 
 ## 6. How it is checked
 
@@ -299,4 +303,5 @@ The others exist in `settings.schema.json`: `player.builtin`, `skip.mode`, `skip
 - The CPU comparison again, with the real page.
 - That Enten goes on when libmpv hangs: its decoding threads held in the real app, then *Try again*, the lock, and closing Enten.
 - One made-up video for each kind in §3 and each codec there, 42 in all, on 29 Dec 2026: each one opened on the page, jumped to a moment and went on, had its sound, and the window was measured to show its picture. VC-1 and RealVideo could not be made here and were not tried.
+- Openings and endings by their sound: in tests with made-up music, on 12 real episodes, and in the real app with six made-up ones, from the question to skipping by itself. AniSkip was asked for real for one episode.
 - By people, not by a test: a receiver.
