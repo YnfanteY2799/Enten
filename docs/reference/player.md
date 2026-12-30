@@ -76,7 +76,7 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 
 ### Watching
 
-- **Route:** `#/Watch/:fileId`, and `#/Watch` for a video outside the Library, laid out as RC-19's unified player with only the panels that work: *Episodes* (only for a series), *Subtitles & audio*, *Sound*, *Anime4K*, *Open in another player*, *Safety checks*, *File info*.
+- **Route:** `#/Watch/:fileId`, and `#/Watch` for a video outside the Library, laid out as RC-19's unified player with only the panels that work: *Episodes* (only for a series), *Subtitles & audio*, *Sound*, *Picture & Anime4K*, *Open in another player*, *Safety checks*, *File info*.
 - **When it is used for the Library:** `player.builtin` on, or *Open with → Enten* for one series. It stays off by default. When no player is picked yet, the dialog offers Enten first.
 - **Before it plays:** the same Safety Check, *Hide 18+* and lock rules as `player_open`.
 - **Progress:** the code that follows VLC and mpv now (`player/session.rs`) gets its readings from libmpv. Resume, *watched*, history, *Continue* pictures and `enten:player` stay the same. A video outside the Library sends no `enten:player`.
@@ -128,6 +128,17 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - **On purpose:** the key ↑ stops at 100 %, also when it is held; the next press goes on. The number is amber above it, in the panel and beside the clock.
 - **Clearer voices:** off, more, most, with `D` or in the panel *Sound*; `player.dialogue`, for everything that is watched. Stereo: less rumble, more of 2 to 4 kHz, and quiet and loud closer together. Measured on a real episode, 30 s: a loudness range of 7.1 LU became 5.5 and 4.3. Surround sound: its middle channel, where the voices are, goes up and the others down.
 - Nothing of it works on sound that goes to a receiver untouched. The volume stops at 100 % then, and the panel says why.
+
+### The picture
+
+In the panel *Picture & Anime4K*. It only changes what is on the screen, never the file. A series keeps it like its speed, and a video outside the Library keeps its own.
+
+- **Fill the window** (`W`): no black bars, and what does not fit is cut off. Off, the whole picture is seen.
+- **Zoom:** 100 to 200 %. For black bars that are part of the video itself.
+- **Shape:** as in the file, 4:3, 16:9 or 2.35:1. For a video that says the wrong one and looks too wide or too narrow.
+- **Remove stripes:** many TV recordings and DVDs hold two half pictures in one, which shows as stripes on what moves. *Automatic*, the usual, takes them out where the file says that it is like that, and leaves every other video alone. *Always* and *Never* are for a file that says it wrong. The panel says when it is at work.
+- **Styled subtitles** (`ass`) stay whole when the picture is cut off. Signs that are placed on the picture stay on it.
+- Clips and GIFs get the shape, and no stripes. They always have the whole picture.
 
 ### Subtitles as you like them (F44)
 
@@ -230,7 +241,14 @@ type PlayerAction =
   | { do: "loop"; fromS: number | null; toS: number | null }          // both null: off. invalid_args under 0.2 s
   | { do: "audio" | "subs"; track: number | null }
   | { do: "style"; style: { size: number; position: number; font: string; outline: boolean; background: boolean; forceStyle: boolean } }
+  | { do: "picture"; picture: Picture }       // all of it, also what stays the same
   | { do: "device"; id: string };            // "" is the usual one
+type Picture = {
+  fill: boolean;                            // no black bars
+  zoom: number;                             // percent, 100 to 200
+  shape: "file" | "4:3" | "16:9" | "2.35:1";
+  lines: "auto" | "on" | "off";             // whether the stripes of a recording are taken out
+};
 type SkipMark = {
   type: "op" | "ed" | "recap"; startS: number; endS: number;
   origin: "chapters" | "user" | "aniskip" | "detected";   // detected: another episode has the same sound
@@ -256,6 +274,7 @@ type WatchState = {
   marks: SkipMark[];
   chapters: { title: string; startS: number }[];   // title is empty when it has none
   anime4k: "off" | "fast" | "balanced" | "quality";
+  picture: Picture & { cleaned: boolean };   // cleaned: stripes are being taken out
   video: { width: number; height: number; codec: string; hardware: boolean; hdr: boolean } | null;
   sound: { device: string; untouched: boolean; dialogue: "off" | "more" | "most" };
   arriving: Arriving | null;                 // null: all of it is in the Library, or it never was a download
@@ -309,6 +328,8 @@ CREATE TABLE opened_videos (  -- videos outside the Library; only the 200 opened
 **Migration 0035** (F123): `file_delays`, the subtitle delay of one file. Both are in `schema-v17-player-more.sql`.
 
 **Migration 0039** (F44): `opened_videos` gains `sub_files`, the subtitles that were added to a video outside the Library, as `[{ path, lang }]`. In `schema-v19-player-picture.sql`.
+
+**Migration 0040** (F37): `series_prefs` and `opened_videos` gain `picture`, the `Picture` of §4. `NULL` is as in the file. In the same draft.
 
 **New settings**
 
