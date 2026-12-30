@@ -1160,6 +1160,7 @@ impl TorrentEngine {
         // Best-effort: the torrent may already be gone from the backend.
         self.phases.set(id, arriving::Phase::Gone);
         self.watchable.lock().remove(&id);
+        crate::player::watch::removed(db, &current).await;
         let _ = self.backend.remove(&current.infohash, delete_files).await;
         if delete_files {
             if !self.only_fetches_lost(db, &current).await? {
@@ -1519,6 +1520,7 @@ impl TorrentEngine {
                         Filed::default()
                     })
                 };
+                crate::player::watch::filed(app, db, &torrent, &root).await;
                 self.phases.set(torrent.id, arriving::Phase::Filed);
                 let done = if let Some(whole) = persist::whole_again(db, torrent.id).await? {
                     whole
@@ -3174,6 +3176,57 @@ mod tests {
         assert_eq!(made.files.len(), 2);
         assert_eq!(state_of(&db, &row).await, TorrentState::Completed);
         assert!(!mock.contains(&row.infohash));
+    }
+
+    /// F120: the position of a video that was left while it arrived belongs to its episode once it is one.
+    #[tokio::test]
+    async fn what_was_watched_while_it_arrived_counts_for_the_episode() {
+        let (db, dir, mock, engine, row) = added_for(
+            "Frieren",
+            "Frieren - 01-03",
+            &[
+                ("Frieren - 01.mkv", 10),
+                ("Frieren - 02.mkv", 10),
+                ("Frieren - 03.mkv", 10),
+            ],
+        )
+        .await;
+        let folder = disk::quarantine_dir(dir.path(), &row.infohash);
+        for (name, position_s) in [("Frieren - 01.mkv", 300.0), ("Frieren - 02.mkv", 1390.0)] {
+            crate::player::watch::left_at(&db, &folder.join(name), position_s, 1400.0).await;
+        }
+        mock.remove(&row.infohash, false).await.unwrap();
+        arrive(&engine, &db, &row, &dir).await;
+        let kept: Vec<(f64, Option<f64>, bool)> = sqlx::query_as(
+            "SELECT u.number, p.position_s, p.completed FROM progress p JOIN units u ON u.id = p.unit_id \
+             ORDER BY u.number",
+        )
+        .fetch_all(&db.reader)
+        .await
+        .unwrap();
+        assert_eq!(kept, [(1.0, Some(300.0), false), (2.0, None, true)]);
+        let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM opened_videos")
+            .fetch_one(&db.reader)
+            .await
+            .unwrap();
+        assert_eq!(left, 0);
+    }
+
+    #[tokio::test]
+    async fn a_removed_download_does_not_remember_where_it_was_left() {
+        let (db, dir, _mock, engine, row) =
+            added_for("Frieren", "Frieren - 01", &[("Frieren - 01.mkv", 10)]).await;
+        let path = disk::quarantine_dir(dir.path(), &row.infohash).join("Frieren - 01.mkv");
+        let elsewhere = dir.path().join("Holiday.mkv");
+        for path in [&path, &elsewhere] {
+            crate::player::watch::left_at(&db, path, 300.0, 1400.0).await;
+        }
+        engine.remove(None, &db, 3, row.id, true).await.unwrap();
+        let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM opened_videos")
+            .fetch_one(&db.reader)
+            .await
+            .unwrap();
+        assert_eq!(left, 1);
     }
 
     #[tokio::test]
