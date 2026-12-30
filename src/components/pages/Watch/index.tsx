@@ -50,6 +50,7 @@ import SkipOffer from "./parts/SkipOffer.tsx";
 import WatchControls, { type PanelId } from "./parts/WatchControls.tsx";
 import WatchPanel from "./parts/WatchPanel.tsx";
 import WatchTop from "./parts/WatchTop.tsx";
+import WatchWait from "./parts/WatchWait.tsx";
 import { RING } from "./parts/RoundButton.tsx";
 
 /** The controls go this long after the pointer stopped. */
@@ -60,6 +61,7 @@ const FACES = ["(・_・?)", "(｡•́︿•̀｡)", "┐(￣ヘ￣)┌"];
  * Enten's own player (M18, F37), laid out like RC-19's: the video fills the window, and everything here lies over it.
  *
  * `/Watch/:fileId` plays a file of the Library. `/Watch` plays the video in `playerStore.video`, which joins nothing.
+ * `/Watch/Arriving/:torrentId/:index` plays a download that still arrives (F120), and goes on when it becomes a file of the Library.
  *
  * Trap: the video is no part of the page. It is a window of its own under a page that is see-through while this one is open
  * (`html[data-watching]` in `app.css`), so nothing here may paint the whole area once it plays, and nothing can blur it.
@@ -83,6 +85,9 @@ export default function WatchPage(): ReactNode {
 	// State
 	/** From when it came in: a page that is going already has the next address. */
 	const [fileId] = useState<number | null>(() => (params.fileId ? Number(params.fileId) : null));
+	const [download] = useState<{ torrentId: number; index?: number } | null>(() =>
+		params.torrentId ? { torrentId: Number(params.torrentId), ...(params.index ? { index: Number(params.index) } : {}) } : null,
+	);
 	const [panel, setPanel] = useState<PanelId | null>(null);
 	const [fullscreen, setFullscreen] = useState<boolean>(false);
 	const [said, setSaid] = useState<string | null>(null);
@@ -97,6 +102,7 @@ export default function WatchPage(): ReactNode {
 	const pip = usePlayerStore((store) => store.pip);
 	const video = usePlayerStore((store) => store.video);
 	const asked = usePlayerStore((store) => (store.watching?.fileId === fileId ? store.watching : null));
+	const coming = usePlayerStore((store) => (store.arriving?.torrentId === download?.torrentId ? store.arriving : null));
 	const locked = useSessionStore((session) => session.locked);
 	/** The position as the controls draw it. It stands still while they are hidden: every step of it is a frame of the whole page. */
 	const drawn = useMotionValue<number>(0);
@@ -104,7 +110,7 @@ export default function WatchPage(): ReactNode {
 	const { value: subsPrefs } = useSettingsSlice("player.subtitles");
 
 	// Constants
-	const target: WatchTarget | null = fileId !== null ? { fileId, startS: asked?.startS } : video;
+	const target: WatchTarget | null = fileId !== null ? { fileId, startS: asked?.startS } : (download ?? video);
 
 	// Dependant Hooks
 	const watch = useWatch(target);
@@ -118,8 +124,8 @@ export default function WatchPage(): ReactNode {
 	const unit = units.find(({ id }) => id === state?.unitId) ?? null;
 	const { previous } = around(units, state?.fileId ?? null);
 	const next = useNext(units, state?.fileId ?? null, detail);
-	const title = detail?.series.title ?? asked?.series ?? state?.name ?? "";
-	const subtitle = unit ? [unitLabel(unit, t), unit.title].filter(Boolean).join(" · ") : asked?.unit ? unitLabel(asked.unit, t) : null;
+	const title = detail?.series.title ?? asked?.series ?? coming?.title ?? state?.name ?? "";
+	const subtitle = unit ? [unitLabel(unit, t), unit.title].filter(Boolean).join(" · ") : asked?.unit ? unitLabel(asked.unit, t) : (coming?.unit ?? null);
 	const cover = detail?.series.cover ?? asked?.cover ?? null;
 	const shown = awake || panel !== null || state === null || state.paused;
 
@@ -450,7 +456,7 @@ export default function WatchPage(): ReactNode {
 					? t("watch.status", { state: state.paused ? "paused" : "playing", title, unit: subtitle ?? "" })
 					: problem || target === null
 						? ""
-						: t("watch.opening")}
+						: t(watch.waits ? `watch.waits.${watch.waits.waits}` : "watch.opening")}
 			</p>
 			{state && pip && (
 				<PipView
@@ -479,14 +485,7 @@ export default function WatchPage(): ReactNode {
 			)}
 			{!state && !problem && (
 				<div className="absolute inset-0 grid place-items-center text-[14px] text-white/75">
-					{target === null ? (
-						<KaomojiEmpty kind="watch" faces={FACES} line={t("watch.nothing")} />
-					) : (
-						<span className="flex items-center gap-3">
-							<span aria-hidden className="size-4 rounded-full border-2 border-white/25 border-t-white motion-safe:animate-spin" />
-							{t("watch.opening")}
-						</span>
-					)}
+					{target === null ? <KaomojiEmpty kind="watch" faces={FACES} line={t("watch.nothing")} /> : <WatchWait waits={watch.waits} />}
 				</div>
 			)}
 			{problem && (
@@ -527,9 +526,9 @@ export default function WatchPage(): ReactNode {
 						title={title}
 						cover={cover}
 						onBack={back}
+						subtitle={subtitle}
 						arriving={state?.arriving ?? null}
 						onArriving={(): void => setPanel((now) => (now === "info" ? null : "info"))}
-						subtitle={subtitle}
 						favorite={state?.seriesId ? (detail?.favorite ?? false) : null}
 						onSafety={(): void => setPanel((now) => (now === "safety" ? null : "safety"))}
 						onFavorite={(on): void => void setFavorite(on)}
@@ -566,6 +565,14 @@ export default function WatchPage(): ReactNode {
 					</p>
 				)}
 			</div>
+			{state?.arriving?.waiting && !state.paused && (
+				<div role="status" className="pointer-events-none absolute inset-0 z-10 grid place-items-center">
+					<p data-watch-stands className="m-0 inline-flex min-h-10 items-center gap-3 rounded-full bg-black/80 px-5 py-2 text-[14px] font-medium">
+						<span aria-hidden className="size-4 shrink-0 rounded-full border-2 border-white/25 border-t-white motion-safe:animate-spin" />
+						{t(state.arriving.stage === "paused" ? "watch.arriving.stands.paused" : "watch.arriving.stands")}
+					</p>
+				</div>
+			)}
 			<AnimatePresence>
 				{mark && !pip && (
 					<SkipOffer
@@ -607,14 +614,14 @@ export default function WatchPage(): ReactNode {
 						{panel === "elsewhere" && <ElsewherePanel onOpen={(kind): void => void openIn(kind)} />}
 						{panel === "safety" && <SafetyPanel arriving={state.arriving !== null} />}
 						{panel === "keys" && <KeysPanel />}
+						{panel === "info" && state.arriving && <ArrivingRow arriving={state.arriving} />}
 						{panel === "info" && (
 							<InfoPanel
 								state={state}
-								path={unit?.file.path ?? asked?.path ?? (state.fileId === null ? (video?.path ?? null) : null)}
+								path={unit?.file.path ?? asked?.path ?? (state.fileId === null && download === null ? (video?.path ?? null) : null)}
 								bytes={unit?.file.bytes ?? null}
 							/>
 						)}
-						{panel === "info" && state.arriving && <ArrivingRow arriving={state.arriving} />}
 					</WatchPanel>
 				)}
 			</AnimatePresence>

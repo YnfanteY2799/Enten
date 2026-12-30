@@ -137,6 +137,8 @@ export const TOTAL_APP_ROUTES: Array<RouteObject> = [
 			{ path: "/People/:id", element: <ProfilePage /> },
 			{ path: "/Watch", element: <WatchPage /> },
 			{ path: "/Watch/:fileId", element: <WatchPage /> },
+			{ path: "/Watch/Arriving/:torrentId", element: <WatchPage /> },
+			{ path: "/Watch/Arriving/:torrentId/:index", element: <WatchPage /> },
 			{ path: "/History", element: <HistoryPage /> },
 			{ path: "/Stats", element: <StadisticsPage /> },
 			{ path: "/Settings", element: <SettingsPage /> },
