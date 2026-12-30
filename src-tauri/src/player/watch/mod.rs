@@ -7,6 +7,7 @@ mod anime4k;
 mod capture;
 mod encode;
 mod gpu;
+mod heard;
 mod kinds;
 mod marks;
 mod mpv;
