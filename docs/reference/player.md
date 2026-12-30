@@ -81,7 +81,7 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - **Before it plays:** the same Safety Check, *Hide 18+* and lock rules as `player_open`.
 - **Progress:** the code that follows VLC and mpv now (`player/session.rs`) gets its readings from libmpv. Resume, *watched*, history, *Continue* pictures and `enten:player` stay the same. A video outside the Library sends no `enten:player`.
 - **Tracks:** the audio and subtitles picked are remembered for the series by language and name, and *no subtitles* too. The first episode follows `player.subtitles.preferAudio` / `preferSubs`.
-- **Skip intro and ending:** from the file's chapters, else from marks the user sets in the player. Setting marks needs an episode of the Library. A mark also counts for later episodes of the series without their own. `player.skip.mode` and `types` decide between a button, automatic with Undo, and off. It never goes past the end.
+- **Skip intro and ending:** `player.skip.mode` and `types` decide between a button, automatic with Undo, and off. It never goes past the end. Where they are is under *Openings and endings*.
 - **Anime4K:** Off, Fast, Balanced, Quality; `Ctrl+4`. Off on battery and for HDR or 4K. When frames keep dropping it goes one preset down, then off, and says so; the first 2 s after a switch do not count. Integrated graphics get Fast at most. Off when Enten starts with reduced motion.
 - **Media keys (F99):** play, pause, next, previous and stop work, and the system panel shows the episode.
 - **Keys:** Space, ← → 10 s, ↑ ↓ volume, F, M, C, N next, Esc, and those under *Extras*. Every control has a name and a focus ring.
@@ -89,6 +89,26 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - **When libmpv hangs,** as when the graphics driver goes away: nothing asks it from the main thread or holds up a shared one, so Enten goes on. After about 15 s without an answer the video is closed without it, and the page says *The video stopped* with *Try again*, which goes on from the last place written down (every 5 s). What it was in the middle of stays in memory until Enten closes. Locking hides the video before it pauses it.
 - **Secure screen:** with `security.secureScreen` on, the curtain also covers a playing video when the window loses focus. That is what the setting is for; whoever watches beside other work turns it off.
 - **The shell behind it** stops while Watch is open (`<Activity>` in `ShellFrame`), so nothing hidden costs the video its time.
+
+### Openings and endings (F42)
+
+**Where they are known from.** For each kind the first one that has it counts:
+
+1. the chapters of the file;
+2. what the user marked in this episode (panel *Episodes*; it needs an episode of the Library);
+3. AniSkip, when it is allowed;
+4. the same sound in another episode;
+5. what the user marked in an earlier episode of the series. It comes last because openings move: in one real season they began anywhere between 0:10 and 2:14.
+
+**By their sound** (`player.skip.detect`, on). Nothing leaves the computer.
+
+- It begins 3 s after an episode starts to play, and only when something is missing. A second libmpv writes the sound of the first 8 min (at most 40 % of the file) and the last 6 min, and Chromaprint makes numbers out of it (`heard.rs`). They are compared with up to four neighbours of the series, the nearest first. About 1 to 1.5 s for a file, once; the numbers are kept until the file changes.
+- A part counts when it is 25 to 160 s long in both. Files under 150 s, specials and files with more than one episode are left out.
+- **It asks first.** *Is this the opening?* with *Yes, skip it* and *No*, which can be undone. The answer is for the series: *yes* counts for every part within 15 s of that length, *no* for those within 4 s, and the last word wins. After *yes* it is skipped like any other. A new opening of another length is asked about again.
+- Until then the part is pale on the seek bar, with a question mark. It is never skipped by itself, and the next episode does not start at it. The panel *Episodes* takes the answer too.
+- **Measured** on 12 real episodes: an opening in 10, an ending in 11, and nothing that was not one. In the episode whose sound was measured by hand, both were within 0.2 s.
+
+**AniSkip** (`player.skip.aniskip`, off). It learns the MAL number, the episode, its length, and the internet address. Never while Enten or the series is incognito; what is known already is still used then. Only whole episode numbers. A season that was joined to another asks with its own number. Only times for a release within 20 s of this length count. It is asked again after 30 days, or 7 when it knew nothing. Enten sends no marks to it. The switch is in Settings → Playback and in the panel *Episodes*, and *Safety checks* says it while it is on.
 
 ### Extras (F123)
 
@@ -145,7 +165,7 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 
 ### After M18
 
-Streaming (F120), AniSkip and detection (F42), watch party and casting.
+Streaming (F120), watch party and casting.
 
 **Not planned:** Blu-ray and DVD in any form other than an ordinary video file, `.iso` files, and a Library for films and series that are not anime. Enten is built around two modes and AniList, so that last one is a decision of its own. macOS and Linux keep external players until someone can test there.
 
