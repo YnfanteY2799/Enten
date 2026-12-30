@@ -3,10 +3,11 @@ import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { cn } from "@/utils/functions/helpers.ts";
-import { LINK, NAMED, PICKED } from "./classes.ts";
+import { LINK } from "./classes.ts";
 import { GearSixIcon } from "@phosphor-icons/react";
 import ShelfMenu, { type ShelfMenuProps } from "./ShelfMenu.tsx";
 import NameForm from "./NameForm.tsx";
+import SortMenu from "./SortMenu.tsx";
 import { useState, type ReactNode } from "react";
 
 import type { ShelfSort } from "../../utils/useShelfOrder.ts";
@@ -150,24 +151,7 @@ export default function ShelfLine(props: ShelfLineProps): ReactNode {
 				>
 					{t("library.several")}
 				</button>
-				<label className={NAMED}>
-					<span>{t("library.sort")}</span>
-					<select
-						name="sort"
-						value={order.sort}
-						onChange={(event): void => {
-							const next = sorts.find((one) => one === event.target.value);
-							if (next) order.onChange(next);
-						}}
-						className={PICKED}
-					>
-						{sorts.map((sort) => (
-							<option key={sort} value={sort}>
-								{t(`library.sort.${sort}`, { mode })}
-							</option>
-						))}
-					</select>
-				</label>
+				<SortMenu mode={mode} sort={order.sort} sorts={sorts} onChange={order.onChange} />
 				<button
 					type="button"
 					data-pick-for-me
