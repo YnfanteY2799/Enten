@@ -181,7 +181,7 @@ impl Session {
     fn taken(&self, kind: CaptureKind, path: PathBuf, at: f64, length: Option<f64>) -> Taken {
         let item = self.item.get();
         Taken {
-            series_id: item.and_then(|item| item.series_id),
+            series_id: self.series(),
             unit_id: self.unit(),
             unit: item.and_then(|item| item.unit.clone()),
             kind,
@@ -227,8 +227,14 @@ impl Session {
             if let Some(folder) = small.parent() {
                 let _ = tokio::fs::create_dir_all(folder).await;
             }
+            // What still arrives has holes, so the picture that was just saved is made smaller instead.
+            let (from, at) = if self.is_arriving() {
+                (PathBuf::from(&capture.path), 0.0)
+            } else {
+                (self.file(), at)
+            };
             let part = self.part(settings, false, (at, at));
-            if let Err(e) = encode::write(library, &self.file(), Form::Small, &part, &small).await {
+            if let Err(e) = encode::write(library, &from, Form::Small, &part, &small).await {
                 tracing::warn!(error = %e.message, "the small picture of a capture failed");
                 capture.picture = None;
             }
@@ -287,6 +293,9 @@ impl Watching {
         let (from, to) = rules.part(kind, from_s, to_s)?;
         let form = rules.form(kind);
         let subtitles = rules.still_source != StillSource::Video;
+        if session.is_arriving() {
+            return Err(IpcError::new("clip_arriving", "it is not all here yet"));
+        }
         let part = session.part(&settings, subtitles, (from, to));
         let path = session.place(&rules, from, form.extension()).await?;
         encode::write(&library, &session.file(), form, &part, &path).await?;
