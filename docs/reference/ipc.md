@@ -243,6 +243,8 @@ Contract, `PlayerAction`, `SkipMark` and `WatchState`: `player.md` §4. Windows 
 | `player_anime4k` | `{ preset: "off" \| "fast" \| "balanced" \| "quality" }` | `{ applied: string; reason?: "battery" \| "drops" \| "unsupported" }` | 18 |
 | `skip_mark_set` | `{ unitId: number; type: "op" \| "ed"; startS: number; endS: number }` | `SkipMark[]` | 18 |
 | `skip_mark_clear` | `{ unitId: number; type: "op" \| "ed" }` | `SkipMark[]` | 18 |
+| `skip_mark_answer` | `{ unitId: number; type: "op" \| "ed"; yes: boolean \| null }` | `SkipMark[]`. `null` takes the answer back | 18 (F42) |
+| `skip_marks_find` | `{ private: boolean }` | `null`, at once; what it finds comes with `enten:watch` | 18 (F42) |
 
 ### Stats road and Recap (F109–F111) — Milestone 20 (v1.13, D-58)
 

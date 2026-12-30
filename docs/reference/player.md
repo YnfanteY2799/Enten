@@ -190,6 +190,8 @@ Streaming (F120), watch party and casting.
 | `player_anime4k` | as in `ipc.md` | as in `ipc.md` |
 | `skip_mark_set` | `{ unitId: number; type: "op" \| "ed"; startS: number; endS: number }` | `SkipMark[]` |
 | `skip_mark_clear` | `{ unitId: number; type: "op" \| "ed" }` | `SkipMark[]` |
+| `skip_mark_answer` | `{ unitId: number; type: "op" \| "ed"; yes: boolean \| null }` | `SkipMark[]`. What the user says of a part that was found by its sound; `null` takes the answer back |
+| `skip_marks_find` | `{ private: boolean }` | `null`, at once. Looks for what the episode that plays is missing; what it finds comes with `enten:watch`. `private`: AniSkip is not asked |
 
 ```ts
 type PlayerAction =
@@ -206,7 +208,11 @@ type PlayerAction =
   | { do: "audio" | "subs"; track: number | null }
   | { do: "style"; style: { size: number; position: number; font: string; outline: boolean; background: boolean; forceStyle: boolean } }
   | { do: "device"; id: string };            // "" is the usual one
-type SkipMark = { type: "op" | "ed" | "recap"; startS: number; endS: number; origin: "chapters" | "user" };
+type SkipMark = {
+  type: "op" | "ed" | "recap"; startS: number; endS: number;
+  origin: "chapters" | "user" | "aniskip" | "detected";   // detected: another episode has the same sound
+  confirmed: boolean;                                     // false: found by its sound, and nobody said yet that it is one
+};
 type Capture = {
   id: number | null; seriesId: number | null;             // null: of a video outside the Library, it is in no gallery
   unit: { kind: string; number: number } | null;
