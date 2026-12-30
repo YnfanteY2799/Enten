@@ -1,5 +1,7 @@
 # M08 — Library, Series, and external playback
 
+> **Closed 30 Dec 2026.** What was never tried is at the end of *Acceptance criteria*.
+>
 > Scope set by **D-77**, sharing and filing by **D-76**, Share by **D-78**. Contracts approved by Yassett on 25 Dec 2026.
 
 ## Goal
@@ -58,6 +60,21 @@ Finished, safe downloads are filed into the library, show up in Library and Seri
 **Checked again 27 Dec 2026** with everything of D-79 to D-87, in the running app on Windows with made-up files: filing, *Unsorted* and picking, a dropped file, sharing off and on with a second client also after a restart, *Share* for an original and a whole series (eight files, identical), a virtual drive unplugged and back, playing with mpv closed at 9 % and past 90 %, both modes, *Hide 18+*, several series at once with one wrong one in it, an own cover after a restart, the last copy refused in *Duplicates*. The water hero, *Enso*, the alcove and *Stop sharing* were seen there too. All pass. Not run this time: a cleaned duplicate and a lost file coming back (checked the same day when they were built), 500 series, the lock with a real PIN, two real drives, macOS and Linux.
 
 **Checked again 29 Dec 2026** with everything of D-88 and D-93, in the running app on Windows with new data and made-up files. *The acceptance list:* filing, *Unsorted* and picking, a dropped file, sharing off and on with a second client, also after a restart; *Share* for an original, for an own file and for a whole series (seven files, identical); a virtual drive unplugged (nothing missing, removing with files refused) and back; VLC closed at 7 % (it went on from 7.9 s) and past 90 %; *Hide 18+* in every list, the new ones too; several series at once with a wrong one in it; an own cover after a restart; the last copy refused. *D-93:* a cut and a damaged video found, badges, missing numbers, a picture for each video, HDR too, and the ones along the bar; the play queue; another series placed after E1; the history; the list saved and read in its three formats; *Mob Psycho 100* joined with its second season and taken apart; a cleanup rule that sent one file to the recycle bin and kept the last one. Not run: a hidden category with a real PIN (the test copy shares the keychain), two physical drives, macOS and Linux. Of `library.md` §6.13, the points on renaming, rebuilding, moving folders and dropping files rely on the checks of 27 to 29 December, when each was built.
+
+**Checked again 30 Dec 2026, to close it,** in the running app on Windows with new data and made-up files, after 775 Rust tests, clippy, the type check and the contrast check passed. *The acceptance list:*
+
+- Two finished downloads went to their series by themselves, and nothing stayed behind. One without a sure series waited in *Unsorted* until it was picked. Dropped files were found and not renamed.
+- With sharing off, a second client was refused. With it on, only a download that finished after that was shared. An original, an own file and a whole series (six files) arrived with identical bytes; the original also after a restart. *Stop all* refused the second client at once, and the files stayed.
+- A virtual drive unplugged: nothing missing, and removing with files refused.
+- VLC closed at 6 % (it went on from there) and past 90 % (watched).
+- Both modes apart. With *Hide 18+* on, no list and no page gave the adult series.
+- Several series at once with a wrong one in it, an own cover and a finish date after a restart, and the last copy refused in *Duplicates*.
+
+*D-98 and the new views:* cards, list and numbers, kept after a reload; turning a page glides both ways; filler skipped in what comes next; the shield hides a title and blurs a picture; a favorite studio only in its own mode; where the anime ends, on both pages.
+
+The shares of own files were checked in a test build that makes the torrent with DHT off, so that nothing left the computer. Finding such a share through DHT was not tried.
+
+**Never tried:** macOS and Linux; a move between two physical drives; PotPlayer and a real manga program (only stand-ins), MPC-BE and IINA; a hidden category with a real PIN (the test copy shares the keychain).
 
 ## Tests
 

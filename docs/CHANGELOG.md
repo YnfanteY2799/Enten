@@ -4,6 +4,18 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.38 · 30 Dec 2026 — M08 is closed
+
+**Why:** all tests and the whole acceptance list passed in the running app, and Yassett asked to mark it as done then.
+
+### What changed
+
+- `STATUS.md` and `AGENTS.md`: Milestones 00–08 are closed. M09 is next.
+- `build/08-library-series-playback.md`: what was checked on 30 Dec 2026, and what was never tried.
+- The Series page shows episodes and chapters as cards, as a list or as numbers, and remembers it for each mode (`library.md`).
+
+---
+
 ## v1.37 · 30 Dec 2026 — More files of a finished download
 
 **Why:** Yassett could not get another file of a torrent once the first one was done, without removing it and searching for it again.
