@@ -4159,6 +4159,8 @@
 	"watch.safety.network": "It opens only this file and the subtitles beside it. A file that leads to a web address is refused.",
 	"watch.safety.shaders": "Nothing about what you watch leaves this computer.",
 	"watch.safety.aniskip": "AniSkip is asked where openings and endings are, so it learns which episode you watch. Nothing else leaves this computer.",
+	"watch.safety.arriving": "It is still arriving. What is here is the video its name says, and the Safety Check looks at the whole file at the end.",
+	"watch.safety.arrivingScanned": "It is still arriving. The antivirus looked at the start before it played, and the Safety Check looks at the whole file at the end.",
 	"watch.info.file": "File",
 	"watch.info.video": "Video",
 	"watch.info.decoding": "Decoded by",

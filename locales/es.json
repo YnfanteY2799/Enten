@@ -4159,6 +4159,8 @@
 	"watch.safety.network": "Solo abre este archivo y los subtítulos que están a su lado. Rechaza un archivo que lleve a una dirección web.",
 	"watch.safety.shaders": "Nada de lo que ves sale de este ordenador.",
 	"watch.safety.aniskip": "A AniSkip se le pregunta dónde están los openings y endings, así que sabe qué episodio ves. Nada más sale de este ordenador.",
+	"watch.safety.arriving": "Todavía está llegando. Lo que hay es el vídeo que dice su nombre, y la revisión de seguridad mira el archivo entero al final.",
+	"watch.safety.arrivingScanned": "Todavía está llegando. El antivirus miró el principio antes de reproducirlo, y la revisión de seguridad mira el archivo entero al final.",
 	"watch.info.file": "Archivo",
 	"watch.info.video": "Vídeo",
 	"watch.info.decoding": "Lo decodifica",
