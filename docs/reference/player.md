@@ -84,7 +84,7 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - **Skip intro and ending:** `player.skip.mode` and `types` decide between a button, automatic with Undo, and off. It never goes past the end. Where they are is under *Openings and endings*.
 - **Anime4K:** Off, Fast, Balanced, Quality; `Ctrl+4`. Off on battery and for HDR or 4K. When frames keep dropping it goes one preset down, then off, and says so; the first 2 s after a switch do not count. Integrated graphics get Fast at most. Off when Enten starts with reduced motion.
 - **Media keys (F99):** play, pause, next, previous and stop work, and the system panel shows the episode.
-- **Keys:** Space, ← → 10 s, ↑ ↓ volume, F, M, C, N next, Esc, and those under *Extras*. Every control has a name and a focus ring.
+- **Keys:** Space, ← → 10 s, ↑ ↓ volume, F, M, C, N next, Esc, and those under *Extras*. `?` opens the list of all of them, also from the panel *Playback*. The mouse wheel over the video changes the volume, 5 % a notch; one turn stops at 100 %, the next goes on. Every control has a name and a focus ring.
 - **Lock:** playback pauses and the video is hidden. While a video plays, the idle time of `security.autoLock` does not run: nobody touches anything during an episode. It starts once the video is paused or over.
 - **When libmpv hangs,** as when the graphics driver goes away: nothing asks it from the main thread or holds up a shared one, so Enten goes on. After about 15 s without an answer the video is closed without it, and the page says *The video stopped* with *Try again*, which goes on from the last place written down (every 5 s). What it was in the middle of stays in memory until Enten closes. Locking hides the video before it pauses it.
 - **Secure screen:** with `security.secureScreen` on, the curtain also covers a playing video when the window loses focus. That is what the setting is for; whoever watches beside other work turns it off.
@@ -119,6 +119,7 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - **Chapters** of the file are on the seek bar and in *Playback*. Page Up goes to the next one, Page Down back.
 - **Delays:** sound in the panel *Sound* (50 ms a press), subtitles under *Subtitles & audio* (`player.subtitles.stepMs`, 100 ms) or with `Z` earlier and `X` later. Kept like the speed. *Only for this episode* under the subtitles keeps theirs for this file alone; the series gets back what it had when the file was opened. Switched off again, the series takes what this episode has.
 - **Picture in picture:** `P` makes Enten's window small (its longer side 480 px), without a frame and over all others, at the bottom right of its screen. The picture moves it and its edges change its size. It goes on with the next episode. The window is put back with `P`, when the video is closed, when Enten locks and when something goes wrong.
+- **Stop by itself:** in 15, 30 or 60 min, also in the middle of an episode, or after this episode, and then nothing starts after it. It pauses and Enten stays open. In the panel *Playback*. It goes on counting with the next episode and in the mini-player, and is forgotten when the player closes.
 - **Not built:** Discord Rich Presence.
 
 ### Louder, and clearer voices (F147)
