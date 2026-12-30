@@ -74,7 +74,12 @@ export default function useCapture({ state, position }: Live): Captures {
 			});
 		} catch (cause) {
 			const code = ipcCode(cause);
-			const text = code === "capture_busy" ? t("watch.capture.wait") : t("watch.capture.failed", { why: ipcMessage(cause, "") });
+			const text =
+				code === "capture_busy"
+					? t("watch.capture.wait")
+					: code === "clip_arriving"
+						? t("watch.capture.arriving")
+						: t("watch.capture.failed", { why: ipcMessage(cause, "") });
 			showToast({ key: "capture", tone: "error", seconds: 8, text });
 		} finally {
 			setBusy(null);

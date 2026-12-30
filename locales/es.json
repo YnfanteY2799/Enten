@@ -4129,6 +4129,7 @@
 	"watch.capture.busy": "{kind, select, gif {Creando el GIF…} other {Creando el clip…}}",
 	"watch.capture.saved": "{kind, select, still {Captura guardada} gif {GIF guardado} other {Clip guardado}}",
 	"watch.capture.wait": "Otro clip sigue en camino.",
+	"watch.capture.arriving": "Un clip necesita el vídeo entero, y todavía se descarga. Una captura sí funciona ahora.",
 	"watch.capture.failed": "No se pudo guardar. {why}",
 	"watch.frame": "Imagen por imagen",
 	"watch.frame.back": "Atrás ( , )",

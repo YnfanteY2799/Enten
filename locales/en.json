@@ -4129,6 +4129,7 @@
 	"watch.capture.busy": "{kind, select, gif {Making the GIF…} other {Making the clip…}}",
 	"watch.capture.saved": "{kind, select, still {Screenshot saved} gif {GIF saved} other {Clip saved}}",
 	"watch.capture.wait": "Another clip is still on its way.",
+	"watch.capture.arriving": "A clip needs the whole video, and it is still downloading. A still works now.",
 	"watch.capture.failed": "It could not be saved. {why}",
 	"watch.frame": "One picture at a time",
 	"watch.frame.back": "Back ( , )",
