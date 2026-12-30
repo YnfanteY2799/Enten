@@ -4,6 +4,19 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.33 · 29 Dec 2026 — Openings by their sound, and four small things for the player
+
+**Why:** Yassett asked what could still add value to M18, and picked these (D-95).
+
+### What changed
+
+- **Openings and endings (F42)** are found by comparing the sound of two episodes on the computer. Enten asks once for each series. AniSkip can be asked too, when it is switched on. `player.md` §3, migration 0034 (`sound_prints`, `skip_verdicts`, `skip_lookups`), `skip_mark_answer`, `skip_marks_find`; `SkipMark` gains `confirmed` and two origins.
+- `player.skip.detect` is on by default; it was off in the draft.
+- **Only for this episode** under the subtitle delay. Migration 0035 (`file_delays`), `delays.onlyHere`, the action `onlyhere`.
+- **Stop by itself**, **all keys** on `?`, and **the mouse wheel** for the volume. No setting and no migration.
+
+---
+
 ## v1.32 · 29 Dec 2026 — M08 polished
 
 **Why:** Yassett asked for what was still rough in M08, and for five more things (D-94).
