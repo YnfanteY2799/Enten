@@ -18,6 +18,7 @@ import ReaderPickDialog from "@/components/session/parts/reader/ReaderPickDialog
 import AddToLibrary from "@/components/session/parts/add/AddToLibrary.tsx";
 import LibraryJobNotice from "@/components/session/parts/library/LibraryJobNotice.tsx";
 import VolumeNotice from "@/components/session/parts/library/VolumeNotice.tsx";
+import SessionOverlays from "@/components/session/index.tsx";
 import Toasts from "@/components/session/parts/Toasts.tsx";
 import PageTransition from "./parts/PageTransition.tsx";
 import ShellSidebar from "./parts/ShellSidebar.tsx";
@@ -39,8 +40,10 @@ type MainAppProviderProps = {
 
 const NO_NAV: ReadonlyArray<NavItemDef> = [];
 
+// The lock is one of them: they stay while a video has the window, and the sidebar does not.
 const OVERLAYS: ReactNode = (
 	<>
+		<SessionOverlays />
 		<WhenDoneBanner />
 		<ClipboardMagnetOffer />
 		<DropAnywhere />

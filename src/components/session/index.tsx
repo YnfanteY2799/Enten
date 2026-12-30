@@ -8,7 +8,7 @@ const NotificationsPanel = lazy(loadNotificationsPanel);
 
 /**
  * App-level session overlays: notifications, privacy curtain, and the lock screen.
- * The shell mounts them once, beside the sidebar.
+ * The shell mounts them once, and not in the sidebar: that one stops while Watch is open, and Enten can lock there too.
  *
  * The notifications dialog is its own chunk. It mounts on the first open and then stays mounted, so every close still plays its exit.
  */
