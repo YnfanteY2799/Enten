@@ -98,6 +98,66 @@ pub(in crate::library) struct Adder<'a> {
     pub crosses: bool,
 }
 
+/// As a download is checked: what it is, and then what the computer's own scanner says.
+pub(in crate::library) async fn check<'p>(
+    db: &Db,
+    safety: &Safety,
+    thing: &Path,
+    files: impl Iterator<Item = &'p PathBuf>,
+    stopped: impl Future<Output = ()>,
+) -> Result<(), Halt> {
+    let files: Vec<PathBuf> = files.cloned().collect();
+    let wrong = blocking(move || {
+        let mut files = files.into_iter();
+        Ok(files.find_map(|file| Some((mismatch(&file)?, file))))
+    })
+    .await?;
+    if let Some((reason, file)) = wrong {
+        if reason == "type_mismatch" {
+            record(db, &file, "type_check", ScanDecision::Fail, reason, "none").await;
+        }
+        return Err(Halt::Stays(reason.into()));
+    }
+    if !safety.scan_enabled || safety.level == SafetyLevel::Off {
+        return Ok(());
+    }
+    let result = tokio::select! {
+        result = scan_file(thing, Os::current()) => result,
+        () = stopped => return Err(Halt::Stopped),
+    };
+    let reason = match result.decision {
+        ScanDecision::Fail => "threat",
+        ScanDecision::ScanUnavailable if safety.level == SafetyLevel::Strict => "not_checked",
+        _ => return Ok(()),
+    };
+    let said = result.reason.as_deref().unwrap_or(reason);
+    record(db, thing, "os_scan", result.decision, said, &result.scanner).await;
+    Err(Halt::Stays(reason.into()))
+}
+
+async fn record(
+    db: &Db,
+    file: &Path,
+    stage: &str,
+    decision: ScanDecision,
+    reason: &str,
+    scanner: &str,
+) {
+    let event = SafetyEventDraft {
+        infohash: None,
+        torrent_id: None,
+        torrent_file_id: None,
+        file_path: Some(file.to_string_lossy().into_owned()),
+        stage: stage.into(),
+        decision: decision.as_str().into(),
+        reason: Some(reason.into()),
+        scanner: Some(scanner.into()),
+    };
+    if let Err(e) = record_events(db, vec![event]).await {
+        tracing::warn!(error = %e.message, "a check of an added file was not written down");
+    }
+}
+
 impl Adder<'_> {
     /// `added` hears of every series that got files.
     pub async fn run(
@@ -400,66 +460,13 @@ impl Adder<'_> {
         Ok(left)
     }
 
-    /// As a download is checked: what it is, and then what the computer's own scanner says.
+    /// Ends when the job is stopped.
     async fn check<'p>(
         &self,
         thing: &Path,
         files: impl Iterator<Item = &'p PathBuf>,
     ) -> Result<(), Halt> {
-        let files: Vec<PathBuf> = files.cloned().collect();
-        let wrong = blocking(move || {
-            let mut files = files.into_iter();
-            Ok(files.find_map(|file| Some((mismatch(&file)?, file))))
-        })
-        .await?;
-        if let Some((reason, file)) = wrong {
-            if reason == "type_mismatch" {
-                self.record(&file, "type_check", ScanDecision::Fail, reason, "none")
-                    .await;
-            }
-            return Err(Halt::Stays(reason.into()));
-        }
-        if !self.safety.scan_enabled || self.safety.level == SafetyLevel::Off {
-            return Ok(());
-        }
-        let result = tokio::select! {
-            result = scan_file(thing, Os::current()) => result,
-            () = self.meter.stopped() => return Err(Halt::Stopped),
-        };
-        let reason = match result.decision {
-            ScanDecision::Fail => "threat",
-            ScanDecision::ScanUnavailable if self.safety.level == SafetyLevel::Strict => {
-                "not_checked"
-            }
-            _ => return Ok(()),
-        };
-        let said = result.reason.as_deref().unwrap_or(reason);
-        self.record(thing, "os_scan", result.decision, said, &result.scanner)
-            .await;
-        Err(Halt::Stays(reason.into()))
-    }
-
-    async fn record(
-        &self,
-        file: &Path,
-        stage: &str,
-        decision: ScanDecision,
-        reason: &str,
-        scanner: &str,
-    ) {
-        let event = SafetyEventDraft {
-            infohash: None,
-            torrent_id: None,
-            torrent_file_id: None,
-            file_path: Some(file.to_string_lossy().into_owned()),
-            stage: stage.into(),
-            decision: decision.as_str().into(),
-            reason: Some(reason.into()),
-            scanner: Some(scanner.into()),
-        };
-        if let Err(e) = record_events(self.db, vec![event]).await {
-            tracing::warn!(error = %e.message, "a check of an added file was not written down");
-        }
+        check(self.db, self.safety, thing, files, self.meter.stopped()).await
     }
 
     /// The same file in the library, wherever it is and whatever it is called there.

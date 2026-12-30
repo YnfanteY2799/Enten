@@ -641,6 +641,23 @@ export function filesBin(fileIds: ReadonlyArray<number>): Promise<Cleaned> {
 	return invoke<Cleaned>("files_bin", { fileIds });
 }
 
+/** `lang`: as `es`. `null` when nobody said. */
+export type NewSubtitle = { path: string; lang: string | null };
+
+/** Why a subtitle did not go in. Anything else is what the computer said. */
+export type SubtitleReason =
+	"already_there" | "type_mismatch" | "not_subtitle" | "no_permission" | "file_missing" | "disk_full" | "in_use" | "threat" | "not_checked";
+
+export type SubtitleLeft = { path: string; reason: string };
+
+/** `fileIds`: what went in, for *Undo* with `filesBin`. */
+export type AddedSubtitles = { added: number; fileIds: ReadonlyArray<number>; left: ReadonlyArray<SubtitleLeft> };
+
+/** Copies subtitles beside a video of the library, with its name (§6.15). */
+export function subtitleAdd(fileId: number, files: ReadonlyArray<NewSubtitle>): Promise<AddedSubtitles> {
+	return invoke<AddedSubtitles>("subtitle_add", { fileId, files });
+}
+
 export function lostOptions(mode: Mode) {
 	return queryOptions({
 		queryKey: [LIBRARY_KEY, mode, "lost"] as const,

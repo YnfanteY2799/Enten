@@ -10,7 +10,7 @@ use serde::Serialize;
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
 
-use super::layout::{base_of, ext_of, is_main, is_page, is_subtitle};
+use super::layout::{base_of, ext_of, is_main, is_page, is_subtitle, strip_ext};
 use super::sorting::LibraryFile;
 use crate::clock::now_ms;
 use crate::db::{Db, Priority, json_ids};
@@ -43,7 +43,7 @@ pub(super) struct Due {
 /// The main files of the library that were not looked at as they are now, the newest first.
 pub(super) async fn due(db: &Db, look: bool, frames: bool) -> Result<Vec<Due>, IpcError> {
     let rows = sqlx::query_as::<_, (i64, String, i64, i64, i64, String, bool, bool)>(
-        "SELECT f.id, f.path, f.size_bytes, f.mtime, f.series_id, s.mode, ?1 AND m.file_id IS NULL AS look, \
+        "SELECT f.id, f.path, f.size_bytes, f.mtime, f.series_id, s.mode, ?1 AND (m.file_id IS NULL OR m.looked_at = 0) AS look, \
            ?2 AND s.mode = 'anime' AND p.file_id IS NULL AS frame FROM files f JOIN series s ON s.id = f.series_id \
          LEFT JOIN file_media m ON m.file_id = f.id AND m.size_bytes = f.size_bytes AND m.mtime = f.mtime \
          LEFT JOIN file_frames p ON p.file_id = f.id AND p.size_bytes = f.size_bytes AND p.mtime = f.mtime \
@@ -80,6 +80,45 @@ pub(super) async fn forget(db: &Db, mode: Mode) -> Result<(), IpcError> {
     .bind(mode.as_str());
     db.execute(Priority::User, query).await?;
     Ok(())
+}
+
+/// These have other subtitles now. What is known of them stays until they were looked at again.
+pub(super) async fn again(db: &Db, file_ids: &[i64]) -> Result<(), IpcError> {
+    let query = sqlx::query(
+        "UPDATE file_media SET looked_at = 0 WHERE file_id IN (SELECT value FROM json_each(?1))",
+    )
+    .bind(json_ids(file_ids));
+    db.execute(Priority::User, query).await?;
+    Ok(())
+}
+
+/// The videos these subtitles are for.
+pub(super) async fn videos_of(db: &Db, file_ids: &[i64]) -> Result<Vec<i64>, IpcError> {
+    let rows: Vec<(i64, String, bool)> = sqlx::query_as(
+        "WITH picked(id) AS (SELECT value FROM json_each(?1)) \
+         SELECT id, path, id IN (SELECT id FROM picked) FROM files \
+         WHERE missing_at IS NULL AND series_id IN (SELECT series_id FROM files WHERE id IN (SELECT id FROM picked))",
+    )
+    .bind(json_ids(file_ids))
+    .fetch_all(&db.reader)
+    .await?;
+    let gone: Vec<&str> = rows
+        .iter()
+        .filter(|row| row.2 && is_subtitle(&row.1))
+        .map(|row| row.1.as_str())
+        .collect();
+    let is_for = |video: &str, subtitle: &str| {
+        Path::new(video).parent() == Path::new(subtitle).parent()
+            && base_of(subtitle)
+                .strip_prefix(strip_ext(base_of(video)))
+                .is_some_and(|rest| rest.starts_with('.'))
+    };
+    Ok(rows
+        .iter()
+        .filter(|row| !row.2 && is_main(Mode::Anime, &row.1))
+        .filter(|row| gone.iter().any(|subtitle| is_for(&row.1, subtitle)))
+        .map(|row| row.0)
+        .collect())
 }
 
 /// *It is fine*, or not any more.
@@ -780,5 +819,15 @@ mod tests {
         let going = along(&db, &[1]).await.unwrap();
         let going: Vec<i64> = going.into_iter().map(|one| one.0).collect();
         assert_eq!(going, [1, 3], "its subtitles go with it");
+
+        keep(&db, &waiting[1], Some(looked(Whole::Ok)))
+            .await
+            .unwrap();
+        assert_eq!(videos_of(&db, &[3]).await.unwrap(), [1]);
+        assert!(videos_of(&db, &[1, 3]).await.unwrap().is_empty());
+        again(&db, &[1]).await.unwrap();
+        assert_eq!(ids(&due(&db, true, false).await.unwrap()), [2, 1]);
+        let health = list(&db, Mode::Anime, true, &wants).await.unwrap();
+        assert_eq!(health.checked, 1, "what was seen of it is still there");
     }
 }

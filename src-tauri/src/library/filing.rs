@@ -444,12 +444,12 @@ pub(super) struct Settled {
     pub quality: Option<String>,
 }
 
-/// Gives files the rows a download would have given them, all or none, and their series its place on the shelf.
+/// Gives files the rows a download would have given them, all or none, and their series its place on the shelf. Those rows.
 pub(super) async fn admit(
     db: &Db,
     series_id: Option<i64>,
     files: Vec<Settled>,
-) -> Result<(), IpcError> {
+) -> Result<Vec<i64>, IpcError> {
     let looked = blocking(move || {
         files
             .into_iter()
@@ -489,7 +489,7 @@ pub(super) async fn admit(
         })
         .await?;
     inside::read(db, Some(&ids)).await?;
-    Ok(())
+    Ok(ids)
 }
 
 /// The rows of every unit a file holds, the first one first.

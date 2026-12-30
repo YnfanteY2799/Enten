@@ -17,6 +17,7 @@ use crate::library::filing::blocking;
 use crate::library::frames::{self, Frames};
 use crate::library::media::{self, Due, Health, Wants};
 use crate::library::scan::is_away;
+use crate::library::subtitles::{self, AddedSubtitles, NewSubtitle};
 use crate::library::{emit_changed, modes_of, paths_of, places};
 use crate::player::watch::{Watching, probe};
 use crate::settings::{Mode, SettingsStore};
@@ -178,6 +179,7 @@ impl Library {
         let _moving = engine.filing_lock().lock().await;
         let (folders, _) = places(Some(app), Path::new("")).await?;
         let going = media::along(db, file_ids).await?;
+        let videos = media::videos_of(db, file_ids).await?;
         let series: BTreeSet<i64> = going.iter().map(|one| one.2).collect();
         let cleaned = Cleaned {
             removed: going.len(),
@@ -190,8 +192,37 @@ impl Library {
             trash::delete_all(paths).map_err(|e| e.to_string())
         })
         .await;
+        self.look_again(db, &videos).await?;
         self.tell_of(app, db, series.into_iter()).await?;
         binned.map(|()| cleaned)
+    }
+
+    /// `subtitle_add`: subtitles from anywhere go beside this video. Those that did not are named.
+    pub async fn add_subtitles(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        file_id: i64,
+        files: Vec<NewSubtitle>,
+    ) -> Result<AddedSubtitles, IpcError> {
+        let settings = app.state::<SettingsStore>().get().await?;
+        let engine = app.state::<TorrentEngine>();
+        let added =
+            subtitles::add(db, &settings.safety, engine.filing_lock(), file_id, files).await?;
+        if added.added > 0 {
+            self.look_again(db, &[file_id]).await?;
+            let (_, series) = subtitles::video(db, file_id).await?;
+            self.tell_of(app, db, series.into_iter()).await?;
+        }
+        Ok(added)
+    }
+
+    async fn look_again(&self, db: &Db, videos: &[i64]) -> Result<(), IpcError> {
+        if !videos.is_empty() {
+            media::again(db, videos).await?;
+            self.0.media_due.notify_one();
+        }
+        Ok(())
     }
 
     async fn tell_of(

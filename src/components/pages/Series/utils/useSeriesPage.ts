@@ -20,14 +20,18 @@ import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { waitingDone, withDone } from "@/components/pages/Library/utils/shelf.ts";
+import { pickSubtitles } from "./subtitles.ts";
 import { unitLabel } from "./words.ts";
 import { ownedOf } from "./owned.ts";
 import { useReducedMotion } from "motion/react";
 
 import type { ProgressChange } from "@/components/pages/Library/utils/several.ts";
-import type { LibraryFile, SeriesDetail, Unit, UnitKind, UnitState } from "@/api/Library/index.ts";
+import type { LibraryFile, NewSubtitle, SeriesDetail, Unit, UnitKind, UnitState } from "@/api/Library/index.ts";
 
 /** Everything the parts of the Series page share. */
+/** Subtitles that were picked for the video of an episode. */
+export type Subtitling = { unit: Unit; file: LibraryFile; picks: ReadonlyArray<NewSubtitle> };
+
 export type SeriesPageModel = {
 	detail: SeriesDetail;
 	/** Its place in the library, or `null`, also while a remove waits for its undo. */
@@ -90,6 +94,11 @@ export type SeriesPageModel = {
 	/** *Comes after…* is open for this special, or for the whole series in another one. */
 	placing: Unit | "series" | null;
 	place: (what: Unit | "series" | null) => void;
+	/** *Add a subtitle…* has files, and asks for their languages. */
+	subtitling: Subtitling | null;
+	/** Asks for the files first. */
+	addSubtitles: (unit: Unit, file: LibraryFile) => void;
+	closeSubtitles: () => void;
 };
 
 const LEAST_ASKING_MS = 900;
@@ -131,6 +140,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 	const [finding, setFinding] = useState<number | null>(null);
 	const [asking, setAsking] = useState<boolean>(false);
 	const [placing, place] = useState<Unit | "series" | null>(null);
+	const [subtitling, setSubtitling] = useState<Subtitling | null>(null);
 
 	// Hooks
 	const { t } = useIntl();
@@ -352,6 +362,16 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		});
 	}
 
+	async function addSubtitles(unit: Unit, file: LibraryFile): Promise<void> {
+		if (!isTauriRuntime()) return;
+		try {
+			const picks = await pickSubtitles(t("series.subtitle.pick"), t("series.subtitle.kind"));
+			if (picks.length > 0) setSubtitling({ unit, file, picks });
+		} catch (cause) {
+			showToast({ key: "subtitle-pick", tone: "error", text: ipcMessage(cause, t("undo.failed")) });
+		}
+	}
+
 	return {
 		detail,
 		item,
@@ -391,5 +411,8 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		saveProgress,
 		placing,
 		place,
+		subtitling,
+		addSubtitles: (unit, file) => void addSubtitles(unit, file),
+		closeSubtitles: () => setSubtitling(null),
 	};
 }

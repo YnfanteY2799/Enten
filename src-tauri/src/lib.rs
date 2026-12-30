@@ -215,6 +215,7 @@ pub fn run() {
             commands::placement_set,
             commands::health_fine,
             commands::files_bin,
+            commands::subtitle_add,
             commands::lost_list,
             commands::lost_restore,
             commands::lost_forget,

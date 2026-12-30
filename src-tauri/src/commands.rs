@@ -2715,6 +2715,20 @@ pub async fn files_bin(
     library.bin_files(&app, &db, &file_ids).await
 }
 
+/// `files`: with the language of each, as `es`.
+#[tauri::command]
+pub async fn subtitle_add(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    file_id: i64,
+    files: Vec<library::NewSubtitle>,
+) -> Result<library::AddedSubtitles, IpcError> {
+    lock.require_unlocked()?;
+    library.add_subtitles(&app, &db, file_id, files).await
+}
+
 #[tauri::command]
 pub async fn duplicates_keep(
     app: AppHandle,
