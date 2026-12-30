@@ -200,9 +200,10 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 	const done = waits ?? units.filter((unit) => unit.state === "watched").length;
 	const total = (counted === "volume" ? series.volumes : (series.episodes ?? series.chapters)) ?? (mode === "anime" && units.length > 0 ? units.length : null);
 	const item = hidden.has(`series-${seriesId}`) || inLibrary === null ? null : withDone(inLibrary, waits);
-	const special = item && waits === undefined && item.next?.kind === "special" && !item.next.of ? item.next.unitId : null;
+	// What Play opens on a card too: the one that was begun goes before an earlier one that was left out.
+	const opens = item && waits === undefined && item.next && !item.next.of ? item.next.unitId : null;
 	const next =
-		specials.find((unit) => unit.id === special && unit.state !== "watched") ??
+		[...specials, ...units].find((unit) => unit.id === opens && unit.state !== "watched") ??
 		units.find((unit) => unit.state !== "watched" && unit.state !== "upcoming" && !unit.skipped) ??
 		null;
 	const hasVideos = mode === "anime" && [...units, ...specials].some(({ file }) => file && !file.missing);
