@@ -4028,6 +4028,7 @@
 	"watch.delay.only": "Solo para este episodio",
 	"watch.delay.only.hint": "Z los adelanta y X los atrasa. Solo este episodio lo conserva.",
 	"watch.sound.untouched": "Tu receptor decodifica el sonido, así que el volumen se cambia con su mando.",
+	"watch.volume.now": "Volumen {percent} %",
 	"watch.device": "Se oye en",
 	"watch.device.usual": "El que usa Windows",
 	"watch.anime4k.off": "No",

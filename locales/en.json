@@ -4028,6 +4028,7 @@
 	"watch.delay.only": "Only for this episode",
 	"watch.delay.only.hint": "Z brings them earlier, X later. Only this episode keeps it.",
 	"watch.sound.untouched": "Your receiver decodes the sound, so its own remote changes the volume.",
+	"watch.volume.now": "Volume {percent}%",
 	"watch.device": "Plays on",
 	"watch.device.usual": "The one Windows uses",
 	"watch.anime4k.off": "Off",

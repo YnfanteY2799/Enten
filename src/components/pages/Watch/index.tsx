@@ -28,6 +28,7 @@ import useWatchKeys from "./utils/useWatchKeys.ts";
 import { DIALOGUE, chapterBeside, delayText, speedAfter } from "./utils/words.ts";
 import useNext from "./utils/useNext.ts";
 import useSkip from "./utils/useSkip.ts";
+import useWheel from "./utils/useWheel.ts";
 
 import Anime4kPanel from "./parts/panels/Anime4kPanel.tsx";
 import ElsewherePanel from "./parts/panels/ElsewherePanel.tsx";
@@ -156,15 +157,17 @@ export default function WatchPage(): ReactNode {
 		saveRef.current = window.setTimeout(() => saveSlice("player", { volume: Math.round(volume) }), 600);
 	}
 
-	/** Past 100 % only on purpose: a held key stops there. */
-	function louder(by: number, held: boolean): void {
-		if (!state) return;
+	/** Past 100 % only on purpose: a held key stops there. Says how loud it is then. */
+	function louder(by: number, held: boolean): number {
+		if (!state) return 0;
 		// Keys come faster than the video tells how loud it is.
 		const { percent, at } = asLoud.current;
 		const now = Date.now() - at < 600 ? percent : state.volume;
 		const next = now + by;
 		const stops = now < 100 || held;
-		setVolume(next > 100 && now <= 100 && stops ? 100 : next);
+		const volume = Math.min(state.loudest, Math.max(0, next > 100 && now <= 100 && stops ? 100 : next));
+		setVolume(volume);
+		return volume;
 	}
 
 	function setDialogue(level: Dialogue): void {
@@ -338,6 +341,12 @@ export default function WatchPage(): ReactNode {
 	// Dependant Hooks
 	const autoPlay = useAutoPlay(watch, next, gapBefore(units, state?.fileId ?? null, next), openUnit);
 	const { mark, skip, refuse } = useSkip(watch, autoPlay.takesEnding);
+	const turnWheel = useWheel((up, turning) => {
+		if (!state || state.sound.untouched) return;
+		say(t("watch.volume.now", { percent: Math.round(louder(up ? 5 : -5, turning)) }));
+		autoPlay.present();
+		wake();
+	});
 
 	// Functions
 	/** With the card up it is over: the episode counts as watched. */
@@ -422,6 +431,7 @@ export default function WatchPage(): ReactNode {
 		<div
 			data-watch
 			data-mode="anime"
+			onWheel={turnWheel}
 			onPointerMove={wake}
 			onPointerDown={(): void => {
 				autoPlay.present();
@@ -582,7 +592,9 @@ export default function WatchPage(): ReactNode {
 						)}
 						{panel === "subs" && <TracksPanel state={state} act={act} />}
 						{panel === "sound" && <SoundPanel state={state} act={act} onVolume={setVolume} onDialogue={setDialogue} />}
-						{panel === "playback" && <PlaybackPanel act={act} state={state} onSeek={seek} onLoop={loopNext} position={position} />}
+						{panel === "playback" && (
+							<PlaybackPanel act={act} state={state} onSeek={seek} onLoop={loopNext} position={position} />
+						)}
 						{panel === "capture" && <CapturePanel captures={captures} series={state.seriesId === null ? null : title} />}
 						{panel === "anime4k" && <Anime4kPanel preset={state.anime4k} onPick={setAnime4k} />}
 						{panel === "elsewhere" && <ElsewherePanel onOpen={(kind): void => void openIn(kind)} />}
