@@ -1,6 +1,7 @@
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import ChapterList from "./ChapterList.tsx";
 import LoopRow from "./LoopRow.tsx";
+import SleepRow from "./SleepRow.tsx";
 import { PanelTitle } from "../WatchPanel.tsx";
 import { SPEEDS } from "../../utils/words.ts";
 import { PILL, RING } from "../RoundButton.tsx";
@@ -61,6 +62,7 @@ export default function PlaybackPanel({ state, act, position, onSeek, onLoop }: 
 					{t("watch.frame.on")}
 				</button>
 			</div>
+			<SleepRow episodes={seriesId !== null} />
 			{chapters.length > 1 && <ChapterList chapters={chapters} position={position} onSeek={onSeek} />}
 		</>
 	);
