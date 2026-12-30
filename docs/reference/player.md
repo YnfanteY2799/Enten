@@ -117,7 +117,7 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - **Repeat a part (A-B):** `L` marks where it begins, where it ends, and stops it. When the end is marked it goes back at once. It is not remembered.
 - **One picture at a time:** `,` back and `.` on. The video stands still after that.
 - **Chapters** of the file are on the seek bar and in *Playback*. Page Up goes to the next one, Page Down back.
-- **Delays:** sound in the panel *Sound* (50 ms a press), subtitles under *Subtitles & audio* (`player.subtitles.stepMs`, 100 ms) or with `Z` earlier and `X` later. Kept like the speed.
+- **Delays:** sound in the panel *Sound* (50 ms a press), subtitles under *Subtitles & audio* (`player.subtitles.stepMs`, 100 ms) or with `Z` earlier and `X` later. Kept like the speed. *Only for this episode* under the subtitles keeps theirs for this file alone; the series gets back what it had when the file was opened. Switched off again, the series takes what this episode has.
 - **Picture in picture:** `P` makes Enten's window small (its longer side 480 px), without a frame and over all others, at the bottom right of its screen. The picture moves it and its edges change its size. It goes on with the next episode. The window is put back with `P`, when the video is closed, when Enten locks and when something goes wrong.
 - **Not built:** Discord Rich Presence.
 
@@ -133,7 +133,7 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - **Size** 50 to 250 %, **height** (100 % is at the bottom), a **font** that every Windows has, an **outline**, and a **dark box** behind the lines. In the panel *Subtitles & audio*, where the video shows it at once, and in Settings → Playback with a line to see it on. It counts for everything that is watched.
 - **Styled subtitles** (`ass`, most anime) are drawn whole, with the fonts in the file. Of the above only size and height change them. *Also for styled subtitles* (`forceStyle`) puts font, outline and box over their dialogue too; signs that are placed on the picture stay.
 - **Two kinds in one language:** all the dialogue comes first, or only signs and songs (`preferFull`), for who understands what is said. It only decides the first episode; after that the series goes by what was picked.
-- **Timing** is under *Extras*. It is kept for the series, not for one episode.
+- **Timing** is under *Extras*. It is kept for the series, or for one episode.
 - Subtitle files beside the video with its name play too.
 
 ### The next episode (F43)
@@ -203,6 +203,7 @@ type PlayerAction =
   | { do: "mute"; on: boolean }
   | { do: "speed"; rate: number; once?: boolean }                     // 0.25–4. once: the series does not keep it
   | { do: "delay"; of: "audio" | "subs"; ms: number }                 // more: later than the picture; at most a minute
+  | { do: "onlyhere"; on: boolean }                                   // the delay of the subtitles is for this file
   | { do: "frame"; forward: boolean }
   | { do: "loop"; fromS: number | null; toS: number | null }          // both null: off. invalid_args under 0.2 s
   | { do: "audio" | "subs"; track: number | null }
@@ -228,7 +229,7 @@ type WatchState = {
   paused: boolean; ended: boolean; positionS: number; durationS: number | null;   // ended: its last picture stands still
   volume: number; loudest: number; muted: boolean; speed: number;
   tracks: { id: number; kind: "audio" | "subs"; lang: string | null; title: string | null; selected: boolean }[];
-  delays: { audio: number; subs: number };
+  delays: { audio: number; subs: number; onlyHere: boolean };       // onlyHere: that of the subtitles is for this file
   loop: { fromS: number | null; toS: number | null };
   marks: SkipMark[];
   chapters: { title: string; startS: number }[];   // title is empty when it has none
