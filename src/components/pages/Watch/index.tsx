@@ -251,6 +251,13 @@ export default function WatchPage(): ReactNode {
 		setAnime4k(state.anime4k === "off" ? (upscale.preset === "off" ? "fast" : upscale.preset) : "off", false);
 	}
 
+	function toggleFill(): void {
+		if (!state) return;
+		const { cleaned: _, ...picture } = state.picture;
+		act({ do: "picture", picture: { ...picture, fill: !picture.fill } });
+		say(t(picture.fill ? "watch.picture.whole.now" : "watch.picture.fill.now"));
+	}
+
 	async function setFull(on: boolean): Promise<void> {
 		if (!isTauriRuntime()) return;
 		try {
@@ -392,6 +399,7 @@ export default function WatchPage(): ReactNode {
 		next: goOn,
 		pip: () => void setSmall(!pip),
 		anime4k: toggleAnime4k,
+		fill: toggleFill,
 		faster: changeSpeed,
 		chapter: goToChapter,
 		frame: (forward) => act({ do: "frame", forward }),

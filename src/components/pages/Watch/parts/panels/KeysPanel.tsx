@@ -34,6 +34,7 @@ const GROUPS: ReadonlyArray<[string, ReadonlyArray<[string, ReadonlyArray<string
 		[
 			["watch.keys.fullscreen", ["F"]],
 			["watch.keys.pip", ["P"]],
+			["watch.keys.fill", ["W"]],
 			["watch.keys.anime4k", ["Ctrl+4"]],
 			["watch.keys.escape", ["Esc"]],
 		],

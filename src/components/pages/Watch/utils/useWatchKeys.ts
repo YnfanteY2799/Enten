@@ -16,6 +16,8 @@ export type WatchKeys = {
 	next: () => void;
 	pip: () => void;
 	anime4k: () => void;
+	/** The whole picture, or no black bars. */
+	fill: () => void;
 	faster: (yes: boolean) => void;
 	chapter: (forward: boolean) => void;
 	frame: (forward: boolean) => void;
@@ -44,13 +46,13 @@ function isTaken(event: KeyboardEvent): boolean {
 }
 
 /**
- * The keys of the Watch page: Space (held: faster), ← → 10 s, ↑ ↓ volume, + − speed, Page Up and Down chapters, F, M, D clearer voices, C, N, P picture in picture, L repeat, comma and dot one picture, Z and X the subtitles, S a still, I and O a part for a clip, Ctrl+4, ? the list of them (`KeysPanel`) and Esc.
+ * The keys of the Watch page: Space (held: faster), ← → 10 s, ↑ ↓ volume, + − speed, Page Up and Down chapters, F, M, D clearer voices, C, N, P picture in picture, W fills the window, L repeat, comma and dot one picture, Z and X the subtitles, S a still, I and O a part for a clip, Ctrl+4, ? the list of them (`KeysPanel`) and Esc.
  *
  * They rest while a dialog is open or Enten is locked. A slider that has the focus keeps its arrows.
  *
  * @example
  * ```ts
- * useWatchKeys({ press, release, jump, louder, mute, voices, subtitles, fullscreen, next, pip, anime4k, faster, chapter, frame, later, loop, still, mark, help, escape, wake });
+ * useWatchKeys({ press, release, jump, louder, mute, voices, subtitles, fullscreen, next, pip, anime4k, fill, faster, chapter, frame, later, loop, still, mark, help, escape, wake });
  * ```
  */
 export default function useWatchKeys(keys: WatchKeys): void {
@@ -131,6 +133,8 @@ export default function useWatchKeys(keys: WatchKeys): void {
 				return keys.next;
 			case "p":
 				return keys.pip;
+			case "w":
+				return keys.fill;
 			case "d":
 				return keys.voices;
 			case "l":
