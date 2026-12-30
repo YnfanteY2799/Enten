@@ -1018,6 +1018,7 @@
 	"downloads.menu.startNow": "Start now",
 	"downloads.menu.back": "Move to the end",
 	"downloads.menu.folder": "Open folder",
+	"downloads.menu.watch": "Watch",
 	"downloads.folder.missing": "Enten can’t find these files any more. They were moved or deleted outside Enten.",
 	"downloads.menu.copyMagnet": "Copy magnet link",
 	"downloads.menu.copyName": "Copy file name",

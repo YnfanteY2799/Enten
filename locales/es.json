@@ -1018,6 +1018,7 @@
 	"downloads.menu.startNow": "Empezar ya",
 	"downloads.menu.back": "Pasar al final",
 	"downloads.menu.folder": "Abrir carpeta",
+	"downloads.menu.watch": "Ver",
 	"downloads.folder.missing": "Enten ya no encuentra estos archivos. Se movieron o borraron fuera de Enten.",
 	"downloads.menu.copyMagnet": "Copiar enlace magnet",
 	"downloads.menu.copyName": "Copiar nombre",

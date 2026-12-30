@@ -1,6 +1,18 @@
-import { ArrowLineDownIcon, ArrowLineUpIcon, CopyIcon, FolderOpenIcon, InfoIcon, LightningIcon, MagnetIcon, PauseIcon, TrashIcon } from "@phosphor-icons/react";
+import {
+	ArrowLineDownIcon,
+	ArrowLineUpIcon,
+	CopyIcon,
+	FolderOpenIcon,
+	InfoIcon,
+	LightningIcon,
+	MagnetIcon,
+	PauseIcon,
+	PlayIcon,
+	TrashIcon,
+} from "@phosphor-icons/react";
 import { TRANSFER_PRIORITIES, canResume, isHeld } from "../utils/index.ts";
 import { MenuItem, MenuRule, MoreButton, RightClickMenu } from "./RowMenuKit.tsx";
+import useCanWatch from "../utils/useCanWatch.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { Menu } from "@base-ui/react/menu";
 
@@ -22,6 +34,7 @@ type RowMenuProps = {
 function MenuItems({ torrent, state, ahead, commands }: Omit<RowMenuProps, "name" | "busy">): ReactNode {
 	// Hooks
 	const t = useT();
+	const canWatch = useCanWatch();
 
 	// Constants
 	const { id, options } = torrent;
@@ -29,6 +42,11 @@ function MenuItems({ torrent, state, ahead, commands }: Omit<RowMenuProps, "name
 
 	return (
 		<>
+			{canWatch(torrent, state) && (
+				<MenuItem icon={PlayIcon} onClick={(): void => commands.watch(id)}>
+					{t("downloads.menu.watch")}
+				</MenuItem>
+			)}
 			<MenuItem icon={InfoIcon} onClick={(): void => commands.open(id)}>
 				{t("downloads.menu.details")}
 			</MenuItem>
