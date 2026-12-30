@@ -1,6 +1,7 @@
 import { MENU_POPUP, MenuItem } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
 import { ArrowsSplitIcon, CaretDownIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
 import { Menu } from "@base-ui/react/menu";
 
 import type { LibraryEdits } from "../../utils/useLibraryEdits.ts";
@@ -22,7 +23,7 @@ export default function KeepApart({ parts, edits, className }: KeepApartProps): 
 			</Menu.Trigger>
 			<Menu.Portal>
 				<Menu.Positioner align="end" sideOffset={6} className="z-50 outline-none">
-					<Menu.Popup className={`${MENU_POPUP} max-h-80 max-w-96 overflow-y-auto`}>
+					<Menu.Popup className={cn(MENU_POPUP, "max-h-80 max-w-96")}>
 						{parts.map((part) => (
 							<MenuItem key={part.seriesId} icon={ArrowsSplitIcon} onClick={(): void => edits.setApart(part, true)}>
 								<span className="truncate">{part.title}</span>

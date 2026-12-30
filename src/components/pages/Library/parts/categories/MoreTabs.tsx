@@ -91,7 +91,7 @@ export default function MoreTabs({ rowRef, tabs, onTab }: MoreTabsProps): ReactN
 			</Menu.Trigger>
 			<Menu.Portal>
 				<Menu.Positioner align="end" sideOffset={6} className="z-50 outline-none">
-					<Menu.Popup className={cn(MENU_POPUP, "max-h-(--available-height) [scrollbar-width:thin] overflow-y-auto")}>
+					<Menu.Popup className={MENU_POPUP}>
 						{tabs
 							.filter(({ value }) => cut.has(value))
 							.map(({ value, label, count, kind }) => (

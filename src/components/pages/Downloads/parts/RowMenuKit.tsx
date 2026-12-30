@@ -7,9 +7,9 @@ import { Menu } from "@base-ui/react/menu";
 
 import type { ReactElement, ReactNode } from "react";
 
-/** The popup of a small menu on this page. */
+/** The popup of a small menu. It is never taller than the room it has: a long one scrolls, so nothing in it is out of the window. */
 export const MENU_POPUP =
-	"min-w-56 origin-(--transform-origin) rounded-2xl border border-border bg-popover p-1.5 text-popover-foreground shadow-xl outline-none transition-[opacity,scale] duration-150 data-ending-style:scale-97 data-ending-style:opacity-0 data-starting-style:scale-97 data-starting-style:opacity-0 motion-reduce:transition-none";
+	"max-h-(--available-height) min-w-56 origin-(--transform-origin) overflow-y-auto overscroll-contain rounded-2xl border border-border bg-popover p-1.5 text-popover-foreground shadow-xl outline-none [scrollbar-width:thin] transition-[opacity,scale] duration-150 data-ending-style:scale-97 data-ending-style:opacity-0 data-starting-style:scale-97 data-starting-style:opacity-0 motion-reduce:transition-none";
 
 /** One choice in such a menu. */
 export const MENU_ITEM =
