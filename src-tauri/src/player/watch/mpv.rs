@@ -4,7 +4,7 @@ use std::ffi::{CStr, CString, c_char, c_int, c_void};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
-use parking_lot::RwLock;
+use parking_lot::{Mutex, RwLock};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 
 use crate::error::IpcError;
@@ -23,9 +23,136 @@ struct Api {
     wait_event: unsafe extern "C" fn(Raw, f64) -> *const Event,
     free: unsafe extern "C" fn(*mut c_void),
     error_string: unsafe extern "C" fn(c_int) -> *const c_char,
+    serve: unsafe extern "C" fn(Raw, *const c_char, *mut c_void, OpenFn) -> c_int,
     destroy: unsafe extern "C" fn(Raw),
     /// Never unloaded: mpv has threads of its own.
     _file: libloading::Library,
+}
+
+/// What libmpv reads instead of a file (F120). Its functions are called on threads of mpv, and may wait.
+pub(super) trait Source: Send {
+    fn size(&self) -> u64;
+    fn go_to(&mut self, at: u64);
+    /// 0 at the end.
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize>;
+    /// Ends a `read` that waits on another thread, for good.
+    fn cut(&self) -> Box<dyn Fn() + Send + Sync>;
+}
+
+type Supply = Box<dyn Fn() -> std::io::Result<Box<dyn Source>> + Send + Sync>;
+
+/// One opened [`Source`]. mpv reads on one thread and may cut on another.
+struct Opened {
+    source: Mutex<Box<dyn Source>>,
+    cut: Box<dyn Fn() + Send + Sync>,
+}
+
+type OpenFn = unsafe extern "C" fn(*mut c_void, *mut c_char, *mut StreamInfo) -> c_int;
+
+/// `mpv_stream_cb_info`.
+#[repr(C)]
+struct StreamInfo {
+    cookie: *mut c_void,
+    read: unsafe extern "C" fn(*mut c_void, *mut c_char, u64) -> i64,
+    seek: unsafe extern "C" fn(*mut c_void, i64) -> i64,
+    size: unsafe extern "C" fn(*mut c_void) -> i64,
+    close: unsafe extern "C" fn(*mut c_void),
+    cancel: unsafe extern "C" fn(*mut c_void),
+}
+
+/// The address mpv opens a [`Source`] by. It leads nowhere else.
+pub(super) const SOURCE: &str = "enten://";
+/// `MPV_ERROR_LOADING_FAILED` and `MPV_ERROR_GENERIC`.
+const LOADING_FAILED: c_int = -13;
+const GENERIC: i64 = -20;
+
+/// Nothing that goes wrong in Enten may unwind into mpv.
+fn guarded<T>(otherwise: T, work: impl FnOnce() -> T) -> T {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or(otherwise)
+}
+
+// SAFETY, for all six: mpv gives back the pointers it was given. `user` is the box in `Mpv::served`, which lives longer than
+// mpv, and `cookie` is an `Opened` from `open_source` until `close_source`, after which mpv does not use it.
+unsafe extern "C" fn open_source(
+    user: *mut c_void,
+    _address: *mut c_char,
+    info: *mut StreamInfo,
+) -> c_int {
+    guarded(LOADING_FAILED, || {
+        let supply = unsafe { &*user.cast::<Supply>() };
+        match supply() {
+            Ok(source) => {
+                let cut = source.cut();
+                let opened = Box::new(Opened {
+                    source: Mutex::new(source),
+                    cut,
+                });
+                let given = StreamInfo {
+                    cookie: Box::into_raw(opened).cast(),
+                    read: read_source,
+                    seek: seek_source,
+                    size: size_source,
+                    close: close_source,
+                    cancel: cut_source,
+                };
+                unsafe { info.write(given) };
+                0
+            }
+            Err(e) => {
+                tracing::warn!(error = %e, "opening a download to watch failed");
+                LOADING_FAILED
+            }
+        }
+    })
+}
+
+unsafe extern "C" fn read_source(cookie: *mut c_void, buf: *mut c_char, bytes: u64) -> i64 {
+    guarded(-1, || {
+        let opened = unsafe { &*cookie.cast::<Opened>() };
+        let Ok(bytes) = usize::try_from(bytes) else {
+            return -1;
+        };
+        // mpv does not say what is in it, so it is written before it is lent out.
+        let buf = unsafe {
+            buf.write_bytes(0, bytes);
+            std::slice::from_raw_parts_mut(buf.cast::<u8>(), bytes)
+        };
+        match opened.source.lock().read(buf) {
+            Ok(read) => i64::try_from(read).unwrap_or(-1),
+            Err(_) => -1,
+        }
+    })
+}
+
+unsafe extern "C" fn seek_source(cookie: *mut c_void, at: i64) -> i64 {
+    guarded(GENERIC, || {
+        let opened = unsafe { &*cookie.cast::<Opened>() };
+        let Ok(place) = u64::try_from(at) else {
+            return GENERIC;
+        };
+        opened.source.lock().go_to(place);
+        at
+    })
+}
+
+unsafe extern "C" fn size_source(cookie: *mut c_void) -> i64 {
+    guarded(GENERIC, || {
+        let opened = unsafe { &*cookie.cast::<Opened>() };
+        i64::try_from(opened.source.lock().size()).unwrap_or(GENERIC)
+    })
+}
+
+unsafe extern "C" fn cut_source(cookie: *mut c_void) {
+    guarded((), || {
+        let opened = unsafe { &*cookie.cast::<Opened>() };
+        (opened.cut)();
+    });
+}
+
+unsafe extern "C" fn close_source(cookie: *mut c_void) {
+    guarded((), || {
+        drop(unsafe { Box::from_raw(cookie.cast::<Opened>()) });
+    });
 }
 
 /// `mpv_event`.
@@ -84,6 +211,7 @@ fn api(file: &Path) -> Result<&'static Api, IpcError> {
             wait_event: function!(b"mpv_wait_event"),
             free: function!(b"mpv_free"),
             error_string: function!(b"mpv_error_string"),
+            serve: function!(b"mpv_stream_cb_add_ro"),
             destroy: function!(b"mpv_terminate_destroy"),
             _file: lib,
         }
@@ -110,10 +238,12 @@ pub(super) struct Mpv {
     api: &'static Api,
     /// `None` once it is closed. The thread that reads the events is the one that closes it.
     handle: RwLock<Option<Handle>>,
+    /// What [`SOURCE`] leads to. mpv has its address, so it stays until mpv is gone.
+    served: Mutex<Option<Box<Supply>>>,
 }
 
 /// What the page is told about when it changes.
-const WATCHED: [&str; 19] = [
+const WATCHED: [&str; 20] = [
     "pause",
     "volume",
     "mute",
@@ -133,6 +263,7 @@ const WATCHED: [&str; 19] = [
     "audio-out-params",
     "audio-params",
     "hwdec-current",
+    "paused-for-cache",
 ];
 
 fn text(value: &str) -> Result<CString, IpcError> {
@@ -160,6 +291,7 @@ impl Mpv {
         let mpv = Arc::new(Self {
             api,
             handle: RwLock::new(Some(handle)),
+            served: Mutex::new(None),
         });
         let (tell, signals) = unbounded_channel();
         let own = Arc::clone(&mpv);
@@ -299,6 +431,25 @@ impl Mpv {
             }
             Some(_) => Ok(()),
         }
+    }
+
+    /// From here on [`SOURCE`] opens what `supply` gives. Once.
+    pub fn serve(
+        &self,
+        supply: impl Fn() -> std::io::Result<Box<dyn Source>> + Send + Sync + 'static,
+    ) -> Result<(), IpcError> {
+        let mut served = self.served.lock();
+        if served.is_some() {
+            return Err(IpcError::new("internal", "something is served already"));
+        }
+        let own: Box<Supply> = Box::new(Box::new(supply));
+        let user = std::ptr::from_ref::<Supply>(&own).cast_mut().cast();
+        let name = text(SOURCE.trim_end_matches("://"))?;
+        // SAFETY: the box does not move and stays in `served`, which outlives the handle. The rest is `mpv/stream_cb.h`.
+        let result =
+            self.with(|raw| unsafe { (self.api.serve)(raw, name.as_ptr(), user, open_source) });
+        *served = Some(own);
+        self.answer(result)
     }
 
     /// Text, numbers, `yes` / `no`, and JSON for lists.
