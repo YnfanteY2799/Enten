@@ -1,5 +1,5 @@
 import { Close, Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
-import { appRestart, backupImport, backupsOptions } from "@/api/Backup/index.ts";
+import { appRestart, BACKUPS, backupImport } from "@/api/Backup/index.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ipcCode, ipcMessage } from "@/utils/functions/helpers.ts";
@@ -24,7 +24,7 @@ function Steps({ path, onClose }: { path: string; onClose: () => void }): ReactN
 	});
 	const restoring = useMutation({
 		mutationFn: () => backupImport(path, true),
-		onSuccess: () => client.invalidateQueries({ queryKey: backupsOptions().queryKey }),
+		onSuccess: () => client.invalidateQueries({ queryKey: BACKUPS }),
 	});
 	const restart = useMutation({ mutationFn: appRestart });
 

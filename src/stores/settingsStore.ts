@@ -65,6 +65,10 @@ export type StoragePrefs = {
 	favourites: boolean;
 	/** How often Enten makes a backup by itself. */
 	backupEvery: "off" | "day" | "week" | "month";
+	/** Where those go. `null`: Enten's own folder. */
+	backupFolder: string | null;
+	/** How many of them stay, 1–50. */
+	backupKeep: number;
 };
 
 export type PowerPrefs = { onBattery: PowerAction; onMetered: PowerAction; throttlePct: number; resumeOnPower: boolean };
@@ -372,7 +376,7 @@ const SLICE_DEFAULTS: SliceMap = {
 	"network.proxy": { kind: "none", host: "", port: 1080, username: null, peers: true, trackers: true, sources: true, remoteDns: true, failClosed: true },
 	power: { onBattery: "throttle", onMetered: "pause", throttlePct: 30, resumeOnPower: true },
 	directSources: { maxParallel: 2, perHost: 1 },
-	storage: { reserveGb: 15, preflight: true, alertBelowGb: 10, pauseWhenLow: true, favourites: true, backupEvery: "week" },
+	storage: { reserveGb: 15, preflight: true, alertBelowGb: 10, pauseWhenLow: true, favourites: true, backupEvery: "week", backupFolder: null, backupKeep: 5 },
 	desktop: {
 		tray: true,
 		whenDone: "none",

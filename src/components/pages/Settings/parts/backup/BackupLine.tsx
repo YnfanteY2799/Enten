@@ -9,15 +9,15 @@ import type { ReactNode } from "react";
 const LINK = cn(FOCUS_RING, "rounded text-[13px] font-medium underline-offset-4 hover:underline");
 
 /**
- * One backup Enten made: when and why, what is in it, and the way back to it.
+ * One backup Enten made: when and why, what is in it, and the way back to it. `elsewhere`: say on which computer, because there are more.
  *
  * @example
  * ```tsx
- * <BackupLine backup={backup} onRestore={pick} />
+ * <BackupLine backup={backup} elsewhere={false} onRestore={pick} />
  * ```
  */
-export default function BackupLine({ backup, onRestore }: { backup: Backup; onRestore: () => void }): ReactNode {
-	const { path, why, createdAt, bytes, counts } = backup;
+export default function BackupLine({ backup, elsewhere, onRestore }: { backup: Backup; elsewhere: boolean; onRestore: () => void }): ReactNode {
+	const { path, why, createdAt, bytes, counts, device } = backup;
 
 	// Hooks
 	const { t, intl } = useIntl();
@@ -30,7 +30,14 @@ export default function BackupLine({ backup, onRestore }: { backup: Backup; onRe
 			<div className="min-w-0 flex-1 basis-56">
 				<p className="text-[13.5px] font-medium tabular-nums">{when}</p>
 				<p className="text-[12.5px] text-muted-foreground tabular-nums">
-					{[t(`settings.backup.why.${why}`), t("settings.backup.series", { count: counts.series }), formatSizeBytes(bytes)].join(" · ")}
+					{[
+						t(`settings.backup.why.${why}`),
+						elsewhere && t("settings.backup.device", { device }),
+						t("settings.backup.series", { count: counts.series }),
+						formatSizeBytes(bytes),
+					]
+						.filter(Boolean)
+						.join(" · ")}
 				</p>
 			</div>
 			<button

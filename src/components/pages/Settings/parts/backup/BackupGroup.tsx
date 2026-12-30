@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useSettingsSlice, type StoragePrefs } from "@/stores/settingsStore.ts";
 import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
 import { cn, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import StepperRow from "@/components/ui/settings/StepperRow.tsx";
 import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
@@ -13,6 +14,7 @@ import Fold from "@/components/pages/Search/parts/Fold.tsx";
 import { useId, useState, type ReactNode } from "react";
 import RestoreDialog from "./RestoreDialog.tsx";
 import BackupLine from "./BackupLine.tsx";
+import FolderRow from "./FolderRow.tsx";
 
 const EVERY: ReadonlyArray<StoragePrefs["backupEvery"]> = ["day", "week", "month", "off"];
 const PILL = cn(
@@ -38,10 +40,10 @@ export default function BackupGroup(): ReactNode {
 	const id = useId();
 	const { t, intl } = useIntl();
 	const { value: storage, ready, patch } = useSettingsSlice("storage");
-	const { data: backups = [] } = useQuery({ ...backupsOptions(), enabled: isTauriRuntime() });
+	const { data: backups = [] } = useQuery({ ...backupsOptions(storage.backupFolder), enabled: isTauriRuntime() });
 	const saving = useMutation({
 		mutationFn: async () => {
-			const day = new Date().toISOString().slice(0, 10);
+			const day = new Date().toLocaleDateString("sv");
 			const path = await save({
 				title: t("settings.backup.where"),
 				defaultPath: `Enten-${day}.enten-backup`,
@@ -53,6 +55,7 @@ export default function BackupGroup(): ReactNode {
 
 	// Constants
 	const last = backups[0];
+	const devices = new Set(backups.map(({ device }) => device));
 
 	// Functions
 	async function pick(): Promise<void> {
@@ -71,6 +74,21 @@ export default function BackupGroup(): ReactNode {
 				onChange={(backupEvery): void => patch({ backupEvery })}
 				options={EVERY.map((value) => ({ value, label: t(`settings.backup.every.${value}`) }))}
 			/>
+			{storage.backupEvery !== "off" && (
+				<>
+					<FolderRow />
+					<StepperRow
+						min={1}
+						max={50}
+						step={1}
+						disabled={!ready}
+						value={storage.backupKeep}
+						title={t("settings.backup.keep")}
+						hint={t("settings.backup.keepHint")}
+						onChange={(backupKeep): void => patch({ backupKeep })}
+					/>
+				</>
+			)}
 			<div data-backups className="border-b border-border/50 last:border-b-0 [&>div:first-child]:border-b-0">
 				<SettingRow
 					title={t("settings.backup.kept")}
@@ -92,7 +110,7 @@ export default function BackupGroup(): ReactNode {
 				<Fold open={listed && last !== undefined}>
 					<ul id={id} className="m-0 flex list-none flex-col gap-1 p-0 pb-3.5">
 						{backups.map((backup) => (
-							<BackupLine key={backup.path} backup={backup} onRestore={(): void => setPicked(backup.path)} />
+							<BackupLine key={backup.path} backup={backup} elsewhere={devices.size > 1} onRestore={(): void => setPicked(backup.path)} />
 						))}
 					</ul>
 				</Fold>

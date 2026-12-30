@@ -81,6 +81,8 @@ pub fn run() {
             commands::backup_export,
             commands::backup_import,
             commands::backup_list,
+            commands::backup_trouble,
+            commands::backup_now,
             commands::app_restart,
             commands::drop_file,
             commands::parse_title,
@@ -377,6 +379,7 @@ pub fn run() {
                 drop_paths::listen(&window);
             }
             app.manage(player::Players::default());
+            app.manage(backup::auto::Troubles::default());
             let watching = player::watch::Watching::default();
             app.manage(watching.clone());
             watching.install(app.handle());

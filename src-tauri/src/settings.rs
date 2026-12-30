@@ -590,6 +590,12 @@ pub struct Storage {
     /// How often Enten makes a backup by itself.
     #[serde(default)]
     pub backup_every: BackupEvery,
+    /// Where those go. `None`: the folder of Enten's own data.
+    #[serde(default)]
+    pub backup_folder: Option<String>,
+    /// So many of them stay, 1–50.
+    #[serde(default = "default_backup_keep")]
+    pub backup_keep: u32,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -613,6 +619,10 @@ impl BackupEvery {
     }
 }
 
+fn default_backup_keep() -> u32 {
+    5
+}
+
 fn default_alert_below_gb() -> u32 {
     10
 }
@@ -630,11 +640,18 @@ impl Default for Storage {
             preflight: true,
             favourites: true,
             backup_every: BackupEvery::Week,
+            backup_folder: None,
+            backup_keep: default_backup_keep(),
         }
     }
 }
 
 impl Storage {
+    /// How many of the automatic backups stay.
+    pub fn keeps(&self) -> usize {
+        self.backup_keep.clamp(1, 50) as usize
+    }
+
     /// Clamps `reserveGb` to 5..=500 in steps of 5 (D-57).
     pub fn clamp_reserve(gb: u32) -> u32 {
         let stepped = (gb / 5).saturating_mul(5).max(5);

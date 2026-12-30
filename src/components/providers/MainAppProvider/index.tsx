@@ -7,6 +7,7 @@ import { isTypingTarget } from "@/utils/functions/helpers.ts";
 import { readMode, writeMode, fetchSettings } from "@/utils/uiPrefs.ts";
 import { useSidebarStore } from "@/stores/sidebarStore.ts";
 import ClipboardMagnetOffer from "@/components/session/parts/ClipboardMagnetOffer.tsx";
+import BackupTroubleToast from "@/components/session/parts/BackupTroubleToast.tsx";
 import WhenDoneBanner from "@/components/session/parts/WhenDoneBanner.tsx";
 import DropAnywhere from "@/components/session/parts/DropAnywhere.tsx";
 import SourcesStoppedToast from "@/components/session/parts/SourcesStoppedToast.tsx";
@@ -46,6 +47,7 @@ const OVERLAYS: ReactNode = (
 		<SourcesUpdatedToast />
 		<SourcesStoppedToast />
 		<SourcesBackToast />
+		<BackupTroubleToast />
 		<PlayerSession />
 		<LibraryJobNotice />
 		<VolumeNotice />

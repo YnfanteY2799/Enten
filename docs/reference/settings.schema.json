@@ -1923,7 +1923,22 @@
       "month"
      ],
      "default": "week",
-     "description": "How often Enten makes a backup by itself (SPEC §17.5). The last 5 stay. Those before an update or a restore are always made."
+     "description": "How often Enten makes a backup by itself (SPEC §17.5). `backupKeep` of them stay. Those before an update or a restore are always made."
+    },
+    "backupFolder": {
+     "type": [
+      "string",
+      "null"
+     ],
+     "default": null,
+     "description": "Where the automatic backups go. null: the folder of Enten's own data. While the folder is away they are made there."
+    },
+    "backupKeep": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 50,
+     "default": 5,
+     "description": "How many of the automatic backups stay. In a picked folder only those of this computer count."
     }
    }
   },

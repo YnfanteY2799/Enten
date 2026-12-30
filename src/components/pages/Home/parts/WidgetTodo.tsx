@@ -1,4 +1,5 @@
 import {
+	ArchiveIcon,
 	ArrowRightIcon,
 	CheckCircleIcon,
 	FileDashedIcon,
@@ -16,6 +17,7 @@ import { diskStatus, TORRENT_LISTS_KEY, torrentListOptions } from "@/api/Torrent
 import { DIRECT_LISTS_KEY, directListOptions } from "@/api/Direct/index.ts";
 import { healthOptions, libraryUnsortedOptions, lostOptions } from "@/api/Library/index.ts";
 import { isHeld } from "@/components/pages/Downloads/utils/index.ts";
+import { backupTroubleOptions } from "@/api/Backup/index.ts";
 import { sourcesListOptions } from "@/api/Sources/index.ts";
 import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
@@ -35,7 +37,7 @@ const REFRESH_MS = 60_000;
 
 /**
  * What waits for you anywhere in Enten, each with the page that settles it: files held by the Safety Check, downloads that stopped, stalled
- * or have no room, lost and damaged files, files without a series, and sources that stopped answering. With nothing waiting it says so.
+ * or have no room, backups that did not go well, lost and damaged files, files without a series, and sources that stopped answering. With nothing waiting it says so.
  *
  * To add one: a line in `chores`, and `home.widget.todo.*` in both locales.
  *
@@ -58,6 +60,7 @@ export default function WidgetTodo({ block }: { block: HomeBlock }): ReactNode {
 	const lost = useQuery({ ...lostOptions(mode), enabled });
 	const health = useQuery({ ...healthOptions(mode), enabled });
 	const sources = useQuery({ ...sourcesListOptions(mode), enabled });
+	const backup = useQuery({ ...backupTroubleOptions(), refetchInterval: REFRESH_MS, enabled }).data;
 	const disk = useQuery({ queryKey: ["disk-status"], queryFn: diskStatus, refetchInterval: REFRESH_MS, enabled });
 	const stalled = useQuery({ queryKey: ["stalled-list"], queryFn: stalledList, refetchInterval: REFRESH_MS, enabled });
 	useTauriEvent("enten:torrent-event", () => {
@@ -98,6 +101,13 @@ export default function WidgetTodo({ block }: { block: HomeBlock }): ReactNode {
 			WarningIcon,
 			"/Downloads?tab=paused",
 			failed.map((row) => row.name),
+			"bad",
+		),
+		chore(
+			"backup",
+			ArchiveIcon,
+			"/Settings?g=general",
+			backup ? [backup.kind === "away" && backup.detail ? backup.detail : t("home.widget.todo.backup.failed")] : [],
 			"bad",
 		),
 		chore(

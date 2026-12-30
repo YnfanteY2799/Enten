@@ -5,7 +5,7 @@ use std::time::Duration;
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::backup::auto::Backup;
+use crate::backup::auto::{Backup, Trouble, Troubles};
 use crate::backup::{self, ExportResult, ImportResult};
 use crate::db::Db;
 use crate::engine::{
@@ -379,12 +379,35 @@ pub async fn backup_import(
 pub async fn backup_list(
     app: AppHandle,
     lock: State<'_, LockService>,
+    folder: Option<String>,
 ) -> Result<Vec<Backup>, IpcError> {
     lock.require_unlocked()?;
     let app_data = app_data(&app)?;
-    tokio::task::spawn_blocking(move || backup::auto::list(&app_data))
+    tokio::task::spawn_blocking(move || backup::auto::list(&app_data, folder.as_deref()))
         .await
         .map_err(|e| IpcError::new("backup", e.to_string()))
+}
+
+/// What was wrong with the automatic backups the last time Enten looked.
+#[tauri::command]
+pub fn backup_trouble(
+    troubles: State<'_, Troubles>,
+    lock: State<'_, LockService>,
+) -> Result<Option<Trouble>, IpcError> {
+    lock.require_unlocked()?;
+    Ok(troubles.now())
+}
+
+/// One more, in `folder` or in Enten's own.
+#[tauri::command]
+pub async fn backup_now(
+    app: AppHandle,
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    folder: Option<String>,
+) -> Result<ExportResult, IpcError> {
+    lock.require_unlocked()?;
+    backup::auto::now(&app, &db, &app_data(&app)?, folder.as_deref()).await
 }
 
 /// Closes Enten and opens it again: a restore takes its place at the start.

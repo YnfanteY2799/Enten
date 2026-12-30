@@ -55,7 +55,7 @@ How the whole page looks (asked by the user on 26 Dec 2026; `utils/design.ts`, `
 | `widget_numbers` | Series, finished, watched or read, on disk, and their size. | `HomeBlockPayload.numbers` |
 | `widget_search` | A search field and the saved searches of this mode. | `saved_searches_list` |
 | `widget_note` | A few words to yourself, written right on Home. Up to 1000 characters; there can be several. | `config.note` |
-| `widget_todo` | *Needs you*: files in quarantine, downloads that stopped, are stuck or have no room, files without a series, files that are lost or damaged, sources that do not answer. Each opens the page that settles it. | What those pages already ask for |
+| `widget_todo` | *Needs you*: files in quarantine, downloads that stopped, are stuck or have no room, backups that did not go well, files without a series, files that are lost or damaged, sources that do not answer. Each opens the page that settles it. | What those pages already ask for |
 | `widget_missing` | *Missing episodes* (chapters): what is out for the series in progress and is not here, by number, each with *Find*. What you saw, have or are downloading does not count, nor a hole before the last one you saw. | `home/missing.rs` |
 | `widget_add` | *Add a download*: paste a magnet or a link, or pick a .torrent. It goes through the Safety Check. | `torrent_add` and the direct downloads |
 | `widget_days` | *Daily calendar*: a tear-off page for each day, with what is out of your series (hour, number, and whether it is out, expected or on disk) and what landed on this computer. The week under it goes to any day. A week back, two ahead. AniList gives only the next date, so what follows it is the weekly rhythm and says *Expected*. | `home/days.rs` |
