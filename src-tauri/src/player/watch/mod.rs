@@ -537,7 +537,13 @@ impl Watching {
         app.listen("enten:lock-changed", move |event| {
             let locked = serde_json::from_str::<Value>(event.payload())
                 .is_ok_and(|payload| payload["locked"] == Value::Bool(true));
-            let Some(session) = own.current() else { return };
+            let Some(session) = own.current() else {
+                // A download that is waited for would open its picture above the lock.
+                if locked {
+                    own.ask();
+                }
+                return;
+            };
             let (own, app) = (own.clone(), handle.clone());
             tauri::async_runtime::spawn(async move {
                 // Hidden first: that does not wait for mpv.
@@ -817,7 +823,12 @@ impl Watching {
         session.upscale(asked);
         *self.0.now.lock() = Some(Arc::clone(&session));
         self.run(&session, signals, &settings, mark, start);
-        let _ = session.mpv.set("pause", "no");
+        // From here on the lock finds it. Before, it did not.
+        if library_events_allowed(app) {
+            let _ = session.mpv.set("pause", "no");
+        } else {
+            session.surface.show(app, false).await;
+        }
         Ok(session.state())
     }
 
