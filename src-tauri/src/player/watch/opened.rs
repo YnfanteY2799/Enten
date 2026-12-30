@@ -196,6 +196,30 @@ pub(super) async fn habit_of_series(db: &Db, series_id: i64, habit: Habit) -> Re
     Ok(())
 }
 
+/// How late the subtitles of this file are, when it goes its own way.
+pub(super) async fn delay_of_file(db: &Db, file_id: i64) -> Result<Option<i64>, IpcError> {
+    let query = "SELECT sub_delay_ms FROM file_delays WHERE file_id = ?1";
+    Ok(sqlx::query_scalar(query)
+        .bind(file_id)
+        .fetch_optional(&db.reader)
+        .await?)
+}
+
+/// `None`: it goes with its series again.
+pub(super) async fn delay_file(db: &Db, file_id: i64, ms: Option<i64>) -> Result<(), IpcError> {
+    let query = match ms {
+        Some(ms) => sqlx::query(
+            "INSERT INTO file_delays (file_id, sub_delay_ms) VALUES (?1, ?2) \
+             ON CONFLICT (file_id) DO UPDATE SET sub_delay_ms = excluded.sub_delay_ms",
+        )
+        .bind(file_id)
+        .bind(ms),
+        None => sqlx::query("DELETE FROM file_delays WHERE file_id = ?1").bind(file_id),
+    };
+    db.execute(Priority::User, query).await?;
+    Ok(())
+}
+
 pub(super) async fn picked_for_series(
     db: &Db,
     series_id: i64,
@@ -290,6 +314,23 @@ mod tests {
             let left = open(&db, &film).await.unwrap().picks;
             assert_eq!((left.sub_delay_ms, left.audio_delay_ms), (kept, None));
             assert_eq!(of_series(&db, 1).await.unwrap().sub_delay_ms, kept);
+        }
+    }
+
+    #[tokio::test]
+    async fn one_file_can_have_a_delay_of_its_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::open(&dir.path().join("enten.db")).await.unwrap();
+        db.execute(
+            Priority::User,
+            sqlx::query("INSERT INTO files (id, path, size_bytes, mtime, seen_at) VALUES (1, 'C:/a.mkv', 1, 1, 0)"),
+        )
+        .await
+        .unwrap();
+        // 0 is an answer too: the others are late, this one is not.
+        for ms in [Some(400), Some(0), None] {
+            delay_file(&db, 1, ms).await.unwrap();
+            assert_eq!(delay_of_file(&db, 1).await.unwrap(), ms);
         }
     }
 
