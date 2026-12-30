@@ -12,7 +12,7 @@ import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
 /**
- * Page title row: "Library 書庫", *Open a video* (anime, where Enten can play), *Add files* and *Scan now*.
+ * Page title row: "Library 書庫", *Open a video* (anime, where Enten can play), *Add files* and *Scan now*. In a narrow window they go under the title.
  *
  * @example
  * ```tsx
@@ -25,8 +25,8 @@ export default function LibraryHeader({ mode, scanning, onScan }: { mode: Mode; 
 	const video = useOpenVideo();
 
 	return (
-		<PageHeader title={t("nav.library")} mark="書庫" eyebrow={t("library.eyebrow", { mode })}>
-			<div className="flex shrink-0 flex-wrap justify-end gap-2">
+		<PageHeader title={t("nav.library")} mark="書庫" eyebrow={t("library.eyebrow", { mode })} className="flex-wrap gap-y-4">
+			<div className="flex flex-wrap gap-2">
 				{mode === "anime" && WINDOWS && (
 					<Button
 						size="lg"
