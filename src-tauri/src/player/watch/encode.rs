@@ -219,6 +219,34 @@ pub(super) async fn write(
     result
 }
 
+/// Writes the sound of a part as plain numbers: one channel, 16 bits. As fast as it can be read, and nothing is heard.
+pub(super) async fn sound(
+    library: &Path,
+    video: &Path,
+    from_s: f64,
+    to_s: f64,
+    rate: u32,
+    to: &Path,
+) -> Result<(), IpcError> {
+    let mut options = vec![
+        ("ao", "pcm".into()),
+        ("ao-pcm-file", to.to_string_lossy().into_owned()),
+        ("ao-pcm-waveheader", "no".into()),
+        ("idle", "once".into()),
+        ("vid", "no".into()),
+        ("sid", "no".into()),
+        // The song is the same in every language, but not always what is said over it.
+        ("alang", "ja,jpn".into()),
+        ("audio-format", "s16".into()),
+        ("audio-channels", "mono".into()),
+        ("audio-samplerate", rate.to_string()),
+        ("start", format!("{from_s:.3}")),
+        ("end", format!("{to_s:.3}")),
+    ];
+    options.extend(run_up(video));
+    run(library, video, options).await
+}
+
 /// In a recording mpv can come out at the next whole picture, after the one that was asked for, unless it begins to read
 /// earlier (`Aim`).
 fn run_up(video: &Path) -> Option<(&'static str, String)> {
