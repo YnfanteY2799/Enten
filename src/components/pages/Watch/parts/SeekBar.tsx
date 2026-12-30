@@ -20,6 +20,8 @@ type SeekBarProps = {
 	loop: WatchState["loop"];
 	/** The part that is marked for a clip. */
 	part: Part;
+	/** What is here of a download, both ends 0 to 1. Left out: all of it. */
+	arrived?: ReadonlyArray<[number, number]>;
 	onSeek: (toS: number) => void;
 };
 
@@ -33,7 +35,7 @@ type SeekBarProps = {
  * <SeekBar position={position} durationS={1440} fileId={12} marks={marks} chapters={chapters} loop={loop} part={part} onSeek={seek} />
  * ```
  */
-export default function SeekBar({ position, durationS, fileId, marks, chapters, loop, part: taken, onSeek }: SeekBarProps): ReactNode {
+export default function SeekBar({ position, durationS, fileId, marks, chapters, loop, part: taken, arrived, onSeek }: SeekBarProps): ReactNode {
 	// Refs
 	const inputRef = useRef<HTMLInputElement>(null);
 
@@ -57,7 +59,16 @@ export default function SeekBar({ position, durationS, fileId, marks, chapters, 
 	return (
 		<div data-seek className="group/seek relative mb-3 h-6">
 			<div className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 overflow-hidden rounded-full bg-white/30">
-				<m.div style={{ scaleX: part }} className="h-full origin-left bg-primary" />
+				{arrived?.map(([from, to]) => (
+					<span
+						aria-hidden
+						data-arrived
+						key={from}
+						style={{ left: `${String(from * 100)}%`, width: `${String((to - from) * 100)}%` }}
+						className="absolute inset-y-0 bg-white/45"
+					/>
+				))}
+				<m.div style={{ scaleX: part }} className="relative h-full origin-left bg-primary" />
 			</div>
 			{chapters.map(
 				({ startS }) =>

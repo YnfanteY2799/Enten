@@ -79,7 +79,7 @@ type WatchControlsProps = {
 export default function WatchControls(props: WatchControlsProps): ReactNode {
 	// Props
 	const { state, position, panel, part, onNext, fullscreen, onSeek, onJump, onToggle, onPanel, onFullscreen, onPip, onMini } = props;
-	const { paused, durationS, volume, muted, marks, chapters, loop, seriesId, fileId } = state;
+	const { paused, durationS, volume, muted, marks, chapters, loop, seriesId, fileId, arriving } = state;
 
 	// Hooks
 	const t = useT();
@@ -98,7 +98,17 @@ export default function WatchControls(props: WatchControlsProps): ReactNode {
 	return (
 		<div className="px-6 pt-10 pb-5">
 			{durationS !== null && durationS > 0 && (
-				<SeekBar position={position} durationS={durationS} fileId={fileId} marks={marks} chapters={chapters} loop={loop} part={part} onSeek={onSeek} />
+				<SeekBar
+					position={position}
+					durationS={durationS}
+					fileId={fileId}
+					marks={marks}
+					chapters={chapters}
+					loop={loop}
+					part={part}
+					arrived={arriving?.parts}
+					onSeek={onSeek}
+				/>
 			)}
 			<div className="flex items-center gap-1">
 				<button
