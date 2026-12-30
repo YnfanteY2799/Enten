@@ -74,6 +74,8 @@ pub(super) struct Part {
     pub hdr: bool,
     /// Of the picture, in pixels. 0 when it is not known.
     pub height: i64,
+    /// The file the subtitles are in, when that is not the video. `subs` is then their number with only that file beside it.
+    pub subs_from: Option<String>,
     /// How the subtitles look, and the delays.
     pub looks: Vec<(&'static str, String)>,
 }
@@ -125,7 +127,8 @@ fn options(form: Form, part: &Part, to: &Path) -> Vec<(&'static str, String)> {
         // It closes by itself.
         ("idle", "once".into()),
         ("hwdec", "auto-copy-safe".into()),
-        ("sub-auto", "exact".into()),
+        // Only the file in `subs_from`: with all of them the numbers could be others.
+        ("sub-auto", "no".into()),
         // A line that began before the part is still there.
         ("demuxer-mkv-subtitle-preroll", "yes".into()),
         ("start", format!("{:.3}", part.from_s)),
@@ -202,7 +205,7 @@ pub(super) async fn write(
     let unfinished = Path::new(&unfinished);
     let mut options = options(form, part, unfinished);
     options.extend(run_up(video));
-    let written = run(library, video, options).await;
+    let written = run(library, video, options, part.subs_from.as_deref()).await;
     let bytes = tokio::fs::metadata(unfinished)
         .await
         .map_or(0, |file| file.len());
@@ -244,7 +247,7 @@ pub(super) async fn sound(
         ("end", format!("{to_s:.3}")),
     ];
     options.extend(run_up(video));
-    run(library, video, options).await
+    run(library, video, options, None).await
 }
 
 /// In a recording mpv can come out at the next whole picture, after the one that was asked for, unless it begins to read
@@ -264,11 +267,15 @@ async fn run(
     library: &Path,
     video: &Path,
     options: Vec<(&'static str, String)>,
+    subs_from: Option<&str>,
 ) -> Result<(), IpcError> {
     let library = library.to_path_buf();
     let made = tokio::task::spawn_blocking(move || Mpv::new(&library, &options)).await;
     let (mpv, mut signals) = made.map_err(|e| failed(&e.to_string()))??;
-    let begun = mpv.command(&["loadfile", &video.to_string_lossy()]);
+    let beside = subs_from.map_or(Ok(()), |file| {
+        mpv.command(&["change-list", "sub-files", "append", file])
+    });
+    let begun = beside.and_then(|()| mpv.command(&["loadfile", &video.to_string_lossy()]));
     if begun.is_err() {
         mpv.close();
     }
@@ -305,6 +312,7 @@ mod tests {
             hdr: false,
             height: 1080,
             looks: vec![("sub-delay", "0.5".into())],
+            ..Part::default()
         }
     }
 

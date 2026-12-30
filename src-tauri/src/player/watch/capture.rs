@@ -10,7 +10,7 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 
 use super::encode::{self, ClipFormat, Form, LoopFormat, Part};
 use super::style::Style;
-use super::{Session, Watching, look, resources, settings_of};
+use super::{Session, Watching, look, resources, settings_of, tracks};
 use crate::error::IpcError;
 use crate::library::plain_name;
 use crate::player::captures::{self, Capture, CaptureKind, Taken};
@@ -202,11 +202,13 @@ impl Session {
                 looks.push((name, delay));
             }
         }
+        let (subs, subs_from) = tracks::in_a_copy(&self.tracks());
         Part {
             from_s,
             to_s,
             audio: number("current-tracks/audio/id"),
-            subs: number("current-tracks/sub/id").filter(|_| subtitles),
+            subs: subs.filter(|_| subtitles),
+            subs_from: subs_from.filter(|_| subtitles),
             hdr: state.video.as_ref().is_some_and(|video| video.hdr),
             height: state.video.as_ref().map_or(0, |video| video.height),
             looks,

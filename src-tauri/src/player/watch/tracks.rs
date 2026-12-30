@@ -19,10 +19,14 @@ pub struct Track {
     pub selected: bool,
     #[serde(skip)]
     pub forced: bool,
+    /// The file it is in, when that is not the video.
+    #[serde(skip)]
+    pub external: Option<String>,
 }
 
 /// As mpv lists it.
 #[derive(Deserialize)]
+#[serde(rename_all = "kebab-case")]
 struct Listed {
     id: i64,
     #[serde(rename = "type")]
@@ -33,6 +37,7 @@ struct Listed {
     selected: bool,
     #[serde(default)]
     forced: bool,
+    external_filename: Option<String>,
 }
 
 /// `track-list` of mpv, without video.
@@ -53,9 +58,26 @@ pub(super) fn read(list: &str) -> Vec<Track> {
                 title: one.title.filter(|title| !title.is_empty()),
                 selected: one.selected,
                 forced: one.forced,
+                external: one.external_filename,
             })
         })
         .collect()
+}
+
+/// The subtitles that are shown, for a second mpv that opens the video with only their file beside it: their number there, and
+/// that file. Those in the video come first.
+pub(super) fn in_a_copy(tracks: &[Track]) -> (Option<i64>, Option<String>) {
+    let subs = || tracks.iter().filter(|track| track.kind == TrackKind::Subs);
+    let Some(shown) = subs().find(|track| track.selected) else {
+        return (None, None);
+    };
+    let before = subs().filter(|track| {
+        track.external.is_none() || track.external == shown.external && track.id < shown.id
+    });
+    match &shown.external {
+        None => (Some(shown.id), None),
+        Some(file) => (Some(before.count() as i64 + 1), Some(file.clone())),
+    }
 }
 
 /// What was picked last, in `series_prefs` and `opened_videos`.
@@ -213,6 +235,7 @@ mod tests {
             title: text(title),
             selected: false,
             forced: false,
+            external: None,
         }
     }
 
@@ -274,6 +297,26 @@ mod tests {
     }
 
     #[test]
+    fn a_copy_of_the_video_shows_the_same_subtitles() {
+        let mut tracks = vec![
+            track(1, "eng", "Full"),
+            track(2, "spa", ""),
+            track(4, "es", "other"),
+            track(5, "en", "a"),
+            track(6, "es", "b"),
+        ];
+        tracks[2].external = Some("other.srt".into());
+        tracks[3].external = Some("both.mks".into());
+        tracks[4].external = Some("both.mks".into());
+        assert_eq!(in_a_copy(&tracks), (None, None));
+        tracks[1].selected = true;
+        assert_eq!(in_a_copy(&tracks), (Some(2), None));
+        tracks[1].selected = false;
+        tracks[4].selected = true;
+        assert_eq!(in_a_copy(&tracks), (Some(4), Some("both.mks".into())));
+    }
+
+    #[test]
     fn the_list_of_mpv_is_read() {
         let list = r#"[{"id":1,"type":"video","selected":true},{"id":1,"type":"audio","lang":"jpn","selected":true},
             {"id":2,"type":"sub","lang":"","title":"Full","forced":true}]"#;
@@ -282,5 +325,8 @@ mod tests {
         assert!(tracks[0].selected && tracks[0].kind == TrackKind::Audio);
         assert_eq!((tracks[1].lang.as_deref(), tracks[1].forced), (None, true));
         assert!(read("nothing").is_empty());
+        let beside =
+            read(r#"[{"id":3,"type":"sub","external":true,"external-filename":"C:\\a.srt"}]"#);
+        assert_eq!(beside[0].external.as_deref(), Some(r"C:\a.srt"));
     }
 }
