@@ -1,6 +1,8 @@
 import {
 	ArrowRightIcon,
 	CheckCircleIcon,
+	FileDashedIcon,
+	FileXIcon,
 	FolderDashedIcon,
 	HardDrivesIcon,
 	HourglassLowIcon,
@@ -12,7 +14,7 @@ import {
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { diskStatus, TORRENT_LISTS_KEY, torrentListOptions } from "@/api/Torrents/index.ts";
 import { DIRECT_LISTS_KEY, directListOptions } from "@/api/Direct/index.ts";
-import { libraryUnsortedOptions } from "@/api/Library/index.ts";
+import { healthOptions, libraryUnsortedOptions, lostOptions } from "@/api/Library/index.ts";
 import { isHeld } from "@/components/pages/Downloads/utils/index.ts";
 import { sourcesListOptions } from "@/api/Sources/index.ts";
 import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
@@ -33,7 +35,7 @@ const REFRESH_MS = 60_000;
 
 /**
  * What waits for you anywhere in Enten, each with the page that settles it: files held by the Safety Check, downloads that stopped, stalled
- * or have no room, files without a series, and sources that stopped answering. With nothing waiting it says so.
+ * or have no room, lost and damaged files, files without a series, and sources that stopped answering. With nothing waiting it says so.
  *
  * To add one: a line in `chores`, and `home.widget.todo.*` in both locales.
  *
@@ -53,6 +55,8 @@ export default function WidgetTodo({ block }: { block: HomeBlock }): ReactNode {
 	const torrents = useQuery({ ...torrentListOptions(mode), enabled });
 	const direct = useQuery({ ...directListOptions(mode), enabled });
 	const unsorted = useQuery({ ...libraryUnsortedOptions(mode), enabled });
+	const lost = useQuery({ ...lostOptions(mode), enabled });
+	const health = useQuery({ ...healthOptions(mode), enabled });
 	const sources = useQuery({ ...sourcesListOptions(mode), enabled });
 	const disk = useQuery({ queryKey: ["disk-status"], queryFn: diskStatus, refetchInterval: REFRESH_MS, enabled });
 	const stalled = useQuery({ queryKey: ["stalled-list"], queryFn: stalledList, refetchInterval: REFRESH_MS, enabled });
@@ -70,6 +74,7 @@ export default function WidgetTodo({ block }: { block: HomeBlock }): ReactNode {
 	const slow = rows.filter((row) => stalled.data?.some((offer) => offer.torrentId === row.id));
 	const failing = (sources.data ?? []).filter((source) => source.enabled && source.health === "failing");
 	const loose = unsorted.data ?? [];
+	const damaged = (health.data?.files ?? []).filter(({ fine }) => !fine);
 
 	const chore = (key: string, icon: Icon, to: string, names: ReadonlyArray<string>, tone: Chore["tone"] = "calm"): Chore => ({
 		key,
@@ -106,6 +111,18 @@ export default function WidgetTodo({ block }: { block: HomeBlock }): ReactNode {
 			HourglassLowIcon,
 			"/Downloads?stalled=1",
 			slow.map((row) => row.name),
+		),
+		chore(
+			"lost",
+			FileDashedIcon,
+			"/Library?lost=1",
+			(lost.data ?? []).map(({ file }) => file.name),
+		),
+		chore(
+			"damaged",
+			FileXIcon,
+			"/Library?health=1",
+			damaged.map(({ file }) => file.name),
 		),
 		chore(
 			"unsorted",

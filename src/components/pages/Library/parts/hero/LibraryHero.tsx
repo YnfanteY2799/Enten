@@ -19,7 +19,7 @@ import { goalsOf } from "../../utils/finish.ts";
 import { usePointed } from "../../utils/pointed.ts";
 import { useMemo, useState, type ReactNode } from "react";
 import { sizeOf } from "../../utils/space.ts";
-import UnsortedPill from "./UnsortedPill.tsx";
+import CarePill from "../care/CarePill.tsx";
 import HeroOverview from "./HeroOverview.tsx";
 import QueuePill from "./QueuePill.tsx";
 import SharingPill from "./SharingPill.tsx";
@@ -42,8 +42,8 @@ type LibraryHeroProps = {
 	/** Only its first line shows (`library.heroFolded`). */
 	folded: boolean;
 	onFold: (folded: boolean) => void;
-	/** Opens *Unsorted*. */
-	onSort: () => void;
+	/** Opens what needs a look, by its key in the address. */
+	onCare: (page: string) => void;
 	/** Opens *What you share*. */
 	onShared: () => void;
 	/** Opens *Duplicates*. */
@@ -70,12 +70,12 @@ const KOI_OVER = 20;
  *
  * @example
  * ```tsx
- * <LibraryHero mode="anime" items={items} edits={edits} follows folded={false} onFold={fold} onSort={openUnsorted} onShared={openShared} onDuplicates={openDuplicates} onSpace={openSpace} />
+ * <LibraryHero mode="anime" items={items} edits={edits} follows folded={false} onFold={fold} onCare={openPage} onShared={openShared} onDuplicates={openDuplicates} onSpace={openSpace} />
  * ```
  */
 export default function LibraryHero(props: LibraryHeroProps): ReactNode {
 	// Props
-	const { mode, items, edits, follows, folded, onFold, onSort, onShared, onDuplicates, onSpace } = props;
+	const { mode, items, edits, follows, folded, onFold, onCare, onShared, onDuplicates, onSpace } = props;
 
 	// State
 	const [day, setDay] = useState<string | null>(null);
@@ -181,7 +181,7 @@ export default function LibraryHero(props: LibraryHeroProps): ReactNode {
 					</p>
 					{mode === "anime" && <QueuePill onOpen={(): void => patchParams({ queue: "1" })} />}
 					<SharingPill count={sharing} onOpen={onShared} />
-					<UnsortedPill mode={mode} onSort={onSort} />
+					<CarePill mode={mode} items={items} onOpen={onCare} />
 					{views.length > 1 && !folded && (
 						<Segmented
 							size="xs"

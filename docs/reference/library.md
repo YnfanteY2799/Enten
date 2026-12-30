@@ -1195,6 +1195,14 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
 - An episode leaves the queue when it is watched, also when it is marked by hand. The queue stays when Enten closes. At most 500.
 - Only anime. The reader (M10) can use the same table for chapters.
 
+### 6.15 Polish and four more things (29 Dec 2026)
+
+*Asked for by Yassett on 29 Dec 2026. Automatic backups came with them: SPEC §17.5.*
+
+1. **The hero folds** to its first line with the caret at its corner, and stays so (`library.heroFolded`). The shelf then starts about 280 px higher. What needs a look, what is shared and the queue stay in that line.
+2. **Needs a look** is one list (`?check=1`) of what is not right: files that are not where they were, that have something wrong, that have no series, or that are here twice. A pill in the hero says how many there are and opens it; when it is only one kind, the pill says which and opens that one. Each line opens the place that settles it (`?lost=1`, `?health=1`, `?unsorted=1`, `?duplicates=1`), and Back returns to the list. What is kept on purpose or was called fine does not count. It takes the place of the line about lost files over the hero and of the pill for files without a series. *To do* on Home also has the lost and the damaged ones.
+3. **Order** is a menu like the other controls of its line. *More* on a Series page is grouped, and any menu stays inside the window and scrolls.
+
 ## 7. Not in M08
 
 | What | Waits for |

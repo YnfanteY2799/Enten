@@ -25,6 +25,8 @@ import DuplicatesDialog from "./parts/duplicates/DuplicatesDialog.tsx";
 import LostDialog from "./parts/lost/LostDialog.tsx";
 import SpaceDialog from "./parts/space/SpaceDialog.tsx";
 import QueueDialog from "./parts/queue/QueueDialog.tsx";
+import HealthDialog from "./parts/health/HealthDialog.tsx";
+import CareDialog from "./parts/care/CareDialog.tsx";
 import CleanupDialog from "./parts/cleanup/CleanupDialog.tsx";
 import SharedDialog from "./parts/SharedDialog.tsx";
 import ShareSeries from "./parts/ShareSeries.tsx";
@@ -41,8 +43,8 @@ import type { LibraryItem } from "@/api/Library/index.ts";
  *
  * Trap: what is on the shelf lives in the address, so Back undoes it and other screens can link to it: the tab (`?tab=`, `cat-<id>` for a
  * category, or `own-<id>` for a shelf of the user's own), the filter (see `readFilter`), the order (`?sort= &group=`), the settings sheet (`?settings=1`), the series that is edited
- * (`?edit=<id>`), shared (`?share=<id>`) or looked into (`?look=<id>`), what the hero shows (`?hero=`), *What you share* (`?shared=1`), *Duplicates* (`?duplicates=1`), the
- * lost files (`?lost=1`), *Free up space* (`?space=1`), the play queue (`?queue=1`), *Cleanup rules* (`?clean=1`, `cat-<id>` for one of a category) and *Unsorted* (`?unsorted=1`). How the cards look is a setting.
+ * (`?edit=<id>`), shared (`?share=<id>`) or looked into (`?look=<id>`), what the hero shows (`?hero=`), *What you share* (`?shared=1`), *Duplicates* (`?duplicates=1`), what
+ * needs a look (`?check=1`), the lost files (`?lost=1`), *Check files* (`?health=1`), *Free up space* (`?space=1`), the play queue (`?queue=1`), *Cleanup rules* (`?clean=1`, `cat-<id>` for one of a category) and *Unsorted* (`?unsorted=1`). How the cards look is a setting.
  *
  * @example
  * ```tsx
@@ -96,8 +98,9 @@ export default function LibraryPage(): ReactNode {
 		patchParams({ duplicates: "1" });
 	}
 
-	function openLost(): void {
-		patchParams({ lost: "1" });
+	/** One of what needs a look, or the list of all of it, which Back returns to. */
+	function openCare(page: string): void {
+		patchParams({ check: null, [page]: "1" }, { push: params.get("check") === "1" });
 	}
 
 	function openSpace(): void {
@@ -129,19 +132,13 @@ export default function LibraryPage(): ReactNode {
 				<LibraryHeader mode={mode} onScan={scan} scanning={scanning} />
 			</PageShell.Item>
 			<PageShell.Item key={mode}>
-				<LibraryNotices
-					mode={mode}
-					offline={offline}
-					onSort={hasHero ? null : openUnsorted}
-					onLost={openLost}
-					onCleaned={(): void => patchParams({ clean: "1" })}
-				/>
+				<LibraryNotices mode={mode} offline={offline} onSort={hasHero ? null : openUnsorted} onCleaned={(): void => patchParams({ clean: "1" })} />
 				{hasHero && (
 					<LibraryHero
 						mode={mode}
 						items={items}
 						edits={edits}
-						onSort={openUnsorted}
+						onCare={openCare}
 						onShared={openShared}
 						follows={prefs.hoverCard}
 						folded={prefs.heroFolded}
@@ -162,6 +159,14 @@ export default function LibraryPage(): ReactNode {
 				onOpenChange={(open): void => patchParams({ duplicates: open ? "1" : null })}
 			/>
 			<LostDialog mode={mode} items={items} open={params.get("lost") === "1"} onOpenChange={(open): void => patchParams({ lost: open ? "1" : null })} />
+			<HealthDialog mode={mode} open={params.get("health") === "1"} onOpenChange={(open): void => patchParams({ health: open ? "1" : null })} />
+			<CareDialog
+				mode={mode}
+				items={items}
+				onOpen={openCare}
+				open={params.get("check") === "1"}
+				onOpenChange={(open): void => patchParams({ check: open ? "1" : null })}
+			/>
 			<SpaceDialog mode={mode} open={params.get("space") === "1"} onOpenChange={(open): void => patchParams({ space: open ? "1" : null })} />
 			<CleanupDialog
 				mode={mode}
