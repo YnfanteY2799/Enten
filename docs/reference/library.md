@@ -1211,6 +1211,7 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
 *Asked for by Yassett on 29 Dec 2026 (D-96), before M08 closes. The first one, a folder of your own for the backups, is in SPEC §17.5.*
 
 1. **Subtitles for a season.** *More → Files → Add subtitles for the season…* on a series takes several files, and so does dropping them on its page. Each one gets its episode from the number in its name, and its language as in §6.15-5; both are shown and can be changed before anything is copied, and one language can be given to all.
+   - Without a number that is clearly an episode, a single loose one counts (`frieren 03 english signs.srt`), but only when the series has an episode with it: it can be part of the title.
    - When a file has a number the series does not count to (a second season whose files go on from the first), the numbers in the names of the videos decide.
    - A file without an episode is at the top and stays out until it gets one. When its episode has no video here, it says so.
    - They go in episode by episode, checked and named as in §6.15-5. One that cannot go in keeps nobody else out: it stays in the list with the reason, and can go to another episode. One *Undo* takes all of them away.
@@ -1224,6 +1225,8 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
    - *Bring it back* gives it its progress, score, dates, notes and categories as they were. A planned one goes last in the plan.
    - Files that went to the recycle bin stay there: Enten says so, and a scan finds them once they are restored.
    - Not in the list: a series that went with its folder (adding the folder brings it back) or into another series (*Undo* on that one), and whatever is hidden.
+
+*All five were tried on 29 Dec 2026 in the running app, on Windows, with a small test library. The manga program was a stand-in: no real one was on that computer.*
 
 ## 7. Not in M08
 

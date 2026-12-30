@@ -4,6 +4,21 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.34 · 29 Dec 2026 — Five last things for M08
+
+**Why:** Yassett asked what else could be added before M08 closes, and approved these five (D-96). `library.md` §6.16.
+
+### What changed
+
+- **Backups in a folder you pick**, with how many to keep (`storage.backupFolder`, `storage.backupKeep`). One that fails, or a folder that is away, says so. `backup_trouble`, `backup_now`; `backup_list` takes a folder.
+- **Subtitles for a season**: several files at once, from the menu or dropped on the series, each matched to its episode by its name and checked before it is copied.
+- **A series with Ctrl K**, with *Watch E12* or *Find E12* beside it.
+- **A chapter in your own manga program**, until M10. `reader_detect`, `reader_open`, `reader.external`.
+- **Recently removed**: `library_removed`, `library_restore`.
+- No migration.
+
+---
+
 ## v1.33 · 29 Dec 2026 — Openings by their sound, and four small things for the player
 
 **Why:** Yassett asked what could still add value to M18, and picked these (D-95).
