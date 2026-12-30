@@ -551,12 +551,12 @@
       "aniskip": {
        "type": "boolean",
        "default": false,
-       "description": "F42. Look up skip times at api.aniskip.com (sends MAL id, episode, length). Off until the user opts in."
+       "description": "F42. Also ask api.aniskip.com where openings and endings are (sends the MAL id, the episode and its length). Never while Enten is incognito."
       },
       "detect": {
        "type": "boolean",
-       "default": false,
-       "description": "F42 tier 4: local audio-fingerprint detection (experimental)."
+       "default": true,
+       "description": "F42. Find openings and endings by comparing the sound of two episodes on this computer. Nothing is sent. The user is asked once for each series."
       }
      }
     },
