@@ -32,7 +32,9 @@ export default function AddSection({ mode, blocks, onAdd, onRemove, missing = fa
 	const t = useT();
 
 	// Constants
-	const kinds = SECTIONS.filter((kind) => !missing || (kind.group !== "trackers" && (kind.many || !blocks.some((block) => block.type === kind.type))));
+	const kinds = SECTIONS.filter(({ only }) => only === undefined || only === mode).filter(
+		(kind) => !missing || (kind.group !== "trackers" && (kind.many || !blocks.some((block) => block.type === kind.type))),
+	);
 
 	return (
 		<div className="flex flex-col gap-4">

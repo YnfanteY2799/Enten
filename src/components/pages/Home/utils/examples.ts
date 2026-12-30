@@ -40,6 +40,8 @@ function exampleNote(type: HomeBlockType, series: SeriesCard, index: number, cou
 			const sittings = index === 0 ? 1 : 2;
 			return { kind: "tonight", count: anime ? sittings : sittings * 2, minutes: anime ? sittings * 24 : sittings * 14 };
 		}
+		case "play_queue":
+			return { kind: "queued", minutes: 24, here: true };
 		case "almost_done":
 			return { kind: "left", count: index + 1 };
 		case "finale_soon":
@@ -111,7 +113,7 @@ export function exampleItems(type: HomeBlockType, pool: ReadonlyArray<SeriesCard
 			poster: series.cover ?? undefined,
 			banner: series.banner ?? undefined,
 			color: series.coverColor ?? undefined,
-			unit: started ? { kind: mode === "anime" ? ("episode" as const) : ("chapter" as const), number: index * 3 + 5 } : undefined,
+			unit: started || type === "play_queue" ? { kind: mode === "anime" ? ("episode" as const) : ("chapter" as const), number: index * 3 + 5 } : undefined,
 			progress: started ? ([0.47, 0.82, 0.15, 0.6][index % 4] ?? 0.5) : type === "almost_done" ? 0.9 - index * 0.06 : undefined,
 		};
 	});

@@ -1,3 +1,4 @@
+import { isOrdered } from "../utils/catalog.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { itemPath } from "../utils/words.ts";
 import CardCaption from "./CardCaption.tsx";
@@ -46,7 +47,7 @@ export default function SeriesCard({ mode, item, type, index, className }: Serie
 						item={item}
 						className="aspect-2/3 w-full transition-transform duration-500 ease-out group-hover/card:scale-[1.035] motion-reduce:transition-none"
 					/>
-					<CardMarks place={type === "plan_list" ? index + 1 : undefined} progress={item.progress} />
+					<CardMarks place={isOrdered(type) ? index + 1 : undefined} progress={item.progress} />
 				</span>
 			</span>
 			<CardCaption mode={mode} type={type} item={item} />

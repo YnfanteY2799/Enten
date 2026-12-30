@@ -1,5 +1,5 @@
 import { CAROUSEL_CARD, COMPACT_PAPER, ROW_PAPER, SERIES_GRID, shapeOf } from "../utils/looks.ts";
-import { cardOf } from "../utils/catalog.ts";
+import { cardOf, isOrdered } from "../utils/catalog.ts";
 import SeriesMinimal from "./SeriesMinimal.tsx";
 import SeriesInfo from "./SeriesInfo.tsx";
 import MovingCard from "./MovingCard.tsx";
@@ -62,7 +62,7 @@ export default function SectionItems({ block, items, name }: SectionItemsProps):
 
 	// Functions
 	function card(item: HomeBlockItem, index: number): ReactNode {
-		const place = type === "plan_list" ? index + 1 : undefined;
+		const place = isOrdered(type) ? index + 1 : undefined;
 		switch (style) {
 			case "banner":
 				return <WideCard mode={mode} item={item} place={place} />;
@@ -96,7 +96,7 @@ export default function SectionItems({ block, items, name }: SectionItemsProps):
 
 	function body(): ReactNode {
 		// A shelf is one thing, however its layout would have laid out the books.
-		if (style === "spine" && layout !== "list") return <Shelf mode={mode} items={items} placed={type === "plan_list"} />;
+		if (style === "spine" && layout !== "list") return <Shelf mode={mode} items={items} placed={isOrdered(type)} />;
 
 		switch (layout) {
 			case "list":
@@ -127,7 +127,7 @@ export default function SectionItems({ block, items, name }: SectionItemsProps):
 				return (
 					<ol className={COMPACT_PAPER}>
 						{items.map((item, index) => (
-							<SeriesLine key={itemKey(item)} mode={mode} item={item} place={type === "plan_list" ? index + 1 : undefined} />
+							<SeriesLine key={itemKey(item)} mode={mode} item={item} place={isOrdered(type) ? index + 1 : undefined} />
 						))}
 					</ol>
 				);

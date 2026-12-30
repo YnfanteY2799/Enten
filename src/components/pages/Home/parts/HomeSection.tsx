@@ -38,6 +38,7 @@ type HomeSectionProps = {
 function moreLink({ type, config }: HomeBlock): { to: string; key: string } | null {
 	if (type === "source_latest" && config.sourceId) return { to: `/Search?src=${encodeURIComponent(config.sourceId)}`, key: "home.more.search" };
 	if (type === "recently_downloaded") return { to: "/Downloads?tab=completed", key: "home.more.downloads" };
+	if (type === "play_queue") return { to: "/Library?queue=1", key: "home.more.queue" };
 	return null;
 }
 

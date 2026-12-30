@@ -24,7 +24,7 @@ type SectionEmptyProps = {
 /** Filled by something you can go and find. */
 const FIND: ReadonlySet<HomeBlockType> = new Set(["continue", "tonight_30", "recently_added", "recently_downloaded", "ready_offline", "unread_volumes"]);
 /** Filled by what you do with the series you have. */
-const PLANNED: ReadonlySet<HomeBlockType> = new Set(["plan_list", "almost_done"]);
+const PLANNED: ReadonlySet<HomeBlockType> = new Set(["plan_list", "play_queue", "almost_done"]);
 /** Asks something you chose: another choice may find more. */
 const CHOSEN: ReadonlySet<HomeBlockType> = new Set(["by_genre", "because_you", "custom_filter", "source_latest"]);
 

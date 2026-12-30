@@ -1,3 +1,4 @@
+import { isOrdered } from "../utils/catalog.ts";
 import { itemPath, noteText, resumeLabel, unitTag } from "../utils/words.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
@@ -52,7 +53,7 @@ function Pips({ count, finale }: { count: number; finale: boolean }): ReactNode 
  * <SeriesRow mode="anime" type="almost_done" item={item} index={0} />
  * ```
  */
-export default function SeriesRow({ mode, type, item, index, placed = type === "plan_list", style = "poster" }: SeriesRowProps): ReactNode {
+export default function SeriesRow({ mode, type, item, index, placed = isOrdered(type), style = "poster" }: SeriesRowProps): ReactNode {
 	// Hooks
 	const words = useIntl();
 	const play = usePlay();

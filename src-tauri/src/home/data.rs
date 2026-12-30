@@ -130,6 +130,46 @@ async fn continue_items(
     Ok(items)
 }
 
+/// The play queue in its order. Only anime has one.
+async fn queued(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<HomeBlockItem>, IpcError> {
+    if mode != Mode::Anime {
+        return Ok(Vec::new());
+    }
+    let queue = crate::library::queue_list(db, hide18).await?;
+    Ok(queue
+        .into_iter()
+        .map(|one| {
+            let left = one
+                .duration_s
+                .filter(|&seconds| seconds > 0)
+                .map(|seconds| seconds as f64 * (1.0 - one.fraction) / 60.0);
+            let minutes = left.map(|minutes| (minutes.ceil() as u32).max(1));
+            let begun = one.fraction > 0.0;
+            HomeBlockItem {
+                series_id: Some(one.series_id),
+                title: one.series,
+                poster: one.cover,
+                color: one.cover_color,
+                progress: begun.then_some(one.fraction),
+                unit: Some(HomeUnit {
+                    kind: one.kind,
+                    number: one.number,
+                }),
+                unit_id: Some(one.unit_id),
+                file_id: one.file_id,
+                note: Some(match (begun, one.file_id) {
+                    (true, Some(_)) => HomeNote::Paused { minutes },
+                    (_, file) => HomeNote::Queued {
+                        minutes,
+                        here: file.is_some(),
+                    },
+                }),
+                ..HomeBlockItem::default()
+            }
+        })
+        .collect())
+}
+
 /// The series of a mode to leave out: adult ones while those are hidden, and the ones in hidden categories.
 async fn adults(db: &Db, mode: Mode, allowed: Allowed) -> Result<HashSet<i64>, IpcError> {
     let ids: Vec<i64> = sqlx::query_scalar(
@@ -399,6 +439,7 @@ async fn local_section(
             let frames = if allowed.frames { limit as usize } else { 0 };
             continue_items(db, mode, frames).await?
         }
+        HomeBlockType::PlayQueue => queued(db, mode, allowed.hide18).await?,
         HomeBlockType::FollowedNew => followed(db, mode, 14, true).await?,
         HomeBlockType::FollowedWeek => followed(db, mode, 7, false).await?,
         HomeBlockType::AiringToday => airing_today(db, mode).await?,
@@ -827,6 +868,52 @@ mod tests {
             assert_eq!(item.torrent_id, Some(7));
             assert_eq!(item.safety_badge.as_deref(), Some("skipped"));
         }
+    }
+
+    #[tokio::test]
+    async fn the_queue_is_shown_in_its_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::open(&dir.path().join("enten.db")).await.unwrap();
+        db.write(crate::db::Priority::User, move |conn| {
+            Box::pin(async move {
+                for sql in [
+                    "INSERT INTO series (id, mode, title_romaji, metadata_json, created_at, updated_at) VALUES \
+                     (1, 'anime', 'One', NULL, 0, 0), (2, 'anime', 'Adult', '{\"adult\":true}', 0, 0)",
+                    "INSERT INTO units (id, series_id, kind, number, duration_s) VALUES (1, 1, 'episode', 1, 1440), (2, 1, 'episode', 2, 1440), \
+                     (3, 2, 'episode', 1, 1440), (4, 1, 'episode', 3, NULL)",
+                    "INSERT INTO files (id, path, size_bytes, mtime, series_id, unit_id, seen_at) VALUES (1, 'a', 1, 0, 1, 1, 0), (2, 'b', 1, 0, 1, 2, 0)",
+                    "INSERT INTO progress (unit_id, fraction, completed, updated_at) VALUES (1, 0.5, 0, 1)",
+                    "INSERT INTO play_queue (unit_id, position, added_at) VALUES (2, 1, 0), (1, 2, 0), (3, 3, 0), (4, 4, 0)",
+                ] {
+                    sqlx::query(sql).execute(&mut *conn).await?;
+                }
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        let config = HomeBlockConfig::for_type(HomeBlockType::PlayQueue);
+        let shown = async |mode| {
+            local_section(&db, mode, HomeBlockType::PlayQueue, &config, None, ALLOWED)
+                .await
+                .unwrap()
+        };
+        let notes: Vec<_> = shown(Mode::Anime)
+            .await
+            .items
+            .into_iter()
+            .map(|item| (item.unit.unwrap().number, item.note.unwrap()))
+            .collect();
+        let queued = |minutes, here| HomeNote::Queued { minutes, here };
+        assert_eq!(
+            notes,
+            [
+                (2.0, queued(Some(24), true)),
+                (1.0, HomeNote::Paused { minutes: Some(12) }),
+                (3.0, queued(None, false)),
+            ]
+        );
+        assert!(shown(Mode::Manga).await.items.is_empty());
     }
 
     /// Moving or renaming a section keeps what its source answered; asking something else does not.

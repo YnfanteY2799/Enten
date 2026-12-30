@@ -1,4 +1,4 @@
-import { cardOf, holdsReleases } from "../utils/catalog.ts";
+import { cardOf, holdsReleases, isOrdered } from "../utils/catalog.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { PlayIcon } from "@phosphor-icons/react";
 import { shapeOf } from "../utils/looks.ts";
@@ -74,7 +74,7 @@ function Piece({ block, index }: { block: HomeBlock; index: number }): ReactNode
 					{stacked && <span className="absolute inset-x-2 top-0 h-4 rounded-t-[10px] bg-foreground/10" />}
 					<span className={cn(FRAME, "block size-full rounded-[12px]")}>
 						<Ink />
-						{type === "plan_list" && (
+						{isOrdered(type) && (
 							<span className="absolute top-0 left-0 grid size-6 place-items-center rounded-br-[10px] bg-card font-heading text-[13px] leading-none font-bold text-primary/70">
 								{index + 1}
 							</span>

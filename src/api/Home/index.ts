@@ -8,6 +8,7 @@ import type { ParsedRelease } from "@/api/Parse/index.ts";
 export type HomeBlockType =
 	| "hero"
 	| "continue"
+	| "play_queue"
 	| "followed_new"
 	| "source_latest"
 	| "recently_downloaded"
@@ -93,6 +94,8 @@ export type HomeUnitKind = "episode" | "chapter" | "volume" | "special";
 export type HomeNote =
 	| { kind: "paused"; minutes: number | null }
 	| { kind: "tonight"; count: number; minutes: number }
+	/** *Play queue*: how long it is, and whether it is on this computer. */
+	| { kind: "queued"; minutes: number | null; here: boolean }
 	| { kind: "left"; count: number }
 	| { kind: "finale"; count: number }
 	| { kind: "on_disk"; count: number }

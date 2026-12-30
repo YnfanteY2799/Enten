@@ -755,6 +755,7 @@ interface HomeBlock {
   type:
     | "hero"
     | "continue"
+    | "play_queue"
     | "followed_new"
     | "source_latest"
     | "recently_downloaded"

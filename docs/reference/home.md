@@ -20,6 +20,7 @@ How the whole page looks (asked by the user on 26 Dec 2026; `utils/design.ts`, `
 |---|---|---|---|---|---|
 | `hero` | yes | Library / featured ids | `hero` | 4 | At most one per mode (`once`). Full-bleed Spotlight. |
 | `continue` | yes | Local library (in-progress) | `carousel` | 3 | Continue watching / reading. An episode on this computer shows the picture it was left at and resumes with one click (F160). *Tonight* (F161) is under its row: [`library.md`](library.md) §6.4. |
+| `play_queue` | yes (29 Dec 2026) | Local play queue | `list` | 5 | Anime only. The episodes you put in your queue, in its order, with their place. Several of one series are several cards. One that is here plays with one click; the title leads to the whole queue. |
 | `followed_new` | yes | Local following + release dates | `grid` | 6 | New episodes / chapters of followed series. |
 | `source_latest` | yes | One installed source, latest query | `grid` | 6 | Requires `config.sourceId`. Safety badges on items. One release in several qualities is one item (`versions`). |
 | `recently_downloaded` | yes | Local torrents / library (recent completed) | `grid` | 6 | |

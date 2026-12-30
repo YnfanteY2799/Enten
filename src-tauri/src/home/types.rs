@@ -9,6 +9,7 @@ use crate::sources::{SearchFilters, SearchHit};
 pub enum HomeBlockType {
     Hero,
     Continue,
+    PlayQueue,
     FollowedNew,
     SourceLatest,
     RecentlyDownloaded,
@@ -46,9 +47,10 @@ pub enum HomeBlockType {
 }
 
 impl HomeBlockType {
-    pub const ALL: [Self; 34] = [
+    pub const ALL: [Self; 35] = [
         Self::Hero,
         Self::Continue,
+        Self::PlayQueue,
         Self::FollowedNew,
         Self::SourceLatest,
         Self::RecentlyDownloaded,
@@ -88,6 +90,7 @@ impl HomeBlockType {
         match self {
             Self::Hero => "hero",
             Self::Continue => "continue",
+            Self::PlayQueue => "play_queue",
             Self::FollowedNew => "followed_new",
             Self::SourceLatest => "source_latest",
             Self::RecentlyDownloaded => "recently_downloaded",
@@ -159,7 +162,7 @@ impl HomeBlockType {
             Self::Hero => HomeLayout::Hero,
             _ if self.is_widget() => HomeLayout::Widget,
             Self::Continue | Self::Tonight30 | Self::UnreadVolumes => HomeLayout::Carousel,
-            Self::AlmostDone | Self::FinaleSoon => HomeLayout::List,
+            Self::AlmostDone | Self::FinaleSoon | Self::PlayQueue => HomeLayout::List,
             Self::AiringToday => HomeLayout::Timeline,
             _ => HomeLayout::Grid,
         }
@@ -169,7 +172,7 @@ impl HomeBlockType {
         match self {
             Self::Continue | Self::WidgetNext => 3,
             Self::Hero | Self::Tonight30 | Self::FinaleSoon | Self::WidgetMissing => 4,
-            Self::AlmostDone | Self::UnreadVolumes => 5,
+            Self::AlmostDone | Self::UnreadVolumes | Self::PlayQueue => 5,
             Self::AiringToday => 8,
             Self::WidgetPick => 24,
             _ => 6,
@@ -396,6 +399,11 @@ pub enum HomeNote {
     /// Stopped inside a unit. `minutes` is what is left of it, when its length is known.
     Paused {
         minutes: Option<u32>,
+    },
+    /// *Play queue*: how long it is, when that is known, and whether it is on this computer.
+    Queued {
+        minutes: Option<u32>,
+        here: bool,
     },
     /// What fits in half an hour.
     Tonight {

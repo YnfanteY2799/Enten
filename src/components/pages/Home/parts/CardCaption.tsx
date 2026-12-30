@@ -1,5 +1,5 @@
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
-import { noteText } from "../utils/words.ts";
+import { noteText, unitTag } from "../utils/words.ts";
 
 import type { HomeBlockItem, HomeBlockType } from "@/api/Home/index.ts";
 import type { Mode } from "@/types/common.ts";
@@ -21,7 +21,9 @@ export default function CardCaption({ mode, type, item }: { mode: Mode; type: Ho
 	const words = useIntl();
 
 	// Constants
-	const note = noteText(item.note, mode, words);
+	// The queue can have two episodes of one series, side by side.
+	const unit = type === "play_queue" && item.unit ? unitTag(item.unit.number, mode) : null;
+	const note = [unit, noteText(item.note, mode, words)].filter(Boolean).join(" · ");
 
 	return (
 		<span className="min-w-0">

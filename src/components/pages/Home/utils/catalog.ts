@@ -8,6 +8,7 @@ import {
 	FunnelIcon,
 	PlayIcon,
 	HouseIcon,
+	QueueIcon,
 	TrendUpIcon,
 	SparkleIcon,
 	BellIcon,
@@ -55,6 +56,8 @@ export type SectionKind = {
 	width?: HomeWidth;
 	/** Has a choice of its own (a genre, a source…), so several on one Home make sense. */
 	many?: boolean;
+	/** Only this mode has it. */
+	only?: Mode;
 	/** Its name or sentence differs between anime and manga (`home.block.<type>.<mode>`). */
 	perMode?: boolean;
 };
@@ -67,6 +70,7 @@ export type SectionKind = {
 export const SECTIONS: ReadonlyArray<SectionKind> = [
 	{ type: "hero", group: "library", icon: HouseIcon, mark: "表紙", layout: "hero", limit: 4 },
 	{ type: "continue", group: "library", icon: PlayIcon, mark: "続き", layout: "carousel", limit: 3, perMode: true },
+	{ type: "play_queue", group: "library", icon: QueueIcon, mark: "順番", layout: "list", limit: 5, only: "anime" },
 	{ type: "recently_downloaded", group: "library", icon: DownloadSimpleIcon, mark: "到着", layout: "grid", limit: 6 },
 	{ type: "airing_today", group: "library", icon: CalendarDotsIcon, mark: "本日", layout: "timeline", limit: 8, perMode: true },
 	{ type: "plan_list", group: "library", icon: ListNumbersIcon, mark: "予定", layout: "grid", limit: 6, perMode: true },
@@ -114,6 +118,7 @@ const PICTURES: ReadonlyArray<HomeLayout> = ["deck", "mosaic"];
 const MORE_LAYOUTS: Partial<Record<HomeBlockType, ReadonlyArray<HomeLayout>>> = {
 	continue: ["feature", ...PICTURES],
 	tonight_30: ["feature", ...PICTURES],
+	play_queue: ["feature", "compact", ...PICTURES],
 	almost_done: PICTURES,
 	finale_soon: PICTURES,
 	followed_new: ["feature", "timeline", "week", ...PICTURES],
@@ -203,6 +208,11 @@ const LIBRARY_WIDGETS: ReadonlySet<HomeBlockType> = new Set(["widget_next", "wid
 /** What it shows changes with the library: something watched, added, filed or scanned. */
 export function followsLibrary(type: HomeBlockType): boolean {
 	return type === "hero" || needsLibrary(type) || LIBRARY_WIDGETS.has(type);
+}
+
+/** The user put it in this order, so its cards say their place. */
+export function isOrdered(type: HomeBlockType): boolean {
+	return type === "plan_list" || type === "play_queue";
 }
 
 export function sectionKind(type: HomeBlockType): SectionKind {

@@ -73,6 +73,9 @@ export function noteText(note: HomeNote | undefined, mode: Mode, { t, intl }: Pi
 	switch (note.kind) {
 		case "paused":
 			return note.minutes === null ? null : t("home.note.paused", { minutes: note.minutes });
+		case "queued":
+			if (!note.here) return t("home.note.queued.away");
+			return note.minutes === null ? null : t("home.note.queued", { minutes: note.minutes });
 		case "tonight":
 			return t("home.note.tonight", { mode, count: note.count, minutes: note.minutes });
 		case "left":
@@ -123,13 +126,13 @@ export function unitPath(item: HomeBlockItem, unit: number): string {
 export function printId(item: HomeBlockItem): string {
 	if (item.torrentId !== undefined) return `torrent-${item.torrentId}`;
 	const [first] = item.versions ?? [];
-	return itemKey(first ? { title: item.title, release: first.release } : item);
+	return itemKey(first ? { title: item.title, release: first.release } : { ...item, unitId: undefined });
 }
 
-/** One key per card. A section never lists the same series, download or release twice. */
+/** One key per card. A section never lists the same download or release twice, and a series only once for each episode. */
 export function itemKey(item: HomeBlockItem): string {
 	if (item.torrentId !== undefined) return `torrent:${item.torrentId}`;
-	if (item.seriesId !== undefined) return `series:${item.seriesId}`;
+	if (item.seriesId !== undefined) return [`series:${item.seriesId}`, item.unitId].filter(Boolean).join(":");
 	const { release } = item;
 	return release ? `release:${release.infohash ?? release.magnet ?? release.torrentUrl ?? release.title}` : item.title;
 }
