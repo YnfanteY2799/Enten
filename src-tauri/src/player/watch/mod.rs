@@ -4,6 +4,7 @@
 //! kept the same way. Any other video only remembers where it was left.
 
 mod anime4k;
+mod aniskip;
 mod capture;
 mod encode;
 mod gpu;
