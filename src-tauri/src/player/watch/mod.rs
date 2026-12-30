@@ -923,7 +923,7 @@ impl Watching {
             session.tell();
             return Ok(session.marks.lock().clone());
         }
-        marks::of_user(db, unit_id).await
+        marks::known_of(db, unit_id).await
     }
 
     pub async fn set_mark(
@@ -1305,7 +1305,7 @@ impl Session {
         let duration = self.mpv.number("duration").unwrap_or(0.0);
         let chapters = self.chapters();
         let user = match self.unit() {
-            Some(unit) => marks::of_user(&self.db, unit).await.unwrap_or_else(|e| {
+            Some(unit) => marks::known_of(&self.db, unit).await.unwrap_or_else(|e| {
                 tracing::warn!(error = %e.message, "reading the marks of an episode failed");
                 Vec::new()
             }),

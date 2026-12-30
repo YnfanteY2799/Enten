@@ -19,12 +19,21 @@ pub enum MarkType {
 }
 
 impl MarkType {
-    fn as_str(self) -> &'static str {
+    pub(super) fn as_str(self) -> &'static str {
         match self {
             Self::Op => "op",
             Self::Ed => "ed",
             Self::Recap => "recap",
         }
+    }
+
+    fn from_label(label: &str) -> Option<Self> {
+        Some(match label {
+            "op" => Self::Op,
+            "ed" => Self::Ed,
+            "recap" => Self::Recap,
+            _ => return None,
+        })
     }
 }
 
@@ -33,6 +42,9 @@ impl MarkType {
 pub enum Origin {
     Chapters,
     User,
+    AniSkip,
+    /// The same sound is in another episode.
+    Detected,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize)]
@@ -43,7 +55,16 @@ pub struct SkipMark {
     pub start_s: f64,
     pub end_s: f64,
     pub origin: Origin,
+    /// `false`: it was found by its sound, and nobody has said yet that it is one.
+    pub confirmed: bool,
+    /// It was marked on an earlier episode, and may be elsewhere in this one.
+    #[serde(skip)]
+    pub guessed: bool,
 }
+
+/// Found parts are about as long as one the user said yes to: the logo before an opening is sometimes the same too.
+const YES_WITHIN_S: f64 = 15.0;
+const NO_WITHIN_S: f64 = 4.0;
 
 /// An opening is about 90 seconds. A chapter with the name of one that is much longer holds more than that.
 const LENGTHS: std::ops::RangeInclusive<f64> = 10.0..=240.0;
@@ -93,49 +114,119 @@ pub(super) fn from_chapters(chapters: &[Chapter], duration_s: f64) -> Vec<SkipMa
                 start_s: chapter.time,
                 end_s,
                 origin: Origin::Chapters,
+                confirmed: true,
+                guessed: false,
             });
         }
     }
     marks
 }
 
-/// What the user marked: on this episode, else on the last one before it.
-pub(super) async fn of_user(db: &Db, unit_id: i64) -> Result<Vec<SkipMark>, IpcError> {
+/// What is known about an episode beside its file. Of each type the first of these: what the user marked on it, what AniSkip
+/// says, what was found by its sound, and what the user marked on the last episode before it.
+///
+/// A mark of another episode comes last, because the opening does not always begin at the same moment.
+pub(super) async fn known_of(db: &Db, unit_id: i64) -> Result<Vec<SkipMark>, IpcError> {
     let rows = sqlx::query(
-        "SELECT m.type, m.start_s, m.end_s FROM skip_markers m JOIN units u ON u.id = m.unit_id \
-         JOIN units here ON here.id = ?1 \
-         WHERE m.origin = 'user' AND u.series_id = here.series_id AND u.kind = here.kind AND u.number <= here.number \
-         ORDER BY u.number DESC, m.id DESC",
+        "SELECT m.type, m.start_s, m.end_s, m.origin, m.unit_id = here.id AS own, \
+           (SELECT v.yes FROM skip_verdicts v WHERE v.series_id = here.series_id AND v.type = m.type \
+              AND ABS(v.length_s - (m.end_s - m.start_s)) <= CASE v.yes WHEN 1 THEN ?2 ELSE ?3 END \
+            ORDER BY ABS(v.length_s - (m.end_s - m.start_s)) LIMIT 1) AS said \
+         FROM skip_markers m JOIN units u ON u.id = m.unit_id JOIN units here ON here.id = ?1 \
+         WHERE m.unit_id = here.id AND m.origin IN ('user','aniskip','detected') \
+            OR m.origin = 'user' AND u.series_id = here.series_id AND u.kind = here.kind AND u.number < here.number \
+         ORDER BY CASE WHEN m.unit_id <> here.id THEN 3 WHEN m.origin = 'user' THEN 0 WHEN m.origin = 'aniskip' THEN 1 ELSE 2 END, \
+           u.number DESC, m.id DESC",
     )
     .bind(unit_id)
+    .bind(YES_WITHIN_S)
+    .bind(NO_WITHIN_S)
     .fetch_all(&db.reader)
     .await?;
     let mut marks: Vec<SkipMark> = Vec::new();
     for row in rows {
-        let kind = match row.try_get::<String, _>("type")?.as_str() {
-            "op" => MarkType::Op,
-            "ed" => MarkType::Ed,
-            _ => continue,
+        let Some(kind) = MarkType::from_label(&row.try_get::<String, _>("type")?) else {
+            continue;
         };
-        if marks.iter().all(|mark| mark.kind != kind) {
+        let origin = match row.try_get::<String, _>("origin")?.as_str() {
+            "aniskip" => Origin::AniSkip,
+            "detected" => Origin::Detected,
+            _ => Origin::User,
+        };
+        let said: Option<bool> = row.try_get("said")?;
+        let refused = origin == Origin::Detected && said == Some(false);
+        if !refused && marks.iter().all(|mark| mark.kind != kind) {
             marks.push(SkipMark {
                 kind,
                 start_s: row.try_get("start_s")?,
                 end_s: row.try_get("end_s")?,
-                origin: Origin::User,
+                origin,
+                confirmed: origin != Origin::Detected || said == Some(true),
+                guessed: !row.try_get::<bool, _>("own")?,
             });
         }
     }
     Ok(marks)
 }
 
-/// The marks of the file, with the user's for what it does not say. Nothing goes past the end.
+/// The user says whether the part that was found is one. It holds for the whole series. `None` takes the answer back.
+pub(super) async fn answer(
+    db: &Db,
+    unit_id: i64,
+    kind: MarkType,
+    yes: Option<bool>,
+) -> Result<(), IpcError> {
+    known(db, unit_id).await?;
+    let part: Option<(i64, f64)> = sqlx::query_as(
+        "SELECT u.series_id, m.end_s - m.start_s FROM skip_markers m JOIN units u ON u.id = m.unit_id \
+         WHERE m.unit_id = ?1 AND m.type = ?2 AND m.origin = 'detected' ORDER BY m.id DESC LIMIT 1",
+    )
+    .bind(unit_id)
+    .bind(kind.as_str())
+    .fetch_optional(&db.reader)
+    .await?;
+    let Some((series_id, length_s)) = part else {
+        return Err(IpcError::new("not_found", "nothing was found there"));
+    };
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            // The last word counts.
+            sqlx::query(
+                "DELETE FROM skip_verdicts WHERE series_id = ?1 AND type = ?2 \
+                   AND ABS(length_s - ?3) <= CASE yes WHEN 1 THEN ?4 ELSE ?5 END",
+            )
+            .bind(series_id)
+            .bind(kind.as_str())
+            .bind(length_s)
+            .bind(YES_WITHIN_S)
+            .bind(NO_WITHIN_S)
+            .execute(&mut *conn)
+            .await?;
+            if let Some(yes) = yes {
+                sqlx::query(
+                    "INSERT INTO skip_verdicts (series_id, type, length_s, yes) VALUES (?1, ?2, ?3, ?4)",
+                )
+                .bind(series_id)
+                .bind(kind.as_str())
+                .bind(length_s)
+                .bind(yes)
+                .execute(conn)
+                .await?;
+            }
+            Ok(())
+        })
+    })
+    .await?;
+    Ok(())
+}
+
+/// The marks of the file, with the others for what it does not say. Nothing goes past the end.
 pub(super) fn joined(
     chapters: Vec<SkipMark>,
-    user: Vec<SkipMark>,
+    others: Vec<SkipMark>,
     duration_s: f64,
 ) -> Vec<SkipMark> {
-    let missing = user
+    let missing = others
         .into_iter()
         .filter(|mark| chapters.iter().all(|known| known.kind != mark.kind))
         .collect::<Vec<_>>();
@@ -275,6 +366,8 @@ mod tests {
             start_s,
             end_s,
             origin,
+            confirmed: true,
+            guessed: false,
         };
         let file = vec![mark(MarkType::Op, 60.0, 150.0, Origin::Chapters)];
         let user = vec![
