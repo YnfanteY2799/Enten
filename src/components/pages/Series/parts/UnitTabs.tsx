@@ -7,13 +7,16 @@ import { byBest, isPack } from "../utils/releases.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { ownedOf } from "../utils/owned.ts";
-import { useState, type ReactNode } from "react";
-import { AnimatePresence, m, useReducedMotion, type Variants } from "motion/react";
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
+import { AnimatePresence, m, useReducedMotion, type Variants } from "motion/react";
+import useUnitPages from "../utils/useUnitPages.ts";
+import type { ReactNode } from "react";
 import { cn } from "@/utils/functions/helpers.ts";
 import EpisodeGrid from "./EpisodeGrid.tsx";
-import ChapterRows from "./ChapterRows.tsx";
 import SmoothHeight from "./SmoothHeight.tsx";
+import UnitNumbers from "./UnitNumbers.tsx";
+import ViewPicker from "./ViewPicker.tsx";
+import UnitRows from "./UnitRows.tsx";
 import VolumeShelf from "./VolumeShelf.tsx";
 import ReleaseRow from "./ReleaseRow.tsx";
 import ExtraFiles from "./ExtraFiles.tsx";
@@ -26,8 +29,6 @@ import type { LibraryFile, Unit } from "@/api/Library/index.ts";
 type UnitTabsProps = { page: SeriesPageModel; onShare: (file: LibraryFile) => void };
 type Tab = "units" | "volumes" | "specials" | "packs" | "extras";
 
-/** A page of the list. A long series has more than a thousand episodes. */
-const PAGE_SIZE = 24;
 /** The page that goes leaves to where it lies among the others, and the next one comes from the other side. */
 const TURN: Variants = {
 	from: (way: number) => ({ opacity: 0, x: way * 32 }),
@@ -44,7 +45,7 @@ const TURN: Variants = {
  * ```
  */
 export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
-	const { detail, units, volumes, specials, selected, seriesReleases } = page;
+	const { detail, units, volumes, specials, seriesReleases } = page;
 	const { mode, counted, extras, anilist } = detail;
 
 	// Hooks
@@ -52,26 +53,10 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 	const [params, patchParams] = useUrlParams();
 	const reduced = Boolean(useReducedMotion());
 
-	// State
-	// Someone who has not begun looks for the first one.
-	const [newest, setNewest] = useState<boolean>(page.done > 0);
-	const [turned, setTurned] = useState<number | null>(null);
-	/** Which way the last page went: 1 on, -1 back, 0 when something else changed. */
-	const [way, setWay] = useState<number>(0);
+	const { view, setView, newest, flip, shown, at, pages, size, turn, way } = useUnitPages(page);
 
 	// Constants
-	const list = newest ? [...units].reverse() : units;
-	const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
-	// Until a page is turned, the one with the picked unit shows.
-	const home = Math.floor(
-		Math.max(
-			0,
-			list.findIndex((unit) => unit.id === selected?.id),
-		) / PAGE_SIZE,
-	);
-	const at = Math.min(turned ?? home, pages - 1);
 	const slide = reduced ? 0 : way;
-	const shown = list.slice(at * PAGE_SIZE, (at + 1) * PAGE_SIZE);
 	const packs = seriesReleases.filter(isPack).sort(byBest);
 	const owned = ownedOf(
 		packs,
@@ -91,8 +76,8 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 	// Functions
 	function renderUnits(shownUnits: ReadonlyArray<Unit>, label: string): ReactNode {
 		if (counted === "volume" && shownUnits[0]?.kind === "volume") return <VolumeShelf page={page} units={units} onShare={onShare} />;
-		const View = mode === "anime" ? EpisodeGrid : ChapterRows;
-		const token = `${String(newest)}-${String(shownUnits[0]?.id ?? 0)}`;
+		const View = { cards: EpisodeGrid, list: UnitRows, numbers: UnitNumbers }[view];
+		const token = `${view}-${String(newest)}-${String(shownUnits[0]?.id ?? 0)}`;
 		return (
 			<SmoothHeight token={token}>
 				<AnimatePresence mode="popLayout" custom={slide}>
@@ -104,9 +89,8 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 		);
 	}
 
-	function turn(next: number): void {
-		setWay(Math.sign(next - at));
-		setTurned(next);
+	function onPage(next: number): void {
+		turn(next);
 		// In sight already: then nothing has to move under the pointer.
 		const top = document.getElementById("series-units");
 		if (top && top.getBoundingClientRect().top < 0) top.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
@@ -115,8 +99,8 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 	return (
 		<section id="series-units" aria-label={main} className="scroll-mt-20">
 			<Tabs lazy size="sm" value={tab} variant="underline" onValueChange={(next): void => patchParams({ tab: next === "units" ? null : next })}>
-				<div className="flex items-end gap-3 border-b border-border/60">
-					<Tabs.List overflow aria-label={t("series.tabs")} className="min-w-0 flex-1 gap-1 border-b-0">
+				<div className="@container flex items-end gap-3 border-b border-border/60">
+					<Tabs.List overflow aria-label={t("series.tabs")} className="min-w-0 flex-1 gap-1 border-b-0 [scrollbar-width:none]">
 						{tabs.map(({ value, label, count }) => (
 							<Tabs.Trigger
 								key={value}
@@ -129,14 +113,16 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 							</Tabs.Trigger>
 						))}
 					</Tabs.List>
+					{((tab === "units" && counted !== "volume" && units.length > 0) || tab === "specials") && (
+						<div className="mb-1.5 shrink-0">
+							<ViewPicker view={view} onView={setView} />
+						</div>
+					)}
 					{tab === "units" && counted !== "volume" && units.length > 1 && (
 						<button
 							type="button"
-							onClick={(): void => {
-								setNewest((prev) => !prev);
-								setTurned(0);
-								setWay(0);
-							}}
+							onClick={flip}
+							title={t(newest ? "series.sort.newest" : "series.sort.oldest")}
 							className={cn(
 								FOCUS_RING,
 								"mb-1 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-foreground/75 hover:bg-foreground/8 hover:text-foreground",
@@ -147,7 +133,7 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 							) : (
 								<SortAscendingIcon aria-hidden weight="bold" className="size-4" />
 							)}
-							{t(newest ? "series.sort.newest" : "series.sort.oldest")}
+							<span className="@max-[44rem]:sr-only">{t(newest ? "series.sort.newest" : "series.sort.oldest")}</span>
 						</button>
 					)}
 				</div>
@@ -159,7 +145,7 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 							{renderUnits(shown, main)}
 							{pages > 1 && counted !== "volume" && (
 								<div className="mt-5">
-									<Pager page={at} pages={pages} total={list.length} size={PAGE_SIZE} label={main} onPage={turn} />
+									<Pager page={at} pages={pages} total={units.length} size={size} label={main} onPage={onPage} />
 								</div>
 							)}
 						</>

@@ -22,3 +22,28 @@ export function writeFlag(key: string, on: boolean): void {
 		// A webview with storage turned off still keeps it for this visit.
 	}
 }
+
+/**
+ * One of a few words that is kept on this device only, such as how a list is shown. What is not one of `known` counts as nothing.
+ *
+ * @example
+ * ```ts
+ * const [view, setView] = useState(() => readChoice("enten.series.view.anime", ["cards", "list"], "cards"));
+ * ```
+ */
+export function readChoice<T extends string>(key: string, known: ReadonlyArray<T>, usual: T): T {
+	try {
+		const kept = window.localStorage.getItem(key);
+		return known.find((one) => one === kept) ?? usual;
+	} catch {
+		return usual;
+	}
+}
+
+export function writeChoice(key: string, value: string): void {
+	try {
+		window.localStorage.setItem(key, value);
+	} catch {
+		// As above: it is kept for this visit.
+	}
+}

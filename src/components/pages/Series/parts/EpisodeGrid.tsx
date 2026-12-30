@@ -14,7 +14,7 @@ type EpisodeGridProps = {
 };
 
 /**
- * Episodes as cards. They glide to their new places when the page gets wider or narrower. One tab stop, then the arrows.
+ * Episodes or chapters as cards. They glide to their new places when the page gets wider or narrower. One tab stop, then the arrows.
  *
  * @example
  * ```tsx
