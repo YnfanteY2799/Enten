@@ -5,6 +5,8 @@ use std::fs::File;
 use std::io::Read;
 use std::path::Path;
 
+use crate::engine::arriving::Begins;
+
 pub const KINDS: [&str; 17] = [
     "mkv", "mp4", "m4v", "mov", "webm", "avi", "m2ts", "mts", "ts", "wmv", "flv", "mpg", "mpeg",
     "vob", "ogv", "ogm", "3gp",
@@ -24,6 +26,19 @@ pub(super) fn is_video(path: &Path) -> std::io::Result<bool> {
     let mut head = Vec::new();
     File::open(path)?.take(HEAD).read_to_end(&mut head)?;
     Ok(starts_like_video(&head))
+}
+
+/// The same, and whether it can begin before all of it is here (F120).
+pub(super) fn begins_with(path: &Path) -> std::io::Result<Begins> {
+    let mut head = Vec::new();
+    File::open(path)?.take(HEAD).read_to_end(&mut head)?;
+    Ok(if !starts_like_video(&head) {
+        Begins::Wrong
+    } else if head.get(4..8) == Some(b"ftyp") && !head.windows(4).any(|four| four == b"moov") {
+        Begins::NeedsItsEnd
+    } else {
+        Begins::Plays
+    })
 }
 
 fn starts_like_video(head: &[u8]) -> bool {

@@ -273,6 +273,8 @@ pub struct TorrentStats {
     pub seeds: u32,
     pub eta_secs: Option<i64>,
     pub file_progress: Vec<i64>,
+    /// The start of its video is here and is what its name says (F166).
+    pub watchable: bool,
 }
 
 /// Where a torrent comes from. Built from the `torrent_add` / `torrent_inspect` args.

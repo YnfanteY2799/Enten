@@ -583,6 +583,42 @@ impl LiveBackend {
         }
     }
 
+    /// Reads a file while it arrives (F120). The pieces after its position are asked for first.
+    pub async fn stream(
+        &self,
+        infohash: &str,
+        index: usize,
+    ) -> Result<Box<dyn super::arriving::Stream>, IpcError> {
+        let opened = self.handle(infohash)?.stream(index).await;
+        let stream = opened.map_err(|e| IpcError::new("torrent_stream", e.to_string()))?;
+        Ok(Box::new(stream))
+    }
+
+    pub fn parts_of(&self, infohash: &str, index: usize) -> Vec<(f64, f64)> {
+        let (Ok(handle), Ok(session)) = (self.handle(infohash), self.session()) else {
+            return Vec::new();
+        };
+        let api = librqbit::api::Api::new(session, None);
+        let Ok((have, _)) = api.api_dump_haves(handle.info_hash().into()) else {
+            return Vec::new();
+        };
+        handle
+            .with_metadata(|meta| {
+                let file = meta.file_infos.get(index)?;
+                let span = FileSpan {
+                    first: file.piece_range.start,
+                    end: file.piece_range.end,
+                    offset: file.offset_in_torrent,
+                    len: file.len,
+                };
+                let here = |piece: u32| have.get(piece as usize).is_some_and(|have| *have);
+                Some(parts(here, meta.lengths().default_piece_length(), &span))
+            })
+            .ok()
+            .flatten()
+            .unwrap_or_default()
+    }
+
     pub async fn set_files(&self, infohash: &str, selected: &[usize]) -> Result<(), IpcError> {
         let _op = self.op.lock().await;
         let handle = self.handle(infohash)?;
@@ -733,6 +769,24 @@ struct FileSpan {
     end: u32,
     offset: u64,
     len: u64,
+}
+
+/// Which parts of a file are here, both ends 0 to 1.
+fn parts(here: impl Fn(u32) -> bool, piece_bytes: u32, file: &FileSpan) -> Vec<(f64, f64)> {
+    let len = file.len.max(1) as f64;
+    let at = |piece: u32| {
+        let byte = (u64::from(piece) * u64::from(piece_bytes)).saturating_sub(file.offset);
+        (byte as f64 / len).min(1.0)
+    };
+    let mut parts: Vec<(f64, f64)> = Vec::new();
+    for piece in (file.first..file.end).filter(|piece| here(*piece)) {
+        let (from, to) = (at(piece), at(piece + 1));
+        match parts.last_mut() {
+            Some(last) if last.1 >= from => last.1 = to,
+            _ => parts.push((from, to)),
+        }
+    }
+    parts
 }
 
 fn piece_map(have: &[bool], piece_bytes: u32, files: &[FileSpan]) -> PieceMap {
@@ -973,6 +1027,23 @@ mod tests {
     #[test]
     fn windows_accepts_the_route_watch() {
         guard::watch_routes().unwrap();
+    }
+
+    #[test]
+    fn the_parts_of_a_file_say_where_its_holes_are() {
+        // It begins in the middle of piece 2 and ends in piece 6; a piece is 10 bytes.
+        let file = FileSpan {
+            first: 2,
+            end: 7,
+            offset: 25,
+            len: 40,
+        };
+        let of = |have: &[u32]| parts(|piece| have.contains(&piece), 10, &file);
+        assert_eq!(of(&[]), []);
+        assert_eq!(of(&[2, 3, 4, 5, 6]), [(0.0, 1.0)]);
+        assert_eq!(of(&[2, 3, 6]), [(0.0, 0.375), (0.875, 1.0)]);
+        // The neighbours do not count.
+        assert_eq!(of(&[0, 1, 7]), []);
     }
 
     #[test]

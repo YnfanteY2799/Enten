@@ -51,6 +51,7 @@ use super::control::{Control, Now, Seen};
 use super::session::{Kept, Sitting};
 use super::{Item, PlayerKind, captures, check, frames, item, name_of, start_of, watched_at};
 use crate::db::Db;
+use crate::engine::arriving::Begins;
 use crate::error::IpcError;
 use crate::library::emit_changed;
 use crate::lock::library_events_allowed;
@@ -1065,6 +1066,11 @@ async fn on_window<T: Send + 'static>(
     })
     .map_err(|e| failed(e.to_string()))?;
     told.await.map_err(|e| failed(e.to_string()))
+}
+
+/// What a file that still arrives begins with.
+pub(crate) fn begins_with(path: &Path) -> std::io::Result<Begins> {
+    kinds::begins_with(path)
 }
 
 /// Forgets the videos outside the Library.

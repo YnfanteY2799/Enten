@@ -5,6 +5,7 @@
 //! `add` runs Safety Check before anything is downloaded.
 
 mod again;
+pub mod arriving;
 mod blocklist;
 mod boost;
 mod check;
@@ -197,6 +198,27 @@ impl Backend {
                 b.set_limit(infohash, kbps);
                 Ok(())
             }
+        }
+    }
+
+    async fn stream(
+        &self,
+        infohash: &str,
+        index: usize,
+    ) -> Result<Box<dyn arriving::Stream>, IpcError> {
+        match self {
+            Backend::Live(b) => b.stream(infohash, index).await,
+            #[cfg(test)]
+            Backend::Mock(_) => Err(IpcError::new("not_found", infohash)),
+        }
+    }
+
+    /// Which parts of a file are here, both ends 0 to 1.
+    fn parts_of(&self, infohash: &str, index: usize) -> Vec<(f64, f64)> {
+        match self {
+            Backend::Live(b) => b.parts_of(infohash, index),
+            #[cfg(test)]
+            Backend::Mock(_) => Vec::new(),
         }
     }
 
@@ -394,6 +416,10 @@ pub struct TorrentEngine {
     filing: Arc<Mutex<()>>,
     /// Links for a whole series that are being made.
     making: whole::Making,
+    /// Downloads that are watched while they arrive (F120).
+    phases: arriving::Phases,
+    /// Downloads whose video can begin already (F166).
+    watchable: Arc<parking_lot::Mutex<HashSet<i64>>>,
 }
 
 impl TorrentEngine {
@@ -461,6 +487,8 @@ impl TorrentEngine {
             shared,
             filing: Arc::default(),
             making: whole::Making::default(),
+            phases: arriving::Phases::default(),
+            watchable: Arc::default(),
         }
     }
 
@@ -1130,6 +1158,8 @@ impl TorrentEngine {
         self.forget_held(id).await;
         self.sent.forget(&current.infohash);
         // Best-effort: the torrent may already be gone from the backend.
+        self.phases.set(id, arriving::Phase::Gone);
+        self.watchable.lock().remove(&id);
         let _ = self.backend.remove(&current.infohash, delete_files).await;
         if delete_files {
             if !self.only_fetches_lost(db, &current).await? {
@@ -1374,7 +1404,12 @@ impl TorrentEngine {
             } else if t.state == TorrentState::Downloading {
                 stall_samples.push((t.id, stats.progress_bytes, stats.seeds));
             }
-            items.push(stats_item(t.id, t.state, stats));
+            let watchable = t.state == TorrentState::Downloading
+                && self.is_watchable(db, t.id, stats.progress_bytes).await;
+            items.push(TorrentStats {
+                watchable,
+                ..stats_item(t.id, t.state, stats)
+            });
         }
         self.publish_tray(active.len(), down_bps);
         if !items.is_empty() && library_events_allowed(app) {
@@ -1484,6 +1519,7 @@ impl TorrentEngine {
                         Filed::default()
                     })
                 };
+                self.phases.set(torrent.id, arriving::Phase::Filed);
                 let done = if let Some(whole) = persist::whole_again(db, torrent.id).await? {
                     whole
                 } else if torrent.done_bytes > 0 {
@@ -1519,6 +1555,7 @@ impl TorrentEngine {
                 // A sibling that passed stays in quarantine with the one that failed.
                 let error = format!("safety: {reason}");
                 persist::update_state(db, torrent.id, TorrentState::Error, Some(error)).await?;
+                self.phases.set(torrent.id, arriving::Phase::Failed(reason));
             }
         }
 
@@ -1543,17 +1580,30 @@ impl TorrentEngine {
         torrent: &Torrent,
         total: i64,
     ) -> Result<(), IpcError> {
-        persist::set_scanning(db, torrent.id, total).await?;
-        self.keep_sent(db, &torrent.infohash).await?;
-        let _ = self.backend.remove(&torrent.infohash, false).await;
-        if let Ok(updated) = persist::get(db, torrent.id).await {
-            self.emit_event(Some(app), &updated, "state");
-        }
+        self.leave_session(Some(app), db, torrent, total).await?;
         let engine = self.clone();
         let (app, db, id) = (app.clone(), db.clone(), torrent.id);
         tauri::async_runtime::spawn(async move {
             engine.scan_or_fail(&app, &db, id).await;
         });
+        Ok(())
+    }
+
+    async fn leave_session(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        torrent: &Torrent,
+        total: i64,
+    ) -> Result<(), IpcError> {
+        persist::set_scanning(db, torrent.id, total).await?;
+        // Before it leaves the session: whoever reads it goes on with the file itself.
+        self.phases.set(torrent.id, arriving::Phase::Checking);
+        self.keep_sent(db, &torrent.infohash).await?;
+        let _ = self.backend.remove(&torrent.infohash, false).await;
+        if let Ok(updated) = persist::get(db, torrent.id).await {
+            self.emit_event(app, &updated, "state");
+        }
         Ok(())
     }
 
@@ -1564,6 +1614,7 @@ impl TorrentEngine {
             tracing::warn!(id, error = %e.message, "safety scan failed");
             let error = Some(format!("safety: {}", e.message));
             let _ = persist::update_state(db, id, TorrentState::Error, error).await;
+            self.phases.set(id, arriving::Phase::Failed(e.message));
         }
     }
 
@@ -1977,6 +2028,7 @@ fn stats_item(id: i64, state: TorrentState, stats: BackendStats) -> TorrentStats
         seeds: stats.seeds,
         eta_secs,
         file_progress: stats.file_progress,
+        watchable: false,
     }
 }
 
@@ -3122,6 +3174,66 @@ mod tests {
         assert_eq!(made.files.len(), 2);
         assert_eq!(state_of(&db, &row).await, TorrentState::Completed);
         assert!(!mock.contains(&row.infohash));
+    }
+
+    #[tokio::test]
+    async fn a_download_to_watch_is_found_until_it_is_filed_or_gone() {
+        use arriving::{Found, Phase};
+        let (db, dir, mock, engine, row) = added_for(
+            "Frieren",
+            "Frieren - 01-02",
+            &[("Frieren - 02.mkv", 10), ("Frieren - 01.mkv", 10)],
+        )
+        .await;
+        let Found::Arriving(arrival) = engine.arrival(&db, row.id, None).await.unwrap() else {
+            panic!("it is not filed yet");
+        };
+        assert_eq!((arrival.index, arrival.size), (1, 10));
+        assert!(arrival.path.ends_with("Frieren - 01.mkv") && arrival.series_id.is_some());
+        assert_eq!(*arrival.phase.borrow(), Phase::Arriving);
+
+        mock.remove(&row.infohash, false).await.unwrap();
+        arrive(&engine, &db, &row, &dir).await;
+        assert_eq!(*arrival.phase.borrow(), Phase::Filed);
+        assert_eq!(arrival.arrived().fraction, 1.0);
+        let Found::Filed(id) = engine.arrival(&db, row.id, Some(0)).await.unwrap() else {
+            panic!("it is in the library");
+        };
+        let path: String = sqlx::query_scalar("SELECT path FROM files WHERE id = ?1")
+            .bind(id)
+            .fetch_one(&db.reader)
+            .await
+            .unwrap();
+        assert!(path.contains("S01E02"), "{path}");
+
+        engine.remove(None, &db, 3, row.id, false).await.unwrap();
+        assert_eq!(*arrival.phase.borrow(), Phase::Gone);
+        assert!(engine.arrival(&db, row.id, None).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_download_the_safety_check_refuses_tells_who_watches_it() {
+        let (db, dir, mock, engine, row) =
+            added_for("Frieren", "Frieren - 01", &[("Frieren - 01.mkv", 10)]).await;
+        let found = engine.arrival(&db, row.id, None).await.unwrap();
+        let arriving::Found::Arriving(arrival) = found else {
+            panic!("it is not filed yet");
+        };
+        let folder = disk::quarantine_dir(dir.path(), &row.infohash);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("Frieren - 01.mkv"), b"MZ a program").unwrap();
+        mock.remove(&row.infohash, false).await.unwrap();
+        persist::set_scanning(&db, row.id, 10).await.unwrap();
+        engine
+            .scan_torrent(None, &db, row.id, &unscanned())
+            .await
+            .unwrap();
+        assert!(matches!(
+            &*arrival.phase.borrow(),
+            arriving::Phase::Failed(_)
+        ));
+        let again = engine.arrival(&db, row.id, None).await;
+        assert_eq!(again.err().unwrap().code, "download_failed");
     }
 
     #[tokio::test]
