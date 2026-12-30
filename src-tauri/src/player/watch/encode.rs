@@ -84,6 +84,11 @@ pub(super) struct Part {
 const TO_SDR: &str = "lavfi=[zscale=t=linear:npl=203,format=gbrpf32le,tonemap=mobius:param=0.6:desat=0,\
                       zscale=p=bt709:t=bt709:m=bt709:r=tv,format=yuv420p]";
 
+/// Smaller, and with square pixels: a picture or a GIF cannot say that its pixels are wide, as those of a DVD are.
+fn small(width: u32) -> String {
+    format!("scale=w='trunc(min({width},iw*sar)/2)*2':h='trunc(ow/dar/2)*2':flags=lanczos")
+}
+
 /// The filters, one after the other. The subtitles come before anything gets smaller, or a GIF with its 256 colours would have none.
 fn filters(form: Form, part: &Part) -> String {
     let mut all = Vec::new();
@@ -102,17 +107,19 @@ fn filters(form: Form, part: &Part) -> String {
             width,
             fps,
         } => format!(
-            "lavfi=[fps={fps},scale=w='min({width},iw)':h=-2:flags=lanczos,format=rgb24,split[a][b];\
-             [a]palettegen=stats_mode=single[p];[b][p]paletteuse=new=1:dither=bayer:bayer_scale=4]"
+            "lavfi=[fps={fps},{},setsar=1,format=rgb24,split[a][b];\
+             [a]palettegen=stats_mode=single[p];[b][p]paletteuse=new=1:dither=bayer:bayer_scale=4]",
+            small(width)
         ),
         // Every program reads the colours of a WebP the old way.
         Form::Loop { width, fps, .. } => format!(
-            "lavfi=[fps={fps},scale=w='min({width},iw)':h=-2:flags=lanczos:out_color_matrix=bt601:out_range=tv,format=yuv420p]"
+            "lavfi=[fps={fps},{}:out_color_matrix=bt601:out_range=tv,setsar=1,format=yuv420p]",
+            small(width)
         ),
-        Form::Small => {
-            "lavfi=[scale=w='min(480,iw)':h=-2:flags=lanczos:out_color_matrix=bt601:out_range=pc,format=yuvj420p]"
-                .into()
-        }
+        Form::Small => format!(
+            "lavfi=[{}:out_color_matrix=bt601:out_range=pc,setsar=1,format=yuvj420p]",
+            small(480)
+        ),
     });
     all.join(",")
 }
@@ -407,5 +414,24 @@ mod tests {
         part.subs = None;
         let all = filters(Form::Small, &part);
         assert!(all.starts_with("lavfi=[scale"), "{all}");
+    }
+
+    #[test]
+    fn a_picture_and_a_loop_have_square_pixels() {
+        let moving = |format| Form::Loop {
+            format,
+            width: 480,
+            fps: 15,
+        };
+        for form in [
+            Form::Small,
+            moving(LoopFormat::Gif),
+            moving(LoopFormat::Webp),
+        ] {
+            let all = filters(form, &part());
+            assert!(all.contains("iw*sar") && all.contains("setsar=1"), "{all}");
+        }
+        // A video can say how wide its pixels are, and keeps them.
+        assert!(!filters(Form::Clip(ClipFormat::Mp4), &part()).contains("sar"));
     }
 }
