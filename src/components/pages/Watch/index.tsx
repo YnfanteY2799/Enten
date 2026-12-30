@@ -29,6 +29,7 @@ import { DIALOGUE, chapterBeside, delayText, speedAfter } from "./utils/words.ts
 import useNext from "./utils/useNext.ts";
 import useSkip from "./utils/useSkip.ts";
 import useSleep from "./utils/useSleep.ts";
+import useSubtitles from "./utils/useSubtitles.ts";
 import useWheel from "./utils/useWheel.ts";
 
 import Anime4kPanel from "./parts/panels/Anime4kPanel.tsx";
@@ -119,6 +120,7 @@ export default function WatchPage(): ReactNode {
 	const { state, problem, position, act, seek } = watch;
 	const hold = useHold(watch);
 	const captures = useCapture(watch);
+	const added = useSubtitles(watch);
 	const { data: detail } = useQuery({ ...seriesDetailOptions("anime", state?.seriesId ?? 0), enabled: typeof state?.seriesId === "number" });
 
 	// Constants
@@ -614,7 +616,7 @@ export default function WatchPage(): ReactNode {
 								{state.unitId !== null && <MarksEditor unitId={state.unitId} marks={state.marks} position={position} />}
 							</EpisodesPanel>
 						)}
-						{panel === "subs" && <TracksPanel state={state} act={act} />}
+						{panel === "subs" && <TracksPanel state={state} act={act} adding={added.busy} onAdd={(): void => void added.pick()} />}
 						{panel === "sound" && <SoundPanel state={state} act={act} onVolume={setVolume} onDialogue={setDialogue} />}
 						{panel === "playback" && (
 							<PlaybackPanel act={act} state={state} onSeek={seek} onLoop={loopNext} position={position} onKeys={(): void => setPanel("keys")} />

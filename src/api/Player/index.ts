@@ -1,7 +1,7 @@
 import { queryOptions } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 
-import type { UnitKind } from "@/api/Library/index.ts";
+import type { AddedSubtitles, NewSubtitle, UnitKind } from "@/api/Library/index.ts";
 
 /** `enten`: the one in Enten itself (M18). */
 export type PlayerKind = "enten" | "mpv" | "vlc" | "mpc-hc" | "potplayer" | "iina" | "custom";
@@ -198,6 +198,19 @@ export function playerState(): Promise<WatchState | null> {
 
 export function playerDo(action: PlayerAction): Promise<null> {
 	return invoke<null>("player_do", { action });
+}
+
+/**
+ * Subtitles for what plays, from anywhere on this computer (F44). The first one that goes in is shown. An episode of the Library gets copies, as with
+ * `subtitleAdd`, and `fileIds` has them. For another video `fileIds` is empty: they stay where they are. `paths` is for `playerDropSubtitles`.
+ */
+export function playerAddSubtitles(files: ReadonlyArray<NewSubtitle>): Promise<AddedSubtitles & { paths: ReadonlyArray<string> }> {
+	return invoke("player_add_subtitles", { files });
+}
+
+/** Takes them out of what plays again. No file is deleted. */
+export function playerDropSubtitles(paths: ReadonlyArray<string>): Promise<null> {
+	return invoke<null>("player_drop_subtitles", { paths });
 }
 
 /** Settles once the position is written. */

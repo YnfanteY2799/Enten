@@ -22,10 +22,15 @@ const MAGNET = /^magnet:\?/i;
 /** One notice for drops: a new one takes the old one's place. */
 const TOAST = "drop";
 
+/** The Watch page is open. */
+function watches(): boolean {
+	return window.location.hash.startsWith("#/Watch");
+}
+
 /**
  * Drop something anywhere on the window to add it (F171, `intake.dropAnywhere`): a .torrent or a magnet goes to Downloads, and any other file or
- * folder to the dialog that brings it into the library (D-88). A video dropped on the Watch page plays there, and
- * subtitles dropped on a series go to its episodes.
+ * folder to the dialog that brings it into the library (D-88). A video dropped on the Watch page plays there. Subtitles
+ * dropped there go to the video, and those dropped on a series to its episodes.
  *
  * A torrent goes through Safety like any other add: a report with warnings or skipped files opens the confirm dialog.
  * An open dialog that takes drops (Add magnet) wins over this one. What happened shows in the shared toasts.
@@ -51,7 +56,7 @@ export default function DropAnywhere(): ReactNode {
 		onPlaces: (paths): void => {
 			if (useSessionStore.getState().locked) return;
 			// Over a video that plays, another one is meant to be watched.
-			if (paths.length === 1 && isVideoPath(paths[0]) && window.location.hash.startsWith("#/Watch")) video.play(paths[0]);
+			if (paths.length === 1 && isVideoPath(paths[0]) && watches()) video.play(paths[0]);
 			else if (!(paths.every(isSubtitlePath) && offerSubtitles(paths))) addToLibrary(paths);
 		},
 		onText: (text): void => {
@@ -60,6 +65,9 @@ export default function DropAnywhere(): ReactNode {
 		},
 		onError: (cause): void => fail(ipcCode(cause) === "drop_place" ? t("drop.noPlace") : dropMessage(cause, t("drop.wrongTorrent"), t("drop.error"))),
 	});
+
+	// Constants
+	const place = dragging && watches() ? "drop.watch" : "drop";
 
 	// Functions
 	function fail(text: string): void {
@@ -110,9 +118,9 @@ export default function DropAnywhere(): ReactNode {
 								<TrayArrowDownIcon size={28} weight="duotone" />
 							</span>
 							<p className="font-heading text-[22px] leading-tight font-bold tracking-tight text-foreground">
-								{t("drop.title")} <span className="ms-1 text-[15px] font-medium text-muted-foreground">落とす</span>
+								{t(`${place}.title`)} <span className="ms-1 text-[15px] font-medium text-muted-foreground">落とす</span>
 							</p>
-							<p className="max-w-88 text-[14px] leading-relaxed text-muted-foreground">{t("drop.body")}</p>
+							<p className="max-w-88 text-[14px] leading-relaxed text-muted-foreground">{t(`${place}.body`)}</p>
 							<p className="mt-1 text-[13px] text-muted-foreground/80">(ﾉ◕ヮ◕)ﾉ*:･ﾟ✧</p>
 						</m.div>
 					</m.div>

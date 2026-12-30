@@ -1,11 +1,13 @@
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
+import { cn } from "@/utils/functions/helpers.ts";
 import DelayRow from "./DelayRow.tsx";
 import SubtitleLook from "./SubtitleLook.tsx";
 import PanelSwitch from "./PanelSwitch.tsx";
 import PanelChoices from "../PanelChoices.tsx";
 import { trackName } from "../../utils/words.ts";
 import { PanelTitle } from "../WatchPanel.tsx";
+import { PILL } from "../RoundButton.tsx";
 
 import type { PlayerAction, WatchState, WatchTrack } from "@/api/Player/index.ts";
 import type { ReactNode } from "react";
@@ -13,6 +15,9 @@ import type { ReactNode } from "react";
 type TracksPanelProps = {
 	state: WatchState;
 	act: (action: PlayerAction) => void;
+	/** Asks for files to add. */
+	onAdd: () => void;
+	adding: boolean;
 };
 
 /** No track: subtitles off. */
@@ -23,10 +28,10 @@ const OFF = 0;
  *
  * @example
  * ```tsx
- * <TracksPanel state={state} act={act} />
+ * <TracksPanel state={state} act={act} onAdd={pick} adding={busy} />
  * ```
  */
-export default function TracksPanel({ state: { tracks, seriesId, delays }, act }: TracksPanelProps): ReactNode {
+export default function TracksPanel({ state: { tracks, fileId, seriesId, delays }, act, onAdd, adding }: TracksPanelProps): ReactNode {
 	// Hooks
 	const words = useIntl();
 	const { t } = words;
@@ -51,6 +56,10 @@ export default function TracksPanel({ state: { tracks, seriesId, delays }, act }
 		<>
 			<PanelTitle>{t("watch.subs")}</PanelTitle>
 			{part("subs")}
+			<button type="button" data-watch-add-subs disabled={adding} onClick={onAdd} className={cn(PILL, "mt-2 disabled:opacity-50")}>
+				{t(adding ? "series.subtitle.adding" : "watch.subs.add")}
+			</button>
+			<p className="mt-2 mb-0 text-[12.5px] text-pretty text-white/70">{t(fileId === null ? "watch.subs.add.video" : "watch.subs.add.library")}</p>
 			{tracks.some(({ kind }) => kind === "subs") && (
 				<>
 					<DelayRow of="subs" stepMs={prefs.stepMs} ms={delays.subs} onlyHere={delays.onlyHere} act={act} />
