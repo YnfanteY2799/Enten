@@ -26,6 +26,11 @@ interface CommandPaletteProps {
 	closeHint?: string | false;
 	/** Extra match on top of label, group, and keywords. Empty query still shows every item. */
 	filter?: (item: CommandItem, query: string) => boolean;
+	/**
+	 * More for what is typed, that is too much to list before (the series of a library). It ranks its own finds and gives few. They come
+	 * first, unless the name of a command begins with what is typed. Keep it stable between renders.
+	 */
+	search?: (query: string) => ReadonlyArray<CommandItem>;
 	/** Dismiss after a command runs. Defaults to true. */
 	closeOnSelect?: boolean;
 	width?: CommandPaletteWidth;

@@ -25,6 +25,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useNavigate } from "react-router";
+import useSeriesSearch from "../utils/useSeriesSearch.ts";
 import useOpenVideo from "@/components/session/utils/useOpenVideo.ts";
 import { WINDOWS } from "@/components/session/utils/players.ts";
 
@@ -42,7 +43,7 @@ const APPEARANCE_BASES: ReadonlyArray<{ id: Theme; labelKey: string; icon: Comma
 ];
 
 /**
- * The shell's command palette: go to a page (incl. Settings groups via `?g=`) or to a category of the Library, switch mode,
+ * The shell's command palette: go to a page (incl. Settings groups via `?g=`) or to a category of the Library, find a series and go on with it, switch mode,
  * set appearance base and palette, collapse the sidebar, and session actions.
  *
  * Pages come from the app nav (`useLayout().nav`), the same list the sidebar draws; children appear as "Parent: Child".
@@ -69,6 +70,7 @@ export default function ShellCommandPalette(): ReactNode {
 	// Only the open palette shows this, so a toggle with it closed changes nothing here
 	const collapsed = useSidebarStore((state) => open && state.collapsed);
 	const { categories } = useCategories(mode, open);
+	const search = useSeriesSearch(mode, open);
 	const incognito = useSessionStore((state) => state.incognito);
 
 	// Memoized Constants
@@ -231,6 +233,7 @@ export default function ShellCommandPalette(): ReactNode {
 			shortcut="k"
 			items={items}
 			closeOnSelect
+			search={search}
 			backdrop="blur"
 			animation="snappy"
 			onOpenChange={setOpen}

@@ -150,7 +150,14 @@ export default function CommandPaletteList(props: CommandPaletteListProps): Reac
 										const body = (
 											<>
 												{highlight}
-												{Icon ? (
+												{item.image ? (
+													<img
+														src={item.image}
+														alt=""
+														referrerPolicy="no-referrer"
+														className="relative z-10 -my-1 -ml-1 h-9 w-6 shrink-0 rounded-[4px] object-cover"
+													/>
+												) : Icon ? (
 													<Icon aria-hidden className="relative z-10 h-4 w-4" />
 												) : hasIcons ? (
 													<span aria-hidden className="relative z-10 h-4 w-4" />

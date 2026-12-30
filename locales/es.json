@@ -2524,7 +2524,7 @@
 	"sidebar.transfer.left": "Faltan {eta}",
 	"command.title": "Paleta de comandos",
 	"command.list": "Comandos",
-	"command.placeholder": "Escribe un comando o busca…",
+	"command.placeholder": "Busca una serie, una página o un comando…",
 	"command.empty": "No hay resultados.",
 	"command.count": "{count, plural, one {# comando} other {# comandos}}",
 	"command.drawerHint": "Arrastra el tirador hacia abajo para cerrar, o pulsa Escape.",

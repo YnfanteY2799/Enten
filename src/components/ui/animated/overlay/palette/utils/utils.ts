@@ -7,6 +7,8 @@ import type { Icon } from "@phosphor-icons/react";
 export type CommandItem = {
 	id: string;
 	icon?: Icon;
+	/** A small cover, in the place of the icon. */
+	image?: string;
 	label: string;
 	hint?: string;
 	group?: string;

@@ -34,6 +34,7 @@ import type { ReactNode, PointerEvent as ReactPointerEvent, KeyboardEvent as Rea
 
 export type UseCommandPaletteArgs = {
 	filter?: (item: CommandItem, query: string) => boolean;
+	search?: (query: string) => ReadonlyArray<CommandItem>;
 	onOpenChange?: (open: boolean) => void;
 	animation?: CommandPaletteAnimation;
 	backdrop?: CommandPaletteBackdrop;
@@ -78,6 +79,7 @@ export default function useCommandPalette(props: UseCommandPaletteArgs) {
 		onOpenChange,
 		className,
 		filter,
+		search,
 		header,
 		footer,
 		items,
@@ -133,12 +135,11 @@ export default function useCommandPalette(props: UseCommandPaletteArgs) {
 	const highlightEnter = useMemo(() => highlightTransition(still), [still]);
 	const filtered = useMemo(() => {
 		if (!query) return items;
-		if (filter) return items.filter((item) => filter(item, query));
 		const needle = query.toLowerCase();
-		const matched: Array<CommandItem> = [];
-		for (const entry of searchable) if (fuzzyIncludes(needle, entry.text)) matched.push(entry.item);
-		return matched;
-	}, [filter, items, query, searchable]);
+		const matched = filter ? items.filter((item) => filter(item, query)) : searchable.flatMap(({ item, text }) => (fuzzyIncludes(needle, text) ? [item] : []));
+		const found = search?.(query) ?? [];
+		return matched.some(({ label: name }) => name.toLowerCase().startsWith(needle)) ? [...matched, ...found] : [...found, ...matched];
+	}, [filter, items, query, search, searchable]);
 	const hasIcons = useMemo(() => items.some((item) => item.icon), [items]);
 	const grouped = useMemo(() => {
 		const map = new Map<string, Array<{ item: CommandItem; index: number }>>();

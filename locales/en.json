@@ -2524,7 +2524,7 @@
 	"sidebar.transfer.left": "ETA {eta}",
 	"command.title": "Command palette",
 	"command.list": "Commands",
-	"command.placeholder": "Type a command or search…",
+	"command.placeholder": "Find a series, a page or a command…",
 	"command.empty": "No results found.",
 	"command.count": "{count, plural, one {# command} other {# commands}}",
 	"command.drawerHint": "Drag the handle down to dismiss, or press Escape.",

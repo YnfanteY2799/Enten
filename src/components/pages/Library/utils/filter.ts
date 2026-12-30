@@ -124,7 +124,7 @@ function same(a: string, b: string): boolean {
 }
 
 /** Without accents or capitals, so "Pokemon" finds "Pokémon". */
-function plain(text: string): string {
+export function plain(text: string): string {
 	return text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
 }
 

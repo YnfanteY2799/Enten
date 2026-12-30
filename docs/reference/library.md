@@ -1215,6 +1215,7 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
    - A file without an episode is at the top and stays out until it gets one. When its episode has no video here, it says so.
    - They go in episode by episode, checked and named as in §6.15-5. One that cannot go in keeps nobody else out: it stays in the list with the reason, and can go to another episode. One *Undo* takes all of them away.
    - Dropped anywhere else, a subtitle is a file like any other for *Drop to add*, which now says where it belongs.
+2. **A series with Ctrl K.** Two letters or more also look in the titles of the series of the mode you are in: its own, the English, the Japanese and the one you gave it, without minding accents. A title that begins with it comes first, then one with a word that does, then any other; among equals, the one you were at last. Up to six show with their covers, before the commands, unless a command begins with what is typed. *Enter* opens it. The first two also have what comes next: *Watch E12*, or *Find E12* when it is not here. What is hidden is not found.
 
 ## 7. Not in M08
 
