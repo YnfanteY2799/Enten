@@ -9,7 +9,6 @@ import { usualMinutes } from "../utils/words.ts";
 import { useEffect, type ReactNode } from "react";
 import { CARD, EYEBROW, PILL } from "./card.ts";
 import { cn } from "@/utils/functions/helpers.ts";
-import ProgressTrack from "./ProgressTrack.tsx";
 import QuickCount from "./QuickCount.tsx";
 
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
@@ -46,7 +45,7 @@ function Fact({ label, children }: { label: string; children: ReactNode }): Reac
 }
 
 /**
- * Where you are in the series, with the count to change it and the whole of it as a line; beside it the average score, yours, and how long it
+ * Where you are in the series, with the count to change it; beside it the average score, yours, and how long it
  * takes or how much is left.
  *
  * @example
@@ -76,7 +75,7 @@ export default function FactsStrip({ page, onEdit }: { page: SeriesPageModel; on
 	}
 
 	return (
-		<section aria-label={t("series.progress.title")} className={cn(CARD, "@container px-5 pt-5 pb-3.5")}>
+		<section aria-label={t("series.progress.title")} className={cn(CARD, "@container p-5")}>
 			<div className="flex flex-wrap items-start justify-between gap-x-10 gap-y-5">
 				<div className="flex min-w-0 flex-col gap-1.5">
 					<p role="status" className={EYEBROW}>
@@ -106,9 +105,6 @@ export default function FactsStrip({ page, onEdit }: { page: SeriesPageModel; on
 						</Fact>
 					)}
 				</dl>
-			</div>
-			<div className="mt-3">
-				<ProgressTrack page={page} />
 			</div>
 		</section>
 	);

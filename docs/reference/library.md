@@ -191,7 +191,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 
 **Second round (D-89), built 27 Dec 2026:**
 
-- **Your progress** is a card with the count, the time left, AniList's score, yours, and a track with one mark per episode: watched, on disk, coming down, not out yet. Resting on a mark names it, pressing it picks that episode. − and + change the count by one, and pressing the number lets you type another. It is one change with one Undo once the pressing stops. A count higher than before marks the next ones; a lower one unmarks the last ones.
+- **Your progress** is a card with the count, the time left, AniList's score and yours. The list below shows which ones: a track with one mark per episode said the same and was taken out (Yassett, 30 Dec 2026). − and + change the count by one, and pressing the number lets you type another. It is one change with one Undo once the pressing stops. A count higher than before marks the next ones; a lower one unmarks the last ones.
 - ***Edit progress*** is a window with the shelf, the count, your score and the two dates, saved together with one Undo. What follows by itself is shown before saving, with the rules of `library/progress.rs`: the first one moves *Up next* to *Watching* and sets the start date, the last one of a series that has ended finishes it, and one fewer opens it again. A series that is not in the Library joins it. Marking an episode, or watching it to the end, still does all of this alone.
 - **The bar at the top** has the name (press it to go up), the parts of the page, the count, *Edit progress*, the shelf, the heart, *More* and the main button, with your progress as a line under them. What does not fit goes away; the name, the count and the main button stay.
 - **A release you already have** is marked *You have it* and has *Play* where the others have *Get*; *Show* for a chapter, until *Read* (M10); its percent while it comes down. It is found by the torrent that brought the file (`LibraryFile.infohash`), else by its name, or by group, resolution and size together. The comparison does the same.
@@ -209,7 +209,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 
 **Differs from the prototype on purpose:** *Plan* becomes the shelf menu (Watching, Up next, Finished...) once the series is in the library; your score is stars; an episode's date is under its title; *Get missing* asks how before it starts; a manga's backdrop is its cover out of focus, so the text stays readable.
 
-**Left out until later:** *Follow* (M09), *Read* (M10), trackers (M11), incognito (M13), and watch order, Music, filler marks and SeaDex.
+**Left out until later:** *Follow* (M09), *Read* (M10), trackers (M11), incognito (M13), Music and SeaDex.
 
 **Known limit:** AniList has no chapter count for a manga that is still coming out. Its list has only what is on disk, and the picker shows everything the sources have.
 
