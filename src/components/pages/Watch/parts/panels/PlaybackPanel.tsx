@@ -3,6 +3,7 @@ import ChapterList from "./ChapterList.tsx";
 import LoopRow from "./LoopRow.tsx";
 import SleepRow from "./SleepRow.tsx";
 import { PanelTitle } from "../WatchPanel.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
 import { SPEEDS } from "../../utils/words.ts";
 import { PILL, RING } from "../RoundButton.tsx";
 
@@ -16,6 +17,8 @@ type PlaybackPanelProps = {
 	position: MotionValue<number>;
 	onSeek: (toS: number) => void;
 	onLoop: () => void;
+	/** To the list of keys. */
+	onKeys: () => void;
 };
 
 /**
@@ -23,10 +26,10 @@ type PlaybackPanelProps = {
  *
  * @example
  * ```tsx
- * <PlaybackPanel state={state} act={act} position={position} onSeek={seek} onLoop={loop} />
+ * <PlaybackPanel state={state} act={act} position={position} onSeek={seek} onLoop={loop} onKeys={keys} />
  * ```
  */
-export default function PlaybackPanel({ state, act, position, onSeek, onLoop }: PlaybackPanelProps): ReactNode {
+export default function PlaybackPanel({ state, act, position, onSeek, onLoop, onKeys }: PlaybackPanelProps): ReactNode {
 	const { speed, sound, seriesId, chapters } = state;
 
 	// Hooks
@@ -64,6 +67,9 @@ export default function PlaybackPanel({ state, act, position, onSeek, onLoop }: 
 			</div>
 			<SleepRow episodes={seriesId !== null} />
 			{chapters.length > 1 && <ChapterList chapters={chapters} position={position} onSeek={onSeek} />}
+			<button type="button" onClick={onKeys} className={cn(PILL, "mt-5")}>
+				{t("watch.keys.all")}
+			</button>
 		</>
 	);
 }

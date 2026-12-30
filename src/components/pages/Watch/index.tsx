@@ -36,6 +36,7 @@ import ElsewherePanel from "./parts/panels/ElsewherePanel.tsx";
 import QueueList from "./parts/panels/QueueList.tsx";
 import EpisodesPanel from "./parts/panels/EpisodesPanel.tsx";
 import InfoPanel from "./parts/panels/InfoPanel.tsx";
+import KeysPanel from "./parts/panels/KeysPanel.tsx";
 import MarksEditor from "./parts/panels/MarksEditor.tsx";
 import CapturePanel from "./parts/panels/CapturePanel.tsx";
 import PlaybackPanel from "./parts/panels/PlaybackPanel.tsx";
@@ -390,6 +391,7 @@ export default function WatchPage(): ReactNode {
 			captures.mark(end);
 			say(t(`watch.capture.said.${end}`, { at: clockText(position.get()) }));
 		},
+		help: () => setPanel((now) => (now === "keys" ? null : "keys")),
 		escape: leave,
 		wake: () => {
 			autoPlay.present();
@@ -595,12 +597,13 @@ export default function WatchPage(): ReactNode {
 						{panel === "subs" && <TracksPanel state={state} act={act} />}
 						{panel === "sound" && <SoundPanel state={state} act={act} onVolume={setVolume} onDialogue={setDialogue} />}
 						{panel === "playback" && (
-							<PlaybackPanel act={act} state={state} onSeek={seek} onLoop={loopNext} position={position} />
+							<PlaybackPanel act={act} state={state} onSeek={seek} onLoop={loopNext} position={position} onKeys={(): void => setPanel("keys")} />
 						)}
 						{panel === "capture" && <CapturePanel captures={captures} series={state.seriesId === null ? null : title} />}
 						{panel === "anime4k" && <Anime4kPanel preset={state.anime4k} onPick={setAnime4k} />}
 						{panel === "elsewhere" && <ElsewherePanel onOpen={(kind): void => void openIn(kind)} />}
 						{panel === "safety" && <SafetyPanel />}
+						{panel === "keys" && <KeysPanel />}
 						{panel === "info" && (
 							<InfoPanel
 								state={state}
