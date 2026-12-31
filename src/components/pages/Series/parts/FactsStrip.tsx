@@ -23,7 +23,7 @@ const LINK = "rounded-md font-semibold text-foreground underline decoration-fore
 
 function Fact({ id, icon: Glyph, label, value, children }: { id: string; icon: Icon; label: string; value: ReactNode; children?: ReactNode }): ReactNode {
 	return (
-		<div data-fact={id} className="flex min-w-0 items-start gap-3">
+		<div data-fact={id} className="relative flex min-w-0 items-start gap-3 before:absolute before:inset-y-0 before:-left-5 before:w-px before:bg-foreground/16">
 			<Glyph aria-hidden weight="duotone" className="mt-0.5 size-5 shrink-0 text-primary" />
 			<div className="min-w-0">
 				<dt className="text-[12.5px] text-muted-foreground">{label}</dt>
@@ -183,19 +183,22 @@ export default function FactsStrip({ page, onEdit, onGetMissing }: FactsStripPro
 						{t("series.progress.edit")}
 					</button>
 				</div>
-				<dl className="m-0 grid min-w-0 grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] content-center gap-x-8 gap-y-5 border-border/50 empty:hidden @max-4xl:order-last @max-4xl:col-span-full @max-4xl:border-t @max-4xl:pt-5 @4xl:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] @4xl:border-x @4xl:px-9">
-					{renderTime()}
-					{mode === "manga" && counted !== "volume" && series.volumes !== null && (
-						<Fact id="volumes" icon={StackIcon} label={t("series.tab.volumes")} value={intl.formatNumber(series.volumes)} />
-					)}
-					{renderHere()}
-					{renderFinish()}
-					{last !== null && (
-						<Fact id="last" icon={ClockIcon} label={t("series.info.last")} value={relative(last, intl)}>
-							{began !== null && t("series.facts.since", { when: day(began) })}
-						</Fact>
-					)}
-				</dl>
+				<div className="min-w-0 border-foreground/16 has-[dl:empty]:hidden @max-4xl:order-last @max-4xl:col-span-full @max-4xl:border-t @max-4xl:pt-5 @4xl:border-x @4xl:px-9">
+					{/* A bar stands left of each one. Clipped at the side, so the first of every row has none, however many fit in it. */}
+					<dl className="m-0 grid h-full grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] content-center gap-x-10 gap-y-5 overflow-x-clip @4xl:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))]">
+						{renderTime()}
+						{mode === "manga" && counted !== "volume" && series.volumes !== null && (
+							<Fact id="volumes" icon={StackIcon} label={t("series.tab.volumes")} value={intl.formatNumber(series.volumes)} />
+						)}
+						{renderHere()}
+						{renderFinish()}
+						{last !== null && (
+							<Fact id="last" icon={ClockIcon} label={t("series.info.last")} value={relative(last, intl)}>
+								{began !== null && t("series.facts.since", { when: day(began) })}
+							</Fact>
+						)}
+					</dl>
+				</div>
 				<ScoreScale page={page} />
 			</div>
 		</section>
