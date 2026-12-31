@@ -1,79 +1,114 @@
-import { animate, useInView, useReducedMotion, type AnimationPlaybackControls } from "motion/react";
-import { useEffect, type RefObject } from "react";
+import { forgetPicture, waterPainter, type WaterPicture } from "./waterPainter.ts";
+import { useInView, usePageInView, useReducedMotion } from "motion/react";
+import { useEffect, useEffectEvent, useRef, type RefObject } from "react";
+import { everyFrame } from "./waterClock.ts";
+import { risen } from "./waterLevel.ts";
+import { loadReadable } from "./ink.ts";
+import useStir from "./useStir.ts";
 
-type Loop = { part: string; frames: Array<string>; opacity?: Array<number>; times?: Array<number>; seconds: number; back?: boolean };
+type WaterOptions = { cover: string | null; level: number; seed: number };
 
-/** What moves in the water, by `data-water`. Whole transforms and opacity: the page does not have to draw a frame of it. */
-const LOOPS: ReadonlyArray<Loop> = [
-	{ part: "sea", frames: ["translateY(-3px)", "translateY(4px)"], seconds: 5.2, back: true },
-	{ part: "sway", frames: ["translateX(-1.6%) skewX(-1.2deg)", "translateX(1.6%) skewX(1.2deg)"], seconds: 4.4, back: true },
-	{ part: "rays", frames: ["translateX(-24px)", "translateX(24px)"], seconds: 7, back: true },
-	{ part: "edge", frames: ["translateX(0px)", "translateX(60px)"], seconds: 2.6 },
-	{ part: "far", frames: ["translateX(60px)", "translateX(0px)"], seconds: 4.3 },
-	{
-		part: "bubble",
-		frames: [
-			"translate(0px, 0px)",
-			"translate(2px, -8px)",
-			"translate(5px, -26px)",
-			"translate(-3px, -58px)",
-			"translate(2px, -78px)",
-			"translate(2px, -78px)",
-		],
-		opacity: [0, 0.9, 0.9, 0.8, 0, 0],
-		times: [0, 0.08, 0.34, 0.6, 0.72, 1],
-		seconds: 5.7,
-	},
-];
-/** Faster while it is pointed at. */
-const STIRRED = 2.6;
+/** How far from the window the picture is made ready. */
+const NEAR = "300px";
+/** What the water keeps of a cover: it is seen through waves. */
+const KEPT = { width: 320, height: 480 } as const;
+/** More canvas pixels than this in a CSS one are not seen in something that moves. */
+const SHARPEST = 1.5;
+/** How much faster time goes in stirred water. */
+const RUSH = 0.7;
+
+/** The part of the cover a card shows, as `ShelfPicture` cuts it. */
+function cut(picture: HTMLImageElement): WaterPicture {
+	const { width, height } = KEPT;
+	const canvas = new OffscreenCanvas(width, height);
+	const scale = Math.max(width / picture.naturalWidth, height / picture.naturalHeight);
+	const [wide, high] = [picture.naturalWidth * scale, picture.naturalHeight * scale];
+	canvas.getContext("2d")?.drawImage(picture, (width - wide) / 2, (height - high) * 0.25, wide, high);
+	return canvas;
+}
 
 /**
- * Keeps the water of a card moving while it can be seen (D-80). Still under reduced motion.
+ * Paints the water of a card on its canvas, at `level` of its height, while it can be seen (D-80). Under reduced motion it stands still, at the right
+ * height. The pointer over the card stirs it.
+ *
+ * Trap: its picture is let go far from the window. Five hundred of them do not fit in memory.
  *
  * @example
  * ```tsx
- * const ref = useRef<HTMLSpanElement>(null);
- * useWater(ref, item.seriesId);
- * <span ref={ref}><span data-water="sea" /></span>
+ * const canvasRef = useRef<HTMLCanvasElement>(null);
+ * useWater(canvasRef, { cover: item.cover, level: 0.4, seed: item.seriesId });
+ * <canvas ref={canvasRef} className="lib-sea" />
  * ```
  */
-export default function useWater(ref: RefObject<HTMLElement | null>, seed: number): void {
+export default function useWater(canvasRef: RefObject<HTMLCanvasElement | null>, { cover, level, seed }: WaterOptions): void {
+	// Refs
+	/** What the page scrolls in: a margin only counts from its edges. */
+	const pageRef = useRef<HTMLElement | null>(document.getElementById("enten-main"));
+	const pictureRef = useRef<WaterPicture | null>(null);
+	const nowRef = useRef({ time: 0, level });
+
 	// Hooks
-	const seen = useInView(ref);
+	const near = useInView(canvasRef, { root: pageRef, margin: NEAR });
+	const seen = useInView(canvasRef);
+	const awake = usePageInView() !== false;
 	const reduce = Boolean(useReducedMotion());
+	const stirOf = useStir(canvasRef);
+
+	// Functions
+	const draw = useEffectEvent((elapsed: number): void => {
+		const canvas = canvasRef.current;
+		const target = canvas?.getContext("2d");
+		const painter = waterPainter();
+		if (!canvas || !target) return;
+		// Nothing to paint it with: `library.css` has plain water for that.
+		canvas.toggleAttribute("data-plain", painter === null);
+		const { offsetWidth: width, offsetHeight: height } = canvas;
+		if (!painter || width === 0 || height === 0) return;
+		const scale = Math.min(SHARPEST, window.devicePixelRatio || 1);
+		const [wide, high] = [Math.round(width * scale), Math.round(height * scale)];
+		if (canvas.width !== wide || canvas.height !== high) {
+			canvas.width = wide;
+			canvas.height = high;
+		}
+		const now = nowRef.current;
+		const { stir, pointer } = stirOf(elapsed);
+		now.time += elapsed * (1 + stir * RUSH);
+		now.level = risen(now.level, level, elapsed);
+		painter.paint(target, {
+			picture: pictureRef.current,
+			width,
+			height,
+			scale,
+			time: now.time,
+			level: now.level,
+			seed: (seed * 1.37) % 10,
+			stir,
+			pointer,
+		});
+	});
 
 	// Effects
 	useEffect(() => {
-		const host = ref.current;
-		if (!host || !seen || reduce) return undefined;
-		const runs: Array<AnimationPlaybackControls> = [];
-		for (const { part, frames, opacity, times, seconds, back } of LOOPS) {
-			for (const [index, piece] of host.querySelectorAll(`[data-water="${part}"]`).entries()) {
-				// No two cards, and no two bubbles, move together.
-				const delay = -(((seed * 1.37 + index * 1.9) % 1) * seconds + index * 1.3);
-				runs.push(
-					animate(
-						piece,
-						{ transform: frames, ...(opacity && { opacity }) },
-						{ duration: seconds, delay, times, ease: back ? "easeInOut" : "linear", repeat: Number.POSITIVE_INFINITY, repeatType: back ? "mirror" : "loop" },
-					),
-				);
-			}
-		}
-		const card = host.closest("a, button");
-		const stir = (): void => {
-			for (const run of runs) run.speed = STIRRED;
-		};
-		const calm = (): void => {
-			for (const run of runs) run.speed = 1;
-		};
-		card?.addEventListener("pointerenter", stir);
-		card?.addEventListener("pointerleave", calm);
+		if (cover === null || !near) return undefined;
+		let gone = false;
+		void loadReadable(cover).then((picture) => {
+			if (gone || !picture) return;
+			pictureRef.current = cut(picture);
+			draw(0);
+		});
 		return (): void => {
-			card?.removeEventListener("pointerenter", stir);
-			card?.removeEventListener("pointerleave", calm);
-			for (const run of runs) run.stop();
+			gone = true;
+			if (pictureRef.current) forgetPicture(pictureRef.current);
+			pictureRef.current = null;
 		};
-	}, [ref, seen, reduce, seed]);
+	}, [cover, near]);
+
+	useEffect(() => {
+		if (!seen || !awake || reduce) return undefined;
+		return everyFrame(draw);
+	}, [seen, awake, reduce]);
+
+	useEffect(() => {
+		if (seen && awake && reduce) draw(0);
+	});
 }

@@ -10,7 +10,7 @@ const prints = new Map<string, Promise<Uint8Array | null>>();
  *
  * Trap: AniList only allows that when it is asked for it, and the copy the page already has was not. `?ink=1` is a copy of its own.
  */
-function loadReadable(src: string): Promise<HTMLImageElement | null> {
+export function loadReadable(src: string): Promise<HTMLImageElement | null> {
 	return new Promise((resolve) => {
 		const picture = new Image();
 		picture.crossOrigin = "anonymous";

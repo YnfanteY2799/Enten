@@ -4,6 +4,7 @@ import ShelfProgress from "../ShelfProgress.tsx";
 import ShelfPicture from "../ShelfPicture.tsx";
 import NativeTitle from "../NativeTitle.tsx";
 import { Sea } from "./WaterlineFace.tsx";
+import { InkTide } from "./TideFace.tsx";
 import CardFacts from "../CardFacts.tsx";
 import StackCount from "../stacks/StackCount.tsx";
 import InkCover from "./InkCover.tsx";
@@ -22,13 +23,15 @@ function RowMark({ item, look }: { item: LibraryItem; look: LibraryCard }): Reac
 				<InkCover item={item} />
 			</span>
 		);
-	if (look === "waterline" && drawnProgress(item) < 1)
+	if ((look === "waterline" || look === "tide") && drawnProgress(item) > 0) {
+		const Water = look === "tide" ? InkTide : Sea;
 		return (
 			<span className="relative isolate h-15 w-10 shrink-0 overflow-hidden rounded-[8px]">
 				<ShelfPicture item={item} className="size-full" />
-				<Sea item={item} />
+				<Water item={item} level={drawnProgress(item)} />
 			</span>
 		);
+	}
 	if (look === "enso") return <ShelfPicture item={item} className="mx-0.5 size-14 shrink-0 rounded-full" />;
 	return <ShelfPicture item={item} className="h-15 w-10 shrink-0 rounded-[8px]" />;
 }

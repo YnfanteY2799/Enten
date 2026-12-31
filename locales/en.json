@@ -3110,6 +3110,7 @@
 	"library.card.depth": "Depth",
 	"library.card.foil": "Foil",
 	"library.card.waterline": "Waterline",
+	"library.card.tide": "Tide",
 	"library.card.enso": "Enso",
 	"library.spine.new": "new",
 	"library.ticket.seen": "{mode, select, manga {Read} other {Seen}}",

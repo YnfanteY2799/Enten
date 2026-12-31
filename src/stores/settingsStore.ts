@@ -279,7 +279,7 @@ export type ThemeBlurPrefs = { blurEffects: BlurEffects; blurLevel: BlurLevel };
 
 export type LibraryLayout = "grid" | "list" | "compact";
 /** F172. */
-export type LibraryCard = "poster" | "obi" | "spine" | "ticket" | "catalogue" | "upright" | "print" | "depth" | "foil" | "waterline" | "book" | "enso";
+export type LibraryCard = "poster" | "obi" | "spine" | "ticket" | "catalogue" | "upright" | "print" | "depth" | "foil" | "waterline" | "tide" | "book" | "enso";
 export type LibrarySize = "small" | "medium" | "large";
 /** What a card says about its series besides the title (D-79). */
 export type LibraryShow = "next" | "progress" | "count" | "facts" | "genres" | "score" | "native" | "marks";

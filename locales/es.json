@@ -3110,6 +3110,7 @@
 	"library.card.depth": "Relieve",
 	"library.card.foil": "Cromo",
 	"library.card.waterline": "A flote",
+	"library.card.tide": "Marea",
 	"library.card.enso": "Enso",
 	"library.spine.new": "más",
 	"library.ticket.seen": "{mode, select, manga {Leído} other {Visto}}",

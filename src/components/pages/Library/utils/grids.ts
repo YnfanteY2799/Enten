@@ -16,6 +16,7 @@ const GRID: Record<LibraryCard, Record<LibrarySize, string>> = {
 	depth: COVERS,
 	foil: COVERS,
 	waterline: COVERS,
+	tide: COVERS,
 	enso: COVERS,
 	book: {
 		small: "grid gap-x-6 gap-y-9 grid-cols-[repeat(auto-fill,minmax(min(9rem,30%),1fr))]",

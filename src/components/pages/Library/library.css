@@ -9,7 +9,6 @@
 	--lib-dither: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6'%3E%3Crect x='0.0' y='0.0' width='1.5' height='1.5'/%3E%3Crect x='1.5' y='0.0' width='1.5' height='1.5'/%3E%3Crect x='3.0' y='0.0' width='1.5' height='1.5'/%3E%3Crect x='4.5' y='0.0' width='1.5' height='1.5'/%3E%3Crect x='1.5' y='1.5' width='1.5' height='1.5'/%3E%3Crect x='4.5' y='1.5' width='1.5' height='1.5'/%3E%3Crect x='0.0' y='3.0' width='1.5' height='1.5'/%3E%3Crect x='3.0' y='3.0' width='1.5' height='1.5'/%3E%3Crect x='4.5' y='3.0' width='1.5' height='1.5'/%3E%3Crect x='1.5' y='4.5' width='1.5' height='1.5'/%3E%3Crect x='4.5' y='4.5' width='1.5' height='1.5'/%3E%3C/svg%3E");
 	--lib-dither-thin: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6'%3E%3Crect x='0.0' y='0.0' width='1.5' height='1.5'/%3E%3Crect x='3.0' y='0.0' width='1.5' height='1.5'/%3E%3Crect x='1.5' y='1.5' width='1.5' height='1.5'/%3E%3Crect x='0.0' y='3.0' width='1.5' height='1.5'/%3E%3Crect x='3.0' y='3.0' width='1.5' height='1.5'/%3E%3Crect x='4.5' y='4.5' width='1.5' height='1.5'/%3E%3C/svg%3E");
 	--lib-foil-waves: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='22' fill='none' stroke='%23000' stroke-width='2.4'%3E%3Ccircle cx='22' cy='22' r='20'/%3E%3Ccircle cx='22' cy='22' r='13'/%3E%3Ccircle cx='22' cy='22' r='6'/%3E%3Ccircle cx='0' cy='11' r='9'/%3E%3Ccircle cx='44' cy='11' r='9'/%3E%3Ccircle cx='0' cy='11' r='3'/%3E%3Ccircle cx='44' cy='11' r='3'/%3E%3C/svg%3E");
-	--lib-wave: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='12'%3E%3Cpath d='M0 6Q15 -3 30 6T60 6V12H0Z' fill='%232b6f7c' fill-opacity='.55'/%3E%3Cpath d='M0 6Q15 -3 30 6T60 6' fill='none' stroke='%23eaf6f4' stroke-width='1.8'/%3E%3C/svg%3E");
 }
 .dark {
 	--lib-paper: #ece4d2;
@@ -680,60 +679,15 @@ a:is(:hover, :focus-visible) > .lib-card .lib-spine > .lib-note {
 	opacity: 1;
 }
 
-/* Waterline: what is left is under it */
+/* Waterline: it rises as you watch. Painted by `useWater`; plain water where the graphics card cannot */
 .lib-sea {
 	position: absolute;
 	inset: 0;
-	clip-path: inset(calc(var(--p) * 100% - 14px) 0 -20px);
+	width: 100%;
+	height: 100%;
 }
-.lib-deep {
-	position: absolute;
-	inset: calc(var(--p) * 100%) 0 -8px;
-	overflow: hidden;
-}
-.lib-deep canvas {
-	position: absolute;
-	bottom: 0;
-	left: -4%;
-	width: 108%;
-	aspect-ratio: 2 / 3;
-}
-.lib-deep::after {
-	content: "";
-	position: absolute;
-	inset: 0;
-	background: linear-gradient(#2b6f7c4d, #0b2b3ab0);
-}
-.lib-rays {
-	position: absolute;
-	z-index: 1;
-	left: -60%;
-	top: -10%;
-	width: 220%;
-	height: 130%;
-	background:
-		repeating-linear-gradient(102deg, #0000 0 26px, #d8fbf51f 30px 36px, #0000 42px 74px),
-		repeating-linear-gradient(80deg, #0000 0 40px, #d8fbf517 46px 52px, #0000 60px 101px);
-	mask: linear-gradient(#000, #0000 78%);
-}
-.lib-edge {
-	position: absolute;
-	inset: calc(var(--p) * 100% - 8px) -60px auto;
-	height: 12px;
-	background: var(--lib-wave) 0 0 / 60px 12px repeat-x;
-}
-.lib-edge[data-water="far"] {
-	top: calc(var(--p) * 100% - 12px);
-	opacity: 0.5;
-}
-.lib-bubble {
-	position: absolute;
-	bottom: 4%;
-	width: 5px;
-	height: 5px;
-	border: 1px solid #e6fbf8b0;
-	border-radius: 50%;
-	opacity: 0;
+.lib-sea[data-plain] {
+	background: linear-gradient(#2b8c9c66, #0c3f54a6) bottom / 100% calc(var(--p) * 100%) no-repeat;
 }
 
 /* Book, in 3D */
