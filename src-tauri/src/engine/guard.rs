@@ -2,6 +2,9 @@
 
 use std::collections::HashSet;
 use std::net::IpAddr;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
@@ -128,8 +131,35 @@ impl AdapterId {
     }
 }
 
+/// Two loops ask about the bound adapter, three times a second together, and each answer lists every adapter of the
+/// computer. Those who ask in the same moment share one.
+const SAME_MOMENT: Duration = Duration::from_millis(300);
+
+/// Counts the route changes Windows told of. One ends the moment at once: a drop is never read from an old answer.
+static ROUTES: AtomicU64 = AtomicU64::new(0);
+
+/// The last answer: for which adapter, when, after how many route changes.
+type Asked = (String, Instant, u64, Option<AdapterId>);
+static ASKED: Mutex<Option<Asked>> = Mutex::new(None);
+
 /// `None` while the adapter is missing, down or still waiting for an address.
 pub fn adapter_id(name: &str) -> Option<AdapterId> {
+    let routes = ROUTES.load(Ordering::Acquire);
+    // Held while the system is asked: who comes meanwhile waits for that answer.
+    let mut asked = ASKED.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((adapter, at, then, found)) = &*asked
+        && adapter == name
+        && *then == routes
+        && at.elapsed() < SAME_MOMENT
+    {
+        return found.clone();
+    }
+    let found = read_adapter(name);
+    *asked = Some((name.to_string(), Instant::now(), routes, found.clone()));
+    found
+}
+
+fn read_adapter(name: &str) -> Option<AdapterId> {
     let found: Vec<_> = if_addrs::get_if_addrs()
         .ok()?
         .into_iter()
@@ -163,6 +193,7 @@ pub fn watch_routes() -> windows::core::Result<()> {
         _row: *const MIB_IPFORWARD_ROW2,
         _kind: MIB_NOTIFICATION_TYPE,
     ) {
+        ROUTES.fetch_add(1, Ordering::Release);
         ROUTE_CHANGED.notify_one();
     }
 
