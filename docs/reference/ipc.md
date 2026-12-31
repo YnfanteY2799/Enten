@@ -654,8 +654,10 @@ The long jobs have `enten:library-job` with a `LibraryJob`, at most twice a seco
 
 | Command | Args | Result | Milestone |
 |---|---|---|---|
-| `reader_open` | `{ fileId: number }` | `ReaderSession` | 10 |
-| `reader_list_pages` | `{ fileId: number }` | `ReaderPage[]` | 10 |
+| `reader_start` | `{ fileId: number }` | `ReaderSession` ([reader.md](reader.md) §6): opens a chapter or a volume in Enten's own reader and closes the one that was open. One that does not open leaves the other as it was. Errors: `not_found`, `file_missing`, `file_unsafe`, `invalid_args`, `reader_kind`, `reader_password`, `reader_empty`, `reader_broken` | 10 |
+| `reader_at` | `{ session: string; page: number }` | `Progress \| null`: the last page on the screen, from 0. `null`: the file is no chapter. `reader_closed` when that session is over | 10 |
+| `reader_stop` | `{ session: string }` | `null` | 10 |
+| `reader_set` | `{ seriesId: number; mode?; direction?; firstAlone? }` | `ReaderLook`. Only what is given changes, `null` gives it back to Enten | 10 |
 
 ---
 

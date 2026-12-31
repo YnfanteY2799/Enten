@@ -150,7 +150,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
   Built 26 Dec 2026: §6.1, §6.5 and, how it looks now, §6.6 (D-80) §6.7 (D-82), §6.8 (D-83), §6.9 (D-84), §6.10 (D-85) and §6.11 (D-86).
 - **Order of the favorites (F157):** the Favorites tab opens in *My order*. *Change order* makes it a list: drag by the handle, Space and the arrows, or the arrow buttons.
 - **Series** `#/Series/:id`: SPEC-technical §3.4. A series card anywhere calls `series_open` first, which gives a series its id without adding it to the library. Built 26 Dec 2026: §6.2. Release options and *Get missing* use `search_query`; release comparison (F164) sets two or three of those results side by side, so neither needs a command.
-- **Not shown until they work:** *Read* (M10), *Follow* (M09). Manga can be opened in its folder and marked read.
+- **Not shown until it works:** *Follow* (M09). *Read* opens Enten's reader ([reader.md](reader.md)).
 - **Previously (F162):** after 14 days away from a started series: where you stopped, when, and the titles of the last three units you finished. No plot recap: AniList has no episode summaries, and the prototype's text is mock.
 - **People (F149):** `#/People`, `#/People/:id`, reached from a series' credits. Initials and silhouettes, never portraits (AGENTS rule 10). Fetched when opened, cached 30 days. Following a person and alerts come with M09. Built 26 Dec 2026: §6.3.
 - **Home and Search** built 26 Dec 2026: §6.4.
@@ -170,7 +170,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - **Keyboard:** the shelf is one tab stop. Arrows, Home and End move inside it, *E* edits the series. The hero stays with the card that has the focus until the mouse really moves.
 - **Unsorted** groups the files of one release, so one pick links them all.
 
-**Differs from the prototype until later:** the hero (now §6.9) offers *Watch* or *Resume* when the next episode is on this computer, or *Find*, which opens the Series page on that unit. A manga only says that the chapter is here: no *Read* (M10), no History link (M13), no franchises or Collections (M21). The hero shows facts in place of a synopsis: `library_list` has none.
+**Differs from the prototype until later:** the hero (now §6.9) offers *Watch* or *Resume* when the next episode is on this computer, or *Find*, which opens the Series page on that unit. A chapter that is here has *Read* since M10. No History link (M13), no franchises or Collections (M21). The hero shows facts in place of a synopsis: `library_list` has none.
 
 ### 6.2 The Series page
 
@@ -180,7 +180,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - **How you get there:** cards in the Library and on Home, the series over Search's results, a related series or adaptation. A series of the other mode switches the app over; switching mode by hand leaves for that mode's Library.
 - **Units:** `complete()` makes a row for every episode, chapter and volume AniList counts. It runs once for the whole library when the app starts, then for each series as its facts arrive. A rule for every reader of `units`: a row does not mean a file.
 - **AniList facts** are kept in `series.metadata_json.$.detail`. They are asked for again after 24 h, or when an episode has aired since. The page shows the old ones until then.
-- **Main button:** *Watch E17*, or *Resume E17 at 12:30*; while it plays, where it is. Without a file it gets the best release; while it downloads it opens Downloads. A chapter that is here shows its folder, until *Read* (M10).
+- **Main button:** *Watch E17*, or *Resume E17 at 12:30*; while it plays, where it is. Without a file it gets the best release; while it downloads it opens Downloads. A chapter that is here has *Read*.
 - **Watching another episode:** the round button on its card, or *Watch*, *Resume* and *Watch from the start* in its menu. *More* has *Open this series with*, once a player is picked and there is another one.
 - **Release options** asks the sources with `search_query` for the picked unit and keeps what is this series and covers the unit. The best is the first: a single release before a batch, then your sources' order, trusted groups and seeders. The quality switch narrows it. With two sources or more, the *Sources* list picks which are asked (`filters.onlySources`): the others get no request, so the card does not wait for them. The choice goes out when the list closes, holds for *Get* and *Get missing* too, and is kept on this device, one for anime and one for manga. *Get* goes through Safety and sends `seriesId`, so the file is filed here.
 - ***Get missing*** lists what is out and not on disk, in one batch or one by one from mostly the same group. Safety looks at each; what it doubts is asked at the end.
@@ -194,7 +194,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - **Your progress** is a card with the count, the time left, AniList's score and yours. The list below shows which ones: a track with one mark per episode said the same and was taken out (Yassett, 30 Dec 2026). − and + change the count by one, and pressing the number lets you type another. It is one change with one Undo once the pressing stops. A count higher than before marks the next ones; a lower one unmarks the last ones.
 - ***Edit progress*** is a window with the shelf, the count, your score and the two dates, saved together with one Undo. What follows by itself is shown before saving, with the rules of `library/progress.rs`: the first one moves *Up next* to *Watching* and sets the start date, the last one of a series that has ended finishes it, and one fewer opens it again. A series that is not in the Library joins it. Marking an episode, or watching it to the end, still does all of this alone.
 - **The bar at the top** has the name (press it to go up), the parts of the page, the count, *Edit progress*, the shelf, the heart, *More* and the main button, with your progress as a line under them. What does not fit goes away; the name, the count and the main button stay.
-- **A release you already have** is marked *You have it* and has *Play* where the others have *Get*; *Show* for a chapter, until *Read* (M10); its percent while it comes down. It is found by the torrent that brought the file (`LibraryFile.infohash`), else by its name, or by group, resolution and size together. The comparison does the same.
+- **A release you already have** is marked *You have it* and has *Play* where the others have *Get*; *Read* for a chapter; its percent while it comes down. It is found by the torrent that brought the file (`LibraryFile.infohash`), else by its name, or by group, resolution and size together. The comparison does the same.
 - **Asking the sources again** empties the list and shows Kaeru going through the drawers until they answer.
 - **The column beside** folds card by card, or whole into a strip of icons while the page widens. What you fold is kept on this device, for every series. In a narrow window the cards are under each other and only fold one by one.
 - ***Detailed info*** is one card for what was *On disk* and the list of facts: size and files, how many of those that are out, quality, group, folder and *Get missing*; studio or author, season, status, dates, next one, format, length, genres and other names; when you added, started and finished it and last watched it. A row without an answer is left out.
@@ -211,7 +211,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 
 **Differs from the prototype on purpose:** *Plan* becomes the shelf menu (Watching, Up next, Finished...) once the series is in the library; your score is stars; an episode's date is under its title; *Get missing* asks how before it starts; a manga's backdrop is its cover out of focus, so the text stays readable.
 
-**Left out until later:** *Follow* (M09), *Read* (M10), trackers (M11), incognito (M13), Music and SeaDex.
+**Left out until later:** *Follow* (M09), trackers (M11), incognito (M13), Music and SeaDex.
 
 **Known limit:** AniList has no chapter count for a manga that is still coming out. Its list has only what is on disk, and the picker shows everything the sources have.
 
@@ -242,7 +242,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - **Settings:** Settings › Playback has the pictures and Tonight. Settings › Sources & sync has the plan, library first and past searches (`search.*`).
 - **Home is asked again** when the library changes. Missing files do not count as on disk.
 - **qBittorrent import** with *Add them to the library*: each torrent's series is looked up after the import, one name every two seconds. When it is sure and the download is whole, its files join the library where they are (`origin` `import`); nothing is moved. When it is not sure, the torrent stays in Downloads only.
-- **Not here yet:** a manga in Tonight opens its series (the reader is M10).
+- **Manga:** *Start* in Tonight opens the reader (M10).
 
 ### 6.5 One Library, and cards you can edit (D-79)
 
@@ -1219,7 +1219,7 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
    - They go in episode by episode, checked and named as in §6.15-5. One that cannot go in keeps nobody else out: it stays in the list with the reason, and can go to another episode. One *Undo* takes all of them away.
    - Dropped anywhere else, a subtitle is a file like any other for *Drop to add*, which now says where it belongs.
 2. **A series with Ctrl K.** Two letters or more also look in the titles of the series of the mode you are in: its own, the English, the Japanese and the one you gave it, without minding accents. A title that begins with it comes first, then one with a word that does, then any other; among equals, the one you were at last. Up to six show with their covers, before the commands, unless a command begins with what is typed. *Enter* opens it. The first two also have what comes next: *Watch E12*, or *Find E12* when it is not here. What is hidden is not found.
-3. **A chapter in your own manga program**, until Enten has a reader (M10). *Read Ch. 12* takes the place of *Show in its folder* on a series, and is in the menu of a chapter, a volume or another book, on the cards of the Library, in *P* and in Ctrl K.
+3. **A chapter in your own manga program.** Since M10 *Read* opens Enten's own reader, and this is for what it does not read, or for everything when `reader.builtin` is off ([reader.md](reader.md) §5). *Read Ch. 12* takes the place of *Show in its folder* on a series, and is in the menu of a chapter, a volume or another book, on the cards of the Library, in *P* and in Ctrl K.
    - The first time it asks which program: the ones Enten finds (YACReader, CDisplayEx, NeeView, Honeyview, SumatraPDF; MComix and Zathura on Linux), the one the computer uses for such files, or any other. *Settings → Reader* changes it (`reader.external`).
    - The file is looked at first, like a video before it plays: what is not what it says does not open.
    - Such a program does not say how far you got. Enten says so when it asks, and marks nothing as read by itself.
@@ -1263,7 +1263,7 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
 | What | Waits for |
 |---|---|
 | Reading while it downloads (F120) | M10. *Watchable now* (F166) and watching while it downloads are built (`player.md` §3) |
-| Reader | M10 |
+| Reader: time left, auto-scroll, duplicates, EPUB | M10, steps 2 and 3 of [reader.md](reader.md) |
 | Follow, rules, people's alerts | M09 |
 | Tracker status, favourites sync | M11 |
 | History page, incognito. *Free up space* (F21) and cleanup rules are built here (§6.14) | M13 |

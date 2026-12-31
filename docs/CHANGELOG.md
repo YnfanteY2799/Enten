@@ -4,6 +4,18 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.41 · 31 Dec 2026 — M10 before M09, and the reader
+
+**Why:** Yassett starts with M10, because M09 is being rewritten (D-100).
+
+### What changed
+
+- **`reference/reader.md`** is new: the contract for the reader (F8), approved the same day. Its first step is built; the time left, auto-scroll, copies by group, reading while it downloads and light novels are not.
+- **`reference/ipc.md`** has `reader_start`, `reader_at`, `reader_stop` and `reader_set`, and **`settings.schema.json`** the new `reader.*` keys. Migration 0041 keeps how each series is read. New crate: `imagesize` (MIT).
+- **Home** writes a volume as `V1`. It said `C1`, as if it were a chapter.
+
+---
+
 ## v1.40 · 30 Dec 2026 — Subtitles while watching, and the picture
 
 **Why:** Yassett asked what was still missing in M18 and could add value, and picked these two (D-99).
