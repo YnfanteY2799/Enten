@@ -771,7 +771,7 @@ Approved by Yassett from t95u to t100u; ordered by `ROADMAP-PHASES.md` §7 (D-63
 #### F127 · Light novels (EPUB) · v1.x · 10b · M
 - **What:** EPUB reader inside manga mode (kind 'novel'): paginated or scroll, font, size, line height, margins, sepia / dark, progress by location, F20 progress and tracker sync as volumes / chapters.
 - **Mode:** manga. **Phase:** Phase 2. **Extends:** F8, F122. **Asked:** t98u (moved out of Later).
-- **Data:** `units.kind = 'novel'` in a new migration; EPUB parsed in Rust, rendered in a sandboxed iframe with scripts off.
+- **Built 31 Dec 2026:** [`novel.md`](novel.md) wins where it differs: volumes and chapters instead of a kind `novel`, and Enten draws the text itself instead of a frame.
 
 #### F128 · Custom covers · v1.x · 08 · XS
 - **What:** pick a local image or a frame / page as a series cover; stored in app data, kept in backups, never uploaded.

@@ -4,6 +4,19 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.44 · 31 Dec 2026 — Light novels
+
+**Why:** the third and last step of M10.
+
+### What changed
+
+- **`reference/novel.md`** is new: the contract for light novels (F127), approved the same day and built. Scroll or pages, three sizes, paper, sepia and night, notes beside their numbers, bookmarks, and the place kept as a paragraph.
+- **A novel and its manga** are told apart when a file looks for its series, although AniList gives both the same name. What is filed already stays.
+- **`reference/ipc.md`** has `reader_place`, `reader_part`, `reader_marks` and `reader_mark`, and **`settings.schema.json`** four more keys under `reader.novel`. Migration 0043.
+- An EPUB of pictures opens in the reader for pages. PDF, CBR and CB7 still open in the user's own program.
+
+---
+
 ## v1.42 · 31 Dec 2026 — Reading while it downloads, and names AniList did not find
 
 **Why:** the second step of M10. And Yassett had 63 volumes of one manga that asked for a series one by one.

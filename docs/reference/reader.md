@@ -1,6 +1,6 @@
 # The built-in reader (F8)
 
-> **Contract for Milestone 10, approved by Yassett on 31 Dec 2026.** M10 comes before M09 (D-100). Steps 1 and 2 of §8 are built, step 3 is not. Where this file differs from `build/10-reader.md`, this one wins. What is in the code is in [`../STATUS.md`](../STATUS.md).
+> **Contract for Milestone 10, approved by Yassett on 31 Dec 2026.** M10 comes before M09 (D-100). All three steps of §8 are built. Light novels have a contract of their own: [`novel.md`](novel.md). Where this file differs from `build/10-reader.md`, this one wins. What is in the code is in [`../STATUS.md`](../STATUS.md).
 
 ## 1. What it reads
 
@@ -8,7 +8,8 @@
 |---|---|
 | `cbz`, `zip` | Yes |
 | A folder of images that the Library knows as a chapter or volume | Yes |
-| `cbr`, `cb7`, `pdf`, `epub` | Not in step 1 or 2. *Read* opens them in the program of `reader.external`, as today, and asks for one when none is picked |
+| `epub` | Yes: with text as a novel ([`novel.md`](novel.md)), with only pictures as pages. Not with copy protection |
+| `cbr`, `cb7`, `pdf` | No. *Read* opens them in the program of `reader.external`, as today, and asks for one when none is picked |
 
 - **Pages:** `jpg`, `png`, `webp`, `avif` and `gif`. What a page is comes from its first bytes, not from its name. Everything else in an archive is left alone, and an SVG is never a page.
 - **Order:** by folder, then by name, with numbers read as numbers: 1, 2, 10, 11.
@@ -103,7 +104,7 @@ A screen reader hears the page after it was turned. With reduced motion nothing 
 
 | Command | Args | Result |
 |---|---|---|
-| `reader_start` | `{ fileId: number; exact?: boolean } \| { torrentId: number; index?: number }` | `ReaderSession`. Closes the one that was open, unless this one does not open. `exact`: this copy, whoever else's is usually read. Errors: `not_found`, `file_missing`, `file_unsafe`, `invalid_args` (no book), `reader_kind` (not one Enten reads), `reader_password`, `reader_empty` (no pages), `reader_broken`. `torrentId` answers when the first page can be shown, which may take long; `reader_stop`, another start or the lock end the wait with `cancelled`. Its own errors: `stream_off`, `download_gone`, `download_failed`, `file_threat`, `scan_missing`, `reader_not_yet` (it holds more than pages and notes, so it waits for the whole check) |
+| `reader_start` | `{ fileId: number; exact?: boolean } \| { torrentId: number; index?: number }` | `ReaderSession`. Closes the one that was open, unless this one does not open. `exact`: this copy, whoever else's is usually read. Errors: `not_found`, `file_missing`, `file_unsafe`, `invalid_args` (no book), `reader_kind` (not one Enten reads), `reader_password`, `reader_empty` (no pages), `reader_broken`, `reader_protected` and `reader_text` (novel.md). `torrentId` answers when the first page can be shown, which may take long; `reader_stop`, another start or the lock end the wait with `cancelled`. Its own errors: `stream_off`, `download_gone`, `download_failed`, `file_threat`, `scan_missing`, `reader_not_yet` (it holds more than pages and notes, so it waits for the whole check) |
 | `reader_at` | `{ session: string; page: number }` | `Progress \| null`: the last page that is on the screen, from 0. `null` for a file without a chapter. It also writes while Enten is locked, and then answers `null`. `reader_closed` when that session is over |
 | `reader_stop` | `{ session: string \| null }` | `null`. Without a session: whatever is open or still waited for |
 | `reader_set` | `{ seriesId: number; mode?; direction?; firstAlone?; group?; scrollSpeed?; turnSeconds? }` | `ReaderLook`. Only what is given changes. `null` in a field goes back to what Enten finds out, or to the setting |
@@ -118,11 +119,12 @@ type ReaderSession = {
   pages: { width: number | null; height: number | null; broken: boolean }[];
   at: number;                      // where to begin
   look: ReaderLook;                // what the user picked
-  found: { mode: "paged" | "webtoon"; direction: "rtl" | "ltr"; from: "comicinfo" | "country" | "pages" | "setting" };
+  found: { mode: "paged" | "webtoon"; direction: "rtl" | "ltr"; from: "comicinfo" | "country" | "pages" | "book" | "setting" };
   previous: ReaderNext | null;
   next: ReaderNext | null;
   copies: { fileId: number; group: string | null; name: string }[]; // of this chapter; empty when there is only one
   arriving: ReaderArriving | null;
+  text: NovelBook | null;          // a light novel (novel.md §7), and then pages is empty
 };
 type ReaderLook = {
   mode: "paged" | "webtoon" | null; direction: "rtl" | "ltr" | null; firstAlone: boolean | null;
@@ -182,7 +184,7 @@ ALTER TABLE series_prefs ADD COLUMN reader_first_alone INTEGER CHECK (reader_fir
 
 1. **The reader:** everything above.
 2. **Then:** the time that is left, learned on this computer (`reader.timeEstimate`, F153); auto-scroll and pages that turn by themselves (F125); which group's copy of a chapter is read (F126); reading while it downloads (F120), for CBZ and folders and with the gate of D-64. How each works is in §9.
-3. **Last, with a contract of its own:** light novels (EPUB, F127).
+3. **Last, with a contract of its own:** light novels (EPUB, F127), in [`novel.md`](novel.md).
 
 **Not in M10:** PDF, CBR and CB7. The docs name both pdf.js and pdfium for PDF, and that is decided with F122. Image tools (F49), bookmarks (F50), incognito (M13), trackers (M11) and Android (M12).
 

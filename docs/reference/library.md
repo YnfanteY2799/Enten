@@ -720,6 +720,7 @@ CREATE INDEX idx_shared_files_file ON shared_files(file_id);
 
 - The file name decides; `ComicInfo` fills in what it does not say: series, volume, chapter, title of the chapter. A `Web` address of AniList names the series for sure.
 - At most 1 MB of it is read, and a broken one is ignored. CBR and CB7 are not opened.
+- **A novel or a manga** (31 Dec 2026): both often have the same name on AniList. An EPUB with text belongs to the entry that is a novel, everything else to one that is not. When there is only the other kind, the file waits in *Files that need a series*, with that one as the first suggestion. What the user picks wins, and is remembered apart for both ([novel.md](novel.md) §2).
 - **Which series**, in this order: the user's own pick, the AniList address, the file name (for a download, the name of its release), `Series`, the folder. A file whose name is only a number or a word like *book* or *scan* has no name of its own.
 - **Which chapter:** the name, then `Number`, then `Volume`. A `Volume` of 1000 or more is a year, as some comics write it, and is ignored. A chapter that has no volume in its name takes it from `Volume`.
 - **The title** is filled in where the chapter has none, without its number (`Vol.1 Ch.2 - A Rainy Lesson` is *A Rainy Lesson*). When a file goes to another series, the title it brought goes with it.
@@ -1263,7 +1264,6 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
 | What | Waits for |
 |---|---|
 | Reading while it downloads (F120) | Built with M10 (`reader.md` §9), as watching is (`player.md` §3) |
-| Reader: time left, auto-scroll, duplicates, EPUB | M10, steps 2 and 3 of [reader.md](reader.md) |
 | Follow, rules, people's alerts | M09 |
 | Tracker status, favourites sync | M11 |
 | History page, incognito. *Free up space* (F21) and cleanup rules are built here (§6.14) | M13 |

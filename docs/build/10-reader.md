@@ -1,6 +1,6 @@
 # M10 — Manga reader (F8)
 
-> **In work, before M09** (D-100). Contract: [`../reference/reader.md`](../reference/reader.md), approved on 31 Dec 2026. It wins where it differs from this file. The first two of its three steps are built; the commands are `reader_start`, `reader_at`, `reader_stop` and `reader_set`.
+> **Built, before M09** (D-100). Contract: [`../reference/reader.md`](../reference/reader.md), approved on 31 Dec 2026. It wins where it differs from this file. All three steps are built, light novels by [`../reference/novel.md`](../reference/novel.md). The commands are in `ipc.md`.
 
 ## Goal
 
