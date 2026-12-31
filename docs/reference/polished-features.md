@@ -739,6 +739,7 @@ Approved by Yassett from t95u to t100u; ordered by `ROADMAP-PHASES.md` §7 (D-63
 - **Proposed keys:** `player.streamWhileDownloading` (default true), `reader.readWhileDownloading` (default true). **Needs:** F121 checks 1–2 before the first frame / page; piece priority via librqbit's stream API; the MVP external player gets a localhost URL only when the user enables it. **Risk:** CBR / PDF / non-faststart MP4 need the whole file.
 
 #### F121 · Malware hardening · MVP · 05 follow-up (05b) · M
+- **Built on 31 Dec 2026.** [`safety-more.md`](safety-more.md) is the contract and wins over this entry.
 - **What:** the nine additions: magic bytes vs extension, archive listing (block executables, scripts, .lnk, nested archives), longer blocklist + RTL / trailing-dot tricks, never the OS default handler, file list with type badges before download, Windows Mark-of-the-Web, antivirus pass on by default when a scanner is present, local hash reputation, warn on password-protected archives.
 - **Mode:** both. **Phase:** Phase 2. **Extends:** F31. **Asked:** t95u §6.
 - **Proposed keys:** `safety.markOfTheWeb` (default true, Windows), `safety.hashList` (default true), `safety.scanEnabled` stays default true and now applies on every desktop OS where a scanner is found. **Data:** `safety_hashes` table (sha256, reason, first_seen). See D-64 and `safety.md` §v1.15.

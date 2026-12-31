@@ -268,7 +268,11 @@ Contract and aggregation: `stats-road-recap.md` §3. Computed in Rust from `hist
 | Command | Args | Result | Milestone |
 |---|---|---|---|
 | `safety_evaluate` | `{ metadata: TorrentMetadata; mode: Mode }` | `SafetyReport` | 05 |
-| `safety_scan` | `{ torrentId: number }` | `SafetyReport` | 05 |
+| `safety_scan` | `{ torrentId: number } \| { directId: number }` | `SafetyReport`; a direct download is checked in the background and answers null. *Check again* | 05 |
+| `safety_known_list` | — | `{ id; name; reason; sizeBytes: number \| null; at }[]`, newest first: what was held back before, or called bad (F121). `sizeBytes` is null for a whole download | 05 |
+| `safety_known_remove` | `{ ids: number[] }` | null | 05 |
+| `safety_mark_bad` | `{ torrentId: number } \| { directId: number } \| { fileId: number }` | null. *This file is bad*: to the recycle bin, and remembered unless `safety.hashList` is off | 05 |
+| `safety_scanner` | — | `{ name: string \| null }`: the antivirus that would be asked | 05 |
 | `safety_events` | `{ torrentId?: number; limit?: number }` | `SafetyEvent[]` | 05 |
 | `quarantine_folder` | — | `string`: the first entry of `<app_data>/quarantine`, or the folder itself while it is empty, for `revealItemInDir` (the Downloads sheet's *Open folder*) | 07 |
 
@@ -798,6 +802,8 @@ interface SafetyReport {
     decision: "allow" | "deselect" | "warn" | "block";
     reason?: string;
   }[];
+  /** It was held back before (F121). `reason` is a code of `safety/`, or `user`. In Strict it blocks. */
+  heldBefore?: { reason: string; at: number };
   scan?: { scanner: string; decision: "pass" | "fail" | "scan_unavailable"; detail?: string };
 }
 ```

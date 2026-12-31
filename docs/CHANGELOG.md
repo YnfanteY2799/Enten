@@ -4,6 +4,21 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.48 · 31 Dec 2026 — Stronger safety checks
+
+**Why:** the next milestone lets Enten download by itself, and nobody looks at the files first (D-101).
+
+### What changed
+
+- **`reference/safety-more.md`** is new: the contract for F121, approved the same day and built. Enten looks into ZIP, CBZ and EPUB files, finds a program by its first bytes whatever its name is, marks downloads as from the internet for Windows, and remembers what failed, so the same download or the same file is held back the next time.
+- **`reference/ipc.md`** has `safety_known_list`, `safety_known_remove`, `safety_mark_bad` and `safety_scanner`, and `safety_scan` takes a direct download too. **`settings.schema.json`** has `safety.markOfTheWeb` and `safety.hashList`, both on. Migration 0047.
+- **`reference/safety.md`**: a password in an archive is held back instead of warned about.
+- **Corrected:** `files_bin` passed over a file that has no series.
+
+**Checked 31 Dec 2026** with the Rust tests, and in a hidden copy of the app against a second client. Not checked: Defender with something it really finds, the real ClamAV, macOS and Linux.
+
+---
+
 ## v1.46 · 31 Dec 2026 — A page for the files that need a series
 
 **Why:** Yassett asked for it, for anime and for manga. It was a dialog in the Library, one name after the other.
