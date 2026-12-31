@@ -1416,7 +1416,7 @@ pub(super) async fn unsorted(
         };
         let called = item.called();
         let name = base_of(&path).to_string();
-        let parsed = parse(&name, mode);
+        let mut parsed = parse(&name, mode);
         // As filing asks for it, so the answer it got is found again.
         let (title, season) = item
             .brought
@@ -1424,6 +1424,12 @@ pub(super) async fn unsorted(
             .filter(|_| item.in_unsorted())
             .and_then(|release| release_title(mode, &release.name))
             .unwrap_or((called.title, called.season));
+        // The line says the name it is asked about. The names of the files of one release can each have their own:
+        // `v01 - Red and Blue`, `v08 - Gold & Silver`.
+        if !title.trim().is_empty() {
+            parsed.title.clone_from(&title);
+            parsed.season = season;
+        }
         lines.push(UnsortedFile {
             candidates: offers(matcher, &item, matcher.guesses(mode, &title, season)),
             file: LibraryFile {
@@ -2305,6 +2311,63 @@ mod tests {
             .unwrap();
         assert_eq!((done.linked, done.filed), (3, 0));
         assert_eq!(rig.shelf().await, [(9, 1, false)]);
+    }
+
+    /// Volumes of one manga whose names each say the part of the story they are.
+    #[tokio::test]
+    async fn volumes_with_a_name_of_their_own_are_one_series() {
+        const PARTS: [&str; 4] = [
+            "v01 - Red and Blue v01 (2018)",
+            "v02 - Red and Blue v02 (2018)",
+            "v08 - Gold & Silver v01 (2018)",
+            "v56 - X•Y v01 (2022)",
+        ];
+        const PACK: &str = "Pokémon Adventures (Digital) (Fan)";
+        for place in ["Unsorted, listed", "Unsorted", "placed"] {
+            let rig = Rig::new().await;
+            let below = if place == "placed" { "" } else { "Unsorted/" };
+            for part in PARTS {
+                rig.comic(
+                    &format!("Manga/{below}{PACK}/Pokémon Adventures {part} (Digital) (Fan).cbz"),
+                    "<ComicInfo/>",
+                );
+            }
+            rig.scan().await;
+            rig.downloaded().await;
+            if place == "Unsorted, listed" {
+                rig.run(
+                    "INSERT INTO torrents (id, infohash, name, magnet, save_path, state, added_at, mode) \
+                       VALUES (1, 'aa', 'Pokémon Adventures (Digital) (Fan)', '', '', 'completed', 1, 'manga'); \
+                     INSERT INTO torrent_files (id, torrent_id, index_in_torrent, relative_path, size_bytes) \
+                       SELECT id, 1, id, substr(path, instr(path, 'Pokémon Adventures (Digital)')), 5 FROM files; \
+                     UPDATE files SET torrent_file_id = id, torrent_id = 1",
+                )
+                .await;
+            }
+            let lines = unsorted(&rig.db, &rig.roots, Mode::Manga, &rig.matcher)
+                .await
+                .unwrap();
+            let names: Vec<_> = lines
+                .iter()
+                .map(|line| (line.parsed.title.as_str(), line.parsed.season))
+                .collect();
+            assert_eq!(names, [("Pokémon Adventures", None); 4], "{place}");
+
+            rig.answer(
+                Mode::Manga,
+                "pokemon adventures",
+                &[media(30928, "Pokémon Adventures")],
+            );
+            rig.sort().await;
+            let units: Vec<_> = rig
+                .files()
+                .await
+                .into_iter()
+                .map(|(_, series, unit)| (series, unit))
+                .collect();
+            let wanted = [1.0, 2.0, 8.0, 56.0].map(|unit| (Some(30928), Some(unit)));
+            assert_eq!(units, wanted, "{place}");
+        }
     }
 
     #[tokio::test]
