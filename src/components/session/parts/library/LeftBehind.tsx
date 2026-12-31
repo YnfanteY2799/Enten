@@ -4,6 +4,7 @@ import Button from "@/components/ui/animated/form/button/index.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { ArrowRightIcon, FolderOpenIcon } from "@phosphor-icons/react";
 import { unitLabel } from "@/components/pages/Series/utils/words.ts";
+import { UNSORTED_PATH } from "@/components/pages/Library/utils/unsorted.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useNavigate } from "react-router";
 import { breakablePath, cn } from "@/utils/functions/helpers.ts";
@@ -56,7 +57,7 @@ export default function LeftBehind({ job, onClose }: { job: LibraryJob | null; o
 
 	function pickSeries(): void {
 		onClose();
-		void navigate("/Library?unsorted=1");
+		void navigate(UNSORTED_PATH);
 	}
 
 	/** Without the series when it is the same one. */

@@ -22,6 +22,7 @@ import { sourcesListOptions } from "@/api/Sources/index.ts";
 import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import { UNSORTED_PATH } from "@/components/pages/Library/utils/unsorted.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { stalledList } from "@/api/Stalled/index.ts";
 import WidgetCard from "./WidgetCard.tsx";
@@ -137,7 +138,7 @@ export default function WidgetTodo({ block }: { block: HomeBlock }): ReactNode {
 		chore(
 			"unsorted",
 			FolderDashedIcon,
-			"/Library?unsorted=1",
+			UNSORTED_PATH,
 			loose.map(({ file }) => file.name),
 		),
 		chore(

@@ -4,6 +4,14 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useRef, type ReactNode } from "react";
 
+type FindFieldProps = {
+	value: string;
+	onChange: (value: string) => void;
+	/** What it finds. *Find in your library* by default. */
+	label?: string;
+	className?: string;
+};
+
 /**
  * *Find in your library*, over the filters: by any title of a series, or by the user's own tags. Escape empties it.
  *
@@ -12,12 +20,13 @@ import { useRef, type ReactNode } from "react";
  * <FindField value={filter.query} onChange={(query) => change({ query })} />
  * ```
  */
-export default function FindField({ value, onChange, className }: { value: string; onChange: (value: string) => void; className?: string }): ReactNode {
+export default function FindField({ value, onChange, label, className }: FindFieldProps): ReactNode {
 	// Refs
 	const inputRef = useRef<HTMLInputElement>(null);
 
 	// Hooks
 	const t = useT();
+	const says = label ?? t("library.find");
 
 	// Functions
 	function empty(): void {
@@ -41,8 +50,8 @@ export default function FindField({ value, onChange, className }: { value: strin
 				autoComplete="off"
 				spellCheck={false}
 				enterKeyHint="search"
-				aria-label={t("library.find")}
-				placeholder={t("library.find")}
+				aria-label={says}
+				placeholder={says}
 				onChange={(event): void => onChange(event.target.value)}
 				onKeyDown={(event): void => {
 					if (event.key !== "Escape" || value === "") return;

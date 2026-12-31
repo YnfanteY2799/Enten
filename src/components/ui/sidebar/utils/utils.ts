@@ -2,7 +2,7 @@ import type { SidebarData } from "@/types/nav.ts";
 
 // Consts
 
-export const EMPTY_SIDEBAR_DATA: SidebarData = { sync: { connected: [], conflicts: 0 }, transfers: [], following: [], library: [], sources: [] };
+export const EMPTY_SIDEBAR_DATA: SidebarData = { sync: { connected: [], conflicts: 0 }, transfers: [], following: [], library: [], sources: [], unsorted: 0 };
 
 /** Apple platforms use ⌘ for the shortcut modifier; everything else uses Ctrl. */
 // ponytail: a platform sniff is enough for a tooltip hint, and it matches the RC-12 prototype.

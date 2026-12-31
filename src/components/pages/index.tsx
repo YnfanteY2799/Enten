@@ -21,6 +21,7 @@ import {
 	MagnifyingGlassIcon,
 	ClockCounterClockwiseIcon,
 	UsersThreeIcon,
+	StackIcon,
 } from "@phosphor-icons/react";
 
 import type { NavItemDef } from "@/types/nav.ts";
@@ -37,6 +38,7 @@ const SettingsPage = lazy(() => import("./Settings/index.tsx"));
 const CalendarPage = lazy(() => import("./Calendar/index.tsx"));
 const SourcesPage = lazy(() => import("./Sources/index.tsx"));
 const LibraryPage = lazy(() => import("./Library/index.tsx"));
+const UnsortedPage = lazy(() => import("./Library/Unsorted.tsx"));
 const HistoryPage = lazy(() => import("./History/index.tsx"));
 const HomeSectionsPage = lazy(() => import("./Home/Sections.tsx"));
 const HomeRoute = lazy(() => import("./Home/HomeRoute.tsx"));
@@ -70,6 +72,13 @@ const APP_NAV: ReadonlyArray<NavItemDef> = [
 			{ id: "library-all", to: "/Library", default: true, labelKey: "nav.library.all", icon: BooksIcon },
 			{ id: "library-favorites", to: "/Library?tab=favorites", labelKey: "nav.library.favorites", icon: HeartIcon },
 			{ id: "library-people", to: "/People", labelKey: "nav.library.people", icon: UsersThreeIcon },
+			{
+				id: "library-unsorted",
+				to: "/Library/Unsorted",
+				labelKey: "nav.library.unsorted",
+				icon: StackIcon,
+				badge: (data) => (data.unsorted > 0 ? <NavBadge inline n={data.unsorted} /> : undefined),
+			},
 		],
 	},
 	{
@@ -133,6 +142,7 @@ export const TOTAL_APP_ROUTES: Array<RouteObject> = [
 			{ path: "/Search", element: <SearchPage /> },
 			{ path: "/Sources", element: <SourcesPage /> },
 			{ path: "/Library", element: <LibraryPage /> },
+			{ path: "/Library/Unsorted", element: <UnsortedPage /> },
 			{ path: "/People", element: <PeoplePage /> },
 			{ path: "/Series/:id", element: <SeriesPage /> },
 			{ path: "/People/:id", element: <ProfilePage /> },

@@ -6,7 +6,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import { useRef, useState, type ReactNode } from "react";
 import CoverPile from "./CoverPile.tsx";
 
-import type { LibraryItem } from "@/api/Library/index.ts";
+import type { PileItem } from "./CoverPile.tsx";
 
 /** One part of the water: what floats there, how high it stands, and the words under it. */
 export type TideColumn = {
@@ -18,7 +18,7 @@ export type TideColumn = {
 	label: string;
 	/** 0 to 1. */
 	level: number;
-	items: ReadonlyArray<LibraryItem>;
+	items: ReadonlyArray<PileItem>;
 	/** Nothing is there, so there is nothing to press. */
 	empty: boolean;
 	on: boolean;
@@ -30,7 +30,7 @@ type TideChartProps = {
 	label: string;
 	columns: ReadonlyArray<TideColumn>;
 	/** The card under the pointer, and the part it is in: its cover comes to the front there. */
-	pointed?: { item: LibraryItem; key: string } | null;
+	pointed?: { item: PileItem; key: string } | null;
 };
 
 /** In CSS pixels: the words at the foot, the lowest and the highest water, and how far the water runs past the parts on the left. */

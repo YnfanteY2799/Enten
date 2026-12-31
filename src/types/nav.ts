@@ -99,5 +99,7 @@ export type SidebarData = {
 	sources: Array<SourceHealth>;
 	library: Array<LibraryItem>;
 	transfers: Array<Transfer>;
+	/** Files of the mode that need a series. */
+	unsorted: number;
 	sync: SyncPreview;
 };

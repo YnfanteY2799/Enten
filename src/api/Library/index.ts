@@ -440,6 +440,7 @@ export function libraryUnsortedOptions(mode: Mode) {
 	return queryOptions({
 		queryKey: [LIBRARY_KEY, mode, "unsorted"] as const,
 		queryFn: () => invoke<Array<UnsortedFile>>("library_unsorted", { mode }),
+		retry: false,
 	});
 }
 

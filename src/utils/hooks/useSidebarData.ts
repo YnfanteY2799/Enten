@@ -1,6 +1,6 @@
 import { directTransfers, startTransfersSync, toTransfers, useTransfersStore } from "@/stores/transfersStore.ts";
 import { SOURCES_KEYS, sourcesHealthOptions, sourcesListOptions } from "@/api/Sources/index.ts";
-import { LIBRARY_KEY, libraryListOptions } from "@/api/Library/index.ts";
+import { LIBRARY_KEY, libraryListOptions, libraryUnsortedOptions } from "@/api/Library/index.ts";
 import { homeBlocksDataKey, homeBuilderOptions, homeTonightOptions } from "@/api/Home/index.ts";
 import { countText, nextText } from "@/components/pages/Library/utils/words.ts";
 import { onTab, shelfProgress, sortShelf } from "@/components/pages/Library/utils/shelf.ts";
@@ -18,7 +18,7 @@ import type { SidebarData } from "@/types/nav.ts";
 const CHECKS_SETTLE_MS = 800;
 
 /**
- * What the sidebar's badges and hover cards show: the queue from the engine, the series being watched or read, and the mode's installed
+ * What the sidebar's badges and hover cards show: the queue from the engine, the series being watched or read, the files that need a series, and the mode's installed
  * sources with their health. Following and Sync stay empty until their milestones fill them (M09, M11).
  *
  * It is also what keeps the library fresh: it is always mounted, so `enten:library-changed` reaches the page's list from here.
@@ -43,7 +43,11 @@ export default function useSidebarData(mode: Mode): SidebarData {
 	const directStats = useTransfersStore((state) => state.directStats);
 	const { data: installed } = useQuery({ ...sourcesListOptions(mode), enabled: isTauriRuntime() });
 	const { data: series } = useQuery({ ...libraryListOptions(mode), enabled: isTauriRuntime() });
+	const { data: loose } = useQuery({ ...libraryUnsortedOptions(mode), enabled: isTauriRuntime() });
 	const { data: health } = useQuery({ ...sourcesHealthOptions(mode), enabled: isTauriRuntime() });
+
+	// Constants
+	const unsorted = loose?.length ?? 0;
 
 	// Memoized Constants
 	const transfers = useMemo(() => [...toTransfers(torrents, stats), ...directTransfers(direct, directStats)], [torrents, stats, direct, directStats]);
@@ -102,5 +106,5 @@ export default function useSidebarData(mode: Mode): SidebarData {
 	useEffect(startTransfersSync, []);
 	useEffect(() => (): void => window.clearTimeout(settleRef.current), []);
 
-	return useMemo(() => ({ ...EMPTY_SIDEBAR_DATA, transfers, sources, library }), [transfers, sources, library]);
+	return useMemo(() => ({ ...EMPTY_SIDEBAR_DATA, transfers, sources, library, unsorted }), [transfers, sources, library, unsorted]);
 }

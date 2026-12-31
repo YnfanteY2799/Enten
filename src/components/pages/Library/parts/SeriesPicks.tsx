@@ -14,6 +14,8 @@ type SeriesPicksProps = {
 	title: string;
 	/** What AniList said about that name, before anything else is searched. */
 	candidates: ReadonlyArray<SeriesCandidate>;
+	/** Asked right away, and left in the field to be corrected. Nothing by default. */
+	start?: string;
 	/** A pick is being saved. */
 	busy: boolean;
 	onPick: (series: SeriesCard) => void;
@@ -27,10 +29,10 @@ type SeriesPicksProps = {
  * <SeriesPicks mode="anime" title="Frieren" candidates={candidates} busy={false} onPick={pick} />
  * ```
  */
-export default function SeriesPicks({ mode, title, candidates, busy, onPick }: SeriesPicksProps): ReactNode {
+export default function SeriesPicks({ mode, title, candidates, start = "", busy, onPick }: SeriesPicksProps): ReactNode {
 	// State
-	const [text, setText] = useState<string>("");
-	const [asked, setAsked] = useState<string>("");
+	const [text, setText] = useState<string>(start);
+	const [asked, setAsked] = useState<string>(start);
 
 	// Hooks
 	const t = useT();

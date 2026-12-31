@@ -4,11 +4,14 @@ import ShelfPicture from "../ShelfPicture.tsx";
 import type { LibraryItem } from "@/api/Library/index.ts";
 import type { ReactNode } from "react";
 
+/** What a cover is drawn from, and what tells it apart. */
+export type PileItem = Pick<LibraryItem, "seriesId" | "title" | "titleNative" | "cover" | "banner" | "coverColor">;
+
 type CoverPileProps = {
 	/** The last touched first. Three of them are drawn. */
-	items: ReadonlyArray<LibraryItem>;
+	items: ReadonlyArray<PileItem>;
 	/** One of them that comes to the front. */
-	front: LibraryItem | null;
+	front: PileItem | null;
 };
 
 /** The cover in front, and the two that look out behind it. They spread a little under the pointer. */

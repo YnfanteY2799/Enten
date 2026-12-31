@@ -14,13 +14,15 @@ import PageShell from "@/components/ui/Shell/Page.tsx";
 import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { usePointed } from "./utils/pointed.ts";
+import { UNSORTED_PATH } from "./utils/unsorted.ts";
+import { useNavigate } from "react-router";
+import { CARE_PAGE } from "./utils/useCare.ts";
 import { useSeveral, withSeveral } from "./utils/several.ts";
 import { useQuery } from "@tanstack/react-query";
 
 import LibraryHero from "./parts/hero/LibraryHero.tsx";
 import LibraryHeader from "./parts/LibraryHeader.tsx";
 import LibraryNotices from "./parts/LibraryNotices.tsx";
-import UnsortedDialog from "./parts/UnsortedDialog.tsx";
 import DuplicatesDialog from "./parts/duplicates/DuplicatesDialog.tsx";
 import LostDialog from "./parts/lost/LostDialog.tsx";
 import SpaceDialog from "./parts/space/SpaceDialog.tsx";
@@ -46,7 +48,7 @@ import type { LibraryItem } from "@/api/Library/index.ts";
  * Trap: what is on the shelf lives in the address, so Back undoes it and other screens can link to it: the tab (`?tab=`, `cat-<id>` for a
  * category, or `own-<id>` for a shelf of the user's own), the filter (see `readFilter`), the order (`?sort= &group=`), the settings sheet (`?settings=1`), the series that is edited
  * (`?edit=<id>`), shared (`?share=<id>`) or looked into (`?look=<id>`), what the hero shows (`?hero=`), *What you share* (`?shared=1`), *Duplicates* (`?duplicates=1`), what
- * needs a look (`?check=1`), the lost files (`?lost=1`), *Check files* (`?health=1`), *Free up space* (`?space=1`), *Recently removed* (`?removed=1`), the play queue (`?queue=1`), *Cleanup rules* (`?clean=1`, `cat-<id>` for one of a category) and *Unsorted* (`?unsorted=1`). How the cards look is a setting.
+ * needs a look (`?check=1`), the lost files (`?lost=1`), *Check files* (`?health=1`), *Free up space* (`?space=1`), *Recently removed* (`?removed=1`), the play queue (`?queue=1`) and *Cleanup rules* (`?clean=1`, `cat-<id>` for one of a category). How the cards look is a setting.
  *
  * @example
  * ```tsx
@@ -57,6 +59,7 @@ export default function LibraryPage(): ReactNode {
 	// Hooks
 	const t = useT();
 	const { mode } = useLayout();
+	const navigate = useNavigate();
 	const hidden = useHiddenKeys();
 	const [params, patchParams] = useUrlParams();
 	const { value: prefs, patch } = useSettingsSlice("library");
@@ -102,15 +105,12 @@ export default function LibraryPage(): ReactNode {
 
 	/** One of what needs a look, or the list of all of it, which Back returns to. */
 	function openCare(page: string): void {
-		patchParams({ check: null, [page]: "1" }, { push: params.get("check") === "1" });
+		if (page === CARE_PAGE.unsorted) void navigate(UNSORTED_PATH);
+		else patchParams({ check: null, [page]: "1" }, { push: params.get("check") === "1" });
 	}
 
 	function openSpace(): void {
 		patchParams({ space: "1" });
-	}
-
-	function openUnsorted(): void {
-		patchParams({ unsorted: "1" });
 	}
 
 	function renderShelf(): ReactNode {
@@ -134,7 +134,7 @@ export default function LibraryPage(): ReactNode {
 				<LibraryHeader mode={mode} onScan={scan} scanning={scanning} />
 			</PageShell.Item>
 			<PageShell.Item key={mode}>
-				<LibraryNotices mode={mode} offline={offline} onSort={hasHero ? null : openUnsorted} onCleaned={(): void => patchParams({ clean: "1" })} />
+				<LibraryNotices mode={mode} offline={offline} sorts={!hasHero} onCleaned={(): void => patchParams({ clean: "1" })} />
 				{hasHero && (
 					<LibraryHero
 						mode={mode}
@@ -152,7 +152,6 @@ export default function LibraryPage(): ReactNode {
 				{renderShelf()}
 				{params.get("tab") === "favorites" && !isPending && <LovedRow mode={mode} />}
 			</PageShell.Item>
-			<UnsortedDialog mode={mode} open={params.get("unsorted") === "1"} onOpenChange={(open): void => patchParams({ unsorted: open ? "1" : null })} />
 			<SeriesEditor item={named("edit")} edits={edits} onClose={(): void => patchParams({ edit: null })} />
 			<SharedDialog items={items} open={params.get("shared") === "1"} onOpenChange={(open): void => patchParams({ shared: open ? "1" : null })} />
 			<DuplicatesDialog

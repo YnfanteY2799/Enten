@@ -10,7 +10,7 @@ import type { Mode } from "@/types/common.ts";
 
 export type CareKind = "lost" | "damaged" | "unsorted" | "duplicates";
 
-/** Where each one is settled, in the address of the Library. */
+/** Where each one is settled, in the address of the Library. `unsorted` has a page of its own (`UNSORTED_PATH`). */
 export const CARE_PAGE: Record<CareKind, string> = { lost: "lost", damaged: "health", unsorted: "unsorted", duplicates: "duplicates" };
 
 export type Care = {
