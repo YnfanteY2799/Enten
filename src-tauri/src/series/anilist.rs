@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::error::IpcError;
+use crate::parse::without_marks;
 use crate::settings::Mode;
 
 const ENDPOINT: &str = "https://graphql.anilist.co";
@@ -522,7 +523,24 @@ impl AniList {
         Ok(media)
     }
 
+    /// The search of AniList finds nothing for a name with marks on its letters, not even its own `Pokémon Adventures`.
+    /// Then it is asked again without them.
     async fn ask(
+        &self,
+        client: &reqwest::Client,
+        mode: Mode,
+        title: &str,
+        per_page: usize,
+    ) -> Result<Vec<AniMedia>, IpcError> {
+        let found = self.ask_as(client, mode, title, per_page).await?;
+        let plain = without_marks(title);
+        if !found.is_empty() || plain == title {
+            return Ok(found);
+        }
+        self.ask_as(client, mode, &plain, per_page).await
+    }
+
+    async fn ask_as(
         &self,
         client: &reqwest::Client,
         mode: Mode,

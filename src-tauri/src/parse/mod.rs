@@ -9,8 +9,8 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 pub use lang::{Languages, detect as detect_languages};
-pub use normalize::normalize_title;
 use normalize::{fold_fullwidth_digits, is_cjk_kana_or_hangul};
+pub use normalize::{normalize_title, without_marks};
 
 use crate::settings::Mode;
 
@@ -2146,6 +2146,14 @@ mod tests {
             parse("Berserk v01 - v05 (Digital).cbz", Mode::Manga).volumes,
             Some(NumRange::single(1.0))
         );
+    }
+
+    #[test]
+    fn a_name_without_its_marks_keeps_everything_else() {
+        assert_eq!(without_marks("Pokémon Adventures"), "Pokemon Adventures");
+        assert_eq!(without_marks("Poke\u{301}mon"), "Pokemon");
+        assert_eq!(without_marks("Shōgun: Çà & Là"), "Shogun: Ca & La");
+        assert_eq!(without_marks("葬送のフリーレン ガ"), "葬送のフリーレン ガ");
     }
 
     #[test]
