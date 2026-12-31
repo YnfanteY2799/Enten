@@ -1,11 +1,10 @@
 import { EyeIcon, EyeSlashIcon, WarningIcon } from "@phosphor-icons/react";
 import { MoreButton, RightClickMenu } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
-import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
 import useStill from "../utils/still.ts";
 import { unitFacts, unitLabel } from "../utils/words.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
-import { m, useReducedMotion } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import UnitPicture from "./UnitPicture.tsx";
 import UnitAction from "./UnitAction.tsx";
 import MarkTag from "./marks/MarkTag.tsx";
@@ -15,15 +14,15 @@ import UnitCheck from "./UnitCheck.tsx";
 import UnitMenu from "./UnitMenu.tsx";
 
 import type { PointerEvent, ReactNode } from "react";
+import type { Fresh } from "../utils/unitFresh.ts";
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 import type { LibraryFile, Unit } from "@/api/Library/index.ts";
-
-/** The first cards come in one after the other; the rest of them are under the window anyway. */
-const STAGGERED = 16;
 
 type EpisodeCardProps = {
 	page: SeriesPageModel;
 	unit: Unit;
+	/** Its last news, in the place of its date. */
+	fresh?: Fresh;
 	index: number;
 	/** The card Tab lands on. */
 	stop: boolean;
@@ -40,7 +39,7 @@ type EpisodeCardProps = {
  * <EpisodeCard page={page} unit={unit} index={0} stop onStop={keys.onStop} onShare={setSharing} />
  * ```
  */
-export default function EpisodeCard({ page, unit, index, stop, onStop, onShare }: EpisodeCardProps): ReactNode {
+export default function EpisodeCard({ page, unit, fresh, index, stop, onStop, onShare }: EpisodeCardProps): ReactNode {
 	// Hooks
 	const words = useIntl();
 	const { hidden } = useStill(page.detail.series, unit, page.shield.hides("picture", page.asSpoiler(unit)));
@@ -54,7 +53,7 @@ export default function EpisodeCard({ page, unit, index, stop, onStop, onShare }
 	const title = page.titleOf(unit);
 	const veiled = unit.title !== null && page.shield.hides("title", page.asSpoiler(unit));
 	const label = unitLabel(unit, t);
-	const facts = unitFacts(unit, words);
+	const facts = unitFacts(unit, words, fresh);
 	const current = selected?.id === id;
 	const here = unit.file !== null && !unit.file.missing;
 	const follows = next?.id === id && state !== "in_progress" && state !== "downloading";
@@ -70,14 +69,8 @@ export default function EpisodeCard({ page, unit, index, stop, onStop, onShare }
 	}
 
 	return (
-		<RightClickMenu row={<li className="relative min-w-0" />} items={<UnitMenu page={page} unit={unit} onShare={onShare} />}>
-			<m.div
-				animate={{ opacity: 1, y: 0 }}
-				onPointerMove={onPointerMove}
-				initial={reduce ? false : { opacity: 0, y: 12 }}
-				className="group/ep relative [--lean-x:0] [--lean-y:0]"
-				transition={{ duration: 0.38, ease: MOTION_EASE_SMOOTH, delay: Math.min(index, STAGGERED) * 0.022 }}
-			>
+		<RightClickMenu row={<li data-unit={id} className="relative min-w-0" />} items={<UnitMenu page={page} unit={unit} onShare={onShare} />}>
+			<div onPointerMove={onPointerMove} className="group/ep relative [--lean-x:0] [--lean-y:0]">
 				<button
 					type="button"
 					data-shelf-link
@@ -178,7 +171,7 @@ export default function EpisodeCard({ page, unit, index, stop, onStop, onShare }
 						<UnitAction onArt page={page} unit={unit} tabIndex={tabIndex} />
 					</span>
 				</span>
-			</m.div>
+			</div>
 		</RightClickMenu>
 	);
 }

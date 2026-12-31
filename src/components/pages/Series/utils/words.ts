@@ -2,6 +2,7 @@ import type { Unit, UnitKind } from "@/api/Library/index.ts";
 import type { SeriesCard } from "@/api/Search/index.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
 import type { Mode } from "@/types/common.ts";
+import type { Fresh } from "./unitFresh.ts";
 
 type Words = Pick<IntlState, "t" | "intl">;
 
@@ -45,11 +46,15 @@ export function dateParts(at: number): Intl.DateTimeFormatOptions {
 	return { day: "numeric", month: "short", ...(same ? {} : { year: "numeric" }) };
 }
 
-/** When it came out and how long it is: "14 Nov · 24 min". One that is still to come has its date on its badge. */
-export function unitFacts(unit: Unit, words: Words): string {
+/**
+ * When it came out and how long it is: "14 Nov · 24 min". One that is still to come has its date on its badge. With `fresh`, what was last new about
+ * it takes the place of the date: "Arrived 14 Nov".
+ */
+export function unitFacts(unit: Unit, words: Words, fresh?: Fresh): string {
 	const { airedAt, durationS, state } = unit;
 	return [
-		airedAt !== null && state !== "upcoming" && whenText(airedAt, words),
+		fresh && words.t(`series.fresh.${fresh.how}`, { when: whenText(fresh.at, words) }),
+		!fresh && airedAt !== null && state !== "upcoming" && whenText(airedAt, words),
 		durationS !== null && durationS > 0 && words.t("series.minutes", { n: Math.round(durationS / 60) }),
 	]
 		.filter(Boolean)

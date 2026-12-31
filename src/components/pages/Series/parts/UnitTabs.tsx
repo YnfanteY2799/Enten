@@ -1,4 +1,3 @@
-import { SortAscendingIcon, SortDescendingIcon } from "@phosphor-icons/react";
 import Tabs from "@/components/ui/animated/layout/tabs/index.tsx";
 import Pager from "@/components/pages/Search/parts/Pager.tsx";
 import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
@@ -7,16 +6,14 @@ import { byBest, isPack } from "../utils/releases.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { ownedOf } from "../utils/owned.ts";
-import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
-import { AnimatePresence, m, useReducedMotion, type Variants } from "motion/react";
+import { useReducedMotion } from "motion/react";
 import useUnitPages from "../utils/useUnitPages.ts";
 import type { ReactNode } from "react";
 import { cn } from "@/utils/functions/helpers.ts";
-import EpisodeGrid from "./EpisodeGrid.tsx";
-import SmoothHeight from "./SmoothHeight.tsx";
-import UnitNumbers from "./UnitNumbers.tsx";
+import UnitFilter from "./UnitFilter.tsx";
+import UnitOrder from "./UnitOrder.tsx";
+import UnitsView from "./UnitsView.tsx";
 import ViewPicker from "./ViewPicker.tsx";
-import UnitRows from "./UnitRows.tsx";
 import VolumeShelf from "./VolumeShelf.tsx";
 import ReleaseRow from "./ReleaseRow.tsx";
 import ExtraFiles from "./ExtraFiles.tsx";
@@ -28,13 +25,6 @@ import type { LibraryFile, Unit } from "@/api/Library/index.ts";
 
 type UnitTabsProps = { page: SeriesPageModel; onShare: (file: LibraryFile) => void };
 type Tab = "units" | "volumes" | "specials" | "packs" | "extras";
-
-/** The page that goes leaves to where it lies among the others, and the next one comes from the other side. */
-const TURN: Variants = {
-	from: (way: number) => ({ opacity: 0, x: way * 32 }),
-	here: { opacity: 1, x: 0, transition: { duration: 0.36, ease: MOTION_EASE_SMOOTH } },
-	gone: (way: number) => ({ opacity: 0, x: way * -32, transition: { duration: 0.18 } }),
-};
 
 /**
  * The episodes or chapters of the series, its volumes, its packs and its other files, one tab each. A tab with nothing in it is not shown.
@@ -53,10 +43,10 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 	const [params, patchParams] = useUrlParams();
 	const reduced = Boolean(useReducedMotion());
 
-	const { view, setView, newest, flip, shown, at, pages, size, turn, way } = useUnitPages(page);
+	const listed = useUnitPages(page);
 
 	// Constants
-	const slide = reduced ? 0 : way;
+	const { view, setView, fresh, shown, at, pages, size, total, turn, way, reset } = listed;
 	const packs = seriesReleases.filter(isPack).sort(byBest);
 	const owned = ownedOf(
 		packs,
@@ -74,18 +64,10 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 	const tab = tabs.find((one) => one.value === params.get("tab"))?.value ?? "units";
 
 	// Functions
-	function renderUnits(shownUnits: ReadonlyArray<Unit>, label: string): ReactNode {
+	function renderUnits(shownUnits: ReadonlyArray<Unit>, label: string, on = 0): ReactNode {
 		if (counted === "volume" && shownUnits[0]?.kind === "volume") return <VolumeShelf page={page} units={units} onShare={onShare} />;
-		const View = { cards: EpisodeGrid, list: UnitRows, numbers: UnitNumbers }[view];
-		const token = `${view}-${String(newest)}-${String(shownUnits[0]?.id ?? 0)}`;
 		return (
-			<SmoothHeight token={token}>
-				<AnimatePresence mode="popLayout" custom={slide}>
-					<m.div key={token} custom={slide} variants={TURN} initial="from" animate="here" exit="gone">
-						<View page={page} units={shownUnits} label={label} onShare={onShare} />
-					</m.div>
-				</AnimatePresence>
-			</SmoothHeight>
+			<UnitsView page={page} units={shownUnits} view={view} at={on} way={way} label={label} fresh={shownUnits === shown ? fresh : null} onShare={onShare} />
 		);
 	}
 
@@ -118,34 +100,37 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 							<ViewPicker view={view} onView={setView} />
 						</div>
 					)}
-					{tab === "units" && counted !== "volume" && units.length > 1 && (
-						<button
-							type="button"
-							onClick={flip}
-							title={t(newest ? "series.sort.newest" : "series.sort.oldest")}
-							className={cn(
-								FOCUS_RING,
-								"mb-1 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-foreground/75 hover:bg-foreground/8 hover:text-foreground",
-							)}
-						>
-							{newest ? (
-								<SortDescendingIcon aria-hidden weight="bold" className="size-4" />
-							) : (
-								<SortAscendingIcon aria-hidden weight="bold" className="size-4" />
-							)}
-							<span className="@max-[44rem]:sr-only">{t(newest ? "series.sort.newest" : "series.sort.oldest")}</span>
-						</button>
-					)}
+					{tab === "units" && counted !== "volume" && units.length > 1 && <UnitOrder {...listed} />}
 				</div>
 				<Tabs.Content tabStop={false} value="units" className="mt-5">
 					{units.length > 0 ? (
 						<>
 							<GapStrip page={page} />
 							<MarksBar page={page} />
-							{renderUnits(shown, main)}
+							{counted !== "volume" && <UnitFilter {...listed} mode={mode} all={units.length} />}
+							{shown.length > 0 ? (
+								renderUnits(shown, main, at)
+							) : (
+								<KaomojiEmpty
+									compact
+									kind="series-units-find"
+									line={t("series.find.none", { mode })}
+									hint={t("series.find.noneHint")}
+									faces={["(・・ ) ?", "(￣ω￣;)", "┐(￣ヘ￣)┌"]}
+									action={
+										<button
+											type="button"
+											onClick={reset}
+											className={cn(FOCUS_RING, "h-9 rounded-full bg-foreground/8 px-4 text-[13.5px] font-semibold hover:bg-foreground/14")}
+										>
+											{t("series.find.reset", { mode })}
+										</button>
+									}
+								/>
+							)}
 							{pages > 1 && counted !== "volume" && (
 								<div className="mt-5">
-									<Pager page={at} pages={pages} total={units.length} size={size} label={main} onPage={onPage} />
+									<Pager page={at} pages={pages} total={total} size={size} label={main} onPage={onPage} />
 								</div>
 							)}
 						</>

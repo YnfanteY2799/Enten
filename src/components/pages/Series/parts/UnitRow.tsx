@@ -11,6 +11,7 @@ import UnitBadge from "./UnitBadge.tsx";
 import UnitCheck from "./UnitCheck.tsx";
 import UnitMenu from "./UnitMenu.tsx";
 
+import type { Fresh } from "../utils/unitFresh.ts";
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 import type { LibraryFile, Unit } from "@/api/Library/index.ts";
 import type { ReactNode } from "react";
@@ -18,6 +19,8 @@ import type { ReactNode } from "react";
 type UnitRowProps = {
 	page: SeriesPageModel;
 	unit: Unit;
+	/** Its last news, in the place of its date. */
+	fresh?: Fresh;
 	/** Whether Tab lands on it. */
 	stop: boolean;
 	onStop?: () => void;
@@ -33,7 +36,7 @@ type UnitRowProps = {
  * <UnitRow page={page} unit={unit} stop onShare={setSharing} />
  * ```
  */
-export default function UnitRow({ page, unit, stop, onStop, onShare }: UnitRowProps): ReactNode {
+export default function UnitRow({ page, unit, fresh, stop, onStop, onShare }: UnitRowProps): ReactNode {
 	// Hooks
 	const words = useIntl();
 
@@ -46,7 +49,7 @@ export default function UnitRow({ page, unit, stop, onStop, onShare }: UnitRowPr
 	const label = unitLabel(unit, t);
 	const title = page.titleOf(unit);
 	const veiled = unit.title !== null && page.shield.hides("title", page.asSpoiler(unit));
-	const facts = [title && label, unitFacts(unit, words), file?.resolution, file?.group].filter(Boolean).join(" · ");
+	const facts = [title && label, unitFacts(unit, words, fresh), file?.resolution, file?.group].filter(Boolean).join(" · ");
 	const tabIndex = stop ? 0 : -1;
 
 	return (
@@ -68,7 +71,7 @@ export default function UnitRow({ page, unit, stop, onStop, onShare }: UnitRowPr
 				<span
 					aria-hidden
 					className={cn(
-						"w-17 shrink-0 text-right font-heading text-[27px] leading-none font-semibold tabular-nums @max-[34rem]:w-11 @max-[34rem]:text-[22px]",
+						"w-17 shrink-0 text-right font-heading text-[27px] leading-none font-semibold tabular-nums @max-[38rem]:w-11 @max-[38rem]:text-[22px]",
 						state === "watched" ? "text-foreground/40" : "text-foreground",
 					)}
 				>
@@ -77,9 +80,9 @@ export default function UnitRow({ page, unit, stop, onStop, onShare }: UnitRowPr
 				{mode === "anime" && (
 					<span
 						style={{ backgroundColor: series.coverColor ? `color-mix(in oklab, ${series.coverColor} 26%, black)` : undefined }}
-						className="relative isolate block aspect-video w-27 shrink-0 overflow-hidden rounded-[12px] bg-black ring-1 ring-foreground/12 @max-[34rem]:hidden"
+						className="relative isolate block aspect-video w-27 shrink-0 overflow-hidden rounded-[12px] bg-black ring-1 ring-foreground/12 @max-[38rem]:hidden"
 					>
-						<UnitPicture page={page} unit={unit} />
+						<UnitPicture page={page} unit={unit} className="transition-[scale] duration-500 ease-out group-hover/ep:scale-108 motion-reduce:transition-none" />
 					</span>
 				)}
 				<span className="min-w-0 flex-1">

@@ -101,6 +101,8 @@ export type SeriesPageModel = {
 	/** The unit `getUnit` is asking the sources about. */
 	finding: number | null;
 	setWatched: (unit: Unit, watched: boolean) => void;
+	/** Several at once, with one undo. Only the ones it changes, and none that is not out yet. */
+	setSeveral: (picked: ReadonlyArray<Unit>, watched: boolean) => void;
 	/** How many there are in all, as far as anyone knows. */
 	total: number | null;
 	/** *Edit progress*: also for a series that is not in the library yet. */
@@ -372,6 +374,18 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		});
 	}
 
+	function setSeveral(picked: ReadonlyArray<Unit>, watched: boolean): void {
+		// From the first to the last, so the history has them in the order they are watched in.
+		const marked = picked.filter(({ state }) => (watched ? state !== "watched" && state !== "upcoming" : state === "watched")).sort(byNumber);
+		if (marked.length === 0) return;
+		void saveWatched(marked, watched);
+		showToast({
+			key: `several-${seriesId}`,
+			text: t(watched ? "series.several.did" : "series.several.undid", { mode, count: marked.length }),
+			undo: () => void putBack(marked),
+		});
+	}
+
 	async function addWithProgress({ done: count, ...next }: ProgressChange): Promise<void> {
 		try {
 			if (count !== done) await unitsSetDone(seriesId, count);
@@ -477,6 +491,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		getUnit,
 		finding,
 		setWatched,
+		setSeveral,
 		markUpto,
 		done,
 		total,
