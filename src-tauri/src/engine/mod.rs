@@ -11,6 +11,7 @@ mod boost;
 mod check;
 mod direct;
 pub(crate) mod disk;
+pub mod early;
 mod filed;
 mod guard;
 mod intake;
@@ -766,7 +767,10 @@ impl TorrentEngine {
             // Unit tests call add without a Tauri app. A live window always has one.
             // The smallest legal reserve keeps tests off the 15 GB default, which a nearly full dev disk fails.
             None => (
-                Mode::Anime,
+                match purpose.series_id {
+                    Some(series) => persist::mode_of_series(db, series).await?,
+                    None => Mode::Anime,
+                },
                 SafetyLevel::Balanced,
                 Storage {
                     reserve_gb: 5,
@@ -1531,6 +1535,7 @@ impl TorrentEngine {
                     })
                 };
                 crate::player::watch::filed(app, db, &torrent, &root).await;
+                crate::reader::arriving::filed(app, db, &torrent).await;
                 self.phases.set(torrent.id, arriving::Phase::Filed);
                 let done = if let Some(whole) = persist::whole_again(db, torrent.id).await? {
                     whole

@@ -25,7 +25,7 @@ use crate::parse::{self, ParsedRelease};
 use crate::platform::{self, PlatformInfo};
 use crate::player::watch::{self, PlayerAction, WatchState, Watching};
 use crate::player::{self, Capture, CaptureKind, Launched, PlayerFound, PlayerKind, Players};
-use crate::reader::sitting::{Look, LookChange, ReaderSession, Reading, set_look};
+use crate::reader::sitting::{Look, LookChange, ReaderSession, Reading, Target, set_look};
 use crate::reader::{self, ReaderFound, ReaderOpened};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::saved_searches::{self, SavedSearch};
@@ -1902,17 +1902,29 @@ pub async fn reader_open(
     reader::open(&app, &db, file_id).await
 }
 
-/// Opens a chapter or a volume of the library in Enten's own reader (F8).
+/// Opens a chapter or a volume in Enten's own reader (F8): one of the library, or one that is still being downloaded (F120).
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn reader_start(
     app: AppHandle,
     db: State<'_, Db>,
     reading: State<'_, Reading>,
     lock: State<'_, LockService>,
-    file_id: i64,
+    file_id: Option<i64>,
+    exact: Option<bool>,
+    torrent_id: Option<i64>,
+    index: Option<u32>,
 ) -> Result<ReaderSession, IpcError> {
     lock.require_unlocked()?;
-    reading.start(&app, &db, file_id).await
+    let target = match (file_id, torrent_id) {
+        (Some(id), None) => Target::File {
+            id,
+            exact: exact.unwrap_or(false),
+        },
+        (None, Some(id)) => Target::Download { id, index },
+        _ => return Err(IpcError::new("invalid_args", "a file or a download")),
+    };
+    reading.start(&app, &db, target).await
 }
 
 /// The last page that is on the screen. It is also kept while Enten locks: the page is told late.
@@ -1929,13 +1941,14 @@ pub async fn reader_at(
     Ok(progress.filter(|_| lock.require_unlocked().is_ok()))
 }
 
+/// Closes what is open. Without a session it also ends the wait for a download.
 #[tauri::command]
 pub async fn reader_stop(
     app: AppHandle,
     reading: State<'_, Reading>,
-    session: String,
+    session: Option<String>,
 ) -> Result<(), IpcError> {
-    reading.close(&app, Some(&session));
+    reading.close(&app, session.as_deref());
     Ok(())
 }
 
@@ -1952,6 +1965,9 @@ pub async fn reader_set(
         mode: nullable(&request, "mode")?,
         direction: nullable(&request, "direction")?,
         first_alone: nullable(&request, "firstAlone")?,
+        group: nullable(&request, "group")?,
+        scroll_speed: nullable(&request, "scrollSpeed")?,
+        turn_seconds: nullable(&request, "turnSeconds")?,
     };
     set_look(&db, series_id, change).await
 }

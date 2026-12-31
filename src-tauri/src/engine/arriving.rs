@@ -21,6 +21,7 @@ use super::{TorrentEngine, max_active, persist};
 use crate::db::Db;
 use crate::error::IpcError;
 use crate::library;
+use crate::reader::{self, folder_of};
 use crate::safety::contained_path;
 use crate::settings::Mode;
 
@@ -31,6 +32,8 @@ const MOST_PARTS: usize = 60;
 
 /// Enough of the start to call it *watchable now* (F166): a few seconds of most videos.
 const WATCHABLE_BYTES: u64 = 8 * 1024 * 1024;
+/// The same for a chapter or a volume: a few pages. A whole chapter is often smaller than the start of a video.
+const READABLE_BYTES: u64 = 2 * 1024 * 1024;
 
 /// Where many videos keep the list of their full pictures. Reading it is never cut short: a player asks for it only once.
 const LIST_BYTES: u64 = 1024 * 1024;
@@ -100,8 +103,22 @@ pub struct Arrival {
     pub path: PathBuf,
     pub size: u64,
     pub phase: watch::Receiver<Phase>,
+    /// What the download is called.
+    pub name: String,
+    /// Everything in it.
+    pub files: Arc<[MetaFile]>,
+    root: PathBuf,
     infohash: String,
     engine: TorrentEngine,
+}
+
+impl std::fmt::Debug for Arrival {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut told = f.debug_struct("Arrival");
+        told.field("torrent_id", &self.torrent_id)
+            .field("index", &self.index)
+            .finish_non_exhaustive()
+    }
 }
 
 /// What is here of it.
@@ -132,12 +149,38 @@ impl TorrentEngine {
         torrent_id: i64,
         index: Option<u32>,
     ) -> Result<Found, IpcError> {
+        self.arrival_of(db, torrent_id, Mode::Anime, index).await
+    }
+
+    /// The chapter or volume of a download to read. Of a folder of pictures it is the first page.
+    pub async fn book_arrival(
+        &self,
+        db: &Db,
+        torrent_id: i64,
+        index: Option<u32>,
+    ) -> Result<Found, IpcError> {
+        self.arrival_of(db, torrent_id, Mode::Manga, index).await
+    }
+
+    async fn arrival_of(
+        &self,
+        db: &Db,
+        torrent_id: i64,
+        mode: Mode,
+        index: Option<u32>,
+    ) -> Result<Found, IpcError> {
         // Followed before it is read, so nothing that happens in between is missed.
         let phase = self.phases.follow(torrent_id);
         let torrent = persist::get(db, torrent_id).await?;
-        let file = pick(&torrent.files, index)
-            .ok_or_else(|| IpcError::new("video_kind", "there is no video in this download"))?;
-        if let Some(filed) = filed_as(db, torrent_id, file.index).await? {
+        let file = pick(&torrent.files, mode, index).ok_or_else(|| match mode {
+            Mode::Anime => IpcError::new("video_kind", "there is no video in this download"),
+            Mode::Manga => IpcError::new("reader_kind", "Enten reads nothing in this download"),
+        })?;
+        let filed = match mode {
+            Mode::Anime => filed_as(db, torrent_id, file.index).await?,
+            Mode::Manga => reader::arriving::filed_as(db, torrent_id, file).await?,
+        };
+        if let Some(filed) = filed {
             return Ok(Found::Filed(filed));
         }
         match torrent.state {
@@ -153,7 +196,8 @@ impl TorrentEngine {
             TorrentState::Scanning => self.phases.set(torrent_id, Phase::Checking),
             _ => {}
         }
-        let path = contained_path(Path::new(&torrent.save_path), &file.path)
+        let root = PathBuf::from(&torrent.save_path);
+        let path = contained_path(&root, &file.path)
             .ok_or_else(|| IpcError::new("file_unsafe", "its name leads out of the folder"))?;
         Ok(Found::Arriving(Box::new(Arrival {
             torrent_id,
@@ -162,13 +206,16 @@ impl TorrentEngine {
             path,
             size: file.size_bytes.max(0).unsigned_abs(),
             phase,
+            root,
+            name: torrent.name.clone(),
+            files: torrent.files.clone().into(),
             infohash: torrent.infohash,
             engine: self.clone(),
         })))
     }
 
-    /// Whether a click on *Watch* shows a picture at once: enough of the start is here, and it is what its name says (F166).
-    /// Once it is, nobody looks again.
+    /// Whether a click on *Watch* or *Read* shows a picture at once: enough of the start is here, and it is what its name
+    /// says (F166). Once it is, nobody looks again.
     pub(super) async fn is_watchable(&self, db: &Db, torrent_id: i64, bytes: i64) -> bool {
         if self.watchable.lock().contains(&torrent_id) {
             return true;
@@ -179,21 +226,34 @@ impl TorrentEngine {
         let Ok(torrent) = persist::get(db, torrent_id).await else {
             return false;
         };
-        let Some(file) = pick(&torrent.files, None) else {
+        let video = pick(&torrent.files, Mode::Anime, None);
+        let Some(file) = video.or_else(|| pick(&torrent.files, Mode::Manga, None)) else {
             return false;
         };
+        let book = video.is_none();
         let parts = self
             .backend
             .parts_of(&torrent.infohash, file.index as usize);
         let size = file.size_bytes.max(1).unsigned_abs();
-        if !has_start(&parts, size) {
+        let enough = if book {
+            READABLE_BYTES
+        } else {
+            WATCHABLE_BYTES
+        };
+        if !has_start(&parts, size, enough) {
             return false;
         }
         let Some(path) = contained_path(Path::new(&torrent.save_path), &file.path) else {
             return false;
         };
         let has_end = parts.last().is_some_and(|last| last.1 >= 1.0);
-        let looked = tokio::task::spawn_blocking(move || crate::player::watch::begins_with(&path));
+        let looked = tokio::task::spawn_blocking(move || {
+            if book {
+                reader::begins_with(&path)
+            } else {
+                crate::player::watch::begins_with(&path)
+            }
+        });
         let ready = match looked.await {
             Ok(Ok(Begins::Plays)) => true,
             Ok(Ok(Begins::NeedsItsEnd)) => has_end,
@@ -226,10 +286,10 @@ pub enum Begins {
     Wrong,
 }
 
-fn has_start(parts: &[(f64, f64)], size: u64) -> bool {
-    parts.first().is_some_and(|(from, to)| {
-        *from <= 0.0 && (*to >= 1.0 || to * size as f64 >= WATCHABLE_BYTES as f64)
-    })
+fn has_start(parts: &[(f64, f64)], size: u64, enough: u64) -> bool {
+    parts
+        .first()
+        .is_some_and(|(from, to)| *from <= 0.0 && (*to >= 1.0 || to * size as f64 >= enough as f64))
 }
 
 /// The file of the Library that this one became.
@@ -244,7 +304,43 @@ pub async fn filed_as(db: &Db, torrent_id: i64, index: u32) -> Result<Option<i64
     .await?)
 }
 
-fn pick(files: &[MetaFile], index: Option<u32>) -> Option<&MetaFile> {
+fn pick(files: &[MetaFile], mode: Mode, index: Option<u32>) -> Option<&MetaFile> {
+    match mode {
+        Mode::Anime => pick_video(files, index),
+        Mode::Manga => pick_book(files, index),
+    }
+}
+
+/// Without `index` the first one, the way people count.
+fn pick_book(files: &[MetaFile], index: Option<u32>) -> Option<&MetaFile> {
+    let first = |a: &&MetaFile, b: &&MetaFile| reader::natural(&a.path, &b.path);
+    let here = || files.iter().filter(|file| file.selected);
+    let pages = |folder: &str| {
+        let pages = here().filter(|file| library::is_page(&file.path));
+        pages
+            .filter(|page| folder_of(&page.path) == folder)
+            .min_by(first)
+    };
+    let asked = match index {
+        Some(index) => here().find(|file| file.index == index)?,
+        None => here()
+            .filter(|file| reader::is_archive(&file.path))
+            .min_by(first)
+            .or_else(|| {
+                here()
+                    .filter(|file| library::is_page(&file.path))
+                    .min_by(first)
+            })?,
+    };
+    if library::is_page(&asked.path) {
+        pages(folder_of(&asked.path))
+    } else {
+        // What Enten does not read is not offered.
+        reader::is_archive(&asked.path).then_some(asked)
+    }
+}
+
+fn pick_video(files: &[MetaFile], index: Option<u32>) -> Option<&MetaFile> {
     let plays =
         |file: &&MetaFile| file.selected && library::mode_of_file(&file.path) == Some(Mode::Anime);
     let mut videos = files.iter().filter(plays);
@@ -263,6 +359,22 @@ fn pick(files: &[MetaFile], index: Option<u32>) -> Option<&MetaFile> {
 }
 
 impl Arrival {
+    /// Another file of the same download.
+    pub fn another(&self, index: u32) -> Option<Self> {
+        let file = self.files.iter().find(|file| file.index == index)?;
+        Some(Self {
+            index,
+            path: contained_path(&self.root, &file.path).filter(|_| file.selected)?,
+            size: file.size_bytes.max(0).unsigned_abs(),
+            ..self.clone()
+        })
+    }
+
+    /// How the torrent lists it.
+    pub fn own(&self) -> Option<&MetaFile> {
+        self.files.iter().find(|file| file.index == self.index)
+    }
+
     pub fn arrived(&self) -> Arrived {
         if self.phase.borrow().is_whole() {
             return Arrived {
@@ -271,17 +383,31 @@ impl Arrival {
                 ..Arrived::default()
             };
         }
+        self.arrived_of(&[self])
+    }
+
+    /// The same for several files of the download, one after the other: the pages of a folder.
+    pub fn arrived_of(&self, files: &[&Self]) -> Arrived {
         let stats = self.engine.backend.stats(&self.infohash);
-        let parts = self
-            .engine
-            .backend
-            .parts_of(&self.infohash, self.index as usize);
+        let size = files.iter().map(|file| file.size).sum::<u64>().max(1) as f64;
+        let (mut before, mut here) = (0.0, 0);
+        let mut parts: Vec<(f64, f64)> = Vec::new();
+        for file in files {
+            let index = file.index as usize;
+            let progress = stats.as_ref().map(|stats| &stats.file_progress);
+            here += progress.and_then(|all| all.get(index)).map_or(0, |n| *n);
+            let own = file.size as f64;
+            for (from, to) in self.engine.backend.parts_of(&self.infohash, index) {
+                let (from, to) = ((before + from * own) / size, (before + to * own) / size);
+                match parts.last_mut() {
+                    Some(last) if from - last.1 < 1e-9 => last.1 = to,
+                    _ => parts.push((from, to)),
+                }
+            }
+            before += own;
+        }
         Arrived {
-            fraction: stats
-                .as_ref()
-                .and_then(|stats| stats.file_progress.get(self.index as usize))
-                .map_or(0.0, |bytes| *bytes as f64 / self.size.max(1) as f64)
-                .clamp(0.0, 1.0),
+            fraction: (here as f64 / size).clamp(0.0, 1.0),
             parts: folded(parts),
             bps: stats.as_ref().map_or(0, |stats| stats.download_bps),
             peers: stats.map_or(0, |stats| stats.peers),
@@ -362,6 +488,10 @@ impl Cut {
     /// `moves`, goes on: it would take this for the end of the file.
     pub fn turn(&self, moves: u64) {
         self.turns.send_replace(Some(moves));
+    }
+
+    pub fn has_ended(&self) -> bool {
+        *self.ended.borrow()
     }
 
     pub fn moves(&self) -> u64 {
@@ -493,6 +623,29 @@ impl Feed {
     }
 }
 
+/// For what reads files the usual way, like an archive. Never on a thread of the async runtime.
+impl io::Read for Feed {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        // Whoever reads to the end tries again after `Interrupted`, for ever.
+        Feed::read(self, buf).map_err(|e| match e.kind() {
+            io::ErrorKind::Interrupted => io::ErrorKind::NotFound.into(),
+            _ => e,
+        })
+    }
+}
+
+impl io::Seek for Feed {
+    fn seek(&mut self, to: io::SeekFrom) -> io::Result<u64> {
+        let at = match to {
+            io::SeekFrom::Start(at) => Some(at),
+            io::SeekFrom::End(by) => self.size().checked_add_signed(by),
+            io::SeekFrom::Current(by) => self.at.checked_add_signed(by),
+        };
+        self.go_to(at.ok_or(io::ErrorKind::InvalidInput)?);
+        Ok(self.at)
+    }
+}
+
 #[cfg(windows)]
 fn read_at(file: &File, buf: &mut [u8], at: u64) -> io::Result<usize> {
     std::os::windows::fs::FileExt::seek_read(file, buf, at)
@@ -545,12 +698,26 @@ pub(crate) mod rig {
     impl Rig {
         /// `video` arrives as the first episode of *Frieren*, with this many bytes a second.
         pub async fn new(video: &Path, bps: u32) -> Self {
+            let name = format!("Frieren - 01.{}", video.extension().unwrap().display());
+            Self::of(Mode::Anime, "Frieren", bps, |made| {
+                let own = made.join(name);
+                std::fs::copy(video, &own).unwrap();
+                own
+            })
+            .await
+        }
+
+        /// `make` puts what arrives into a folder and says which file or folder it is.
+        pub async fn of(
+            mode: Mode,
+            series: &str,
+            bps: u32,
+            make: impl FnOnce(&Path) -> PathBuf,
+        ) -> Self {
             let dir = tempfile::tempdir().unwrap();
             let made = dir.path().join("made");
             std::fs::create_dir_all(&made).unwrap();
-            let name = format!("Frieren - 01.{}", video.extension().unwrap().display());
-            let own = made.join(name);
-            std::fs::copy(video, &own).unwrap();
+            let own = make(&made);
             let session = SessionOptions {
                 dht: None,
                 disable_local_service_discovery: true,
@@ -568,16 +735,18 @@ pub(crate) mod rig {
             let tracker = tracker(seed.listen_addr().unwrap().port()).await;
             let options = CreateTorrentOptions {
                 trackers: vec![format!("http://127.0.0.1:{tracker}/announce")],
-                piece_length: Some(256 * 1024),
+                // A book in a test is smaller than a video.
+                piece_length: Some(if mode == Mode::Anime { 256 } else { 32 } * 1024),
                 ..Default::default()
             };
             let torrent = librqbit::create_torrent(&own, options, &BlockingSpawner::new(1))
                 .await
                 .unwrap();
             let bytes = torrent.as_bytes().unwrap();
+            let place = if own.is_dir() { &own } else { &made };
             let given = AddTorrentOptions {
                 overwrite: true,
-                output_folder: Some(made.to_string_lossy().into_owned()),
+                output_folder: Some(place.to_string_lossy().into_owned()),
                 ..Default::default()
             };
             seed.add_torrent(AddTorrent::from_bytes(bytes.clone()), Some(given))
@@ -607,8 +776,10 @@ pub(crate) mod rig {
                 .await
                 .unwrap();
             let query = sqlx::query(
-                "INSERT INTO series (mode, title_romaji, created_at, updated_at) VALUES ('anime', 'Frieren', 0, 0)",
-            );
+                "INSERT INTO series (mode, title_romaji, created_at, updated_at) VALUES (?1, ?2, 0, 0)",
+            )
+            .bind(mode.as_str())
+            .bind(series.to_owned());
             let series = db.execute(crate::db::Priority::User, query).await.unwrap();
             let purpose = Purpose {
                 series_id: Some(series.last_insert_rowid()),
@@ -683,23 +854,46 @@ mod tests {
             file(3, "Show/00.txt", 1, true),
             file(4, "Show/Show - 00.mkv", 500, false),
         ];
-        assert_eq!(pick(&files, None).unwrap().index, 1);
-        assert_eq!(pick(&files, Some(0)).unwrap().index, 0);
+        let pick = |files, index| pick(files, Mode::Anime, index).map(|file| file.index);
+        assert_eq!(pick(&files, None), Some(1));
+        assert_eq!(pick(&files, Some(0)), Some(0));
         // Not a video, and one that is not downloaded.
-        assert!(pick(&files, Some(3)).is_none());
-        assert!(pick(&files, Some(4)).is_none());
-        assert!(pick(&files[3..4], None).is_none());
+        assert_eq!(pick(&files, Some(3)), None);
+        assert_eq!(pick(&files, Some(4)), None);
+        assert_eq!(pick(&files[3..4], None), None);
+    }
+
+    #[test]
+    fn the_first_book_of_a_pack_is_read_and_a_folder_from_its_first_page() {
+        let files = [
+            file(0, "Berserk/Berserk v10.cbz", 500, true),
+            file(1, "Berserk/Berserk v2.cbz", 500, true),
+            file(2, "Berserk/Berserk v1.cbz", 500, false),
+            file(3, "Berserk/a cover.jpg", 9, true),
+            file(4, "Berserk/c001/10.png", 9, true),
+            file(5, "Berserk/c001/2.png", 9, true),
+            file(6, "Berserk/Berserk v0.cbr", 500, true),
+        ];
+        let pick = |files, index| pick(files, Mode::Manga, index).map(|file| file.index);
+        assert_eq!(pick(&files, None), Some(1));
+        assert_eq!(pick(&files, Some(0)), Some(0));
+        assert_eq!(pick(&files, Some(4)), Some(5));
+        assert_eq!(pick(&files[4..], None), Some(5));
+        // Not downloaded, and a kind that Enten does not read.
+        assert_eq!(pick(&files, Some(2)), None);
+        assert_eq!(pick(&files, Some(6)), None);
     }
 
     #[test]
     fn it_is_watchable_with_its_start() {
         let size = 100 * 1024 * 1024;
-        assert!(!has_start(&[], size));
-        assert!(!has_start(&[(0.0, 0.05)], size));
-        assert!(has_start(&[(0.0, 0.09), (0.5, 0.6)], size));
-        assert!(!has_start(&[(0.1, 0.9)], size));
+        assert!(!has_start(&[], size, WATCHABLE_BYTES));
+        assert!(!has_start(&[(0.0, 0.05)], size, WATCHABLE_BYTES));
+        assert!(has_start(&[(0.0, 0.05)], size, READABLE_BYTES));
+        assert!(has_start(&[(0.0, 0.09), (0.5, 0.6)], size, WATCHABLE_BYTES));
+        assert!(!has_start(&[(0.1, 0.9)], size, READABLE_BYTES));
         // A short one that is all here.
-        assert!(has_start(&[(0.0, 1.0)], 1000));
+        assert!(has_start(&[(0.0, 1.0)], 1000, WATCHABLE_BYTES));
     }
 
     #[test]

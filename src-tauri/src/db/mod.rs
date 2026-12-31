@@ -367,6 +367,49 @@ mod tests {
         assert!(refused.is_err());
     }
 
+    /// How a series is read is still there after 0042, and only a speed that makes sense is kept.
+    #[tokio::test]
+    async fn the_second_reader_migration_keeps_what_was_picked() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("enten.db");
+        let mut conn = SqliteConnectOptions::new()
+            .filename(&path)
+            .create_if_missing(true)
+            .foreign_keys(true)
+            .collation("ENTEN_PATH", path::cmp)
+            .connect()
+            .await
+            .unwrap();
+        let mut before = sqlx::migrate!("./migrations");
+        before.migrations.to_mut().retain(|one| one.version < 42);
+        before.run(&mut conn).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO series (id, mode, title_romaji, created_at, updated_at) VALUES (1, 'manga', 'A', 0, 0); \
+             INSERT INTO series_prefs (series_id, reader_mode, updated_at) VALUES (1, 'webtoon', 7);",
+        )
+        .execute(&mut conn)
+        .await
+        .unwrap();
+        conn.close().await.unwrap();
+
+        let db = open(&path).await.unwrap();
+        type Row = (String, Option<String>, Option<i64>, Option<i64>);
+        let kept: Row = sqlx::query_as(
+            "SELECT reader_mode, reader_group, reader_scroll_speed, reader_turn_seconds FROM series_prefs",
+        )
+        .fetch_one(&db.reader)
+        .await
+        .unwrap();
+        assert_eq!(kept, ("webtoon".into(), None, None, None));
+        for wrong in [
+            "UPDATE series_prefs SET reader_scroll_speed = 0",
+            "UPDATE series_prefs SET reader_turn_seconds = 121",
+        ] {
+            let refused = db.execute(Priority::User, sqlx::query(wrong)).await;
+            assert!(refused.is_err(), "{wrong}");
+        }
+    }
+
     /// The players picked per series are still there after 0023, and Enten can be one.
     #[tokio::test]
     async fn the_player_migration_keeps_what_was_picked() {

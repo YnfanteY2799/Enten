@@ -11,16 +11,17 @@ use tokio::runtime::Handle;
 use tokio::sync::watch;
 
 use super::mpv::{Mpv, SOURCE, Source};
-use super::{EVENT, Session, added, check, flag, looks_right, opened, settings_of, word};
+use super::{EVENT, Session, added, check, flag, looks_right, opened, settings_of};
 use crate::db::Db;
 use crate::engine::arriving::{Arrival, Arrived, Cut, Feed, Found, Phase, filed_as};
+use crate::engine::early::{self, Waits, is_hidden, left, tell_while_waiting, unless_left};
 use crate::engine::{Torrent, TorrentEngine, TorrentState};
 use crate::error::IpcError;
 use crate::library::{Step, emit_changed, keep_progress, units_in};
 use crate::lock::library_events_allowed;
 use crate::player::{PlayerKind, item, watched_at};
-use crate::safety::{Os, ScanDecision, contained_path, scan_file};
-use crate::settings::{Mode, SafetyLevel, Settings};
+use crate::safety::contained_path;
+use crate::settings::{Mode, Settings};
 
 /// What the checks look at.
 const START: usize = 256 * 1024;
@@ -63,14 +64,6 @@ const LAST_S: f64 = 3.0;
 
 /// Nothing is said about a jump that is done within this.
 const SHORT_JUMP: Duration = Duration::from_millis(700);
-
-/// What is waited for before the first picture.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-enum Waits {
-    Start,
-    Check,
-}
 
 /// The download a [`Session`] plays.
 pub(super) struct Running {
@@ -192,34 +185,6 @@ fn keeps_up(rest_bytes: f64, bps: i64, left_s: f64) -> Option<bool> {
     (bps > 0).then(|| rest_bytes / bps as f64 <= left_s)
 }
 
-async fn is_hidden(db: &Db, series_id: Option<i64>, hide18: bool) -> Result<bool, IpcError> {
-    let Some(series) = series_id.filter(|_| hide18) else {
-        return Ok(false);
-    };
-    let adult: Option<bool> = sqlx::query_scalar(
-        "SELECT COALESCE(json_extract(metadata_json, '$.adult'), 0) FROM series WHERE id = ?1",
-    )
-    .bind(series)
-    .fetch_optional(&db.reader)
-    .await?;
-    Ok(adult.unwrap_or(false))
-}
-
-/// Ends when `turn` changes: the page was left, or something else is started.
-async fn unless_left<T>(
-    turn: &mut watch::Receiver<u64>,
-    work: impl Future<Output = Result<T, IpcError>>,
-) -> Result<T, IpcError> {
-    tokio::select! {
-        done = work => done,
-        _ = turn.changed() => Err(left()),
-    }
-}
-
-fn left() -> IpcError {
-    IpcError::new("cancelled", "it was left before it began")
-}
-
 /// Waits until a download can be watched: its first part is here, is the video its name says, and is let through by the
 /// scanner when the user wants that. Nothing of it was given to mpv before.
 pub(super) async fn begin(
@@ -246,7 +211,7 @@ pub(super) async fn begin(
         return Err(IpcError::new("not_found", "that download is not here"));
     }
     engine.wake(app, db, torrent_id).await?;
-    let told = tell_while_waiting(app.clone(), (*arrival).clone());
+    let told = tell_while_waiting(app.clone(), EVENT, (*arrival).clone());
     let ready = unless_left(turn, ready(&arrival, &settings, &told.1)).await;
     told.0.abort();
     ready?;
@@ -262,37 +227,12 @@ pub(super) async fn begin(
     Ok(Found::Arriving(arrival))
 }
 
-fn tell_while_waiting(
-    app: AppHandle,
-    arrival: Arrival,
-) -> (tauri::async_runtime::JoinHandle<()>, watch::Sender<Waits>) {
-    let (sender, stage) = watch::channel(Waits::Start);
-    let task = tauri::async_runtime::spawn(async move {
-        let mut turns = tokio::time::interval(TELLS / 2);
-        loop {
-            turns.tick().await;
-            if library_events_allowed(&app) {
-                let arrived = arrival.arrived();
-                let told = serde_json::json!({
-                    "waits": *stage.borrow(), "fraction": arrived.fraction, "bps": arrived.bps, "peers": arrived.peers,
-                });
-                let _ = app.emit(EVENT, told);
-            }
-        }
-    });
-    (task, sender)
-}
-
 async fn ready(
     arrival: &Arrival,
     settings: &Settings,
     stage: &watch::Sender<Waits>,
 ) -> Result<(), IpcError> {
-    let gone = |e: std::io::Error| match &*arrival.phase.borrow() {
-        Phase::Failed(reason) => IpcError::new("file_threat", reason.clone()),
-        Phase::Gone => IpcError::new("download_gone", "the download was removed"),
-        _ => IpcError::new("file_missing", e.to_string()),
-    };
+    let gone = |e: std::io::Error| early::gone(arrival, &e);
     let mut start = arrival.open(Arc::default()).await.map_err(gone)?;
     // The end is asked for at the same time. It has to be there before the first jump, not before the first picture.
     let own = arrival.clone();
@@ -306,23 +246,7 @@ async fn ready(
         start.begins(START).await.map_err(gone)?;
         check(&arrival.path).await?;
         looks_right(&arrival.path).await?;
-        let safety = &settings.safety;
-        let scans = safety.scan_enabled && safety.level != SafetyLevel::Off;
-        if scans && word(settings, "streamSafety") != "balanced" {
-            stage.send_replace(Waits::Check);
-            let scan = scan_file(&arrival.path, Os::current()).await;
-            let refused = match scan.decision {
-                ScanDecision::Fail => Some("file_threat"),
-                ScanDecision::ScanUnavailable if safety.level == SafetyLevel::Strict => {
-                    Some("scan_missing")
-                }
-                _ => None,
-            };
-            if let Some(code) = refused {
-                return Err(IpcError::new(code, scan.reason.unwrap_or_default()));
-            }
-        }
-        Ok(())
+        early::scanned(&arrival.path, settings, stage).await
     };
     let checked = checked.await;
     if checked.is_err() {
@@ -559,18 +483,5 @@ mod tests {
         assert_eq!(way(&parts, 520.0, 1000.0), "absolute+exact");
         assert_eq!(way(&parts, 300.0, 1000.0), "absolute+keyframes");
         assert_eq!(way(&[], 5.0, 0.0), "absolute+keyframes");
-    }
-
-    #[tokio::test]
-    async fn leaving_ends_the_wait() {
-        let turns = watch::Sender::new(0_u64);
-        let mut turn = turns.subscribe();
-        let waits = unless_left(&mut turn, std::future::pending::<Result<(), IpcError>>());
-        let (ended, ()) = tokio::join!(waits, async {
-            turns.send_modify(|turn| *turn += 1);
-        });
-        assert_eq!(ended.unwrap_err().code, "cancelled");
-        let done = unless_left(&mut turn, async { Ok(7) }).await;
-        assert_eq!(done.unwrap(), 7);
     }
 }

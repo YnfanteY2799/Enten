@@ -2,8 +2,11 @@
 //! the user picked (`reader.external`, `docs/reference/library.md` §6.16). Such a program does not say how far one got, so nothing is marked as
 //! read here.
 
+pub(crate) mod arriving;
 mod book;
 pub mod sitting;
+
+pub(crate) use self::book::{begins_with, folder_of, is_archive, natural};
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;

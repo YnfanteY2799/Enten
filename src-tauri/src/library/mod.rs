@@ -437,6 +437,12 @@ pub fn mode_of_file(path: &str) -> Option<Mode> {
     layout::mode_of(path)
 }
 
+/// The chapter or volume that a name says it is. `path` is a file, or the folder of its pages.
+pub(crate) fn book_unit(path: &str) -> Option<(&'static str, f64, Option<f64>)> {
+    let unit = names::called(Mode::Manga, path).unit?;
+    Some((unit.kind.as_str(), unit.number, unit.to))
+}
+
 /// The first file a torrent brought or shares, for "Show in folder".
 pub async fn first_file(db: &Db, torrent_id: i64) -> Result<Option<String>, IpcError> {
     let path = sqlx::query_scalar(

@@ -901,6 +901,30 @@
      "default": true,
      "description": "F8. A click at the side turns the page."
     },
+    "readWhileDownloading": {
+     "type": "boolean",
+     "default": true,
+     "description": "F120. Read a chapter or a volume before all of it is here. player.streamSafety says what is checked first."
+    },
+    "autoScrollSpeed": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 40,
+     "default": 8,
+     "description": "F125. How fast a webtoon moves by itself, in percent of the height of the window a second. series_prefs.reader_scroll_speed is for one series."
+    },
+    "autoTurnSeconds": {
+     "type": "integer",
+     "minimum": 3,
+     "maximum": 120,
+     "default": 15,
+     "description": "F125. How long a page stands when they turn by themselves. series_prefs.reader_turn_seconds is for one series."
+    },
+    "timeEstimate": {
+     "type": "boolean",
+     "default": true,
+     "description": "F153. Shows how long the rest of a chapter takes. How fast one reads is only learned on this computer, and forgotten when it is switched off."
+    },
     "direction": {
      "enum": [
       "auto",

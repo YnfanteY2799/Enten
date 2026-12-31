@@ -98,6 +98,15 @@ pub async fn series_id(db: &Db, id: i64) -> Result<Option<i64>, IpcError> {
     Ok(series.flatten())
 }
 
+/// Without an app there are no settings that say the mode.
+pub async fn mode_of_series(db: &Db, id: i64) -> Result<crate::settings::Mode, IpcError> {
+    let mode: String = sqlx::query_scalar("SELECT mode FROM series WHERE id = ?1")
+        .bind(id)
+        .fetch_one(&db.reader)
+        .await?;
+    Ok(crate::settings::Mode::from_label(&mode))
+}
+
 /// The series Enten found for an import.
 pub async fn set_series(db: &Db, id: i64, series_id: i64) -> Result<(), IpcError> {
     let query = sqlx::query("UPDATE torrents SET series_id = ?2 WHERE id = ?1")

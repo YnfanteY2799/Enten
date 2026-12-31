@@ -1,15 +1,18 @@
 //! The pages of a chapter or a volume: a CBZ, or a folder of images (`docs/reference/reader.md` §1). Nothing is unpacked to the disk, and no
-//! file is held open: each page is read when it is asked for.
+//! file is held open: each page is read when it is asked for. One that still arrives is read the same way, and what is not here is waited for.
 
 use std::cmp::Ordering;
 use std::fs::File;
-use std::io::{BufReader, ErrorKind, Read};
+use std::io::{BufReader, ErrorKind, Read, Seek};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::SystemTime;
 
+use tokio::runtime::Handle;
 use zip::ZipArchive;
 use zip::result::ZipError;
 
+use crate::engine::arriving::{Arrival, Begins, Cut, Feed};
 use crate::error::IpcError;
 use crate::library::{is_page, manga_of};
 use crate::series::pictures::kind_of;
@@ -22,8 +25,6 @@ const MOST_INFO: u64 = 1024 * 1024;
 /// How much of a picture is read to learn its size. A photo can have a small one of itself before it.
 const HEADS: [u64; 2] = [16 * 1024, 1024 * 1024];
 
-type Archive = ZipArchive<BufReader<File>>;
-
 /// Why a book does not open, or a page does not come.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Trouble {
@@ -34,6 +35,8 @@ pub enum Trouble {
     Password,
     /// No pages in it.
     Empty,
+    /// There is more in it than pages, so all of it has to be here and checked before it is opened.
+    NotYet,
     Broken,
 }
 
@@ -44,6 +47,10 @@ impl From<Trouble> for IpcError {
             Trouble::Kind => IpcError::new("reader_kind", "Enten does not read this kind of file"),
             Trouble::Password => IpcError::new("reader_password", "the file has a password"),
             Trouble::Empty => IpcError::new("reader_empty", "there are no pages in it"),
+            Trouble::NotYet => IpcError::new(
+                "reader_not_yet",
+                "there is more in it than pages, so it opens once all of it is here",
+            ),
             Trouble::Broken => IpcError::new("reader_broken", "the file cannot be read"),
         }
     }
@@ -74,20 +81,30 @@ enum Place {
     /// Which file of the archive.
     Inside(usize),
     File(PathBuf),
+    /// Which file of the download.
+    Coming(u32),
+}
+
+#[derive(Debug)]
+enum Kept {
+    Folder,
+    /// With its length and date.
+    Archive(PathBuf, u64, Option<SystemTime>),
+    /// A download, whichever of the two it is.
+    Coming(Box<Arrival>),
 }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Page {
     place: Place,
-    /// `None`: the picture does not say.
+    /// `None`: the picture does not say, or it is not here yet.
     pub size: Option<(u32, u32)>,
     pub broken: bool,
 }
 
 #[derive(Debug)]
 pub struct Book {
-    /// The archive, with its length and date. `None` for a folder.
-    archive: Option<(PathBuf, u64, Option<SystemTime>)>,
+    kept: Kept,
     pub pages: Vec<Page>,
     /// `Manga` in its `ComicInfo.xml`.
     pub manga: Option<String>,
@@ -97,19 +114,91 @@ impl Book {
     /// `path` is the archive, or one page of a folder: that is how the library knows a chapter that is a folder.
     pub fn open(path: &Path) -> Result<Self, Trouble> {
         let name = path.to_string_lossy();
-        let ext = path.extension().unwrap_or_default().to_ascii_lowercase();
         let book = if is_page(&name) {
             Self::of_folder(path.parent().ok_or(Trouble::Gone)?)?
-        } else if ext == "cbz" || ext == "zip" {
+        } else if is_archive(&name) {
             Self::of_archive(path)?
         } else {
             return Err(Trouble::Kind);
         };
-        match book.pages.len() {
+        book.counted()
+    }
+
+    /// A book of a download. It waits for the list of its pages and the first of them, until `cut` ends that. Never on a thread of the async
+    /// runtime.
+    pub fn coming(arrival: Arrival, cut: &Arc<Cut>) -> Result<Self, Trouble> {
+        let own = arrival.own().ok_or(Trouble::Gone)?;
+        let mut book = if is_page(&own.path) {
+            Self::of_coming_folder(&arrival, folder_of(&own.path), cut)?
+        } else {
+            Self::of_coming_archive(&arrival, cut)?
+        };
+        book.kept = Kept::Coming(Box::new(arrival));
+        book.counted()
+    }
+
+    fn counted(self) -> Result<Self, Trouble> {
+        match self.pages.len() {
             0 => Err(Trouble::Empty),
-            1..=MOST_PAGES => Ok(book),
+            1..=MOST_PAGES => Ok(self),
             _ => Err(Trouble::Broken),
         }
+    }
+
+    fn of_coming_archive(arrival: &Arrival, cut: &Arc<Cut>) -> Result<Self, Trouble> {
+        let mut archive = ZipArchive::new(feed(arrival, cut)?)?;
+        let list = listed(&archive);
+        if list.has_more {
+            return Err(Trouble::NotYet);
+        }
+        let mut pages = Vec::with_capacity(list.pages.len());
+        for at in list.pages {
+            // The others are not here, and say it once they are shown.
+            pages.push(match pages.is_empty() {
+                true => page_of(&mut archive, at)?,
+                false => not_here_yet(Place::Inside(at)),
+            });
+        }
+        let info = list
+            .info
+            .and_then(|at| inside(&mut archive, at, MOST_INFO).ok());
+        Ok(Self {
+            kept: Kept::Folder,
+            pages,
+            manga: info.as_deref().and_then(manga_of),
+        })
+    }
+
+    fn of_coming_folder(arrival: &Arrival, folder: &str, cut: &Arc<Cut>) -> Result<Self, Trouble> {
+        let here = || {
+            let files = arrival.files.iter().filter(|file| file.selected);
+            files.filter(|file| folder_of(&file.path) == folder)
+        };
+        let mut found: Vec<(Vec<String>, String, u32)> = here()
+            .map(|file| (Vec::new(), name_in(&file.path).to_string(), file.index))
+            .filter(|(_, name, _)| is_shown(name))
+            .collect();
+        in_order(&mut found);
+        let read = |index: u32, most: u64| -> Result<Vec<u8>, Trouble> {
+            let file = arrival.another(index).ok_or(Trouble::Gone)?;
+            Ok(some_of(feed(&file, cut)?, most)?)
+        };
+        let mut pages: Vec<Page> = found
+            .into_iter()
+            .map(|(.., index)| not_here_yet(Place::Coming(index)))
+            .collect();
+        if let Some(first) = pages.first_mut()
+            && let Place::Coming(index) = first.place
+        {
+            (first.size, first.broken) = look(|most| read(index, most));
+        }
+        let info = here().find(|file| name_in(&file.path).eq_ignore_ascii_case("ComicInfo.xml"));
+        let info = info.and_then(|file| read(file.index, MOST_INFO).ok());
+        Ok(Self {
+            kept: Kept::Folder,
+            pages,
+            manga: info.as_deref().and_then(manga_of),
+        })
     }
 
     fn of_folder(folder: &Path) -> Result<Self, Trouble> {
@@ -135,7 +224,7 @@ impl Book {
         let info = File::open(folder.join("ComicInfo.xml")).ok();
         let info = info.and_then(|file| some_of(file, MOST_INFO).ok());
         Ok(Self {
-            archive: None,
+            kept: Kept::Folder,
             pages,
             manga: info.as_deref().and_then(manga_of),
         })
@@ -145,61 +234,41 @@ impl Book {
         let file = File::open(path)?;
         let stamp = stamp(&file)?;
         let mut archive = ZipArchive::new(BufReader::new(file))?;
-        let mut found = Vec::new();
-        let mut info: Option<(usize, usize)> = None;
-        for at in 0..archive.len() {
-            let Some(Ok(name)) = archive.name_for_index(at) else {
-                continue;
-            };
-            let mut parts: Vec<String> = name.split(['/', '\\']).map(String::from).collect();
-            let Some(own) = parts.pop() else { continue };
-            if own.eq_ignore_ascii_case("ComicInfo.xml") {
-                // The one that lies highest speaks for the whole file.
-                if info.is_none_or(|(deep, _)| parts.len() < deep) {
-                    info = Some((parts.len(), at));
-                }
-            } else if is_shown(&own) && !parts.iter().any(|part| is_junk(part)) {
-                found.push((parts, own, at));
-            }
-        }
-        if found.len() > MOST_PAGES {
+        let list = listed(&archive);
+        if list.pages.len() > MOST_PAGES {
             return Err(Trouble::Broken);
         }
-        in_order(&mut found);
-        let mut pages = Vec::with_capacity(found.len());
-        for (.., at) in found {
-            let mut locked = false;
-            let (size, broken) = look(|most| {
-                let head = inside(&mut archive, at, most);
-                locked |= head == Err(Trouble::Password);
-                head
-            });
-            if locked {
-                return Err(Trouble::Password);
-            }
-            pages.push(Page {
-                place: Place::Inside(at),
-                size,
-                broken,
-            });
+        let mut pages = Vec::with_capacity(list.pages.len());
+        for at in list.pages {
+            pages.push(page_of(&mut archive, at)?);
         }
-        let info = info.and_then(|(_, at)| inside(&mut archive, at, MOST_INFO).ok());
+        let info = list
+            .info
+            .and_then(|at| inside(&mut archive, at, MOST_INFO).ok());
         Ok(Self {
-            archive: Some((path.to_path_buf(), stamp.0, stamp.1)),
+            kept: Kept::Archive(path.to_path_buf(), stamp.0, stamp.1),
             pages,
             manga: info.as_deref().and_then(manga_of),
         })
     }
 
-    /// The picture of a page, and what its first bytes say it is.
-    pub fn read(&self, page: usize) -> Result<(Vec<u8>, &'static str), Trouble> {
+    /// The picture of a page, and what its first bytes say it is. For one that is not here it waits until `cut` ends that.
+    pub fn read(&self, page: usize, cut: &Arc<Cut>) -> Result<(Vec<u8>, &'static str), Trouble> {
         let page = self.pages.get(page).ok_or(Trouble::Gone)?;
         if page.broken {
             return Err(Trouble::Broken);
         }
-        let bytes = match (&page.place, &self.archive) {
+        let bytes = match (&page.place, &self.kept) {
             (Place::File(path), _) => some_of(File::open(path)?, MOST_BYTES + 1)?,
-            (Place::Inside(at), Some((path, bytes, date))) => {
+            (Place::Inside(at), Kept::Coming(arrival)) => {
+                let mut archive = ZipArchive::new(feed(arrival, cut)?)?;
+                inside(&mut archive, *at, MOST_BYTES + 1)?
+            }
+            (Place::Coming(index), Kept::Coming(arrival)) => {
+                let file = arrival.another(*index).ok_or(Trouble::Gone)?;
+                some_of(feed(&file, cut)?, MOST_BYTES + 1)?
+            }
+            (Place::Inside(at), Kept::Archive(path, bytes, date)) => {
                 let file = File::open(path)?;
                 // Another file has its name now, and other pages in these places.
                 if stamp(&file)? != (*bytes, *date) {
@@ -208,14 +277,87 @@ impl Book {
                 let mut archive = ZipArchive::new(BufReader::new(file))?;
                 inside(&mut archive, *at, MOST_BYTES + 1)?
             }
-            (Place::Inside(_), None) => return Err(Trouble::Gone),
+            _ => return Err(Trouble::Gone),
         };
-        if bytes.len() as u64 > MOST_BYTES {
+        // Of one that arrived nobody looked at the size before.
+        if bytes.len() as u64 > MOST_BYTES || matches!(measured(&bytes), Some(None)) {
             return Err(Trouble::Broken);
         }
         let kind = picture(&bytes).ok_or(Trouble::Broken)?;
         Ok((bytes, kind))
     }
+}
+
+/// What is in an archive, by place.
+struct Listed {
+    /// In their order.
+    pages: Vec<usize>,
+    /// Its `ComicInfo.xml`.
+    info: Option<usize>,
+    /// Something that is neither a page nor a note about them.
+    has_more: bool,
+}
+
+fn listed<R: Read + Seek>(archive: &ZipArchive<R>) -> Listed {
+    let mut found = Vec::new();
+    let mut info: Option<(usize, usize)> = None;
+    let mut has_more = false;
+    for at in 0..archive.len() {
+        let Some(Ok(name)) = archive.name_for_index(at) else {
+            has_more = true;
+            continue;
+        };
+        let mut parts: Vec<String> = name.split(['/', '\\']).map(String::from).collect();
+        let Some(own) = parts.pop().filter(|own| !own.is_empty()) else {
+            continue;
+        };
+        if own.eq_ignore_ascii_case("ComicInfo.xml") {
+            // The one that lies highest speaks for the whole file.
+            if info.is_none_or(|(deep, _)| parts.len() < deep) {
+                info = Some((parts.len(), at));
+            }
+        } else if is_shown(&own) && !parts.iter().any(|part| is_junk(part)) {
+            found.push((parts, own, at));
+        } else {
+            has_more |= !is_page(&own) && !is_note(&own);
+        }
+    }
+    in_order(&mut found);
+    Listed {
+        pages: found.into_iter().map(|(.., at)| at).collect(),
+        info: info.map(|(_, at)| at),
+        has_more,
+    }
+}
+
+fn page_of<R: Read + Seek>(archive: &mut ZipArchive<R>, at: usize) -> Result<Page, Trouble> {
+    let mut why = None;
+    let (size, broken) = look(|most| {
+        let head = inside(archive, at, most);
+        why = head.as_ref().err().copied();
+        head
+    });
+    match why {
+        Some(trouble @ (Trouble::Password | Trouble::Gone)) => Err(trouble),
+        _ => Ok(Page {
+            place: Place::Inside(at),
+            size,
+            broken,
+        }),
+    }
+}
+
+fn not_here_yet(place: Place) -> Page {
+    Page {
+        place,
+        size: None,
+        broken: false,
+    }
+}
+
+fn feed(arrival: &Arrival, cut: &Arc<Cut>) -> Result<BufReader<Feed>, Trouble> {
+    let feed = Handle::current().block_on(arrival.open(Arc::clone(cut)))?;
+    Ok(BufReader::new(feed))
 }
 
 fn stamp(file: &File) -> std::io::Result<(u64, Option<SystemTime>)> {
@@ -230,8 +372,46 @@ fn some_of(from: impl Read, most: u64) -> std::io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn inside(archive: &mut Archive, at: usize, most: u64) -> Result<Vec<u8>, Trouble> {
+fn inside<R: Read + Seek>(
+    archive: &mut ZipArchive<R>,
+    at: usize,
+    most: u64,
+) -> Result<Vec<u8>, Trouble> {
     Ok(some_of(archive.by_index(at)?, most)?)
+}
+
+fn name_in(path: &str) -> &str {
+    path.rsplit(['/', '\\']).next().unwrap_or(path)
+}
+
+/// Where a file of a download lies, inside of it.
+pub(crate) fn folder_of(path: &str) -> &str {
+    path.rfind(['/', '\\']).map_or("", |at| &path[..at])
+}
+
+/// A kind of archive that Enten reads.
+pub(crate) fn is_archive(path: &str) -> bool {
+    let ending = path.rsplit_once('.').map_or("", |(_, ending)| ending);
+    ending.eq_ignore_ascii_case("cbz") || ending.eq_ignore_ascii_case("zip")
+}
+
+/// Whether the start of a file is what its name says.
+pub(crate) fn begins_with(path: &Path) -> std::io::Result<Begins> {
+    let start = some_of(File::open(path)?, 32)?;
+    let right = match is_page(&path.to_string_lossy()) {
+        true => picture(&start).is_some(),
+        false => start.starts_with(b"PK\x03\x04"),
+    };
+    Ok(if right { Begins::Plays } else { Begins::Wrong })
+}
+
+/// What often lies beside the pages, and does nothing.
+fn is_note(name: &str) -> bool {
+    const NOTES: [&str; 4] = ["xml", "txt", "nfo", "json"];
+    const LEFT: [&str; 3] = ["Thumbs.db", "desktop.ini", ".DS_Store"];
+    let ending = name.rsplit_once('.').map_or("", |(_, ending)| ending);
+    NOTES.iter().any(|one| ending.eq_ignore_ascii_case(one))
+        || LEFT.iter().any(|one| name.eq_ignore_ascii_case(one))
 }
 
 /// Hidden, or what a Mac puts beside each file. `.` and `..` only say where a file is.
@@ -253,6 +433,15 @@ fn picture(bytes: &[u8]) -> Option<&'static str> {
     matches!(brand, b"ftypavif" | b"ftypavis").then_some("image/avif")
 }
 
+/// How large a picture says it is. `Some(None)`: nobody can show one like that.
+fn measured(bytes: &[u8]) -> Option<Option<(u32, u32)>> {
+    let size = imagesize::blob_size(bytes).ok()?;
+    let (width, height) = (size.width as u64, size.height as u64);
+    let fits = width > 0 && height > 0 && width.saturating_mul(height) <= MOST_PIXELS;
+    let size = u32::try_from(width).ok().zip(u32::try_from(height).ok());
+    Some(size.filter(|_| fits))
+}
+
 /// How large a page is, and whether it is no picture at all.
 fn look(mut head: impl FnMut(u64) -> Result<Vec<u8>, Trouble>) -> (Option<(u32, u32)>, bool) {
     for most in HEADS {
@@ -262,13 +451,8 @@ fn look(mut head: impl FnMut(u64) -> Result<Vec<u8>, Trouble>) -> (Option<(u32, 
         if picture(&bytes).is_none() {
             return (None, true);
         }
-        if let Ok(size) = imagesize::blob_size(&bytes) {
-            let (width, height) = (size.width as u64, size.height as u64);
-            let fits = width > 0 && height > 0 && width.saturating_mul(height) <= MOST_PIXELS;
-            return match (u32::try_from(width), u32::try_from(height)) {
-                (Ok(width), Ok(height)) if fits => (Some((width, height)), false),
-                _ => (None, true),
-            };
+        if let Some(size) = measured(&bytes) {
+            return (size, size.is_none());
         }
         if (bytes.len() as u64) < most {
             break;
@@ -295,7 +479,7 @@ fn in_order<T>(found: &mut [(Vec<String>, String, T)]) {
 }
 
 /// The way people count: 1, 2, 10. Capital letters make no difference unless nothing else does.
-fn natural(one: &str, other: &str) -> Ordering {
+pub(crate) fn natural(one: &str, other: &str) -> Ordering {
     let (mut a, mut b) = (one, other);
     loop {
         let (Some(x), Some(y)) = (a.chars().next(), b.chars().next()) else {
@@ -421,14 +605,17 @@ pub(super) mod tests {
         assert_eq!(widths(&book), [2, 10, 0, 0, 1]);
         assert_eq!(broken, [false, false, true, true, false]);
         assert_eq!(book.manga.as_deref(), Some("YesAndRightToLeft"));
-        assert_eq!(book.read(0).unwrap(), (png(2, 20), "image/png"));
-        assert_eq!(book.read(2), Err(Trouble::Broken));
-        assert_eq!(book.read(5), Err(Trouble::Gone));
+        assert_eq!(
+            book.read(0, &Arc::default()).unwrap(),
+            (png(2, 20), "image/png")
+        );
+        assert_eq!(book.read(2, &Arc::default()), Err(Trouble::Broken));
+        assert_eq!(book.read(5, &Arc::default()), Err(Trouble::Gone));
         // It is not held: it can go away, or become another file.
         cbz(&path, &[("1.png", png(7, 7))]);
-        assert_eq!(book.read(0), Err(Trouble::Gone));
+        assert_eq!(book.read(0, &Arc::default()), Err(Trouble::Gone));
         std::fs::remove_file(&path).unwrap();
-        assert_eq!(book.read(0), Err(Trouble::Gone));
+        assert_eq!(book.read(0, &Arc::default()), Err(Trouble::Gone));
     }
 
     #[test]
@@ -440,7 +627,7 @@ pub(super) mod tests {
         std::fs::write(dir.path().join("notes.txt"), "x").unwrap();
         let book = Book::open(&dir.path().join("10.png")).unwrap();
         assert_eq!(widths(&book), [1, 2, 10]);
-        assert_eq!(book.read(2).unwrap().0, png(10, 5));
+        assert_eq!(book.read(2, &Arc::default()).unwrap().0, png(10, 5));
     }
 
     #[test]
@@ -480,6 +667,6 @@ pub(super) mod tests {
         bytes[central + 24..central + 28].copy_from_slice(&10u32.to_le_bytes());
         std::fs::write(&path, bytes).unwrap();
         let book = Book::open(&path).unwrap();
-        assert_eq!(book.read(0), Err(Trouble::Broken));
+        assert_eq!(book.read(0, &Arc::default()), Err(Trouble::Broken));
     }
 }

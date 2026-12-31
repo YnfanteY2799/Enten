@@ -54,7 +54,7 @@ impl Rig {
 
     async fn open(&self, file: i64) -> ReaderSession {
         self.reading
-            .begin(&self.db, &self.settings, file)
+            .begin(&self.db, &self.settings, (file, false))
             .await
             .unwrap()
     }
@@ -169,7 +169,7 @@ async fn the_next_one_says_what_is_missing_before_it() {
     let next = first.next.unwrap();
     assert_eq!(
         (next.file_id, next.number, next.to, next.missing),
-        (3, 4.0, Some(5.0), vec![2, 3])
+        (Some(3), 4.0, Some(5.0), vec![2, 3])
     );
     // One that was read somewhere else is not missing.
     rig.run("INSERT INTO progress (unit_id, fraction, completed, updated_at) VALUES (2, 1, 1, 0)")
@@ -178,7 +178,7 @@ async fn the_next_one_says_what_is_missing_before_it() {
     let last = rig.open(3).await;
     assert_eq!(last.next, None);
     // The copy that the Library uses.
-    assert_eq!(last.previous.unwrap().file_id, 1);
+    assert_eq!(last.previous.unwrap().file_id, Some(1));
     // One that is passed over does not come next.
     rig.run("UPDATE units SET marker = 'filler' WHERE id = 4")
         .await;
@@ -200,13 +200,13 @@ async fn after_the_last_volume_come_the_chapters_that_are_in_none() {
     rig.put(3, "c003.cbz", 2, Some(3), None).await;
     rig.put(5, "c005.cbz", 2, Some(5), None).await;
     let next = rig.open(1).await.next.unwrap();
-    assert_eq!((next.kind.as_str(), next.file_id), ("volume", 2));
+    assert_eq!((next.kind.as_str(), next.file_id), ("volume", Some(2)));
     // Nothing says which chapters it has, so nothing comes next.
     assert_eq!(rig.open(2).await.next, None);
     rig.run("UPDATE files SET inside = '{\"chapters\":[2,3,4]}' WHERE id = 2")
         .await;
     let next = rig.open(2).await.next.unwrap();
-    assert_eq!((next.kind.as_str(), next.file_id), ("chapter", 5));
+    assert_eq!((next.kind.as_str(), next.file_id), ("chapter", Some(5)));
 }
 
 #[tokio::test]
@@ -223,7 +223,7 @@ async fn what_the_user_picked_is_kept_one_by_one() {
         first_alone: Some(Some(false)),
         ..LookChange::default()
     };
-    set_look(&rig.db, 1, mode).await.unwrap();
+    set_look(&rig.db, 1, mode.clone()).await.unwrap();
     let direction = LookChange {
         direction: Some(Some(Direction::Ltr)),
         first_alone: Some(None),
@@ -233,7 +233,23 @@ async fn what_the_user_picked_is_kept_one_by_one() {
         mode: Some(Layout::Webtoon),
         direction: Some(Direction::Ltr),
         first_alone: None,
+        group: Some("Danke".into()),
+        scroll_speed: Some(12),
+        turn_seconds: None,
     };
+    let more = LookChange {
+        group: Some(Some(" Danke ".into())),
+        scroll_speed: Some(Some(12)),
+        turn_seconds: Some(None),
+        ..LookChange::default()
+    };
+    set_look(&rig.db, 1, more).await.unwrap();
+    let wild = LookChange {
+        turn_seconds: Some(Some(1)),
+        ..LookChange::default()
+    };
+    let refused = set_look(&rig.db, 1, wild).await.unwrap_err();
+    assert_eq!(refused.code, "invalid_args");
     assert_eq!(set_look(&rig.db, 1, direction).await.unwrap(), look);
     assert_eq!(rig.open(1).await.look, look);
     let shield: i64 =
@@ -243,7 +259,7 @@ async fn what_the_user_picked_is_kept_one_by_one() {
             .unwrap();
     assert_eq!(shield, 1);
     for series in [2, 9] {
-        let refused = set_look(&rig.db, series, mode).await.unwrap_err();
+        let refused = set_look(&rig.db, series, mode.clone()).await.unwrap_err();
         assert_eq!(refused.code, "not_found");
     }
 }
@@ -373,4 +389,285 @@ async fn a_page_is_only_given_for_what_is_open_and_never_while_locked() {
     assert_eq!(ask(path("0")).await, Err(StatusCode::GONE));
     let shut = rig.reading.page(&locked, &path("1")).await;
     assert_eq!(shut, Err(StatusCode::FORBIDDEN));
+}
+
+#[tokio::test]
+async fn whose_copy_is_read_is_remembered() {
+    let rig = Rig::new(&[SERIES, CHAPTERS]).await;
+    for (id, name, unit) in [
+        (1, "c001 [A].cbz", 1),
+        (2, "c001 [B].cbz", 1),
+        (3, "c002 [A].cbz", 2),
+        (4, "c002 [B].cbz", 2),
+        (5, "c003 [A].cbz", 3),
+    ] {
+        rig.put(id, name, 2, Some(unit), None).await;
+    }
+    rig.run(
+        "UPDATE files SET quality = json_object('group', CASE WHEN path LIKE '%[A]%' THEN 'A' ELSE 'B' END)",
+    )
+    .await;
+    let first = rig.open(1).await;
+    let copies: Vec<_> = first
+        .copies
+        .iter()
+        .map(|copy| (copy.file_id, copy.group.as_deref()))
+        .collect();
+    assert_eq!(copies, [(1, Some("A")), (2, Some("B"))]);
+    assert_eq!(first.next.unwrap().file_id, Some(3));
+
+    let group = LookChange {
+        group: Some(Some("b".into())),
+        ..LookChange::default()
+    };
+    set_look(&rig.db, 1, group).await.unwrap();
+    let theirs = rig.open(1).await;
+    assert_eq!(theirs.file.id, Some(2));
+    assert_eq!(theirs.next.unwrap().file_id, Some(4));
+    // They did not do this one, and nobody else did either.
+    let last = rig.open(5).await;
+    assert_eq!((last.file.id, last.copies.len()), (Some(5), 0));
+    assert_eq!(last.previous.unwrap().file_id, Some(4));
+    // The copy itself is what was asked for.
+    let exact = rig.reading.begin(&rig.db, &rig.settings, (1, true)).await;
+    assert_eq!(exact.unwrap().file.id, Some(1));
+}
+
+/// A download that arrives from a second client on this computer.
+mod slow {
+    use super::*;
+    use crate::engine::MetaFile;
+    use crate::engine::arriving::{Found, rig::Rig as Slow};
+    use crate::engine::early::Waits;
+    use std::path::PathBuf;
+
+    /// A page that is no smaller when it is packed.
+    fn page(width: u32) -> Vec<u8> {
+        let mut bytes = png(width, 1500);
+        let mut seed = width | 1;
+        bytes.extend((0..300_000).map(|_| {
+            seed ^= seed << 13;
+            seed ^= seed >> 17;
+            seed ^= seed << 5;
+            seed as u8
+        }));
+        bytes
+    }
+
+    fn pages(many: u32) -> Vec<(String, Vec<u8>)> {
+        (1..=many)
+            .map(|n| (format!("{n}.png"), page(1000 + n)))
+            .collect()
+    }
+
+    fn chapter(folder: &Path, name: &str, pages: &[(String, Vec<u8>)]) -> PathBuf {
+        let path = folder.join(name);
+        let files: Vec<_> = pages
+            .iter()
+            .map(|(name, bytes)| (name.as_str(), bytes.clone()))
+            .collect();
+        cbz(&path, &files);
+        path
+    }
+
+    async fn arrival(slow: &Slow) -> Arrival {
+        let found = slow.engine.book_arrival(&slow.db, slow.row.id, None).await;
+        match found.unwrap() {
+            Found::Arriving(arrival) => *arrival,
+            Found::Filed(id) => panic!("it is filed already, as {id}"),
+        }
+    }
+
+    async fn ready(arrival: &Arrival, settings: &Settings) -> Result<Arc<Book>, IpcError> {
+        let stage = watch::Sender::new(Waits::Start);
+        let book = arriving::ready(arrival, settings, &stage);
+        let book = tokio::time::timeout(Duration::from_secs(20), book).await;
+        book.unwrap().map(Arc::new)
+    }
+
+    async fn whole(slow: &Slow) {
+        let whole = async {
+            while !slow.is_whole() {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(40), whole)
+            .await
+            .unwrap();
+    }
+
+    async fn settings() -> Settings {
+        let mut settings = player::tests::settings(json!({})).await;
+        settings.safety.scan_enabled = false;
+        settings
+    }
+
+    /// Reads one while it arrives, and goes on when it is filed.
+    async fn reads(slow: Slow, last: &str) {
+        let settings = settings().await;
+        let reading = Reading::default();
+        let arrival = arrival(&slow).await;
+        let book = ready(&arrival, &settings).await.unwrap();
+        let open = reading.begin_arriving(&slow.db, &settings, arrival.clone(), book);
+        let (open, sitting) = open.await.unwrap();
+        assert!(open.arriving.as_ref().unwrap().arrived.fraction < 0.9);
+        assert_eq!((open.file.id, open.pages.len()), (None, 20));
+        assert_eq!(
+            open.pages[0].width.zip(open.pages[1].width),
+            None,
+            "only the first"
+        );
+        assert_eq!(open.pages[0].width, Some(1001));
+        let unit = open.unit.unwrap();
+        assert_eq!(
+            (unit.id, unit.kind.as_str(), unit.number),
+            (None, "chapter", 3.0)
+        );
+        assert_eq!(open.file.name, "Berserk - c003");
+        assert_eq!(open.series.unwrap().title, "Berserk");
+        assert_eq!(open.arriving.unwrap().stage, arriving::Stage::Arriving);
+
+        // The last one comes before what lies between.
+        let read = sitting.read(19).await.unwrap();
+        assert!(read == (page(1020), "image/png"));
+        let here = Coming::of(&slow.db, &arrival).await.arrived;
+        assert!(here.fraction < 0.95, "{here:?}");
+        reading.keep(&slow.db, &open.session, 7).await.unwrap();
+        let left = arriving::left_at(&slow.db, slow.row.id, arrival.index).await;
+        assert_eq!(left.unwrap(), 7);
+
+        whole(&slow).await;
+        slow.file().await;
+        // Its file is somewhere else now. The page waits until that is known.
+        let waits = tokio::spawn({
+            let sitting = Arc::clone(&sitting);
+            async move { sitting.read(4).await }
+        });
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        reading.keep(&slow.db, &open.session, 9).await.unwrap();
+        let filed = settled(&slow.db, &settings, &sitting).await.unwrap();
+        assert!(waits.await.unwrap().unwrap().0 == page(1005));
+        assert_eq!(filed.session, open.session);
+        assert_eq!((filed.pages.len(), filed.pages[19].width), (20, Some(1020)));
+        assert!(filed.file.name.contains(last), "{}", filed.file.name);
+        assert_eq!(filed.at, 9);
+        let unit = filed.unit.unwrap().id.unwrap();
+        let kept = "SELECT page, pages, completed FROM progress WHERE unit_id = ?1";
+        let kept = sqlx::query_as::<_, (i64, i64, bool)>(kept).bind(unit);
+        let kept = kept.fetch_one(&slow.db.reader).await.unwrap();
+        assert_eq!(kept, (9, 20, false));
+        let (progress, _) = reading.keep(&slow.db, &open.session, 19).await.unwrap();
+        assert!(progress.unwrap().completed);
+        let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM arriving_pages")
+            .fetch_one(&slow.db.reader)
+            .await
+            .unwrap();
+        assert_eq!(left, 0);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_chapter_is_read_while_it_arrives_and_when_it_moves() {
+        let slow = Slow::of(Mode::Manga, "Berserk", 800_000, |made| {
+            chapter(made, "Berserk - c003.cbz", &pages(20))
+        });
+        reads(slow.await, "003").await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_folder_of_pages_is_read_the_same_way() {
+        let slow = Slow::of(Mode::Manga, "Berserk", 800_000, |made| {
+            let folder = made.join("Berserk - c003");
+            std::fs::create_dir(&folder).unwrap();
+            for (name, bytes) in pages(20) {
+                std::fs::write(folder.join(name), bytes).unwrap();
+            }
+            folder
+        });
+        reads(slow.await, "003").await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn one_with_a_program_in_it_waits_until_it_is_checked() {
+        let slow = Slow::of(Mode::Manga, "Berserk", 2_000_000, |made| {
+            let mut files = pages(4);
+            files.push(("read me.exe".into(), b"MZ".to_vec()));
+            chapter(made, "Berserk - c003.cbz", &files)
+        });
+        let slow = slow.await;
+        let refused = ready(&arrival(&slow).await, &settings().await).await;
+        assert_eq!(refused.unwrap_err().code, "reader_not_yet");
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_page_nobody_waits_for_lets_go() {
+        let slow = Slow::of(Mode::Manga, "Berserk", 500_000, |made| {
+            chapter(made, "Berserk - c003.cbz", &pages(30))
+        });
+        let (slow, settings) = (slow.await, settings().await);
+        let reading = Reading::default();
+        let arrival = arrival(&slow).await;
+        let book = ready(&arrival, &settings).await.unwrap();
+        let open = reading.begin_arriving(&slow.db, &settings, arrival, book);
+        let (_, sitting) = open.await.unwrap();
+        let ask = |page: usize| {
+            let sitting = Arc::clone(&sitting);
+            tokio::spawn(async move { sitting.read(page).await })
+        };
+        let first = ask(29);
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let others: Vec<_> = (10..10 + MOST_WAITING).map(ask).collect();
+        let within = Duration::from_secs(5);
+        let let_go = tokio::time::timeout(within, first).await.unwrap().unwrap();
+        assert_eq!(let_go, Err(StatusCode::SERVICE_UNAVAILABLE));
+        sitting.finish();
+        for other in others {
+            let ended = tokio::time::timeout(within, other).await.unwrap().unwrap();
+            assert!(ended.is_ok() || ended == Err(StatusCode::SERVICE_UNAVAILABLE));
+        }
+    }
+
+    #[tokio::test]
+    async fn the_others_of_a_pack_come_before_and_after() {
+        let file = |index: u32, path: &str| MetaFile {
+            index,
+            path: path.into(),
+            size_bytes: 9,
+            selected: index != 4,
+        };
+        let files = [
+            file(0, "Berserk/Berserk c002.cbz"),
+            file(1, "Berserk/Berserk c003/10.png"),
+            file(2, "Berserk/Berserk c003/2.png"),
+            file(3, "Berserk/Berserk c006.cbz"),
+            file(4, "Berserk/Berserk c007.cbz"),
+            file(5, "Berserk/notes.txt"),
+        ];
+        let books = arriving::books("Berserk", &files);
+        assert_eq!(
+            books,
+            [
+                (0, "Berserk/Berserk c002.cbz"),
+                (3, "Berserk/Berserk c006.cbz"),
+                (2, "Berserk/Berserk c003")
+            ]
+        );
+        let rig = Rig::new(&[SERIES, CHAPTERS]).await;
+        rig.put(9, "c004.cbz", 2, Some(4), None).await;
+        let mut all = shelf(&rig.db, 1).await.unwrap();
+        also_coming(&mut all, &books);
+        let unit = |number| SittingUnit {
+            id: None,
+            kind: "chapter".into(),
+            number,
+            to: None,
+            title: None,
+        };
+        let place = |one: Option<Beside>| one.map(|one| (one.file_id, one.index, one.missing));
+        let (previous, next) = beside(&all, &unit(3.0), Own::Coming(2));
+        assert_eq!(place(previous), Some((None, Some(0), vec![])));
+        assert_eq!(place(next), Some((Some(9), None, vec![])));
+        let (_, next) = beside(&all, &unit(4.0), Own::File(9));
+        assert_eq!(place(next), Some((None, Some(3), vec![5])));
+        assert_eq!(beside(&all, &unit(6.0), Own::Coming(3)).1, None);
+    }
 }
