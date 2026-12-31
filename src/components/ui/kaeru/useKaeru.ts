@@ -1,3 +1,4 @@
+import { isResting } from "@/utils/functions/rest.ts";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { FIRST_FRAME, hoppingFrame, playScene, pokedFrame, type KaeruScene } from "./scenes.ts";
 import { FPS, type SceneFrame } from "./acting.ts";
@@ -97,7 +98,7 @@ export default function useKaeru(
 	useEffect(() => {
 		if (reduce) return;
 		const timer = window.setInterval(() => {
-			if (document.hidden) return;
+			if (document.hidden || isResting()) return;
 			const cursor = cursorSideRef.current();
 			setClock((last) => ({ frame: last.frame + 1, cursor }));
 		}, 1000 / FPS);

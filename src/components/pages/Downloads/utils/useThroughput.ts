@@ -1,6 +1,7 @@
 import { QUIET_AFTER_MS, RIVER_WINDOW_MS } from "./river.ts";
 import { useTransfersStore, type ThroughputSample } from "@/stores/transfersStore.ts";
 import { BYTES_PER_MB, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { isResting } from "@/utils/functions/rest.ts";
 import { useEffect, useState } from "react";
 
 export type Throughput = {
@@ -55,7 +56,9 @@ export default function useThroughput(): Throughput {
 
 	// Effects
 	useEffect(() => {
-		const id = window.setInterval((): void => setNow(Date.now()), TICK_MS);
+		const id = window.setInterval((): void => {
+			if (!isResting()) setNow(Date.now());
+		}, TICK_MS);
 		return (): void => window.clearInterval(id);
 	}, []);
 

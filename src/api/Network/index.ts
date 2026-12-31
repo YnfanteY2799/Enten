@@ -82,6 +82,12 @@ export type PowerStatus = {
 	reason: PowerReason | null;
 	/** KiB/s ceiling for downloads and uploads while Gaming mode slows them. */
 	capKbps: number | null;
+	/** Gaming mode is on now, by hand or because a game runs, whatever `reason` names first. */
+	gaming: boolean;
+	/** The file name of the game that *Auto* found, such as `witcher3.exe`. */
+	game: string | null;
+	/** This system can tell when a game runs. */
+	gamesSupported: boolean;
 	/** This system can tell how long the keyboard and mouse have been still. */
 	idleSupported: boolean;
 	/** *Only download while idle* is on and nobody has used the computer for long enough. */

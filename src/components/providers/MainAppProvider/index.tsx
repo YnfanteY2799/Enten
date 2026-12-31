@@ -11,6 +11,7 @@ import ClipboardMagnetOffer from "@/components/session/parts/ClipboardMagnetOffe
 import BackupTroubleToast from "@/components/session/parts/BackupTroubleToast.tsx";
 import WhenDoneBanner from "@/components/session/parts/WhenDoneBanner.tsx";
 import DropAnywhere from "@/components/session/parts/DropAnywhere.tsx";
+import GamingRest from "@/components/session/parts/GamingRest.tsx";
 import SourcesStoppedToast from "@/components/session/parts/SourcesStoppedToast.tsx";
 import SourcesBackToast from "@/components/session/parts/SourcesBackToast.tsx";
 import SourcesUpdatedToast from "@/components/session/parts/SourcesUpdatedToast.tsx";
@@ -45,6 +46,7 @@ const NO_NAV: ReadonlyArray<NavItemDef> = [];
 const OVERLAYS: ReactNode = (
 	<>
 		<SessionOverlays />
+		<GamingRest />
 		<WhenDoneBanner />
 		<ClipboardMagnetOffer />
 		<DropAnywhere />

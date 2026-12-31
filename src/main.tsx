@@ -1,3 +1,5 @@
+// First: `motion` keeps the `requestAnimationFrame` it finds when it starts.
+import "@/utils/functions/rest.ts";
 import { createRoot } from "react-dom/client";
 import React from "react";
 import App from "./App";
