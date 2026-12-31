@@ -444,6 +444,15 @@ export function libraryUnsortedOptions(mode: Mode) {
 	});
 }
 
+/** The files the user said are no series. */
+export function libraryLeftOutOptions(mode: Mode) {
+	return queryOptions({
+		queryKey: [LIBRARY_KEY, mode, "leftOut"] as const,
+		queryFn: () => invoke<Array<UnsortedFile>>("library_unsorted", { mode, leftOut: true }),
+		retry: false,
+	});
+}
+
 export function duplicatesOptions(mode: Mode) {
 	return queryOptions({
 		queryKey: [LIBRARY_KEY, mode, "duplicates"] as const,
@@ -920,6 +929,11 @@ export function libraryScan(mode: Mode): Promise<ScanSummary> {
 /** *Pick series*, remembered for the names of these files. Also corrects files that have the wrong one. */
 export function libraryMatch(mode: Mode, fileIds: ReadonlyArray<number>, anilistId: number): Promise<{ seriesId: number; linked: number; filed: number }> {
 	return invoke("library_match", { mode, fileIds, anilistId });
+}
+
+/** *Not a series*: these files are not asked about again. With `out: false` they are. Says how many went along. */
+export function libraryLeaveOut(mode: Mode, fileIds: ReadonlyArray<number>, out: boolean): Promise<number> {
+	return invoke<number>("library_leave_out", { mode, fileIds, out });
 }
 
 /** The entry goes on inside this series. Its first number becomes `start`, or the one after the last. */

@@ -318,6 +318,7 @@ fn fresh_item(mode: Mode, id: i64, file: Fresh) -> Item {
         brought: None,
         inside: None,
         info: None,
+        left_out: false,
         path: file.path,
     }
 }

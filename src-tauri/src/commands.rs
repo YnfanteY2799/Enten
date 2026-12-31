@@ -1796,9 +1796,12 @@ pub async fn library_unsorted(
     library: State<'_, Library>,
     lock: State<'_, LockService>,
     mode: Mode,
+    left_out: Option<bool>,
 ) -> Result<Vec<UnsortedFile>, IpcError> {
     lock.require_unlocked()?;
-    let mut files = library.unsorted(&app, &db, mode).await?;
+    let mut files = library
+        .unsorted(&app, &db, mode, left_out.unwrap_or_default())
+        .await?;
     let candidates = files.iter_mut().flat_map(|one| &mut one.candidates);
     covers::dress(&db, candidates.map(|one| &mut one.series)).await?;
     Ok(files)
@@ -3488,6 +3491,21 @@ pub async fn library_match(
 ) -> Result<Matched, IpcError> {
     lock.require_unlocked()?;
     library.pick(&app, &db, mode, &file_ids, anilist_id).await
+}
+
+/// *Not a series*, or back among the files that need one. Returns how many files went along.
+#[tauri::command]
+pub async fn library_leave_out(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    file_ids: Vec<i64>,
+    out: bool,
+) -> Result<usize, IpcError> {
+    lock.require_unlocked()?;
+    library.leave_out(&app, &db, mode, &file_ids, out).await
 }
 
 #[tauri::command]

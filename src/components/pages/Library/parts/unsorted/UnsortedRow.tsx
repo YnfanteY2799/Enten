@@ -1,4 +1,4 @@
-import { ArrowRightIcon, CaretDownIcon, CheckSquareIcon, SquareIcon } from "@phosphor-icons/react";
+import { ArrowRightIcon, CaretDownIcon, CheckSquareIcon, ProhibitIcon, SquareIcon } from "@phosphor-icons/react";
 import { bytesOf, calledOf, folderOf, guessOf, unitsOf, type UnsortedGroup } from "../../utils/unsorted.ts";
 import { unitsText } from "@/components/session/parts/add/addWords.ts";
 import { MOTION_EASE_OUT } from "@/components/ui/animated/shared/motion-presets.ts";
@@ -26,6 +26,8 @@ type UnsortedRowProps = {
 	onTick: (group: UnsortedGroup) => void;
 	onOpen: (group: UnsortedGroup) => void;
 	onPick: (group: UnsortedGroup, series: SeriesCard) => void;
+	/** *Not a series*. */
+	onLeave: (group: UnsortedGroup) => void;
 };
 
 const PILL = `${FOCUS_RING} inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-4 text-[13.5px] font-semibold whitespace-nowrap transition-colors disabled:pointer-events-none disabled:opacity-45`;
@@ -37,10 +39,10 @@ const LABEL = "mb-2 text-[13.5px] font-semibold";
  *
  * @example
  * ```tsx
- * <UnsortedRow mode="anime" group={group} ticked={false} open={false} busy={false} onTick={tick} onOpen={open} onPick={pick} />
+ * <UnsortedRow mode="anime" group={group} ticked={false} open={false} busy={false} onTick={tick} onOpen={open} onPick={pick} onLeave={leave} />
  * ```
  */
-function UnsortedRow({ mode, group, ticked, open, busy, onTick, onOpen, onPick }: UnsortedRowProps): ReactNode {
+function UnsortedRow({ mode, group, ticked, open, busy, onTick, onOpen, onPick, onLeave }: UnsortedRowProps): ReactNode {
 	// Hooks
 	const words = useIntl();
 	const reduced = Boolean(useReducedMotion());
@@ -54,6 +56,24 @@ function UnsortedRow({ mode, group, ticked, open, busy, onTick, onOpen, onPick }
 	const facts = [unitsText(unitsOf(group), words), t("library.add.files", { count: files.length }), formatSizeBytes(bytesOf([group]))].filter(Boolean);
 	const folders = [...new Set(files.map(({ file }) => folderOf(file.path)))].filter(Boolean);
 	const Box = ticked ? CheckSquareIcon : SquareIcon;
+
+	// Functions
+	function renderLeave(): ReactNode {
+		return (
+			<button
+				type="button"
+				data-leave
+				disabled={busy}
+				onClick={(): void => onLeave(group)}
+				title={t("library.unsorted.left.hint")}
+				aria-label={t("library.unsorted.leave.label", { name })}
+				className={cn(PILL, "border border-border/70 font-medium hover:bg-foreground/6")}
+			>
+				<ProhibitIcon aria-hidden weight="bold" className="size-4" />
+				{t("library.unsorted.leave")}
+			</button>
+		);
+	}
 
 	return (
 		<m.li
@@ -123,6 +143,8 @@ function UnsortedRow({ mode, group, ticked, open, busy, onTick, onOpen, onPick }
 								{t(busy ? "library.unsorted.saving" : "library.unsorted.take")}
 							</button>
 						)}
+						{/* Without a suggestion it is often no series at all, so it is in sight. */}
+						{!first && renderLeave()}
 						<button
 							type="button"
 							data-other
@@ -147,6 +169,7 @@ function UnsortedRow({ mode, group, ticked, open, busy, onTick, onOpen, onPick }
 					<section>
 						<h4 className={LABEL}>{t("library.unsorted.files")}</h4>
 						<UnsortedFiles mode={mode} title={group.title} files={files} />
+						{first && <div className="mt-4">{renderLeave()}</div>}
 					</section>
 					<section>
 						<h4 className={LABEL}>{t(candidates.length > 1 ? "library.unsorted.others" : "library.unsorted.search.title")}</h4>

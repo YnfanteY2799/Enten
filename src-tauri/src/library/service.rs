@@ -45,7 +45,7 @@ use super::progress::{self, Progress, Step};
 use super::queue;
 use super::removed;
 use super::scan::{Report, Root, is_hidden, scan};
-use super::sorting::{Desk, Matched, TidyFile, UnsortedFile, tidy, unsorted};
+use super::sorting::{Desk, Matched, TidyFile, UnsortedFile, leave_out, tidy, unsorted};
 use super::tidying::{Log, Renamer, TidyUndo, Untidied};
 use super::volumes;
 use super::{
@@ -865,7 +865,7 @@ impl Library {
         let counted = async {
             let count = async |desk: Desk<'_>| desk.count(mode).await;
             let counted = with_desk(app, db, &roots, &storage, count).await?;
-            Ok::<_, IpcError>((self.unsorted(app, db, mode).await?, counted))
+            Ok::<_, IpcError>((self.unsorted(app, db, mode, false).await?, counted))
         };
         let (unsorted, counted) = match counted.await {
             Ok(done) => done,
@@ -942,7 +942,7 @@ impl Library {
         let mut unsorted = 0;
         for wanted in [Mode::Anime, Mode::Manga] {
             if mode.is_none_or(|mode| mode == wanted) {
-                unsorted += self.unsorted(app, db, wanted).await?.len();
+                unsorted += self.unsorted(app, db, wanted, false).await?.len();
             }
         }
         Ok(ScanSummary {
@@ -959,9 +959,26 @@ impl Library {
         app: &AppHandle,
         db: &Db,
         mode: Mode,
+        left_out: bool,
     ) -> Result<Vec<UnsortedFile>, IpcError> {
         let (folders, _) = places(Some(app), Path::new("")).await?;
-        unsorted(db, &roots(&folders), mode, &app.state::<SeriesMatcher>()).await
+        let matcher = app.state::<SeriesMatcher>();
+        unsorted(db, &roots(&folders), mode, &matcher, left_out).await
+    }
+
+    /// `library_leave_out`.
+    pub async fn leave_out(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        mode: Mode,
+        ids: &[i64],
+        out: bool,
+    ) -> Result<usize, IpcError> {
+        let (folders, _) = places(Some(app), Path::new("")).await?;
+        let count = leave_out(db, &roots(&folders), mode, ids, out).await?;
+        emit_changed(app, mode, &[]);
+        Ok(count)
     }
 
     /// `library_match`.

@@ -101,6 +101,8 @@ struct Item {
     inside: Option<Inside>,
     /// The info file above it. Only for a file the user placed that has no series.
     info: Option<Info>,
+    /// The user said it is no series.
+    left_out: bool,
 }
 
 /// The download a file came with.
@@ -583,7 +585,7 @@ impl Desk<'_> {
     async fn still_unsorted(&self, mut items: Vec<Item>) -> Result<Vec<Item>, IpcError> {
         let ids: Vec<i64> = items.iter().map(|item| item.id).collect();
         let rows: Vec<(i64, String)> = sqlx::query_as(
-            "SELECT id, path FROM files WHERE series_id IS NULL AND missing_at IS NULL \
+            "SELECT id, path FROM files WHERE series_id IS NULL AND missing_at IS NULL AND left_out_at IS NULL \
                AND id IN (SELECT value FROM json_each(?1))",
         )
         .bind(json_ids(&ids))
@@ -936,7 +938,7 @@ async fn write_links(
         };
         // The user may have picked another series while Enten was asking AniList.
         sqlx::query(
-            "UPDATE files SET series_id = ?2, unit_id = ?3, unit_to = ?4, quality = COALESCE(?5, quality) \
+            "UPDATE files SET series_id = ?2, unit_id = ?3, unit_to = ?4, quality = COALESCE(?5, quality), left_out_at = NULL \
              WHERE id = ?1 AND (series_id IS NULL OR ?6)",
         )
         .bind(link.id)
@@ -1013,9 +1015,11 @@ async fn items(db: &Db, roots: &[Root], all: bool) -> Result<Vec<Item>, IpcError
         Option<i64>,
         Option<String>,
         Option<String>,
+        bool,
     );
     let rows: Vec<Raw> = sqlx::query_as(
-        "SELECT f.id, f.path, f.size_bytes, f.origin, f.series_id, tf.torrent_id, tf.relative_path, t.name, h.id, h.filename, f.inside \
+        "SELECT f.id, f.path, f.size_bytes, f.origin, f.series_id, tf.torrent_id, tf.relative_path, t.name, h.id, h.filename, f.inside, \
+                f.left_out_at IS NOT NULL \
          FROM files f LEFT JOIN torrent_files tf ON tf.id = f.torrent_file_id \
          LEFT JOIN torrents t ON t.id = tf.torrent_id LEFT JOIN http_transfers h ON h.file_id = f.id \
          WHERE f.missing_at IS NULL AND (f.series_id IS NULL OR ?1) GROUP BY f.id ORDER BY f.path",
@@ -1024,8 +1028,9 @@ async fn items(db: &Db, roots: &[Root], all: bool) -> Result<Vec<Item>, IpcError
     .fetch_all(&db.reader)
     .await?;
     let mut items = Vec::with_capacity(rows.len());
-    for (id, path, size, origin, series_id, torrent, inner, name, transfer, direct, inside) in rows
-    {
+    for row in rows {
+        let (id, path, size, origin, series_id, torrent, inner, name, transfer, direct, ..) = row;
+        let (.., inside, left_out) = row;
         let key = path_key(&path);
         let root = Root::of(roots, &key, mode_of(&path));
         let Some(mode) = root.map(|root| root.mode).or_else(|| mode_of(&path)) else {
@@ -1082,6 +1087,7 @@ async fn items(db: &Db, roots: &[Root], all: bool) -> Result<Vec<Item>, IpcError
             brought,
             inside: inside.and_then(|inside| serde_json::from_str(&inside).ok()),
             info: None,
+            left_out,
         });
     }
     Ok(items)
@@ -1136,8 +1142,18 @@ fn last_of(path: &str, count: usize) -> PathBuf {
         .collect()
 }
 
-/// Leaves only what can have a series by itself: videos, books, and pages that are not the cover of a book.
+/// Leaves only what can have a series by itself, and was not left out by the user.
 fn worth_sorting(items: &[Item]) -> Vec<bool> {
+    let able = able(items);
+    items
+        .iter()
+        .zip(able)
+        .map(|(item, able)| able && !item.left_out)
+        .collect()
+}
+
+/// Videos, books, and pages that are not the cover of a book. One that is left out still says which book a cover is of.
+fn able(items: &[Item]) -> Vec<bool> {
     let books: HashSet<String> = items
         .iter()
         .filter(|item| is_book(&item.path))
@@ -1168,7 +1184,12 @@ fn groups(items: Vec<Item>) -> Vec<Group> {
         .filter_map(|(item, _)| Some(item.brought.as_ref()?.key.clone()))
         .collect();
     let mut groups: BTreeMap<String, Group> = BTreeMap::new();
-    for (item, worth) in items.into_iter().zip(worth) {
+    // One that is left out does not go along with its release either.
+    let taken = items
+        .into_iter()
+        .zip(worth)
+        .filter(|(item, _)| !item.left_out);
+    for (item, worth) in taken {
         let release = item
             .brought
             .as_ref()
@@ -1414,21 +1435,56 @@ fn keys_of(items: &[Item]) -> Vec<String> {
         .collect()
 }
 
-/// The files of a mode that have no series, one line for each folder of images.
+/// *Not a series*: these files are not matched and not listed until they are put back with `out: false`. What goes along with
+/// them is what goes along with a pick. Returns how many.
+pub(super) async fn leave_out(
+    db: &Db,
+    roots: &[Root],
+    mode: Mode,
+    ids: &[i64],
+    out: bool,
+) -> Result<usize, IpcError> {
+    let chosen: Vec<i64> = with_companions(mode, ids, items(db, roots, false).await?)
+        .iter()
+        .map(|item| item.id)
+        .collect();
+    if chosen.is_empty() {
+        return Err(IpcError::new(
+            "not_found",
+            "those files do not wait for a series",
+        ));
+    }
+    db.execute(
+        Priority::User,
+        sqlx::query(
+            "UPDATE files SET left_out_at = CASE WHEN ?2 THEN ?3 END \
+             WHERE series_id IS NULL AND id IN (SELECT value FROM json_each(?1))",
+        )
+        .bind(json_ids(&chosen))
+        .bind(out)
+        .bind(now_ms()),
+    )
+    .await?;
+    Ok(chosen.len())
+}
+
+/// The files of a mode that have no series, one line for each folder of images. With `left_out`, those the user said are none.
 pub(super) async fn unsorted(
     db: &Db,
     roots: &[Root],
     mode: Mode,
     matcher: &SeriesMatcher,
+    left_out: bool,
 ) -> Result<Vec<UnsortedFile>, IpcError> {
     let items = items(db, roots, false).await?;
-    let worth = worth_sorting(&items);
+    let able = able(&items);
     let mut lines: Vec<UnsortedFile> = Vec::new();
     let mut folders: BTreeMap<String, usize> = BTreeMap::new();
     for item in items
         .into_iter()
-        .zip(worth)
-        .filter_map(|(item, worth)| (worth && item.mode == mode).then_some(item))
+        .zip(able)
+        .filter(|(item, able)| *able && item.mode == mode && item.left_out == left_out)
+        .map(|(item, _)| item)
     {
         let path = if item.page() {
             let folder = item.folder();
@@ -1782,7 +1838,7 @@ mod tests {
             ]
         );
         // The one without a number has the folder's series first, and AniList's own idea after it.
-        let lines = unsorted(&rig.db, &rig.roots, Mode::Anime, &rig.matcher)
+        let lines = unsorted(&rig.db, &rig.roots, Mode::Anime, &rig.matcher, false)
             .await
             .unwrap();
         let offered: Vec<i64> = lines[0]
@@ -1962,7 +2018,7 @@ mod tests {
                 none("Manga/x/Pluto v01.epub"),
             ]
         );
-        let waiting = unsorted(&rig.db, &rig.roots, Mode::Manga, &rig.matcher)
+        let waiting = unsorted(&rig.db, &rig.roots, Mode::Manga, &rig.matcher, false)
             .await
             .unwrap();
         let first: Vec<i64> = waiting
@@ -2206,7 +2262,7 @@ mod tests {
         assert!(rig.files().await.iter().all(|file| file.1.is_none()));
 
         rig.answer(Mode::Anime, "frieren", &[media(1, "Frieren")]);
-        let lines = unsorted(&rig.db, &rig.roots, Mode::Anime, &rig.matcher)
+        let lines = unsorted(&rig.db, &rig.roots, Mode::Anime, &rig.matcher, false)
             .await
             .unwrap();
         assert_eq!(lines.len(), 2);
@@ -2385,13 +2441,13 @@ mod tests {
         }
         rig.put("Manga/Other v01.cbz");
         rig.scan().await;
-        let lines = unsorted(&rig.db, &rig.roots, Mode::Manga, &rig.matcher)
+        let lines = unsorted(&rig.db, &rig.roots, Mode::Manga, &rig.matcher, false)
             .await
             .unwrap();
         let names: Vec<&str> = lines.iter().map(|line| line.file.name.as_str()).collect();
         assert_eq!(names, ["c004", "Other v01.cbz"]);
         assert!(
-            unsorted(&rig.db, &rig.roots, Mode::Anime, &rig.matcher)
+            unsorted(&rig.db, &rig.roots, Mode::Anime, &rig.matcher, false)
                 .await
                 .unwrap()
                 .is_empty()
@@ -2404,6 +2460,62 @@ mod tests {
             .unwrap();
         assert_eq!((done.linked, done.filed), (3, 0));
         assert_eq!(rig.shelf().await, [(9, 1, false)]);
+    }
+
+    /// *Not a series*: it is not listed and not matched, also not with a sure answer, until it is put back. A pick ends it too.
+    #[tokio::test]
+    async fn what_is_left_out_waits_for_nothing() {
+        let rig = Rig::new().await;
+        rig.put("Anime/Home videos/Birthday - 01.mkv");
+        rig.put("Anime/Other - 01.mkv");
+        for page in ["1.jpg", "2.jpg"] {
+            rig.put(&format!("Manga/My drawings/c001/{page}"));
+        }
+        rig.scan().await;
+        let lines = async |mode, out| -> Vec<(i64, String)> {
+            let found = unsorted(&rig.db, &rig.roots, mode, &rig.matcher, out).await;
+            let found = found.unwrap().into_iter();
+            found.map(|line| (line.file.id, line.file.name)).collect()
+        };
+        let leave = async |mode, id, out| leave_out(&rig.db, &rig.roots, mode, &[id], out).await;
+
+        // A folder of images goes whole.
+        let drawings = lines(Mode::Manga, false).await[0].0;
+        assert_eq!(leave(Mode::Manga, drawings, true).await.unwrap(), 2);
+        assert!(lines(Mode::Manga, false).await.is_empty());
+        assert_eq!(lines(Mode::Manga, true).await.len(), 1);
+
+        let waiting = lines(Mode::Anime, false).await;
+        let (birthday, _) = waiting
+            .iter()
+            .find(|(_, name)| name.starts_with("Birthday"))
+            .cloned()
+            .unwrap();
+        leave(Mode::Anime, birthday, true).await.unwrap();
+        rig.answer(Mode::Anime, "birthday", &[media(1, "Birthday")]);
+        rig.answer(Mode::Anime, "other", &[media(2, "Other")]);
+        rig.scan().await;
+        rig.sort().await;
+        assert!(lines(Mode::Anime, false).await.is_empty());
+        assert_eq!(
+            lines(Mode::Anime, true).await,
+            [(birthday, "Birthday - 01.mkv".to_string())]
+        );
+
+        // Put back, it is matched like any other.
+        leave(Mode::Anime, birthday, false).await.unwrap();
+        assert_eq!(lines(Mode::Anime, false).await.len(), 1);
+        rig.sort().await;
+        assert!(lines(Mode::Anime, false).await.is_empty());
+        // It has a series now, so it cannot be left out.
+        let refused = leave(Mode::Anime, birthday, true).await.unwrap_err();
+        assert_eq!(refused.code, "not_found");
+
+        // The user can still say what one that was left out is.
+        rig.answer(Mode::Manga, "y", &[media(9, "Drawings")]);
+        let picked = rig.desk().pick(Mode::Manga, &[drawings], 9).await.unwrap();
+        assert_eq!(picked.linked, 2);
+        assert!(lines(Mode::Manga, true).await.is_empty());
     }
 
     /// Volumes of one manga whose names each say the part of the story they are.
@@ -2437,7 +2549,7 @@ mod tests {
                 )
                 .await;
             }
-            let lines = unsorted(&rig.db, &rig.roots, Mode::Manga, &rig.matcher)
+            let lines = unsorted(&rig.db, &rig.roots, Mode::Manga, &rig.matcher, false)
                 .await
                 .unwrap();
             let names: Vec<_> = lines

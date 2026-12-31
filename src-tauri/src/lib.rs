@@ -204,6 +204,7 @@ pub fn run() {
             commands::library_job_resume,
             commands::library_unsorted,
             commands::library_match,
+            commands::library_leave_out,
             commands::library_list,
             commands::library_set,
             commands::library_set_many,

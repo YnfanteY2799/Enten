@@ -1,4 +1,4 @@
-import { LIBRARY_KEY, libraryMatch, libraryUnsortedOptions } from "@/api/Library/index.ts";
+import { LIBRARY_KEY, libraryLeaveOut, libraryLeftOutOptions, libraryMatch, libraryUnsortedOptions } from "@/api/Library/index.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { groupUnsorted, idOf, type UnsortedGroup } from "./unsorted.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -22,8 +22,16 @@ type Unsorted = {
 	retry: () => void;
 	/** Saves the picks one after the other. A name leaves the list as soon as its own is saved. */
 	assign: (picks: ReadonlyArray<Pick>) => Promise<void>;
+	/** The names that are no series. */
+	leftOut: ReadonlyArray<UnsortedGroup>;
+	/** *Not a series*, with an Undo. All of them or none. */
+	leave: (groups: ReadonlyArray<UnsortedGroup>) => Promise<void>;
+	/** Asks about them again. */
+	putBack: (groups: ReadonlyArray<UnsortedGroup>) => Promise<void>;
 };
 
+const EMPTY: ReadonlyArray<never> = [];
+const fileIds = (groups: ReadonlyArray<UnsortedGroup>): ReadonlyArray<number> => groups.flatMap(({ files }) => files.map(({ file }) => file.id));
 const plus = (set: ReadonlySet<number>, ids: ReadonlyArray<number>): ReadonlySet<number> => new Set([...set, ...ids]);
 const minus = (set: ReadonlySet<number>, ids: ReadonlyArray<number>): ReadonlySet<number> => new Set([...set].filter((id) => !ids.includes(id)));
 
@@ -50,7 +58,10 @@ export default function useUnsorted(mode: Mode): Unsorted {
 	const navigate = useNavigate();
 	const { data, error, isPending, refetch } = useQuery({ ...libraryUnsortedOptions(mode), enabled: isTauriRuntime() });
 
+	const { data: apart = EMPTY } = useQuery({ ...libraryLeftOutOptions(mode), enabled: isTauriRuntime() });
+
 	// Memoized Constants
+	const leftOut = useMemo(() => groupUnsorted(apart), [apart]);
 	const groups = useMemo(() => groupUnsorted((data ?? []).filter(({ file }) => !done.has(file.id))), [data, done]);
 
 	// Memoized Functions
@@ -117,5 +128,40 @@ export default function useUnsorted(mode: Mode): Unsorted {
 		[client, mode, tell],
 	);
 
-	return { groups, busy, pending: isPending, error: data ? null : error, retry: () => void refetch(), assign };
+	const putBack = useCallback(
+		async (back: ReadonlyArray<UnsortedGroup>): Promise<void> => {
+			try {
+				await libraryLeaveOut(mode, fileIds(back), false);
+			} catch (cause) {
+				showToast({ key: "library-leave", tone: "error", text: ipcMessage(cause, t("library.unsorted.leave.failed")) });
+			}
+			await client.invalidateQueries({ queryKey: [LIBRARY_KEY, mode] });
+		},
+		[client, mode, t],
+	);
+
+	const leave = useCallback(
+		async (gone: ReadonlyArray<UnsortedGroup>): Promise<void> => {
+			const [rows, ids] = [gone.map(idOf), fileIds(gone)];
+			setBusy((now) => plus(now, rows));
+			try {
+				await libraryLeaveOut(mode, ids, true);
+				setDone((now) => plus(now, ids));
+				showToast({
+					key: "library-leave",
+					text: t("library.unsorted.leave.done", { count: gone.length, name: gone[0]?.title ?? "" }),
+					undo: () => void putBack(gone),
+				});
+				await client.invalidateQueries({ queryKey: [LIBRARY_KEY, mode] });
+			} catch (cause) {
+				showToast({ key: "library-leave", tone: "error", text: ipcMessage(cause, t("library.unsorted.leave.failed")) });
+			} finally {
+				setBusy((now) => minus(now, rows));
+				setDone((now) => minus(now, ids));
+			}
+		},
+		[client, mode, putBack, t],
+	);
+
+	return { leftOut, leave, putBack, groups, busy, pending: isPending, error: data ? null : error, retry: () => void refetch(), assign };
 }

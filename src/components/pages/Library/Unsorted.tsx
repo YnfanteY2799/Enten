@@ -13,6 +13,7 @@ import OneSeriesDialog from "./parts/unsorted/OneSeriesDialog.tsx";
 import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
 import useLibraryScan from "./utils/useLibraryScan.ts";
 import UnsortedHero from "./parts/unsorted/UnsortedHero.tsx";
+import LeftOut from "./parts/unsorted/LeftOut.tsx";
 import UnsortedBar from "./parts/unsorted/UnsortedBar.tsx";
 import UnsortedRow from "./parts/unsorted/UnsortedRow.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
@@ -52,7 +53,7 @@ function Desk({ mode, onMode }: DeskProps): ReactNode {
 	const t = useT();
 	const [params, patchParams] = useUrlParams();
 	const { scan, scanning, offline } = useLibraryScan(mode);
-	const { groups, busy, pending, error, retry, assign } = useUnsorted(mode);
+	const { groups, busy, pending, error, retry, assign, leftOut, leave, putBack } = useUnsorted(mode);
 	const other: Mode = mode === "anime" ? "manga" : "anime";
 	const { data: elsewhere } = useQuery({ ...libraryUnsortedOptions(other), enabled: isTauriRuntime() });
 
@@ -90,16 +91,26 @@ function Desk({ mode, onMode }: DeskProps): ReactNode {
 	}, []);
 	const open = useCallback((group: UnsortedGroup): void => setOpened((now) => (now === idOf(group) ? null : idOf(group))), []);
 	const untick = useCallback((): void => setTicked(new Set()), []);
+	const stepOn = useCallback((): void => {
+		// The row that was pressed goes away, and the focus would go with it: the next one gets it.
+		const row = document.activeElement?.closest("[data-unsorted]");
+		const near = row?.nextElementSibling ?? row?.previousElementSibling;
+		const next = near?.querySelector<HTMLElement>("[data-take], [data-other]") ?? headingRef.current;
+		if (row) next?.focus({ preventScroll: !near });
+	}, []);
 	const pick = useCallback(
 		(group: UnsortedGroup, series: SeriesCard): void => {
-			// The row that was pressed goes away, and the focus would go with it: the next one gets it.
-			const row = document.activeElement?.closest("[data-unsorted]");
-			const near = row?.nextElementSibling ?? row?.previousElementSibling;
-			const next = near?.querySelector<HTMLElement>("[data-take], [data-other]") ?? headingRef.current;
-			if (row) next?.focus({ preventScroll: !near });
+			stepOn();
 			void assign([{ group, series }]);
 		},
-		[assign],
+		[assign, stepOn],
+	);
+	const leaveOne = useCallback(
+		(group: UnsortedGroup): void => {
+			stepOn();
+			void leave([group]);
+		},
+		[leave, stepOn],
 	);
 
 	// Functions
@@ -112,6 +123,11 @@ function Desk({ mode, onMode }: DeskProps): ReactNode {
 	function takeAll(): void {
 		untick();
 		void assign(chosen.flatMap((group) => (group.candidates[0] ? [{ group, series: group.candidates[0].series }] : [])));
+	}
+
+	function leaveAll(): void {
+		untick();
+		void leave(chosen);
 	}
 
 	function giveAll(series: SeriesCard): void {
@@ -231,6 +247,7 @@ function Desk({ mode, onMode }: DeskProps): ReactNode {
 										onTick={tick}
 										onOpen={open}
 										onPick={pick}
+										onLeave={leaveOne}
 										busy={busy.has(id)}
 										open={opened === id}
 										ticked={ticked.has(id)}
@@ -249,6 +266,7 @@ function Desk({ mode, onMode }: DeskProps): ReactNode {
 						<UnsortedBar
 							onStop={untick}
 							onTake={takeAll}
+							onLeave={leaveAll}
 							shown={listed.length}
 							busy={busy.size > 0}
 							count={chosen.length}
@@ -280,6 +298,7 @@ function Desk({ mode, onMode }: DeskProps): ReactNode {
 			<PageShell.Item>
 				{offline && <OfflineLine mode={mode} />}
 				{renderList()}
+				{!pending && !error && <LeftOut groups={leftOut} onBack={(back): void => void putBack(back)} />}
 			</PageShell.Item>
 		</PageShell>
 	);
@@ -288,7 +307,7 @@ function Desk({ mode, onMode }: DeskProps): ReactNode {
 /**
  * *Unsorted* (`/Library/Unsorted`): the files of the current mode that Enten could not give a series, by the name they go by. One press agrees with what it
  * suggests; a row opens to its files and to a search. Several names can be ticked and settled together. A pick is remembered, so the next file with that
- * name goes to the right series by itself.
+ * name goes to the right series by itself. What is *Not a series* is folded at the foot, and is not asked about again.
  *
  * `?show=` is `likely`, `maybe` or `none`, `?q=` the search and `?sort=files` puts the names with the most files first.
  *

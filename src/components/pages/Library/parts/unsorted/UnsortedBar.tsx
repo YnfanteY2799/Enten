@@ -1,5 +1,5 @@
 import { MOTION_EASE_OUT } from "@/components/ui/animated/shared/motion-presets.ts";
-import { CheckIcon, StackIcon, XIcon } from "@phosphor-icons/react";
+import { CheckIcon, ProhibitIcon, StackIcon, XIcon } from "@phosphor-icons/react";
 import { BAR_BUTTON, BAR_WORDS } from "../several/classes.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -20,6 +20,8 @@ type UnsortedBarProps = {
 	onTake: () => void;
 	/** Asks for one series for all of them. */
 	onOne: () => void;
+	/** *Not a series*. */
+	onLeave: () => void;
 	onStop: () => void;
 };
 
@@ -33,10 +35,10 @@ const LIFT = "4.5rem";
  *
  * @example
  * ```tsx
- * <UnsortedBar count={3} guessed={2} all={false} shown={12} busy={false} onAll={all} onTake={take} onOne={askOne} onStop={stop} />
+ * <UnsortedBar count={3} guessed={2} all={false} shown={12} busy={false} onAll={all} onTake={take} onOne={askOne} onLeave={leave} onStop={stop} />
  * ```
  */
-export default function UnsortedBar({ count, guessed, all, shown, busy, onAll, onTake, onOne, onStop }: UnsortedBarProps): ReactNode {
+export default function UnsortedBar({ count, guessed, all, shown, busy, onAll, onTake, onOne, onLeave, onStop }: UnsortedBarProps): ReactNode {
 	// Hooks
 	const t = useT();
 
@@ -75,6 +77,10 @@ export default function UnsortedBar({ count, guessed, all, shown, busy, onAll, o
 			<button type="button" data-one-series disabled={busy} title={t("library.unsorted.one")} onClick={onOne} className={BAR_BUTTON}>
 				<StackIcon aria-hidden weight="bold" className="size-4" />
 				<span className={BAR_WORDS}>{t("library.unsorted.one")}</span>
+			</button>
+			<button type="button" data-leave-all disabled={busy} title={t("library.unsorted.leave")} onClick={onLeave} className={BAR_BUTTON}>
+				<ProhibitIcon aria-hidden weight="bold" className="size-4" />
+				<span className={BAR_WORDS}>{t("library.unsorted.leave")}</span>
 			</button>
 			<button
 				type="button"
