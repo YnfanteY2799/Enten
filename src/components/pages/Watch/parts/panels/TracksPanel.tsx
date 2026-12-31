@@ -2,6 +2,7 @@ import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import DelayRow from "./DelayRow.tsx";
+import FitRow from "./FitRow.tsx";
 import SubtitleLook from "./SubtitleLook.tsx";
 import PanelSwitch from "./PanelSwitch.tsx";
 import PanelChoices from "../PanelChoices.tsx";
@@ -18,6 +19,9 @@ type TracksPanelProps = {
 	/** Asks for files to add. */
 	onAdd: () => void;
 	adding: boolean;
+	fitting: boolean;
+	onFit: () => void;
+	onUnfit: () => void;
 };
 
 /** No track: subtitles off. */
@@ -28,17 +32,20 @@ const OFF = 0;
  *
  * @example
  * ```tsx
- * <TracksPanel state={state} act={act} onAdd={pick} adding={busy} />
+ * <TracksPanel state={state} act={act} onAdd={pick} adding={busy} fitting={false} onFit={fit} onUnfit={unfit} />
  * ```
  */
-export default function TracksPanel({ state: { tracks, fileId, seriesId, delays }, act, onAdd, adding }: TracksPanelProps): ReactNode {
+export default function TracksPanel({ state, act, onAdd, adding, fitting, onFit, onUnfit }: TracksPanelProps): ReactNode {
+	const { tracks, fileId, seriesId, delays } = state;
+
 	// Hooks
 	const words = useIntl();
 	const { t } = words;
 	const { value: prefs } = useSettingsSlice("player.subtitles");
 
 	// Constants
-	const kept = seriesId === null ? "video" : delays.onlyHere ? "episode" : "series";
+	const shown = tracks.some(({ kind, selected }) => kind === "subs" && selected);
+	const kept = delays.fitted ? "fitted" : seriesId === null ? "video" : delays.onlyHere ? "episode" : "series";
 
 	// Functions
 	function part(kind: WatchTrack["kind"]): ReactNode {
@@ -66,7 +73,10 @@ export default function TracksPanel({ state: { tracks, fileId, seriesId, delays 
 			{tracks.some(({ kind }) => kind === "subs") && (
 				<>
 					<DelayRow of="subs" stepMs={prefs.stepMs} ms={delays.subs} kept={kept} act={act} />
-					{seriesId !== null && <PanelSwitch label={t("watch.delay.only")} checked={delays.onlyHere} onChange={(on): void => act({ do: "onlyhere", on })} />}
+					{shown && <FitRow fitted={delays.fitted} busy={fitting} onFit={onFit} onUnfit={onUnfit} />}
+					{seriesId !== null && !delays.fitted && (
+						<PanelSwitch label={t("watch.delay.only")} checked={delays.onlyHere} onChange={(on): void => act({ do: "onlyhere", on })} />
+					)}
 					<SubtitleLook act={act} />
 				</>
 			)}

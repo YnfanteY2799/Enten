@@ -23,6 +23,7 @@ import useWatch, { type WatchTarget } from "./utils/useWatch.ts";
 import { around, gapBefore, playable, type NextUp } from "./utils/episodes.ts";
 import useAutoPlay from "./utils/useAutoPlay.ts";
 import useCapture from "./utils/useCapture.ts";
+import useFit from "./utils/useFit.ts";
 import useHold from "./utils/useHold.ts";
 import useWatchKeys from "./utils/useWatchKeys.ts";
 import { DIALOGUE, chapterBeside, delayText, speedAfter } from "./utils/words.ts";
@@ -121,6 +122,7 @@ export default function WatchPage(): ReactNode {
 	const hold = useHold(watch);
 	const captures = useCapture(watch);
 	const added = useSubtitles(watch);
+	const { fit, unfit, busy: fitting } = useFit(watch);
 	const { data: detail } = useQuery({ ...seriesDetailOptions("anime", state?.seriesId ?? 0), enabled: typeof state?.seriesId === "number" });
 
 	// Constants
@@ -624,7 +626,17 @@ export default function WatchPage(): ReactNode {
 								{state.unitId !== null && <MarksEditor unitId={state.unitId} marks={state.marks} position={position} />}
 							</EpisodesPanel>
 						)}
-						{panel === "subs" && <TracksPanel state={state} act={act} adding={added.busy} onAdd={(): void => void added.pick()} />}
+						{panel === "subs" && (
+							<TracksPanel
+								act={act}
+								state={state}
+								onUnfit={unfit}
+								fitting={fitting}
+								adding={added.busy}
+								onFit={(): void => void fit()}
+								onAdd={(): void => void added.pick()}
+							/>
+						)}
 						{panel === "sound" && <SoundPanel state={state} act={act} onVolume={setVolume} onDialogue={setDialogue} />}
 						{panel === "playback" && (
 							<PlaybackPanel act={act} state={state} onSeek={seek} onLoop={loopNext} position={position} onKeys={(): void => setPanel("keys")} />

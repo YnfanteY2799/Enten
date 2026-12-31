@@ -104,7 +104,15 @@ export type WatchState = {
 	muted: boolean;
 	speed: number;
 	/** In milliseconds. More: later than the picture. `onlyHere`: that of the subtitles is for this episode, the series has another. */
-	delays: { audio: number; subs: number; onlyHere: boolean };
+	delays: {
+		audio: number;
+		subs: number;
+		onlyHere: boolean;
+		/** The subtitles that are shown were fitted to the sound. Then `subs` is only theirs. */
+		fitted: boolean;
+		/** A line of the subtitles is on the screen at its own time by this, plus `subs`. */
+		stretch: number;
+	};
 	/** The part that plays again and again. With only A, B is still to come. */
 	loop: { fromS: number | null; toS: number | null };
 	tracks: Array<WatchTrack>;
@@ -170,6 +178,8 @@ export type PlayerAction =
 	| { do: "delay"; of: "audio" | "subs"; ms: number }
 	/** The delay of the subtitles is only for this episode, and the series gets back what it had. */
 	| { do: "onlyhere"; on: boolean }
+	/** The subtitles that are shown go back to where they were before `playerFitSubtitles`. */
+	| { do: "unfit" }
 	| { do: "frame"; forward: boolean }
 	/** Without both ends it goes on as usual. */
 	| { do: "loop"; fromS: number | null; toS: number | null }
@@ -227,6 +237,14 @@ export function playerAddSubtitles(files: ReadonlyArray<NewSubtitle>): Promise<A
 /** Takes them out of what plays again. No file is deleted. */
 export function playerDropSubtitles(paths: ReadonlyArray<string>): Promise<null> {
 	return invoke<null>("player_drop_subtitles", { paths });
+}
+
+/**
+ * *Fit to the sound* (F44): the subtitles that are shown go to the voices they belong to, and Enten keeps that for them. Some seconds. It fails with
+ * `fit_unsure`, `fit_other_cut` (they were made for a version that is cut in another way), `fit_arriving`, `no_subtitles` or `subtitle_pictures`.
+ */
+export function playerFitSubtitles(): Promise<{ ms: number; stretch: number }> {
+	return invoke("player_fit_subtitles");
 }
 
 /** Settles once the position is written. */

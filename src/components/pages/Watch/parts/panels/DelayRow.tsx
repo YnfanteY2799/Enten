@@ -12,8 +12,8 @@ type DelayRowProps = {
 	/** More: later than the picture. */
 	ms: number;
 	stepMs: number;
-	/** Who gets it the next time. */
-	kept: "series" | "episode" | "video";
+	/** Who gets it the next time. `fitted`: only these subtitles, in this video. */
+	kept: "series" | "episode" | "video" | "fitted";
 	act: (action: PlayerAction) => void;
 };
 
@@ -42,7 +42,7 @@ export default function DelayRow({ of, ms, stepMs, kept, act }: DelayRowProps): 
 				<output className="min-w-18 text-center font-mono tabular-nums">{delayText(ms, locale)}</output>
 				<RoundButton icon={PlusIcon} label={t("watch.delay.later")} onClick={(): void => set(ms + stepMs)} className="size-9 border border-white/20" />
 				<span className="flex-1" />
-				{ms !== 0 && (
+				{ms !== 0 && kept !== "fitted" && (
 					<button type="button" className={PILL} onClick={(): void => set(0)}>
 						{t("watch.delay.none")}
 					</button>
