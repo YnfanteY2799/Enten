@@ -4,6 +4,20 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.45 · 31 Dec 2026 — Quick edit is part of the card
+
+**Why:** Yassett asked for it: the panel stood under the card as a box of its own, over the next row.
+
+### What changed
+
+- **`reference/library.md` §6.8:** what shows when you point at a card stands on the foot of its cover, in every style with a cover and in all three sizes. Only *Poster* had that. *Spine*, *Ticket*, *Catalogue* and *Compact* get a drawer that slides out from under the card.
+- Covers are wider, so it fits: fewer in a row. The button says where you left off (*Resume E3 at 1:42*) where the cover is wide enough.
+- **Corrected:** the drawer of a series with missing episodes went past the lower edge of the window.
+
+**Checked 31 Dec 2026** in the mocked preview: all thirteen styles, the three sizes, *Compact*, 900 px, manga in English and light, the pointer and the keyboard. Not looked at: the built app, macOS and Linux.
+
+---
+
 ## v1.44 · 31 Dec 2026 — Light novels
 
 **Why:** the third and last step of M10.
