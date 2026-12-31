@@ -1,6 +1,6 @@
 # Trackers, following and rules (M09)
 
-> **Contract for Milestone 09. Approved by Yassett on 31 Dec 2026 (D-115).** Steps 1 and 2 of §12 are built, the rest is not. Trackers can be exchanged (D-103), and MyAnimeList works with one client ID of Enten's own (D-114). Where this file differs from `build/09-rules-scheduling.md`, `sync.md`, `library-following.md` or `people.md`, this one wins (§13). What was chosen where there was a choice is in §14.
+> **Contract for Milestone 09. Approved by Yassett on 31 Dec 2026 (D-115).** Steps 1 to 3 of §12 are built, the rest is not. Trackers can be exchanged (D-103), and MyAnimeList works with one client ID of Enten's own (D-114). Where this file differs from `build/09-rules-scheduling.md`, `sync.md`, `library-following.md` or `people.md`, this one wins (§13). What was chosen where there was a choice is in §14.
 
 **In one sentence:** the user picks who tells Enten about series, follows a series once, and the next episode or chapter is there by itself, checked and filed.
 
@@ -137,6 +137,7 @@ It asks the sources for the names of the rule and shows what it would have done 
 
 - Everything that is fetched automatically goes the same way as by hand: `torrent_inspect`, the check before, the download in quarantine, the check after, filing. There is no second way in.
 - **Never less than *Balanced*,** also when the level is *Off*, because nobody looks at the names first.
+- **A release with a program beside the video or the pages is not fetched at all.** By hand Enten leaves the program out and asks about the rest; here nobody is there to ask.
 - **What was held back before** (`safety_known`) is never fetched again.
 - **When a release is refused or held back,** the next best one is tried, at most three for an episode or chapter. After that it waits for the user, with the reasons.
 - **Disk reserve, VPN guard, battery and metered** count as always. When there is no room, it waits and tries again with the next look.
@@ -379,7 +380,7 @@ Each step is finished, tested and committed before the next one. After each, the
 
 1. **Trackers and IDs. Built 31 Dec 2026.** `src-tauri/src/trackers/`, 0048, `SeriesRef`. AniList behaves exactly as before, and all existing tests pass. The trait that all trackers share comes with the second one, in step 2.
 2. **Local, Kitsu, MyAnimeList,** the ID map, Settings and Setup. **Built 31 Dec 2026.** No migration. MyAnimeList is *Not in this version* until there is a client ID, and its tests use answers made after published descriptions.
-3. **Rules.** 0049, the look, groups in order, the Safety Check, dry run, better versions. *Follow* and the rule on the Series page.
+3. **Rules.** 0049, the look, groups in order, the Safety Check, dry run, better versions. *Follow* and the rule on the Series page. **Built 31 Dec 2026.** `src-tauri/src/rules/`. Groups that are followed, the next ones ready and backup sources have their tables and fields already and do nothing yet.
 4. **Following, Calendar and Radar.**
 5. **Groups, people, the next ones ready, speed by the hour.**
 6. **Sources that fail, and Search.**

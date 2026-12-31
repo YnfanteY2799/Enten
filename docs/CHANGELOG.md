@@ -1,5 +1,24 @@
 # Changelog — Enten docs
 
+## v1.56 · 31 Dec 2026 — M09 step 3: following a series, and its rule
+
+**Why:** step 3 of the approved contract (D-115): a series is followed once, and the next episode or chapter is there by itself, checked and filed.
+
+### What changed
+
+- ***Follow*** is on the Series page. The rule reads as a sentence, and its dialog has the groups in order with how long each waits, quality, languages, words, whole seasons, better versions, sources and *Try it*, which shows what the rule would do and downloads nothing. *Why not?* shows what was decided and why. *Unfollow* has *Undo*.
+- **Settings → Downloads → Following:** how often Enten looks (15 minutes), whether what it finds is downloaded or waits for a yes, and the defaults of each mode.
+- **A better version** replaces a file only when Enten fetched that file by itself and nobody has watched or read it. The old one goes to the recycle bin after the new one is in the Library.
+- **`trackers-rules.md` §7:** a release with a program beside the video is never fetched automatically. By hand Enten asks first; a rule has nobody to ask, so it takes the next best release.
+- **Migration 0049** (`schema-v22-rules.sql`). **New commands:** `rules_*` and `release_prefs_*`, and the event `enten:rules`; `series_follow` is gone from `ipc.md`, `rules_save` does it. New settings: `downloads.autoGrab`, `following.checkEveryMin`.
+- Followed groups, people, the next ones ready and backup sources have their tables and fields already and do nothing yet.
+
+**Checked 31 Dec 2026:** all Rust tests; 0049 on a copy of the real database; every new dialog in a browser with made-up data, in light and dark, English and Spanish; and a separate app with its own data and a source of its own on this computer: *Follow*, *Try it*, the episode filed by itself, a release with a program refused and the next best one taken, the app stopped while a better version was coming, and the old file in the recycle bin after it. The files of those downloads were laid ready, so nothing came over a network. Not tried: manga in the real app, a real source, macOS and Linux.
+
+**Known:** a better version gets ` (1)` in its name when the old file has the same name, because the old one goes only after the new one is filed.
+
+---
+
 ## v1.55 · 31 Dec 2026 — M09 step 2: AniList, MyAnimeList, Kitsu or Local
 
 **Why:** step 2 of the approved contract (D-115): the user picks who tells Enten about series.

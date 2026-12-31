@@ -18,7 +18,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 
 ### What is registered today
 
-`src-tauri/src/lib.rs` is the list of what exists; [`../STATUS.md`](../STATUS.md) keeps the count. Every registered command is described below. These parts are **specified, not built**: `series_follow`, `series_set_incognito` and `history_list` of *Library, series, progress*, *Rules*, *Sync*, *Reader*, *Stats road and Recap*, *Library, Following and people*, and the v1.16 (RC-19) commands.
+`src-tauri/src/lib.rs` is the list of what exists; [`../STATUS.md`](../STATUS.md) keeps the count. Every registered command is described below. These parts are **specified, not built**: `series_set_incognito` and `history_list` of *Library, series, progress*, *Sync*, *Reader*, *Stats road and Recap*, *Library, Following and people*, and the v1.16 (RC-19) commands.
 
 ## Commands
 
@@ -345,7 +345,6 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 | `series_get` | `{ id: number }` | `SeriesDetail`. Answers from the database; AniList data older than 24 h is asked for again and arrives as `enten:library-changed` | 08 |
 | `series_set_player` | `{ id: number; kind: PlayerKind \| null }` | `null` (F124 *Open with*; null follows `player.external`) | 08 |
 | `series_credits` | `{ seriesId: number }` | `SeriesCredit[]`: studios, staff, main characters, their voices, then the other characters and theirs, each in AniList's order. Waits for AniList the first time, then kept 30 days. Errors: `not_found`, `anilist_*` (only when nothing was kept) | 08 (F149) |
-| `series_follow` | `{ id: number; follow: boolean }` | `SeriesDetail` | 09 |
 | `series_set_incognito` | `{ id: number; incognito: boolean }` | `SeriesDetail` | 13 |
 | `progress_set` | `{ unitId: number; positionS?: number; page?: number; fraction: number; completed?: boolean }` | `Progress` (`completed: false` with `fraction: 0` marks it unwatched) | 08 |
 | `units_mark_upto` | `{ unitId: number }` | `{ changed: number }`: this unit and every earlier one of its kind. The page calls it when the undo toast ends | 08 (F163) |
@@ -661,12 +660,20 @@ The long jobs have `enten:library-job` with a `LibraryJob`, at most twice a seco
 
 ### Rules
 
+Contract and types: [`trackers-rules.md`](trackers-rules.md) §5–§7 and §11.
+
 | Command | Args | Result | Milestone |
 |---|---|---|---|
-| `rules_get` | `{ seriesId: number }` | `FollowRule` | 09 |
-| `rules_save` | `FollowRule` | `FollowRule` | 09 |
-| `rules_dry_run` | `{ seriesId: number }` | `RuleDecision[]` | 09 |
-| `rules_run_now` | `{ seriesId?: number }` | `{ queued: number }` | 09 |
+| `rules_list` | `{ mode: Mode }` | `RuleRow[]` | 09 |
+| `rules_get` | `{ seriesId: number }` | `FollowRule \| null` | 09 |
+| `rules_save` | `{ rule: FollowRule }` | `FollowRule`. Also follows, and looks right away | 09 |
+| `rules_remove` / `rules_restore` | `{ seriesId: number }` | `null` | 09 |
+| `rules_dry_run` | `{ rule: FollowRule }` | `RuleDecision[]`. Nothing is saved or fetched | 09 |
+| `rules_run_now` | `{ mode: Mode; seriesId?: number }` | `{ started: boolean }`. The result comes as `enten:rules` | 09 |
+| `rules_log` | `{ mode: Mode; seriesId?: number; before?: number }` | `RuleDecision[]`, newest first, 50 at a time | 09 |
+| `rules_answer` | `{ decisionId: number; take: boolean }` | `null`. For what waits. Errors: `disk_reserve`, `not_taken` | 09 |
+| `release_prefs_get` | `{ mode: Mode; seriesId?: number }` | `ReleasePrefs`. Without a series: the defaults of the mode | 09 |
+| `release_prefs_save` | `{ prefs: ReleasePrefs }` | `ReleasePrefs` | 09 |
 
 ### Sync
 
@@ -705,6 +712,7 @@ Listen with `listen(name, handler)` from `@tauri-apps/api/event`.
 | `enten:direct-event` | `{ id: number }` (0 when it is not about one row) | the list of direct downloads changed: ask `direct_list` again |
 | `enten:pause-all` | `{ paused: boolean }` | F82 · *Pause all* went on or off |
 | `enten:intake` | `{ item: IntakeItem }` | F3 · an item arrived, or was added or rejected |
+| `enten:rules` | `{ mode; state: "looking" \| "done"; queued: number; waiting: number }` | the rules looked at the sources, or something they fetched or asked changed |
 | `enten:download-completed` | `{ id: number; seriesId?: number; unitIds: number[] }` | once the files are in the library. `seriesId` is left out for `Unsorted` |
 | `enten:backup-looked` | `{ news: "away" \| "failed" \| null }`: Enten looked after the automatic backups. `news` only the first time something is wrong; ask `backup_trouble` for the rest | 08 |
 | `enten:library-changed` | `{ mode: Mode; seriesIds: number[]; binned?: { seriesId: number; title: string; volume: number; chapters: number } }` (`seriesIds` empty: ask for the whole library again; `binned`: a volume came and this many of its loose chapters went to the recycle bin, D-88) | 08 · after filing, a scan or a match; while matching, at most one a second. After `library_set`, `library_remove` and `favorite_set` too. After fresh AniList data, and while the credits of the library are being asked for |

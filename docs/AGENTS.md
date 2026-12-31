@@ -46,7 +46,7 @@ MUST:
 Traps:
 
 - **Rust embeds files from `docs/`** (`include_str!`): `docs/reference/schema/source-manifest.v1.json` (`sources/manifest.rs`), and in tests `docs/reference/schema/examples/community.nyaa-si.json` and `docs/reference/settings.schema.json`. Moving or changing them changes the build. Keep schema edits backward-compatible and run `cargo test` after touching them.
-- **Never edit a migration that shipped** (0001–0048): they are checksummed and applied in real databases. Add the next number.
+- **Never edit a migration that shipped** (0001–0049): they are checksummed and applied in real databases. Add the next number.
 - **A running `tauri dev` rebuilds on every save in `src-tauri` and runs on the real database and the real library.** Work on filing, migrations or deletion in a copy of the tree with its own `CARGO_TARGET_DIR`, and bring it over once its tests pass.
 - **Never redirect a page from its own address.** During a page transition the page that is leaving renders with the next address. Use a router `loader` (see `toHome` in `src/components/pages/index.tsx`).
 
@@ -117,7 +117,7 @@ src/
   types/
   utils/                       consts, functions, hooks, i18n, sound, uiPrefs.ts
 src-tauri/
-  migrations/                  0001 … 0047 (new migrations start at 0048)
+  migrations/                  0001 … 0049 (new migrations start at 0050)
   src/
     lib.rs                     app builder, plugins, command registration
     commands.rs                thin wrappers; business logic stays out of this file
