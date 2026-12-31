@@ -138,13 +138,7 @@ pub async fn load(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<ShelfRow>, Ip
         card_columns!(),
         ", s.season_year, s.total_units, json_extract(s.metadata_json, '$.genres') AS genres, \
            li.list_status, li.score, li.tags, li.added_at, po.position AS plan, \
-           u.known, u.done, u.skipped, u.started, u.on_disk, u.seconds, u.touched_at, \
-           CASE WHEN ?1 = 'manga' THEN ( \
-             SELECT COUNT(*) FROM units v LEFT JOIN progress q ON q.unit_id = v.id \
-             WHERE v.series_id = s.id AND v.kind = ?2 AND COALESCE(q.completed, 0) = 0 AND v.volume = ( \
-               SELECT MIN(w.volume) FROM units w LEFT JOIN progress r ON r.unit_id = w.id \
-               WHERE w.series_id = s.id AND w.kind = ?2 AND COALESCE(r.completed, 0) = 0) \
-           ) END AS volume_left \
+           u.known, u.done, u.skipped, u.started, u.on_disk, u.seconds, u.touched_at, vl.chapters AS volume_left \
          FROM library_items li \
          JOIN series s ON s.id = li.series_id \
          LEFT JOIN plan_order po ON po.series_id = s.id \
@@ -159,6 +153,14 @@ pub async fn load(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<ShelfRow>, Ip
            WHERE us.mode = ?1 AND un.kind = ?2 \
            GROUP BY un.series_id \
          ) u ON u.series_id = s.id \
+         LEFT JOIN ( \
+           SELECT series_id, chapters, MIN(volume) FROM ( \
+             SELECT v.series_id, v.volume, COUNT(*) AS chapters \
+             FROM units v JOIN series vs ON vs.id = v.series_id LEFT JOIN progress q ON q.unit_id = v.id \
+             WHERE ?1 = 'manga' AND vs.mode = ?1 AND v.kind = ?2 AND v.volume IS NOT NULL AND COALESCE(q.completed, 0) = 0 \
+             GROUP BY v.series_id, v.volume) \
+           GROUP BY series_id \
+         ) vl ON vl.series_id = s.id \
          WHERE s.mode = ?1 AND li.deleted_at IS NULL \
            AND NOT (?3 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) AND s.id NOT IN (SELECT series_id FROM veiled)",
     ))
