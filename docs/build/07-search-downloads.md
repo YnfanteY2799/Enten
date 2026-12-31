@@ -63,7 +63,7 @@ A user lands on a configurable Home (F32), can add a source in the UI, search th
 ## Tests
 
 - Component tests if present; otherwise Rust tests already cover the engine — add a frontend test for badge mapping from a `SafetyReport` fixture.
-- F2: confidence 0.9 auto-links; 0.5 shows five candidates (mock AniList).
+- F2: confidence 0.9 auto-links; 0.5 is shown as a guess with *Pick series* (mock AniList). Everything with the name is listed under it.
 - `home_reset_layout` restores the local five and drops custom titles (unit test).
 - `home_block_data` on an unknown block id returns a clear `IpcError`.
 - Cache: a second `home_block_data` within TTL does not re-hit a mocked source (unit test).

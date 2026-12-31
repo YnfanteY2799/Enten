@@ -18,6 +18,22 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.39 · 30 Dec 2026 — Search shows every series with the name, and releases can ask fewer sources
+
+**Why:** Yassett searched *gintama* and got only the first series, not all the related ones as on any anime page. The release options of a series waited for the slowest source, and their spinner was not one of the app's own.
+
+### What changed
+
+- **Search:** under the match, *More with this name* shows everything AniList has with that name: seasons, films, specials. One row, and *Show all*. A cover opens the series' page, and what is in the library says so.
+- *Pick series* uses the same covers. It no longer opens by itself below 0.85, because a pick is remembered and new downloads are filed by it; the banner says *Best guess* there.
+- `series_match` also gives `named`, at most fifty. The guess is still made from the first five, so downloads are filed as before.
+- **Series page:** *Release options* has a list of sources. Only the ticked ones are asked (`SearchFilters.onlySources`, `ipc.md`; `library.md`).
+- **Search page:** its source chips and *Sources* list do the same now: before, they only hid rows and every source was still asked. *Fresh from your sources* follows too. The choice is kept for each mode, and *Ask all sources* is there when nothing is found.
+- **Every refresh button** shows the dithered loader while it asks (`src/components/ui/dither/RefreshIcon.tsx`). With reduced motion the arrow stays still.
+- **Corrected:** in development the release options could ask for ever when the page opened, because the search of the episode was stopped together with the one of the series.
+
+---
+
 ## v1.38 · 30 Dec 2026 — M08 is closed
 
 **Why:** all tests and the whole acceptance list passed in the running app, and Yassett asked to mark it as done then.

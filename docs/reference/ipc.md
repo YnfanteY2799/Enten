@@ -84,7 +84,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `search_query` | `{ mode: Mode; query: string; filters: SearchFilters }` | `SearchHandle` (each source is asked in its default category for the mode; with `audio` or `subs` set, Nyaa is asked with the language words as an `(a\|b)` group, and Spanish or multi-sub filters ask every anime or literature category) | 03 / 07 |
 | `search_cancel` | `{ handle: string }` | `{ ok: true }` | 03 |
 | `series_match` | `{ mode: Mode; query: string }` | `SeriesMatch \| null` (F2; `null` when the query names no series, such as a group or a quality) | 07 |
-| `series_match_pick` | `{ mode: Mode; query: string; anilistId: number }` | `SeriesMatch` (F2 *Pick series*; the id must be one of the query's candidates) | 07 |
+| `series_match_pick` | `{ mode: Mode; query: string; anilistId: number }` | `SeriesMatch` (F2 *Pick series*; the id must be one of the query's `named`) | 07 |
 | `series_match_forget` | `{ mode: Mode; query: string }` | `null` (F2; drops the pick, Enten guesses again) | 07 |
 | `series_by_genre` | `{ mode: Mode }` | `GenreShelf[]` (Search's *Wander by genre*: eight AniList genres in tile order, each with its six most popular non-adult series in the mode) | 07 |
 | `series_season` | `{ mode: Mode; season: "winter" \| "spring" \| "summer" \| "fall"; year: number }` | `(SeriesCard & { starts: PartialDate \| null; ends: PartialDate \| null; mine: boolean })[]`, the most awaited first, at most 30 (F28, 26 Dec 2026: what starts in that season on AniList, no 18+; for manga, what starts in those three months; cached a day; `PartialDate` is `{ year; month; day }`, each `number \| null`; `mine` is in the library or followed) | 07 |
@@ -95,7 +95,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 
 `search_query` returns immediately with a handle. Results arrive on `enten:search-results`. A source whose `use` is *Auto-download* is not asked. With `sources.searchMode = "ordered"` (F84) the sources outside *Always ask* are asked one at a time in the user's order, each for at most `sources.timeout`, and the line stops at the first source with at least one release that passes its own rules and the filters; *Always ask* sources (`Source.pinned`) go out at the start. `search_collect` (the stalled swap) always asks every source at once. `SearchHit.rank` carries the source's own preferences (quality, groups, language) and sorts before trust and seeders.
 
-`series_match` asks AniList anonymously (one GraphQL search, five results, cached in memory for 24 h, one request every 2 s, through the F100 proxy). `series_by_genre` shares that client, spacing and cache: one request asks every genre at once (an aliased `Page` per genre, `sort: POPULARITY_DESC`), and each genre is then cached on its own. The genres are AniList's own names (`Fantasy`, `Drama`, `Action`, `Supernatural`, `Mystery`, `Romance`, `Sci-Fi`, `Comedy`); torrent sources cannot search by genre, so a tile lists series and picking one searches the sources for its romaji title. *Fresh from your sources* needs no command of its own: it is `search_query` with an empty query, which asks each source for its newest page. Between two entries with the same confidence, the one in more people's lists goes first. Confidence ≥ 0.85 links by itself; 0.5 to 0.85 shows *Pick series*; below 0.5 is `null`. Only a pick is stored: it writes the `series` row and a `series_aliases` row (`source = 'user'`) for the normalized title. Times are Unix milliseconds.
+`series_match` asks AniList anonymously (one GraphQL search, everything with that name up to fifty, cached in memory for 24 h, one request every 2 s, through the F100 proxy). `series_by_genre` shares that client, spacing and cache: one request asks every genre at once (an aliased `Page` per genre, `sort: POPULARITY_DESC`), and each genre is then cached on its own. The genres are AniList's own names (`Fantasy`, `Drama`, `Action`, `Supernatural`, `Mystery`, `Romance`, `Sci-Fi`, `Comedy`); torrent sources cannot search by genre, so a tile lists series and picking one searches the sources for its romaji title. *Fresh from your sources* needs no command of its own: it is `search_query` with an empty query, which asks each source for its newest page. Between two entries with the same confidence, the one in more people's lists goes first. Confidence ≥ 0.85 links by itself; 0.5 to 0.85 shows *Pick series*; below 0.5 is `null`. Only a pick is stored: it writes the `series` row and a `series_aliases` row (`source = 'user'`) for the normalized title. Times are Unix milliseconds.
 
 ```ts
 type GenreShelf = { genre: string; series: SeriesCard[] };
@@ -110,7 +110,8 @@ type SeriesCard = {
 };
 type SeriesMatch = {
   series: SeriesCard; confidence: number; linked: boolean; picked: boolean;
-  candidates: { series: SeriesCard; confidence: number }[];
+  candidates: { series: SeriesCard; confidence: number }[];   // AniList's top five: the guess is made from these, as for a release
+  named: SeriesCard[];                // everything with that name, best first, at most fifty; `series` is among them
 };
 type SavedSearch = { id: number; mode: Mode; query: string; filters: Record<string, unknown>; notify: boolean; createdAt: number };
 ```
@@ -764,6 +765,11 @@ interface SearchFilters {
    * category (`Anime - English-translated`), else from the source's `lang`.
    */
   subs?: string | null;
+  /**
+   * Source ids. Only these are asked, so nobody waits for the others. Empty or missing: every source.
+   * An id that Search may not ask (removed, off, hidden 18+) is passed over.
+   */
+  onlySources?: string[] | null;
 }
 
 interface TorrentMetadata {

@@ -527,7 +527,8 @@ Yassett asked (4 Dec 2026, t57u): "improve the Search page, to look more Enten l
   - Then *Fresh today* (quiet release rows), *Wander by genre* tiles, and the full Plan panel on the right.
 - **Results**: the matched series leads.
   - A banner card with art colours, cover, `jp · studio · year`, the Mincho title, and one sentence on what's available ("Six releases from three sources. The healthiest is SubsPlease's 1080p, and there's a full batch by Judas.").
-  - Under it: *AniList match 0.97*, `28 episodes · next Fri 23:00`, *Not this one? Pick series…* (F2 picker below 0.85), and *Follow*.
+  - Under it: *AniList match 0.97*, `28 episodes · next Fri 23:00`, *Not this one? Pick series…* (F2), and *Follow*.
+  - Then *More with this name*: one row of covers with every other series AniList has with that name, and *Show all*. A cover opens the series' page. *Pick series* turns the same covers into the choice.
   - Then one **quiet row**: text tabs *Everything / Episodes / Batches* with counts, sources as text toggles with a monogram ("from all · Nyaa (RSS) · Home Jackett · Hikari Index", amber dot = slow), and **Filters** with the active count. The filters drawer (quality, trusted groups, ≥ 100 seeders, sort, *Save search*) stays closed unless a filter is set or `?filters=1`.
   - Releases are grouped beneath: "The whole season in one" (一括; manga "Whole volumes") and "Episode by episode" (話; manga 章). Rows are unchanged: source attribution, group, quality, size, seeders, age, SeaDex pill only when SeaDex is on. **Direct downloads** (F64/F66) follow in the same column; the Plan panel is on the right.
 - **Nothing found**: "Nothing for “zzz” in anime." Anime and manga live apart, so the buttons are *Look in manga*, *Find from a screenshot* and *Clear*.
