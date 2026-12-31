@@ -31,6 +31,7 @@ import LargePicture from "./parts/LargePicture.tsx";
 import NovelBottom from "./parts/NovelBottom.tsx";
 import NovelScroll from "./parts/NovelScroll.tsx";
 import NovelPages from "./parts/NovelPages.tsx";
+import EndCover from "../parts/EndCover.tsx";
 import EndCard from "../parts/EndCard.tsx";
 import NovelTop from "./parts/NovelTop.tsx";
 
@@ -168,7 +169,7 @@ export default function Novel({ session, text, sitting, actions }: NovelProps): 
 		speed: pages ? null : ((own.scrollSpeed ?? prefs.autoScrollSpeed) / 100 / SLOWER) * stage.height,
 		seconds: own.turnSeconds ?? prefs.autoTurnSeconds,
 		page: `${spotKey(place.last)} ${spotKey(spot)} ${String(ended)}`,
-		glide: (by) => view.current?.glide(by) ?? false,
+		glide: (by) => !ended && (view.current?.glide(by) ?? false),
 		turn: () => {
 			if (ended) return false;
 			turn(true);
@@ -268,7 +269,7 @@ export default function Novel({ session, text, sitting, actions }: NovelProps): 
 	useReadKeys({
 		side: (side, held) => turn(side === "right", held),
 		step: turn,
-		nudge: (down) => view.current?.nudge(down),
+		nudge: (down) => (ended ? undefined : view.current?.nudge(down)),
 		end: (last) => goTo(last ? text.end : { part: 0, block: 0 }),
 		chapter: volume,
 		section,
@@ -352,19 +353,7 @@ export default function Novel({ session, text, sitting, actions }: NovelProps): 
 				<div inert={ended} className={cn("absolute inset-0", ended && "invisible")}>
 					{renderText()}
 				</div>
-				{ended && !locked && (
-					// biome-ignore lint/a11y/noStaticElementInteractions: a click beside the card only puts it away, and so does Esc.
-					// biome-ignore lint/a11y/useKeyWithClickEvents: Esc and the arrows do it, too.
-					<div
-						data-novel-ended
-						onClick={({ target, currentTarget }): void => {
-							if (target === currentTarget) setEnded(false);
-						}}
-						className="absolute inset-0 grid place-items-center overflow-auto p-6"
-					>
-						{end}
-					</div>
-				)}
+				{ended && !locked && <EndCover onClose={(): void => setEnded(false)}>{end}</EndCover>}
 			</div>
 			<m.div
 				data-read-bars

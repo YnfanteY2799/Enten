@@ -32,11 +32,12 @@ import ReadBottom from "./parts/ReadBottom.tsx";
 import PagedView from "./parts/PagedView.tsx";
 import StripView from "./parts/StripView.tsx";
 import ReadWait from "./parts/ReadWait.tsx";
+import EndCover from "./parts/EndCover.tsx";
 import EndCard from "./parts/EndCard.tsx";
 import ReadTop from "./parts/ReadTop.tsx";
 import Novel, { NovelGround } from "./novel/index.tsx";
 
-import type { ReaderNext, ReaderTarget } from "@/api/Reader/index.ts";
+import type { ReaderLook, ReaderNext, ReaderTarget } from "@/api/Reader/index.ts";
 import type { ReaderPrefs } from "@/stores/settingsStore.ts";
 import type { View } from "./utils/view.ts";
 
@@ -154,6 +155,8 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 	const shown = paged ? (spreads[index] ?? [at]) : [at];
 	const seen = shown[shown.length - 1] ?? 0;
 	const subtitle = [session?.unit && bookLabel(session.unit, t), count > 0 && t("reader.pages", { count })].filter(Boolean).join(" · ");
+	/** The end card lies over the strip. With pages it is a page of its own. */
+	const covered = ended && !paged;
 	const visible = bars.shown || panel !== null || problem !== null || session === null;
 	/** What is on the screen is here. */
 	const shows = !coming || shown.every((one) => pages?.[one]?.width !== null || sizes.has(one));
@@ -166,6 +169,7 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 		seconds: look.turnSeconds ?? prefs.autoTurnSeconds,
 		page: `${String(index)} ${String(ended)}`,
 		glide: (by) => {
+			if (covered) return false;
 			turned.current = true;
 			return view.current?.glide(by) ?? false;
 		},
@@ -195,6 +199,11 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 		if (!paged) view.current?.goTo(to);
 	}
 
+	function changeLook(change: Partial<ReaderLook>): void {
+		if (change.mode) setEnded(false);
+		setLook(change);
+	}
+
 	async function openComing(index: number | null): Promise<void> {
 		if (!("torrentId" in target)) return;
 		await useReaderStore.getState().settle?.();
@@ -207,7 +216,7 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 	}
 
 	function turn(forward: boolean, held = false): void {
-		if (session === null || view.current?.scroll(forward)) return;
+		if (session === null || (!covered && view.current?.scroll(forward))) return;
 		const over = !paged || ended;
 		if (over && forward) {
 			// A key that is held stops at the end of the chapter.
@@ -232,10 +241,8 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 			return;
 		}
 		if (session.next && (ended || session.next.missing.length === 0)) openNext(session.next);
-		else {
-			setEnded(true);
-			if (!paged) view.current?.goTo(null);
-		}
+		// The place stays: whoever only looks what comes next has not read this one.
+		else setEnded(true);
 	}
 
 	function widen(yes: boolean): void {
@@ -245,6 +252,7 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 
 	function leave(): void {
 		if (panel) setPanel(null);
+		else if (covered) setEnded(false);
 		else if (fullscreen) setFull(false);
 		else back();
 	}
@@ -258,11 +266,11 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 	useReadKeys({
 		side,
 		step: turn,
-		nudge: (down) => view.current?.nudge(down),
+		nudge: (down) => (covered ? undefined : view.current?.nudge(down)),
 		end: (last) => goTo(last ? count - 1 : 0),
 		chapter,
 		spreads: () => paged && patch({ spreads: double ? "single" : "double" }),
-		mode: () => setLook({ mode: paged ? "webtoon" : "paged" }),
+		mode: () => changeLook({ mode: paged ? "webtoon" : "paged" }),
 		auto: () => session !== null && auto.toggle(),
 		fullscreen: () => setFull(!fullscreen),
 		help: () => setPanel((now) => (now === "keys" ? null : "keys")),
@@ -281,7 +289,9 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 	function renderPages(): ReactNode {
 		// While Enten is locked no page is in the window.
 		if (session === null || pages === undefined || !measured || locked || problem) return null;
+		const end = <EndCard session={session} onNext={openNext} onBack={back} />;
 		const common = {
+			end,
 			pages,
 			stage,
 			ref: view,
@@ -290,24 +300,27 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 			onReady: learnSize,
 			onMiddle: bars.toggle,
 			address: session.address,
-			end: <EndCard session={session} onNext={openNext} onBack={back} />,
 		};
 		if (paged)
 			return <PagedView {...common} rtl={rtl} fit={prefs.fit} spreads={spreads} edges={prefs.edges} index={ended ? spreads.length : index} onSide={side} />;
 		return (
-			<StripView
-				{...common}
-				page={at}
-				place={place}
-				onWider={widen}
-				gap={GAPS[prefs.gap]}
-				wide={prefs.stripWidth}
-				onPage={(to, moved): void => {
-					if (moved) turned.current = true;
-					if (to < count - 1) setEnded(false);
-					setPage(to);
-				}}
-			/>
+			<>
+				<div inert={covered} className={cn("absolute inset-0", covered && "invisible")}>
+					<StripView
+						{...common}
+						page={at}
+						place={place}
+						onWider={widen}
+						gap={GAPS[prefs.gap]}
+						wide={prefs.stripWidth}
+						onPage={(to, moved): void => {
+							if (moved) turned.current = true;
+							setPage(to);
+						}}
+					/>
+				</div>
+				{covered && <EndCover onClose={(): void => setEnded(false)}>{end}</EndCover>}
+			</>
 		);
 	}
 
@@ -390,7 +403,7 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 						chip={arriving && <ComingChip arriving={arriving} />}
 						spreads={prefs.spreads}
 						stripWidth={prefs.stripWidth}
-						onMode={(next): void => setLook({ mode: next })}
+						onMode={(next): void => changeLook({ mode: next })}
 						onSpreads={(next): void => patch({ spreads: next })}
 						favorite={favorite}
 						onFavorite={setFavorite}
@@ -444,7 +457,7 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 						className="top-20 right-20 bottom-22 w-[330px] bg-neutral-950 max-sm:right-4"
 					>
 						{panel === "mode" && (
-							<ModePanel mode={mode} look={look} prefs={prefs} onLook={setLook} onPrefs={patch} direction={direction} found={session.found} />
+							<ModePanel mode={mode} look={look} prefs={prefs} onLook={changeLook} onPrefs={patch} direction={direction} found={session.found} />
 						)}
 						{panel === "chapters" && series && detail && (
 							<ChaptersPanel

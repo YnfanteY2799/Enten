@@ -62,11 +62,11 @@ The first that says something counts:
 | J, Space, Page Down / K, Shift + Space, Page Up | Forward / back, whatever the direction. A page that is larger than the window is scrolled first |
 | ↑ ↓ | A little up or down |
 | Home, End | First and last page |
-| N / P | Next / previous chapter. With one missing in between, N shows the card at the end first |
+| N / P | Next / previous chapter. With one missing in between, N shows the card at the end first. In a webtoon it lies over the pages. The place stays, so this never counts as read |
 | D | One or two pages |
 | W | Paged or webtoon |
 | A | It goes on by itself, or stops (§9) |
-| F, Esc | Full screen; Esc closes a panel first, then full screen, then the reader |
+| F, Esc | Full screen; Esc closes a panel first, then the card over a webtoon, then full screen, then the reader |
 | ? | The list of keys |
 
 A screen reader hears the page after it was turned. With reduced motion nothing slides.

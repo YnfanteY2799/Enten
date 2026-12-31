@@ -135,7 +135,7 @@ export default function StripView(props: StripViewProps): ReactNode {
 			return true;
 		},
 		nudge: (down) => scroller.current?.scrollBy({ top: down ? 90 : -90 }),
-		goTo: (to) => scroller.current?.scrollTo({ top: to === null ? strip.bottom : heightOf(to), behavior: "instant" }),
+		goTo: (to) => scroller.current?.scrollTo({ top: heightOf(to), behavior: "instant" }),
 		glide: (by) => {
 			const element = scroller.current;
 			if (!element) return false;

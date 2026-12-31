@@ -8,8 +8,8 @@ export type View = {
 	scroll: (forward: boolean) => boolean;
 	/** A little up or down. */
 	nudge: (down: boolean) => void;
-	/** Goes to a page. `null`: to what comes after the last one. Only for a strip. */
-	goTo: (page: number | null) => void;
+	/** Goes to a page. Only for a strip. */
+	goTo: (page: number) => void;
 	/** Moves a strip on by this many points, or parts of one. False: it is at its end. */
 	glide: (by: number) => boolean;
 };
