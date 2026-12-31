@@ -95,13 +95,13 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 
 `search_query` returns immediately with a handle. Results arrive on `enten:search-results`. A source whose `use` is *Auto-download* is not asked. With `sources.searchMode = "ordered"` (F84) the sources outside *Always ask* are asked one at a time in the user's order, each for at most `sources.timeout`, and the line stops at the first source with at least one release that passes its own rules and the filters; *Always ask* sources (`Source.pinned`) go out at the start. `search_collect` (the stalled swap) always asks every source at once. `SearchHit.rank` carries the source's own preferences (quality, groups, language) and sorts before trust and seeders.
 
-`series_match` asks AniList anonymously (one GraphQL search, everything with that name up to fifty, cached in memory for 24 h, one request every 2 s, through the F100 proxy). `series_by_genre` shares that client, spacing and cache: one request asks every genre at once (an aliased `Page` per genre, `sort: POPULARITY_DESC`), and each genre is then cached on its own. The genres are AniList's own names (`Fantasy`, `Drama`, `Action`, `Supernatural`, `Mystery`, `Romance`, `Sci-Fi`, `Comedy`); torrent sources cannot search by genre, so a tile lists series and picking one searches the sources for its romaji title. *Fresh from your sources* needs no command of its own: it is `search_query` with an empty query, which asks each source for its newest page. Between two entries with the same confidence, the one in more people's lists goes first. Confidence ≥ 0.85 links by itself; 0.5 to 0.85 shows *Pick series*; below 0.5 is `null`. Only a pick is stored: it writes the `series` row and a `series_aliases` row (`source = 'user'`) for the normalized title. Times are Unix milliseconds.
+`series_match` asks the main tracker (`trackers-rules.md` §2); in Local it only looks at what is here. With AniList that is anonymous (one GraphQL search, everything with that name up to fifty, cached in memory for 24 h, one request every 2 s, through the F100 proxy). `series_by_genre` shares that client, spacing and cache: one request asks every genre at once (an aliased `Page` per genre, `sort: POPULARITY_DESC`), and each genre is then cached on its own. The genres are AniList's own names (`Fantasy`, `Drama`, `Action`, `Supernatural`, `Mystery`, `Romance`, `Sci-Fi`, `Comedy`); torrent sources cannot search by genre, so a tile lists series and picking one searches the sources for its romaji title. *Fresh from your sources* needs no command of its own: it is `search_query` with an empty query, which asks each source for its newest page. Between two entries with the same confidence, the one in more people's lists goes first. Confidence ≥ 0.85 links by itself; 0.5 to 0.85 shows *Pick series*; below 0.5 is `null`. Only a pick is stored: it writes the `series` row and a `series_aliases` row (`source = 'user'`) for the normalized title. Times are Unix milliseconds.
 
 ```ts
 type GenreShelf = { genre: string; series: SeriesCard[] };
 
 // A series by the ID a tracker has for it (trackers-rules.md §4). For MyAnimeList and Kitsu it only counts with a mode.
-// Until the others are built, one that Enten does not know yet and that is not AniList's is `tracker_unavailable`.
+// One of a tracker that is not the main one, and that Enten does not know yet, is `tracker_unavailable`.
 type SeriesRef = { provider: "anilist" | "mal" | "kitsu"; id: string };
 
 type SeriesCard = {
@@ -111,7 +111,7 @@ type SeriesCard = {
   format: string | null; status: string | null; season: string | null; year: number | null;
   episodes: number | null; chapters: number | null; volumes: number | null;
   cover: string | null; coverColor: string | null; banner: string | null; studio: string | null; genres: string[];
-  nextAiring: { at: number; unit: number } | null;
+  nextAiring: { at: number; unit: number; about: boolean } | null;   // about: worked out, nobody said it
 };
 type SeriesMatch = {
   series: SeriesCard; confidence: number; linked: boolean; picked: boolean;
@@ -404,7 +404,7 @@ type LibraryItem = {
   done: number; onDisk: number; waiting: number;   // waiting: on disk and not watched / read (the badge)
   bytes: number;
   next: NextUnit | null;              // what Play opens: the unit in progress, else the first not done
-  nextAiring: { at: number; unit: number } | null;
+  nextAiring: { at: number; unit: number; about: boolean } | null;   // about: worked out, nobody said it
   // The newest unit that is out, else the stored next airing once it has passed, else a week before it.
   lastAiredAt: number | null; lastActivityAt: number | null; addedAt: number;
   startedAt: number | null; completedAt: number | null;
@@ -432,7 +432,10 @@ type SeriesDetail = {
   inLibrary: LibraryItem | null;
   favorite: boolean;                  // a series can be one without being in the library
   synopsis: string | null; author: string | null; synonyms: string[]; averageScore: number | null;
-  anilist: "fresh" | "asking" | "failed";   // asking: newer facts arrive with enten:library-changed
+  // Of the main tracker. asking: newer facts arrive with enten:library-changed. unknown: it does not have the series, or nobody can say which one it is
+  freshness: "fresh" | "asking" | "failed" | "unknown";
+  factsFrom: "anilist" | "mal" | "kitsu" | null;   // who told what is shown; null: the files
+  ids: SeriesRef[];                   // what each tracker calls it
   folder: string | null; bytes: number;
   player: PlayerKind | null;
   counted: UnitKind;                  // what progress is counted in: chapters, or volumes when only those are kept
@@ -629,7 +632,7 @@ type AddGroup = {
   units: { kind: UnitKind; number: number; have: boolean }[]; bytes: number;
 };
 // In order. relation: AniList's word, "" for the series itself. apart: a spin-off, another version, or one that is kept apart; they come last.
-type StoryPart = { relation: string; series: SeriesCard; apart: boolean };
+type StoryPart = { anilistId: number; relation: string; series: SeriesCard; apart: boolean };   // only AniList says what belongs together
 type LibraryJob = {
   kind: "move" | "tidy" | "add" | "rebuild"; mode: Mode; state: "running" | "done" | "stopped" | "failed" | "waiting";   // waiting: left half done by a crash
   done: number; total: number; bytes: number; totalBytes: number; name: string | null;
@@ -643,6 +646,18 @@ type JobSpot = { series: string; kind: UnitKind | null; number: number | null; t
 Two more events. `enten:add-look` with `{ done: number; total: number }`: the files `library_add_look` has looked at. Only on Windows, `enten:drop-paths` with `{ id: number; paths: (string | null)[] }`, where dropped files are. The page asks for it by handing the files to WebView2 with the text `enten-drop:<id>`; `paths` is in the order of the files, `null` for one that has no place.
 
 The long jobs have `enten:library-job` with a `LibraryJob`, at most twice a second. `reason` is `in_use`, `changed`, `no_permission`, `disk_full`, `folder_offline`, `qbittorrent`, `unknown` (not of the library), or what the system said. *Tidy names* also has `taken` (something else has that name). *Drop to add* also has `already_there`, `type_mismatch`, `threat`, `not_checked` (no scan at *Strict*), `file_missing` and `not_deleted` (it is in, and the old one could not be deleted). What `library_add_look` leaves out has `not_media`, `other_mode`, `type_mismatch`, `no_video` (a subtitle alone), `no_permission`, `file_missing` or `own` (Enten's own data). A rebuild has its own: `other_series`, `other_episode`, `needs_series`, `folder_offline`, `unsure` (nothing says its series, so it kept the one it had), `not_asked` (AniList did not answer, so it kept it). New error codes: `name_taken`, `folder_overlaps`, `folder_refused`, `job_running`.
+
+### Trackers (M09 step 2, `trackers-rules.md` §2–§4)
+
+| Command | Args | Returns | Milestone |
+|---|---|---|---|
+| `trackers_status` | — | `TrackersStatus` | 09 |
+| `trackers_set_main` | `{ provider: "anilist" \| "mal" \| "kitsu" \| "local" }` | `TrackersStatus`. Writes `trackers.main` and emits `enten:library-changed` for both modes. Error: `tracker_unavailable` (no client ID) | 09 |
+| `trackers_set_client_id` | `{ clientId: string \| null }` | `TrackersStatus`. The user's own for MyAnimeList, in the keychain (`enten:tracker:mal:client`); `null` goes back to Enten's. Error: `invalid_args` | 09 |
+| `trackers_map_update` | — | `{ entries: number; at: number }`. Fetches the ID map from GitHub, about 6 MB, only when the user says so | 09 |
+| `series_id_set` | `{ seriesId: number; provider: "anilist" \| "mal" \| "kitsu"; id: string \| null }` | `null`. `null` as the ID: none of its entries. Error: `id_taken` with `details.seriesId`, the series that has it | 09 |
+
+`TrackersStatus` is in `trackers-rules.md` §11.
 
 ### Rules
 

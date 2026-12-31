@@ -1,6 +1,6 @@
 # Trackers, following and rules (M09)
 
-> **Contract for Milestone 09. Approved by Yassett on 31 Dec 2026 (D-115).** Step 1 of §12 is built, the rest is not. Trackers can be exchanged (D-103), and MyAnimeList works with one client ID of Enten's own (D-114). Where this file differs from `build/09-rules-scheduling.md`, `sync.md`, `library-following.md` or `people.md`, this one wins (§13). What was chosen where there was a choice is in §14.
+> **Contract for Milestone 09. Approved by Yassett on 31 Dec 2026 (D-115).** Steps 1 and 2 of §12 are built, the rest is not. Trackers can be exchanged (D-103), and MyAnimeList works with one client ID of Enten's own (D-114). Where this file differs from `build/09-rules-scheduling.md`, `sync.md`, `library-following.md` or `people.md`, this one wins (§13). What was chosen where there was a choice is in §14.
 
 **In one sentence:** the user picks who tells Enten about series, follows a series once, and the next episode or chapter is there by itself, checked and filed.
 
@@ -23,12 +23,14 @@ One **main tracker** for the whole app: **AniList**, **MyAnimeList**, **Kitsu** 
 | | AniList | MyAnimeList | Kitsu | Local |
 |---|---|---|---|---|
 | Search, details, other names, cover | Yes | Yes | Yes | From files, sources and the user (below) |
-| Season | Yes | Yes | Yes | – |
-| When the next episode airs | To the minute | From the weekday and time of the show, marked *about* | When Kitsu has it, else *about* | *About*, from the rhythm of earlier releases |
+| Season | Yes | Anime only | Anime only | – |
+| When the next episode airs | To the minute | *About*, from the weekday and time of the show | The time only for a few long shows. Else *about*, a week after the other from the first day, for 26 weeks | *About*, from the rhythm of earlier releases |
 | When the next chapter comes | *About*, from the rhythm of earlier releases | The same | The same | The same |
+| Popular series by genre | Yes | Out of its 200 most popular | Yes | – |
+| Series in one request | 50 | 1 | 20 | – |
 | Relations, recommendations, people | Yes | Not in M09 | Not in M09 | – |
 
-What MyAnimeList and Kitsu really answer is recorded before their part is written. If an answer differs from this table, the table is corrected first.
+The table was corrected on 31 Dec 2026 after what they really answer. Kitsu's answers were recorded. MyAnimeList answers nothing without a client ID, so its column comes from published descriptions of its API and is looked at again once there is one. The rhythm of earlier releases comes with step 4: until then a chapter, and an episode in Local, has no date. Neither MyAnimeList nor Kitsu says which episode is next. Enten counts it from the first day, and only for 26 weeks.
 
 - **Only the main tracker is asked.** With MyAnimeList as the main one, AniList gets no request at all.
 - **People, relations and recommendations stay AniList's.** With another main tracker, what is already known stays on the page and is not refreshed. Where nothing is known, the section is not there.
@@ -55,7 +57,7 @@ MyAnimeList wants a client ID with each request, also for public facts. Enten ha
 - **A build without it** shows MyAnimeList as *Not in this version* and keeps everything else. So the work does not wait for the ID: until it is there, tests use answers made after MyAnimeList's documentation, and real recorded ones replace them later.
 - ***Use my own client ID*** is in Settings, folded away. It is for the day when Enten's is limited or blocked. It is kept in the keychain (`enten:tracker:mal:client`) and never shown again.
 - **When MyAnimeList refuses the ID,** Enten stops asking, says so once, and goes on with what it knows. It does not change to another tracker by itself.
-- **M11 uses the same ID** for signing in, with PKCE and without a secret. The address MyAnimeList sends the user back to is registered together with the ID. `sync.md` plans `http://127.0.0.1:<random port>/cb`. Whether MyAnimeList takes a changing port must be looked up **before** registering.
+- **M11 uses the same ID** for signing in, with PKCE and without a secret. The address MyAnimeList sends the user back to is registered together with the ID. `sync.md` plans `http://127.0.0.1:<random port>/cb`. By the published descriptions of its API, the address must be exactly one that was registered, so a changing port will probably be refused. Register a fixed one, and settle it in `sync.md` **before** registering.
 - **Before registering,** Yassett reads the terms of the API and decides whether Enten fits them.
 
 ## 4. IDs
@@ -376,7 +378,7 @@ type PersonFollow = { id: number; name: string; kind: string; alerts: boolean; i
 Each step is finished, tested and committed before the next one. After each, the app is as usable as before.
 
 1. **Trackers and IDs. Built 31 Dec 2026.** `src-tauri/src/trackers/`, 0048, `SeriesRef`. AniList behaves exactly as before, and all existing tests pass. The trait that all trackers share comes with the second one, in step 2.
-2. **Local, Kitsu, MyAnimeList,** the ID map, Settings and Setup.
+2. **Local, Kitsu, MyAnimeList,** the ID map, Settings and Setup. **Built 31 Dec 2026.** No migration. MyAnimeList is *Not in this version* until there is a client ID, and its tests use answers made after published descriptions.
 3. **Rules.** 0049, the look, groups in order, the Safety Check, dry run, better versions. *Follow* and the rule on the Series page.
 4. **Following, Calendar and Radar.**
 5. **Groups, people, the next ones ready, speed by the hour.**

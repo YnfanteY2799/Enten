@@ -11,7 +11,7 @@ Tracker use **must not be hardcoded** (D-103). The user picks whichever main tra
 
 The user may connect one or more providers (or choose **Local**). Exactly one active provider is `is_primary`.
 
-OAuth MUST open the **system browser** (`tauri-plugin-opener`), never an embedded webview. Redirect: `http://127.0.0.1:<random port>/cb` on desktop, `enten://auth` on mobile. Tokens go strictly to the OS keychain; `sync_accounts.secret_ref` only in SQLite.
+OAuth MUST open the **system browser** (`tauri-plugin-opener`), never an embedded webview. Redirect: `http://127.0.0.1:<random port>/cb` on desktop (**open for MyAnimeList:** it wants exactly an address that was registered, so it probably needs a fixed port, `trackers-rules.md` §3), `enten://auth` on mobile. Tokens go strictly to the OS keychain; `sync_accounts.secret_ref` only in SQLite.
 
 Client IDs are configuration (see `AGENTS.md` §10). MyAnimeList's is one of Enten's own, given when the app is built, and already needed for its public data in M09; the user may put in their own instead (D-114, [`trackers-rules.md`](trackers-rules.md) §3). MUST NOT hard-code a borrowed client ID.
 

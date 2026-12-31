@@ -1,5 +1,22 @@
 # Changelog — Enten docs
 
+## v1.55 · 31 Dec 2026 — M09 step 2: AniList, MyAnimeList, Kitsu or Local
+
+**Why:** step 2 of the approved contract (D-115): the user picks who tells Enten about series.
+
+### What changed
+
+- **Settings → Sources & sync** and Setup's *Sources* step pick the main tracker. Only that one is asked. **Local** asks nobody, not even for a picture: titles, numbers and covers come from the files (`cover.*`, `folder.*`, else the first page), and no tracker's date is shown.
+- **Changing it loses nothing.** Each series gets its new facts when it is opened. One the tracker does not know for certain keeps what it has, says whose that is, and offers *Pick it*.
+- **The ID map** (Fribb/anime-lists, ODbL 1.0, named in *About*) is fetched only after a yes.
+- **MyAnimeList is built and shown as *Not in this version*** until there is a client ID. *Use my own client ID* is in Settings.
+- **`trackers-rules.md` §2 is corrected** after what they really answer: seasons are for anime only with MyAnimeList and Kitsu, and Kitsu seldom says when the next episode airs, so Enten works it out and marks it *about*. §3: MyAnimeList probably wants a fixed return address.
+- **New commands:** `trackers_status`, `trackers_set_main`, `trackers_set_client_id`, `trackers_map_update`, `series_id_set`. `SeriesDetail.anilist` is now `freshness`, with `factsFrom` and `ids`. `nextAiring` has `about`. New setting `trackers.main`. No migration.
+
+**Checked 31 Dec 2026:** all Rust tests; every place that changed, in a browser with made-up data, in light and dark, with a few in Spanish; and a separate app with its own data against the real AniList and Kitsu: match, open, details, season, genres, pictures, fetching the ID map, a made-up file with its own cover in Local, and back to AniList. Not tried: a real answer from MyAnimeList (there is no client ID yet), macOS and Linux.
+
+---
+
 ## v1.54 · 31 Dec 2026 — M09: the contract, and step 1, trackers and IDs
 
 **Why:** Yassett approved the contract of M09 with every suggestion in it (D-115), and one client ID of Enten's own for MyAnimeList (D-114).
