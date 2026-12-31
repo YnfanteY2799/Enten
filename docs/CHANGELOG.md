@@ -1,5 +1,21 @@
 # Changelog — Enten docs
 
+## v1.53 · 31 Dec 2026 — The column beside a series moves with the page
+
+**Why:** Yassett asked for it: the wheel over the column scrolled the column and not the page, and an icon of the strip opened all the cards.
+
+### What changed
+
+- **`reference/library.md`, the Series page:** the column beside has no scroll of its own. Taller than the window, it moves with the page until its last card is in sight, and back until its first is.
+- A press on an episode brings its release options back in sight without moving the page.
+- An icon of the strip opens its own card and folds the others, for that visit.
+- Fixed: with the sidebar open, opening the column from the strip moved the whole app to the left and left a black strip at the right.
+- No new command and no migration.
+
+**Checked 31 Dec 2026:** in a browser with made-up data: a column shorter and longer than the page, 1100 to 1600 px, the wheel, the keyboard and reduced motion. Yassett tried it in the app. Not tried: macOS and Linux.
+
+---
+
 ## v1.52 · 31 Dec 2026 — Roadmap & milestone specs after M08, M10 and M18
 
 **Why:** Sync the docs with the real repo state at `e44e6faa` (v1.51, migrations through `0047_safety_known.sql`, decisions through `D-102`) and write the newly approved milestone specs before starting M09.

@@ -1,6 +1,6 @@
 # Where the app is (repo status)
 
-**Updated 31 Dec 2026 (America/Santo_Domingo).** Docs through **v1.52** (based on repo HEAD `e44e6faa`, migrations through `0047_safety_known.sql`, decisions through `D-113`; new migrations start at `0048`). Milestones through **08** (with **04b**, **06b** and **06c**) are closed in code; **10** (the reader) is built too, before **09** (D-100), and **18** (the built-in player) is finished for Windows (D-91; **M18b is dropped**, D-104). **09** (rewritten in v1.52 with pluggable trackers, D-103) is next. Update this file whenever a milestone closes; it is the only place that says what exists in code.
+**Updated 31 Dec 2026 (America/Santo_Domingo).** Docs through **v1.53** (based on repo HEAD `e44e6faa`, migrations through `0047_safety_known.sql`, decisions through `D-113`; new migrations start at `0048`). Milestones through **08** (with **04b**, **06b** and **06c**) are closed in code; **10** (the reader) is built too, before **09** (D-100), and **18** (the built-in player) is finished for Windows (D-91; **M18b is dropped**, D-104). **09** (rewritten in v1.52 with pluggable trackers, D-103) is next. Update this file whenever a milestone closes; it is the only place that says what exists in code.
 
 ## Milestones (see `AGENTS.md` §9)
 
