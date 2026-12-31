@@ -200,6 +200,21 @@ export type ReaderPrefs = {
 	autoTurnSeconds: number;
 	/** F153. How long the rest of a chapter takes, from how fast one reads. */
 	timeEstimate: boolean;
+	/** Write all of it: a slice is only joined at its first level. */
+	novel: NovelPrefs;
+};
+
+/** How a light novel looks (F127). */
+export type NovelPrefs = {
+	/** 16, 18 or 21 points. */
+	size: "s" | "m" | "l";
+	/** `paper`: the colours of the app. */
+	theme: "paper" | "sepia" | "night";
+	flow: "scroll" | "pages";
+	font: "serif" | "sans";
+	/** Between the lines. */
+	spacing: "close" | "normal" | "wide";
+	width: "narrow" | "normal" | "wide";
 };
 
 /** The user's own program for manga, for what Enten does not read and for who prefers it. `path` is for `program`; `system`: the one this computer uses for such files. */
@@ -488,6 +503,7 @@ const SLICE_DEFAULTS: SliceMap = {
 		autoScrollSpeed: 8,
 		autoTurnSeconds: 15,
 		timeEstimate: true,
+		novel: { size: "m", theme: "paper", flow: "scroll", font: "sans", spacing: "normal", width: "normal" },
 	},
 	"reader.external": { kind: "none", path: "" },
 	"network.blocklists": { enabled: true },

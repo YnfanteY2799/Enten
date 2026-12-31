@@ -69,7 +69,7 @@ export default function useAutoRun(props: AutoRunProps): { running: boolean; tog
 			event.stopPropagation();
 		};
 		const isPage = ({ target }: Event): boolean =>
-			target instanceof Element && target.closest("[data-read-paged], [data-read-strip]") !== null && !isControl(target);
+			target instanceof Element && target.closest("[data-read-paged], [data-read-strip], [data-novel]") !== null && !isControl(target);
 		const onPointer = (event: PointerEvent): void => {
 			if (!isPage(event)) return;
 			stop();

@@ -1,30 +1,25 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
-import { favoriteSet, seriesDetailOptions } from "@/api/Library/index.ts";
-import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
-import useRead, { readProblem } from "@/components/session/utils/useRead.ts";
+import { useNavigate, useParams, useSearchParams } from "react-router";
+import { readProblem } from "@/components/session/utils/useRead.ts";
 import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
-import { cn, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { cn } from "@/utils/functions/helpers.ts";
 import RoundButton, { RING } from "@/components/pages/Watch/parts/RoundButton.tsx";
 import WatchPanel from "@/components/pages/Watch/parts/WatchPanel.tsx";
 import KeysPanel, { type KeyGroups } from "@/components/pages/Watch/parts/panels/KeysPanel.tsx";
-import { outsideText } from "@/components/session/utils/readers.ts";
-import { unitName } from "@/components/pages/Library/utils/words.ts";
-import { seriesPath } from "@/components/pages/Series/utils/paths.ts";
 import { arrivingRoute, useReaderStore } from "@/stores/readerStore.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { showToast } from "@/stores/undoStore.ts";
 
 import { fitsTwo, spreadsOf, type Size } from "./utils/spreads.ts";
 import { bookLabel, pagesText } from "./utils/words.ts";
 import useReadWindow from "./utils/useReadWindow.ts";
 import useReadKeys from "./utils/useReadKeys.ts";
 import useAutoRun from "./utils/useAutoRun.ts";
-import useSitting from "./utils/useSitting.ts";
+import useSitting, { type Sitting } from "./utils/useSitting.ts";
+import useBook, { type BookActions } from "./utils/useBook.ts";
 import useStage from "./utils/useStage.ts";
 import useBars from "./utils/useBars.ts";
 import usePace from "./utils/usePace.ts";
@@ -39,8 +34,9 @@ import StripView from "./parts/StripView.tsx";
 import ReadWait from "./parts/ReadWait.tsx";
 import EndCard from "./parts/EndCard.tsx";
 import ReadTop from "./parts/ReadTop.tsx";
+import Novel, { NovelGround } from "./novel/index.tsx";
 
-import { readerSet, type ReaderCopy, type ReaderNext, type ReaderTarget } from "@/api/Reader/index.ts";
+import type { ReaderNext, ReaderTarget } from "@/api/Reader/index.ts";
 import type { ReaderPrefs } from "@/stores/settingsStore.ts";
 import type { View } from "./utils/view.ts";
 
@@ -89,8 +85,10 @@ const KEYS: KeyGroups = [
 	],
 ];
 
-/** One chapter or volume. The next one is another of these. */
-function Reader({ target, place }: { target: ReaderTarget; place: string }): ReactNode {
+type ReaderProps = { target: ReaderTarget; place: string; sitting: Sitting; actions: BookActions };
+
+/** The pages of a chapter or a volume, and whatever stops it from opening. */
+function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 	// Refs
 	const root = useRef<HTMLDivElement>(null);
 	const room = useRef<HTMLDivElement>(null);
@@ -108,21 +106,16 @@ function Reader({ target, place }: { target: ReaderTarget; place: string }): Rea
 
 	// Hooks
 	const t = useT();
-	const read = useRead();
 	const navigate = useNavigate();
-	const location = useLocation();
-	const client = useQueryClient();
 	const [params] = useSearchParams();
 	const reduce = Boolean(useReducedMotion());
 	const locked = useSessionStore((state) => state.locked);
 	const { value: prefs, patch } = useSettingsSlice("reader");
-	const { value: external } = useSettingsSlice("reader.external");
-	const { session, waits, arriving, look, problem, again, saw, setLook, check } = useSitting(target);
+	const { session, waits, arriving, look, problem, again, saw, setLook, check } = sitting;
+	const { series, detail, title, fileId, outside, favorite, back, open, openCopy, openUnit, openOutside, setFavorite } = actions;
 	const { fullscreen, setFull } = useReadWindow();
 	const stage = useStage(room);
 	const bars = useBars(root);
-	const series = session?.series ?? null;
-	const { data: detail } = useQuery({ ...seriesDetailOptions("manga", series?.id ?? 0), enabled: series !== null && isTauriRuntime() });
 
 	// Memoized Constants
 	const pages = useMemo(
@@ -160,13 +153,7 @@ function Reader({ target, place }: { target: ReaderTarget; place: string }): Rea
 	);
 	const shown = paged ? (spreads[index] ?? [at]) : [at];
 	const seen = shown[shown.length - 1] ?? 0;
-	/** Who sent here knew what it is called. */
-	const told: unknown = location.state;
-	const called = typeof told === "string" ? told : "";
-	const title = series?.title ?? session?.file.name ?? called;
-	const fileId = session ? session.file.id : "fileId" in target ? target.fileId : null;
 	const subtitle = [session?.unit && bookLabel(session.unit, t), count > 0 && t("reader.pages", { count })].filter(Boolean).join(" · ");
-	const outside = outsideText(external, t);
 	const visible = bars.shown || panel !== null || problem !== null || session === null;
 	/** What is on the screen is here. */
 	const shows = !coming || shown.every((one) => pages?.[one]?.width !== null || sizes.has(one));
@@ -216,19 +203,7 @@ function Reader({ target, place }: { target: ReaderTarget; place: string }): Rea
 
 	function openNext(next: ReaderNext): void {
 		if (next.fileId === null) void openComing(next.index);
-		else read({ fileId: next.fileId, name: `${title} ${unitName(next, t)}` });
-	}
-
-	/** This group is read from now on. One that nobody signed is only this one. */
-	async function openCopy({ fileId: id, group }: ReaderCopy): Promise<void> {
-		setPanel(null);
-		try {
-			// First: what comes after it is the copy of this group, too.
-			if (series) await readerSet(series.id, { group });
-			read({ fileId: id, name: title, exact: true });
-		} catch (cause) {
-			showToast({ key: "reader", tone: "error", text: ipcMessage(cause, t("undo.failed")) });
-		}
+		else open(next);
 	}
 
 	function turn(forward: boolean, held = false): void {
@@ -268,31 +243,10 @@ function Reader({ target, place }: { target: ReaderTarget; place: string }): Rea
 		if (stripWidth !== prefs.stripWidth) patch({ stripWidth });
 	}
 
-	function back(): void {
-		if (location.key !== "default") void navigate(-1);
-		else void navigate(series ? seriesPath(series.id) : "/Library", { replace: true });
-	}
-
 	function leave(): void {
 		if (panel) setPanel(null);
 		else if (fullscreen) setFull(false);
 		else back();
-	}
-
-	function openOutside(): void {
-		if (fileId !== null) read({ fileId, name: session?.unit ? `${title} ${unitName(session.unit, t)}` : title }, true);
-	}
-
-	async function setFavorite(on: boolean): Promise<void> {
-		if (!series) return;
-		const { queryKey } = seriesDetailOptions("manga", series.id);
-		client.setQueryData(queryKey, (prev) => prev && { ...prev, favorite: on });
-		try {
-			await favoriteSet("manga", series.id, on);
-		} catch (cause) {
-			client.setQueryData(queryKey, (prev) => prev && { ...prev, favorite: !on });
-			showToast({ key: "reader", tone: "error", text: ipcMessage(cause, t("undo.failed")) });
-		}
 	}
 
 	// Memoized Functions
@@ -438,8 +392,8 @@ function Reader({ target, place }: { target: ReaderTarget; place: string }): Rea
 						stripWidth={prefs.stripWidth}
 						onMode={(next): void => setLook({ mode: next })}
 						onSpreads={(next): void => patch({ spreads: next })}
-						onFavorite={(on): void => void setFavorite(on)}
-						favorite={series ? (detail?.favorite ?? series.favorite) : null}
+						favorite={favorite}
+						onFavorite={setFavorite}
 					/>
 				</div>
 				{session && !problem && (
@@ -470,7 +424,7 @@ function Reader({ target, place }: { target: ReaderTarget; place: string }): Rea
 								outside={fileId === null ? null : outside}
 								fullscreen={fullscreen}
 								onOutside={openOutside}
-								chapters={series !== null}
+								panels={series ? ["mode", "chapters", "keys"] : ["mode", "keys"]}
 								onFullscreen={(): void => setFull(!fullscreen)}
 								onPanel={(id): void => setPanel((now) => (now === id ? null : id))}
 							/>
@@ -496,11 +450,14 @@ function Reader({ target, place }: { target: ReaderTarget; place: string }): Rea
 							<ChaptersPanel
 								detail={detail}
 								session={session}
-								onCopy={(copy): void => void openCopy(copy)}
+								onCopy={(copy): void => {
+									setPanel(null);
+									openCopy(copy);
+								}}
 								seriesId={series.id}
 								onOpen={(id, unit): void => {
 									setPanel(null);
-									if (id !== fileId && unit.id !== session.unit?.id) read({ fileId: id, name: `${title} ${unitName(unit, t)}` });
+									openUnit(id, unit);
 								}}
 							/>
 						)}
@@ -512,12 +469,31 @@ function Reader({ target, place }: { target: ReaderTarget; place: string }): Rea
 	);
 }
 
+/** One chapter or volume. The next one is another of these. A light novel has a view of its own. */
+function Book({ target, place }: { target: ReaderTarget; place: string }): ReactNode {
+	// State
+	/** Rust has it open already, so what it is, is known before the first picture of this page. */
+	const [novel] = useState<boolean>(() => Boolean(useReaderStore.getState().ready?.text));
+
+	// Hooks
+	const sitting = useSitting(target);
+	const actions = useBook(sitting, target);
+
+	// Constants
+	const { session, problem } = sitting;
+
+	if (problem === null && session?.text) return <Novel key={session.session} session={session} text={session.text} sitting={sitting} actions={actions} />;
+	if (problem === null && session === null && novel) return <NovelGround />;
+	return <Reader place={place} target={target} sitting={sitting} actions={actions} />;
+}
+
 /**
  * Enten's own reader (F8, `docs/reference/reader.md`), laid out like RC-19's: the pages have the whole room beside the collapsed sidebar, and the
  * bars lie over them and go away.
  *
  * `/Read/:fileId` reads a chapter or a volume of the Library. `?page=` begins at that page, from 1. `/Read/Arriving/:torrentId/:index` reads one of
- * a download that still arrives (F120), and goes on when it becomes a file of the Library.
+ * a download that still arrives (F120), and goes on when it becomes a file of the Library. A light novel (F127, `docs/reference/novel.md`) opens at
+ * the same address.
  *
  * Trap: it lies in the page and not in the body, so that the sidebar, its cards and the lock stay over it.
  *
@@ -538,7 +514,7 @@ export default function ReadPage(): ReactNode {
 
 	return (
 		<div className="relative h-svh">
-			<Reader key={place} place={place} target={target} />
+			<Book key={place} place={place} target={target} />
 		</div>
 	);
 }

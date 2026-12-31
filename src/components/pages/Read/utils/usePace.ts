@@ -1,4 +1,4 @@
-import { forgetPaces, keepPace, learned, minutesFor, readPaces, weightOf } from "./pace.ts";
+import { NO_PACES, forgetPaces, keepPace, learned, minutesFor, readPaces, weightOf } from "./pace.ts";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { sizeOf } from "./spreads.ts";
 
@@ -47,8 +47,9 @@ export default function usePace({ on, reads, webtoon, pages, seen }: PaceProps):
 		const weight = read.reduce((sum, page) => sum + weightOf(sizeOf(page), webtoon), 0);
 		const next = learned(pace, { seconds: (now - before.at) / 1000, weight, pages: read.length }, webtoon);
 		if (next === null) return;
-		keepPace(webtoon, next);
-		setPaces((prev) => ({ ...prev, [webtoon ? "webtoon" : "paged"]: next }));
+		const kind = webtoon ? "webtoon" : "paged";
+		keepPace(kind, next);
+		setPaces((prev) => ({ ...prev, [kind]: next }));
 	}
 
 	// Memoized Functions
@@ -75,7 +76,7 @@ export default function usePace({ on, reads, webtoon, pages, seen }: PaceProps):
 	useEffect(() => {
 		if (on) return;
 		forgetPaces();
-		setPaces({ paged: null, webtoon: null });
+		setPaces(NO_PACES);
 	}, [on]);
 
 	return on && pages.length > 0 && seen < pages.length - 1 ? minutesFor(left, pace) : null;

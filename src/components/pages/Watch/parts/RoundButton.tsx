@@ -1,6 +1,6 @@
 import { cn } from "@/utils/functions/helpers.ts";
 
-import type { Icon } from "@phosphor-icons/react";
+import type { Icon, IconWeight } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 
 /** Over a picture the ring is white, whatever the theme. */
@@ -17,6 +17,8 @@ type RoundButtonProps = {
 	/** Leave it out for a button that is neither on nor off. */
 	pressed?: boolean;
 	disabled?: boolean;
+	/** Of the lines of the icon. */
+	weight?: IconWeight;
 	className?: string;
 };
 
@@ -28,7 +30,7 @@ type RoundButtonProps = {
  * <RoundButton icon={SkipForwardIcon} label="Next episode (N)" onClick={next} />
  * ```
  */
-export default function RoundButton({ icon: Glyph, label, onClick, pressed, disabled, className }: RoundButtonProps): ReactNode {
+export default function RoundButton({ icon: Glyph, label, onClick, pressed, disabled, weight, className }: RoundButtonProps): ReactNode {
 	return (
 		<button
 			type="button"
@@ -44,7 +46,7 @@ export default function RoundButton({ icon: Glyph, label, onClick, pressed, disa
 				className,
 			)}
 		>
-			<Glyph aria-hidden className="size-5" />
+			<Glyph aria-hidden weight={weight} className="size-5" />
 		</button>
 	);
 }

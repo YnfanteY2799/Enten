@@ -11,8 +11,15 @@ export type ReadKeys = {
 	nudge: (down: boolean) => void;
 	end: (last: boolean) => void;
 	chapter: (next: boolean) => void;
-	spreads: () => void;
+	/** Leave out what the book has not. */
+	spreads?: () => void;
 	mode: () => void;
+	/** The chapter of a novel before or after this one. */
+	section?: (next: boolean) => void;
+	/** The size of the text. */
+	larger?: (yes: boolean) => void;
+	/** A bookmark here, or none. */
+	mark?: () => void;
 	/** Goes on by itself, or stops that. */
 	auto: () => void;
 	fullscreen: () => void;
@@ -26,6 +33,7 @@ export type ReadKeys = {
 /**
  * The keys of the reader: ← → turn the page as it looks on the screen, J and Space forward, K and Shift+Space back, ↑ ↓ a little, Home and End,
  * N and P the chapter after and before, D one or two pages, W paged or webtoon, A by itself, F, ? the list of them and Esc.
+ * In a novel also [ ] the chapter of the book, + − the size of the text and B a bookmark.
  *
  * They rest while a dialog is open or Enten is locked. A slider that has the focus keeps its arrows.
  *
@@ -48,6 +56,9 @@ export default function useReadKeys(keys: ReadKeys): void {
 
 	// Functions
 	function actionOf(event: KeyboardEvent): (() => void) | null {
+		const { section, larger, mark } = keys;
+		// Many keyboards have the brackets behind AltGr, which counts as Ctrl and Alt together.
+		if (section && (event.key === "[" || event.key === "]")) return () => section(event.key === "]");
 		if (event.altKey || event.metaKey || event.ctrlKey) return null;
 		switch (event.key) {
 			case " ":
@@ -68,6 +79,12 @@ export default function useReadKeys(keys: ReadKeys): void {
 				return () => keys.end(false);
 			case "End":
 				return () => keys.end(true);
+			case "+":
+			case "=":
+				return larger ? () => larger(true) : null;
+			case "-":
+			case "−":
+				return larger ? () => larger(false) : null;
 			case "?":
 				return event.repeat ? null : keys.help;
 			case "Escape":
@@ -85,7 +102,9 @@ export default function useReadKeys(keys: ReadKeys): void {
 			case "p":
 				return () => keys.chapter(false);
 			case "d":
-				return keys.spreads;
+				return keys.spreads ?? null;
+			case "b":
+				return mark ?? null;
 			case "w":
 				return keys.mode;
 			case "a":

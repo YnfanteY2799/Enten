@@ -1,4 +1,4 @@
-import { readerAt, readerSet, readerStart, readerStop } from "@/api/Reader/index.ts";
+import { readerAt, readerPlace, readerSet, readerStart, readerStop } from "@/api/Reader/index.ts";
 import { LIBRARY_KEY, fileDetailsOptions } from "@/api/Library/index.ts";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ipcCode, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
@@ -10,7 +10,7 @@ import { showToast } from "@/stores/undoStore.ts";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import { useIsPresent } from "motion/react";
 
-import type { ReaderArriving, ReaderEvent, ReaderLook, ReaderSession, ReaderTarget, ReaderWaits } from "@/api/Reader/index.ts";
+import type { NovelSpot, ReaderArriving, ReaderEvent, ReaderLook, ReaderSession, ReaderTarget, ReaderWaits } from "@/api/Reader/index.ts";
 
 /** A page has to be on the screen this long before it is written down. */
 const SAVE_MS = 500;
@@ -32,6 +32,8 @@ export type Sitting = {
 	again: () => void;
 	/** The last page that is on the screen. */
 	saw: (page: number) => void;
+	/** The paragraph at the top of the screen, in a light novel. `seen`: the end of the last chapter is on it. */
+	sawPlace: (place: NovelSpot, seen: boolean) => void;
 	setLook: (change: Partial<ReaderLook>) => void;
 	/** A page did not come. When the file is gone, that is the problem of all of them. */
 	check: () => void;
@@ -56,7 +58,7 @@ export default function useSitting(target: ReaderTarget): Sitting {
 	// Refs
 	/** The session that is open, for what runs after the page is gone. */
 	const open = useRef<string | null>(null);
-	const waiting = useRef<{ page: number; timer: number } | null>(null);
+	const waiting = useRef<{ write: (session: string) => Promise<unknown>; timer: number } | null>(null);
 	const checking = useRef<boolean>(false);
 	/** Rust waits for a download. */
 	const starting = useRef<boolean>(false);
@@ -89,14 +91,20 @@ export default function useSitting(target: ReaderTarget): Sitting {
 		setSession(next);
 	}
 
-	/** Writes the page that waits. */
+	/** The last place counts. It is written once it was on the screen for a while. */
+	function later(write: (session: string) => Promise<unknown>): void {
+		if (waiting.current !== null) window.clearTimeout(waiting.current.timer);
+		waiting.current = { write, timer: window.setTimeout(() => void settle(), SAVE_MS) };
+	}
+
+	/** Writes the place that waits. */
 	async function settle(): Promise<void> {
 		const now = waiting.current;
 		waiting.current = null;
 		if (now === null || open.current === null) return;
 		window.clearTimeout(now.timer);
 		try {
-			await readerAt(open.current, now.page);
+			await now.write(open.current);
 		} catch (cause) {
 			// Another window of Enten, or another chapter, took its place.
 			if (ipcCode(cause) === "reader_closed") setTries((count) => count + 1);
@@ -258,10 +266,8 @@ export default function useSitting(target: ReaderTarget): Sitting {
 		look,
 		problem,
 		again: () => setTries((count) => count + 1),
-		saw: (page) => {
-			if (waiting.current !== null) window.clearTimeout(waiting.current.timer);
-			waiting.current = { page, timer: window.setTimeout(() => void settle(), SAVE_MS) };
-		},
+		saw: (page) => later((session) => readerAt(session, page)),
+		sawPlace: (place, seen) => later((session) => readerPlace(session, place, seen)),
 		setLook,
 		check: () => void check(),
 	};

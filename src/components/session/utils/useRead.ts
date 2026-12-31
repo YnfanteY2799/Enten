@@ -16,6 +16,8 @@ const KNOWN: ReadonlySet<string> = new Set([
 	"reader_empty",
 	"reader_broken",
 	"reader_loose",
+	"reader_protected",
+	"reader_text",
 	"reader_not_yet",
 	"stream_off",
 	"file_threat",

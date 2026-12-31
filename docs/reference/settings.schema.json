@@ -1031,6 +1031,36 @@
         "night"
        ],
        "default": "paper"
+      },
+      "flow": {
+       "enum": [
+        "scroll",
+        "pages"
+       ],
+       "default": "scroll"
+      },
+      "font": {
+       "enum": [
+        "serif",
+        "sans"
+       ],
+       "default": "sans"
+      },
+      "spacing": {
+       "enum": [
+        "close",
+        "normal",
+        "wide"
+       ],
+       "default": "normal"
+      },
+      "width": {
+       "enum": [
+        "narrow",
+        "normal",
+        "wide"
+       ],
+       "default": "normal"
       }
      }
     }

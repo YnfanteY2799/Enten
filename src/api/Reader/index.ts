@@ -80,13 +80,73 @@ export type ReaderSession = {
 	pages: ReadonlyArray<ReaderPage>;
 	at: number;
 	look: ReaderLook;
-	found: { mode: ReaderMode; direction: ReaderDirection; from: "comicinfo" | "country" | "pages" | "setting" };
+	found: { mode: ReaderMode; direction: ReaderDirection; from: "comicinfo" | "country" | "pages" | "book" | "setting" };
 	previous: ReaderNext | null;
 	next: ReaderNext | null;
 	/** Empty when there is only this one. */
 	copies: ReadonlyArray<ReaderCopy>;
 	arriving: ReaderArriving | null;
+	/** It is a light novel, and `pages` is empty. The pictures in it are at `address` followed by their numbers. */
+	text: NovelBook | null;
 };
+
+/** A paragraph of a light novel: which file of the book, and which block in it. */
+export type NovelSpot = { part: number; block: number };
+
+export type NovelChapter = NovelSpot & {
+	title: string;
+	depth: number;
+	/** How many letters come before it. */
+	from: number;
+};
+
+/** What a light novel is, without its text (F127). */
+export type NovelBook = {
+	/** In the order of the book. */
+	parts: ReadonlyArray<{ letters: number }>;
+	contents: ReadonlyArray<NovelChapter>;
+	/** Where the last chapter ends. What follows does not have to be read. */
+	end: NovelSpot;
+	/** Up to `end`. */
+	letters: number;
+	/** Where it was left. */
+	at: NovelSpot;
+};
+
+/** A piece of a paragraph that looks the same all through. What it is not is left out. */
+export type NovelSpan = {
+	/** Can have line breaks in it. */
+	text: string;
+	italic?: boolean;
+	bold?: boolean;
+	caps?: boolean;
+	dots?: boolean;
+	strike?: boolean;
+	sup?: boolean;
+	sub?: boolean;
+	/** How it is said, in small letters above it. */
+	ruby?: string;
+	/** A link to there. */
+	to?: NovelSpot;
+	/** It is the number of a note, and `count` blocks are the note. */
+	note?: NovelSpot & { count: number };
+	/** A small picture between the letters. */
+	picture?: number;
+};
+
+/** `letters`: how many it has, without spaces. */
+export type NovelBlock = { letters: number } & (
+	| { kind: "text"; spans: ReadonlyArray<NovelSpan>; align?: "center" | "right"; indent: number; flush: boolean }
+	| { kind: "head"; spans: ReadonlyArray<NovelSpan>; level: number }
+	| { kind: "item"; spans: ReadonlyArray<NovelSpan>; depth: number; mark: string | null }
+	| { kind: "table"; rows: ReadonlyArray<ReadonlyArray<{ head: boolean; spans: ReadonlyArray<NovelSpan> }>> }
+	| { kind: "picture"; picture: number; alt: string; width: number | null; height: number | null }
+	| { kind: "break"; mark: string }
+	| { kind: "note"; spans: ReadonlyArray<NovelSpan> }
+);
+
+/** `words`: the first ones of the paragraph. */
+export type NovelMark = NovelSpot & { id: number; words: string; at: number };
 
 export const readerDetectOptions = queryOptions({
 	queryKey: ["reader", "found"] as const,
@@ -110,6 +170,26 @@ export function readerStart(target: ReaderTarget): Promise<ReaderSession> {
 /** The last page that is on the screen, from 0. */
 export function readerAt(session: string, page: number): Promise<Progress | null> {
 	return invoke<Progress | null>("reader_at", { session, page });
+}
+
+/** The text of one file of the light novel that is open. */
+export function readerPart(session: string, part: number): Promise<ReadonlyArray<NovelBlock>> {
+	return invoke<ReadonlyArray<NovelBlock>>("reader_part", { session, part });
+}
+
+/** The paragraph at the top of the screen. `seen`: the end of the last chapter is on it, too. */
+export function readerPlace(session: string, { part, block }: NovelSpot, seen: boolean): Promise<Progress | null> {
+	return invoke<Progress | null>("reader_place", { session, part, block, seen });
+}
+
+/** The bookmarks of a volume, in the order of the book. */
+export function readerMarks(unitId: number): Promise<ReadonlyArray<NovelMark>> {
+	return invoke<ReadonlyArray<NovelMark>>("reader_marks", { unitId });
+}
+
+/** Puts a bookmark at a paragraph, or takes the one there away. Answers with all of them. */
+export function readerMark(session: string, { part, block }: NovelSpot, on: boolean): Promise<ReadonlyArray<NovelMark>> {
+	return invoke<ReadonlyArray<NovelMark>>("reader_mark", { session, part, block, on });
 }
 
 /** `null`: whatever is open, and what is still waited for. */

@@ -1,9 +1,11 @@
 import type { Size } from "./spreads.ts";
 
-/** `s`: seconds for a page, or for as much of a strip as it is wide. `turns`: from how many it was learned. */
-type Pace = { s: number; turns: number };
+/** `s`: seconds for a page, for as much of a strip as it is wide, or for a thousand letters. `turns`: from how many it was learned. */
+export type Pace = { s: number; turns: number };
 
-type Paces = { paged: Pace | null; webtoon: Pace | null };
+export type Paces = { paged: Pace | null; webtoon: Pace | null; novel: Pace | null };
+
+export const NO_PACES: Paces = { paged: null, webtoon: null, novel: null };
 
 const KEY = "enten.pace";
 /** With fewer it is only a guess. */
@@ -15,6 +17,10 @@ const LEAST_S = 1;
 const MOST_S = { paged: 180, webtoon: 60 };
 /** More pages at once is a jump. */
 const MOST_PAGES = 2;
+/** For a thousand letters. */
+const LETTERS_S = { least: 12, most: 300 };
+/** Fewer say little, and more at once is a jump. */
+const LETTERS = { least: 500, most: 6000 };
 
 function isPace(value: unknown): value is Pace {
 	return typeof value === "object" && value !== null && "s" in value && "turns" in value && Number.isFinite(value.s) && Number.isFinite(value.turns);
@@ -27,9 +33,9 @@ export function readPaces(): Paces {
 			const value: unknown = typeof kept === "object" && kept !== null ? Reflect.get(kept, kind) : null;
 			return isPace(value) ? value : null;
 		};
-		return { paged: of("paged"), webtoon: of("webtoon") };
+		return { paged: of("paged"), webtoon: of("webtoon"), novel: of("novel") };
 	} catch {
-		return { paged: null, webtoon: null };
+		return NO_PACES;
 	}
 }
 
@@ -58,15 +64,34 @@ export function learned(before: Pace | null, turn: { seconds: number; weight: nu
 	if (turn.pages < 1 || turn.pages > MOST_PAGES || turn.weight <= 0) return null;
 	const s = turn.seconds / turn.weight;
 	if (s < (webtoon ? LEAST_S / 4 : LEAST_S) || s > (webtoon ? MOST_S.webtoon : MOST_S.paged)) return null;
+	return withOne(before, s);
+}
+
+function withOne(before: Pace | null, s: number): Pace {
 	if (before === null) return { s, turns: 1 };
 	// At first all of them count the same.
 	const part = Math.max(NEWEST, 1 / (before.turns + 1));
 	return { s: before.s + (s - before.s) * part, turns: before.turns + 1 };
 }
 
-export function keepPace(webtoon: boolean, pace: Pace): void {
+/**
+ * Learns from the letters that went by in a novel. `wait`: too few to say anything yet. `skip`: that was no reading.
+ *
+ * @example
+ * ```ts
+ * learnedLetters(null, { seconds: 40, letters: 800 }); // { s: 50, turns: 1 }
+ * ```
+ */
+export function learnedLetters(before: Pace | null, { seconds, letters }: { seconds: number; letters: number }): Pace | "wait" | "skip" {
+	const s = (seconds * 1000) / Math.max(1, letters);
+	if (letters < 0 || letters > LETTERS.most) return "skip";
+	if (letters < LETTERS.least) return seconds > (LETTERS_S.most * LETTERS.least) / 1000 ? "skip" : "wait";
+	return s < LETTERS_S.least || s > LETTERS_S.most ? "skip" : withOne(before, s);
+}
+
+export function keepPace(kind: keyof Paces, pace: Pace): void {
 	try {
-		localStorage.setItem(KEY, JSON.stringify({ ...readPaces(), [webtoon ? "webtoon" : "paged"]: pace }));
+		localStorage.setItem(KEY, JSON.stringify({ ...readPaces(), [kind]: pace }));
 	} catch {
 		// It is learned again.
 	}
