@@ -5,6 +5,7 @@ import useSkyStage from "@/components/ui/dither/useSkyStage.ts";
 import InkCard from "@/components/ui/cards/ink/InkCard.tsx";
 import { ArrowsClockwiseIcon } from "@phosphor-icons/react";
 import { useMemo, useState, type ReactNode } from "react";
+import RefreshIcon from "@/components/ui/dither/RefreshIcon.tsx";
 import PondSky from "@/components/ui/dither/PondSky.tsx";
 import SearchAsksChoice from "./SearchAsksChoice.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -142,7 +143,7 @@ export default function SourcesHero(props: SourcesHeroProps): ReactNode {
 				onCheckAll();
 			}}
 		>
-			<ArrowsClockwiseIcon aria-hidden weight="bold" className={cn("size-3.5", progress !== null && "motion-safe:animate-spin")} />
+			<RefreshIcon icon={ArrowsClockwiseIcon} busy={progress !== null} />
 			{progress !== null ? t("sources.hero.checkingProgress", progress) : t("sources.status.checkAll")}
 		</button>
 	);

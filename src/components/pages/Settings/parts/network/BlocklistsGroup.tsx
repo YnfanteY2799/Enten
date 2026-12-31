@@ -14,6 +14,8 @@ import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 
 const NO_STATS: BlocklistStats = { ranges: 0, blockedSession: 0 };
+/** Every list is being fetched again. */
+const ALL = "*";
 
 /**
  * Peer blocklists: master switch, loaded / blocked counts, the installed lists and an add-by-URL row.
@@ -30,6 +32,8 @@ export default function BlocklistsGroup(): ReactNode {
 	const [stats, setStats] = useState<BlocklistStats>(NO_STATS);
 	const [lists, setLists] = useState<Array<Blocklist>>([]);
 	const [busy, setBusy] = useState<boolean>(false);
+	/** The list that is being fetched again, or all of them. */
+	const [refreshing, setRefreshing] = useState<string | null>(null);
 	const [error, setError] = useState<string>("");
 	const [url, setUrl] = useState<string>("");
 
@@ -81,6 +85,13 @@ export default function BlocklistsGroup(): ReactNode {
 		setBusy(false);
 	}
 
+	/** Without an `id` it is all of them. */
+	async function refresh(id?: string): Promise<void> {
+		setRefreshing(id ?? ALL);
+		await run(() => blocklistRefresh(id));
+		setRefreshing(null);
+	}
+
 	function addList(): void {
 		const src = url.trim();
 		if (src === "") return;
@@ -111,14 +122,7 @@ export default function BlocklistsGroup(): ReactNode {
 				title={t("settings.network.blocklists.stats")}
 				hint={t("settings.network.blocklists.statsHint", { ranges: stats.ranges, blocked: stats.blockedSession })}
 			>
-				<Button
-					size="sm"
-					type="button"
-					variant="outline"
-					className="rounded-full"
-					disabled={busy || shown.length === 0}
-					onClick={(): void => void run(() => blocklistRefresh())}
-				>
+				<Button size="sm" type="button" variant="outline" className="rounded-full" disabled={busy || shown.length === 0} onClick={(): void => void refresh()}>
 					{t("settings.network.blocklists.refreshAll")}
 				</Button>
 			</SettingRow>
@@ -128,8 +132,9 @@ export default function BlocklistsGroup(): ReactNode {
 					list={list}
 					busy={busy}
 					key={list.id}
+					refreshing={refreshing === ALL || refreshing === list.id}
 					onRemove={(): void => remove(list)}
-					onRefresh={(id): void => void run(() => blocklistRefresh(id))}
+					onRefresh={(id): void => void refresh(id)}
 					onToggle={(id, enabled): void => void run(() => blocklistToggle(id, enabled))}
 				/>
 			))}

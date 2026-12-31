@@ -1,3 +1,4 @@
+import RefreshIcon from "@/components/ui/dither/RefreshIcon.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 
 import type { Icon } from "@phosphor-icons/react";
@@ -6,7 +7,7 @@ import type { ReactNode } from "react";
 type CardActionProps = {
 	icon: Icon;
 	label: string;
-	/** It is working (a test, a fetch): the icon turns and a click does nothing. */
+	/** It is working (a test, a fetch): the dithered loader stands in for the icon, and a click does nothing. */
 	busy?: boolean;
 	/** It cannot run now (a search is out): a click does nothing, and the icon stays still. */
 	disabled?: boolean;
@@ -22,7 +23,7 @@ type CardActionProps = {
  * <CardAction icon={ArrowClockwiseIcon} label="Refresh" busy={isFetching} onClick={refetch} />
  * ```
  */
-export default function CardAction({ icon: ActionIcon, label, busy = false, disabled = false, onClick }: CardActionProps): ReactNode {
+export default function CardAction({ icon, label, busy = false, disabled = false, onClick }: CardActionProps): ReactNode {
 	// Constants
 	const idle = !busy && !disabled;
 
@@ -40,7 +41,7 @@ export default function CardAction({ icon: ActionIcon, label, busy = false, disa
 				idle ? "text-foreground hover:bg-foreground/15" : "cursor-default text-muted-foreground",
 			)}
 		>
-			<ActionIcon aria-hidden weight="bold" className={cn("size-3.5", busy && "motion-safe:animate-spin")} />
+			<RefreshIcon icon={icon} busy={busy} />
 			<span className="sr-only @min-[30rem]:not-sr-only">{label}</span>
 		</button>
 	);

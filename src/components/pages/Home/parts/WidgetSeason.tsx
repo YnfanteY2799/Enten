@@ -1,5 +1,6 @@
 import { barsOf, placeIn, seasonAt, weekIn, type SeasonBar, type SeasonSpan } from "../utils/season.ts";
-import { ArrowClockwiseIcon, CaretLeftIcon, CaretRightIcon, HeartIcon } from "@phosphor-icons/react";
+import { CaretLeftIcon, CaretRightIcon, HeartIcon } from "@phosphor-icons/react";
+import RefreshIcon from "@/components/ui/dither/RefreshIcon.tsx";
 import { itemPath, relative, unitTag, upcoming } from "../utils/words.ts";
 import { isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
 import { EMPTY_ACTION, STEP_BUTTON } from "../utils/looks.ts";
@@ -190,7 +191,7 @@ export default function WidgetSeason({ block }: { block: HomeBlock }): ReactNode
 				<div className="my-auto flex flex-wrap items-center gap-3 text-[13.5px] text-muted-foreground">
 					<p>{t("home.widget.season.failed")}</p>
 					<button data-looks type="button" disabled={isFetching} onClick={(): void => void refetch()} className={cn(EMPTY_ACTION, "h-8 px-3 text-[12.5px]")}>
-						<ArrowClockwiseIcon aria-hidden weight="bold" className="size-3.5" />
+						<RefreshIcon busy={isFetching} />
 						{t("home.retry")}
 					</button>
 				</div>

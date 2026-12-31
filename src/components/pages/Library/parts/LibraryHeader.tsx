@@ -3,6 +3,7 @@ import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { ArrowsClockwiseIcon, FilmStripIcon } from "@phosphor-icons/react";
 import useOpenVideo from "@/components/session/utils/useOpenVideo.ts";
 import { WINDOWS } from "@/components/session/utils/players.ts";
+import RefreshIcon from "@/components/ui/dither/RefreshIcon.tsx";
 import PageHeader from "@/components/ui/Shell/PageHeader.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -46,7 +47,7 @@ export default function LibraryHeader({ mode, scanning, onScan }: { mode: Mode; 
 					)}
 				/>
 				<Button size="lg" variant="ghost" onClick={onScan} disabled={scanning} className="h-10 shrink-0 rounded-full border border-border px-4 text-[13.5px]">
-					<ArrowsClockwiseIcon weight="bold" className={cn(scanning && "motion-safe:animate-spin")} />
+					<RefreshIcon icon={ArrowsClockwiseIcon} busy={scanning} className="size-4" />
 					{t(scanning ? "library.scan.busy" : "library.scan.now")}
 				</Button>
 			</div>

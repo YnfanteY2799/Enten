@@ -3,6 +3,7 @@ import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { laneSlotsOf, slotChecks } from "../utils/healthLane.ts";
+import RefreshIcon from "@/components/ui/dither/RefreshIcon.tsx";
 import DitherFrame from "@/components/ui/dither/DitherFrame.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -161,7 +162,7 @@ export default function SourceRow(props: SourceRowProps): ReactNode {
 						aria-label={t("sources.lanes.checkOne", { name: source.name })}
 						className="h-9 gap-1.5 rounded-full px-3.5 text-[14px] text-foreground/80 ring-1 ring-border/70 hover:text-foreground hover:ring-border @max-[34rem]:w-9 @max-[34rem]:px-0"
 					>
-						<ArrowsClockwiseIcon aria-hidden weight="bold" className={cn("size-3.5", busy && "motion-safe:animate-spin")} />
+						<RefreshIcon icon={ArrowsClockwiseIcon} busy={busy} />
 						<span className="@max-[34rem]:sr-only">{t("sources.row.check")}</span>
 					</Button>
 					<Switch

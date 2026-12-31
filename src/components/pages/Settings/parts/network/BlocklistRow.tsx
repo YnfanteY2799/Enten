@@ -1,6 +1,7 @@
 import { ArrowsClockwiseIcon, TrashIcon } from "@phosphor-icons/react";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
+import RefreshIcon from "@/components/ui/dither/RefreshIcon.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 import type { Blocklist } from "@/api/Network/index.ts";
@@ -10,7 +11,10 @@ import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 
 type BlocklistRowProps = {
 	list: Blocklist;
+	/** One of the lists is being changed, so none takes another change. */
 	busy: boolean;
+	/** This one is being fetched again. */
+	refreshing: boolean;
 	onToggle: (id: string, enabled: boolean) => void;
 	onRefresh: (id: string) => void;
 	onRemove: (id: string) => void;
@@ -21,10 +25,10 @@ type BlocklistRowProps = {
  *
  * @example
  * ```tsx
- * <BlocklistRow list={list} busy={busy} onToggle={toggle} onRefresh={refresh} onRemove={remove} />
+ * <BlocklistRow list={list} busy={busy} refreshing={false} onToggle={toggle} onRefresh={refresh} onRemove={remove} />
  * ```
  */
-export default function BlocklistRow({ list, busy, onToggle, onRefresh, onRemove }: BlocklistRowProps): ReactNode {
+export default function BlocklistRow({ list, busy, refreshing, onToggle, onRefresh, onRemove }: BlocklistRowProps): ReactNode {
 	// Hooks
 	const t = useT();
 
@@ -46,7 +50,7 @@ export default function BlocklistRow({ list, busy, onToggle, onRefresh, onRemove
 					onClick={(): void => onRefresh(list.id)}
 					aria-label={t("settings.network.blocklists.refresh", { name: list.name })}
 				>
-					<ArrowsClockwiseIcon weight="bold" className="size-3.5" aria-hidden />
+					<RefreshIcon icon={ArrowsClockwiseIcon} busy={refreshing} />
 				</Button>
 				<Button
 					type="button"
