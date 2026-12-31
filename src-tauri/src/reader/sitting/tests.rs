@@ -1,6 +1,7 @@
 use serde_json::json;
 
 use super::super::book::tests::{cbz, png};
+use super::super::novel::tests::{epub, nav};
 use super::*;
 use crate::db;
 
@@ -50,6 +51,45 @@ impl Rig {
             .bind(unit)
             .bind(to);
         self.db.execute(Priority::User, row).await.unwrap();
+    }
+
+    /// A novel with these parts, for this unit.
+    async fn write(&self, id: i64, name: &str, spine: &[(&str, &str)], unit: Option<i64>) {
+        let path = self.dir.path().join(name);
+        epub(
+            &path,
+            spine,
+            &[nav(&[
+                ("One", "1.xhtml"),
+                ("Two", "2.xhtml"),
+                ("Copyright", "z.xhtml"),
+            ])],
+        );
+        let row = sqlx::query(
+            "INSERT INTO files (id, path, size_bytes, mtime, series_id, unit_id, seen_at) VALUES (?1, ?2, 1, 1, 1, ?3, 1)",
+        );
+        let row = row
+            .bind(id)
+            .bind(path.to_string_lossy().into_owned())
+            .bind(unit);
+        self.db.execute(Priority::User, row).await.unwrap();
+    }
+
+    async fn at(&self, session: &str, part: usize, block: usize, seen: bool) -> (f64, bool) {
+        let at = Spot { part, block };
+        let kept = self
+            .reading
+            .keep_place(&self.db, session, at, seen)
+            .await
+            .unwrap();
+        (kept.0.map_or(-1.0, |progress| progress.fraction), kept.1)
+    }
+
+    async fn marks(&self) -> Vec<(usize, usize, String)> {
+        let marks = self.reading.marks(&self.db, 1).await.unwrap().into_iter();
+        marks
+            .map(|mark| (mark.spot.part, mark.spot.block, mark.words))
+            .collect()
     }
 
     async fn open(&self, file: i64) -> ReaderSession {
@@ -670,4 +710,173 @@ mod slow {
         assert_eq!(place(next), Some((None, Some(3), vec![5])));
         assert_eq!(beside(&all, &unit(6.0), Own::Coming(3)).1, None);
     }
+}
+
+/// Ten paragraphs of ten letters, and what stands at the back.
+const NOVEL: [(&str, &str); 2] = [
+    (
+        "1.xhtml",
+        "<p>aaaaaaaaa0</p><p>aaaaaaaaa1</p><p>aaaaaaaaa2</p><p>aaaaaaaaa3</p><p>aaaaaaaaa4</p><p>aaaaaaaaa5</p><p>aaaaaaaaa6</p><p>aaaaaaaaa7</p>\
+         <p>aaaaaaaaa8</p><p>aaaaaaaaa9</p>",
+    ),
+    ("z.xhtml", "<p>Nobody has to read this.</p>"),
+];
+
+#[tokio::test]
+async fn a_novel_opens_again_at_its_paragraph() {
+    let rig = Rig::new(&[SERIES, CHAPTERS]).await;
+    rig.write(1, "v01.epub", &NOVEL, Some(1)).await;
+    let first = rig.open(1).await;
+    let text = first.text.unwrap();
+    assert_eq!(
+        (first.pages.len(), text.letters, text.at),
+        (0, 100, Spot::default())
+    );
+    assert_eq!(text.end, Spot { part: 0, block: 9 });
+    assert_eq!(rig.progress(1).await, None);
+    assert_eq!(rig.at(&first.session, 0, 4, false).await, (0.4, false));
+    assert_eq!(rig.progress(1).await, Some((None, None, 0.4, false)));
+    let second = rig.open(1).await;
+    assert_eq!(second.text.unwrap().at, Spot { part: 0, block: 4 });
+
+    // Another copy of it, with its paragraphs in other files, goes on at as much of the text.
+    let half = NOVEL[0]
+        .1
+        .split_at(NOVEL[0].1.find("<p>aaaaaaaaa3").unwrap());
+    rig.write(
+        2,
+        "other.epub",
+        &[("1.xhtml", half.0), ("2.xhtml", half.1), NOVEL[1]],
+        Some(1),
+    )
+    .await;
+    let other = rig
+        .reading
+        .begin(&rig.db, &rig.settings, (2, true))
+        .await
+        .unwrap();
+    assert_eq!(other.text.unwrap().at, Spot { part: 1, block: 1 });
+    // And back again: what was read last counts.
+    rig.run("UPDATE progress SET updated_at = updated_at + 60000, fraction = 0.6")
+        .await;
+    assert_eq!(
+        rig.open(1).await.text.unwrap().at,
+        Spot { part: 0, block: 6 }
+    );
+    // Someone said it was not read at all.
+    rig.run("DELETE FROM progress").await;
+    assert_eq!(rig.open(1).await.text.unwrap().at, Spot::default());
+
+    let gone = rig.reading.keep(&rig.db, &second.session, 0).await;
+    assert_eq!(gone.unwrap_err().code, "reader_closed");
+}
+
+#[tokio::test]
+async fn a_novel_is_read_at_the_end_of_its_last_chapter() {
+    let mut rig = Rig::new(&[SERIES, CHAPTERS]).await;
+    rig.write(1, "v01.epub", &NOVEL, Some(1)).await;
+    let open = rig.open(1).await;
+    assert_eq!(rig.at(&open.session, 0, 8, false).await, (0.8, false));
+    assert_eq!(rig.at(&open.session, 0, 8, true).await, (1.0, true));
+    assert_eq!(rig.at(&open.session, 0, 2, false).await, (1.0, false));
+    assert!(rig.progress(1).await.unwrap().3);
+    let event = |what: &str| (1, what.to_string(), Some("reader".to_string()));
+    assert_eq!(rig.events().await, [event("started"), event("completed")]);
+    // Read again from the front, and from then on where that was left. It stays read.
+    let again = rig.open(1).await;
+    assert_eq!(again.text.unwrap().at, Spot::default());
+    rig.at(&again.session, 0, 3, false).await;
+    assert_eq!(
+        rig.open(1).await.text.unwrap().at,
+        Spot { part: 0, block: 3 }
+    );
+    assert!(rig.progress(1).await.unwrap().3);
+
+    rig.write(2, "v02.epub", &NOVEL, Some(2)).await;
+    rig.settings.reader.insert("readAt".into(), json!(50));
+    let open = rig.open(2).await;
+    assert_eq!(rig.at(&open.session, 0, 5, false).await, (1.0, true));
+    // One nobody knows the number of keeps its place too.
+    rig.write(3, "Extra.epub", &NOVEL, None).await;
+    let open = rig.open(3).await;
+    rig.at(&open.session, 0, 2, false).await;
+    assert_eq!(
+        rig.open(3).await.text.unwrap().at,
+        Spot { part: 0, block: 2 }
+    );
+    let none = rig
+        .reading
+        .mark(&rig.db, &open.session, Spot::default(), true)
+        .await;
+    assert!(none.is_err());
+    let wild = rig
+        .reading
+        .keep_place(
+            &rig.db,
+            &rig.open(1).await.session,
+            Spot { part: 0, block: 10 },
+            false,
+        )
+        .await;
+    assert_eq!(wild.unwrap_err().code, "invalid_args");
+}
+
+#[tokio::test]
+async fn bookmarks_belong_to_the_volume() {
+    let rig = Rig::new(&[SERIES, CHAPTERS]).await;
+    rig.write(1, "v01.epub", &NOVEL, Some(1)).await;
+    let open = rig.open(1).await;
+    let mark = async |block, on| {
+        let at = Spot { part: 0, block };
+        rig.reading
+            .mark(&rig.db, &open.session, at, on)
+            .await
+            .unwrap()
+            .len()
+    };
+    assert_eq!(
+        (
+            mark(7, true).await,
+            mark(3, true).await,
+            mark(3, true).await
+        ),
+        (1, 2, 2)
+    );
+    assert_eq!(
+        rig.marks().await,
+        [(0, 3, "aaaaaaaaa3".into()), (0, 7, "aaaaaaaaa7".into())]
+    );
+
+    // The other copy has a foreword, and one more file.
+    let front = format!("<p>{}</p>{}", "b".repeat(12), NOVEL[0].1);
+    rig.write(
+        2,
+        "other.epub",
+        &[("0.xhtml", "<h1>v1</h1>"), ("1.xhtml", &front), NOVEL[1]],
+        Some(1),
+    )
+    .await;
+    let other = rig
+        .reading
+        .begin(&rig.db, &rig.settings, (2, true))
+        .await
+        .unwrap();
+    assert_eq!(
+        rig.marks().await,
+        [(1, 4, "aaaaaaaaa3".into()), (1, 8, "aaaaaaaaa7".into())]
+    );
+    // Taken away here is taken away.
+    let left = rig
+        .reading
+        .mark(&rig.db, &other.session, Spot { part: 1, block: 4 }, false)
+        .await
+        .unwrap();
+    assert_eq!(left.len(), 1);
+    // They go along when the file turns out to be another volume, and stay when it is deleted.
+    rig.run("UPDATE files SET unit_id = 2 WHERE id = 1").await;
+    assert_eq!(rig.marks().await, []);
+    assert_eq!(rig.reading.marks(&rig.db, 2).await.unwrap().len(), 1);
+    rig.run("UPDATE files SET unit_id = 1 WHERE id = 1").await;
+    rig.run("DELETE FROM files WHERE id = 1").await;
+    assert_eq!(rig.marks().await.len(), 1);
 }

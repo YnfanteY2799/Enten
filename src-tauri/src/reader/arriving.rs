@@ -85,7 +85,7 @@ fn pages_of(arrival: &Arrival) -> Option<Vec<Arrival>> {
 }
 
 pub(super) enum Ready {
-    Arriving(Box<Arrival>, Book),
+    Arriving(Box<Arrival>, Box<Book>),
     /// The file of the Library that it is by now.
     Filed(i64),
 }
@@ -131,7 +131,7 @@ pub(super) async fn begin(
     {
         return Ok(Ready::Filed(id));
     }
-    Ok(Ready::Arriving(arrival, book))
+    Ok(Ready::Arriving(arrival, Box::new(book)))
 }
 
 /// Whoever leaves while it waits does not leave a thread behind that waits on.

@@ -1645,6 +1645,7 @@ dependencies = [
  "base64 0.23.1",
  "chrono",
  "ed25519-dalek",
+ "ego-tree",
  "flate2",
  "fs4",
  "hex 0.4.3",

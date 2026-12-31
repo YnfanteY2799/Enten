@@ -410,6 +410,58 @@ mod tests {
         }
     }
 
+    /// What was read is still there after 0043, and a place goes with its file, a bookmark with its volume.
+    #[tokio::test]
+    async fn the_novels_migration_keeps_what_was_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("enten.db");
+        let mut conn = SqliteConnectOptions::new()
+            .filename(&path)
+            .create_if_missing(true)
+            .foreign_keys(true)
+            .collation("ENTEN_PATH", path::cmp)
+            .connect()
+            .await
+            .unwrap();
+        let mut before = sqlx::migrate!("./migrations");
+        before.migrations.to_mut().retain(|one| one.version < 43);
+        before.run(&mut conn).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO series (id, mode, title_romaji, created_at, updated_at) VALUES (1, 'manga', 'A', 0, 0); \
+             INSERT INTO units (id, series_id, kind, number) VALUES (1, 1, 'volume', 1); \
+             INSERT INTO files (id, path, size_bytes, mtime, series_id, unit_id, seen_at) VALUES (1, 'a.epub', 1, 1, 1, 1, 1); \
+             INSERT INTO progress (unit_id, fraction, completed, updated_at) VALUES (1, 0.5, 0, 7);",
+        )
+        .execute(&mut conn)
+        .await
+        .unwrap();
+        conn.close().await.unwrap();
+
+        let db = open(&path).await.unwrap();
+        let count = async |sql: &'static str| -> i64 {
+            sqlx::query_scalar(sql).fetch_one(&db.reader).await.unwrap()
+        };
+        assert_eq!(
+            count("SELECT COUNT(*) FROM progress WHERE fraction = 0.5").await,
+            1
+        );
+        let run = async |sql: &'static str| db.execute(Priority::User, sqlx::query(sql)).await;
+        run("INSERT INTO novel_places VALUES (1, 2, 3, 8)")
+            .await
+            .unwrap();
+        run("INSERT INTO novel_marks (unit_id, file_id, part, block, fraction, words, at) VALUES (1, 1, 2, 3, 0.5, 'x', 8)").await.unwrap();
+        assert!(run("UPDATE novel_marks SET fraction = 2").await.is_err());
+        run("DELETE FROM files").await.unwrap();
+        assert_eq!(count("SELECT COUNT(*) FROM novel_places").await, 0);
+        assert_eq!(
+            count("SELECT COUNT(*) FROM novel_marks WHERE file_id IS NULL").await,
+            1
+        );
+        run("DELETE FROM progress").await.unwrap();
+        run("DELETE FROM units").await.unwrap();
+        assert_eq!(count("SELECT COUNT(*) FROM novel_marks").await, 0);
+    }
+
     /// The players picked per series are still there after 0023, and Enten can be one.
     #[tokio::test]
     async fn the_player_migration_keeps_what_was_picked() {

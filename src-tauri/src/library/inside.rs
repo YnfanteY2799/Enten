@@ -178,7 +178,7 @@ fn count(text: &str, most: f64) -> Option<f64> {
     (number.is_finite() && (0.0..most).contains(&number)).then_some(number)
 }
 
-fn text_of(bytes: &[u8]) -> Option<String> {
+pub(crate) fn text_of(bytes: &[u8]) -> Option<String> {
     let wide = |of: fn([u8; 2]) -> u16| {
         let units: Vec<u16> = bytes[2..]
             .as_chunks::<2>()

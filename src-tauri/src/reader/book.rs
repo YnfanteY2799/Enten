@@ -1,4 +1,4 @@
-//! The pages of a chapter or a volume: a CBZ, or a folder of images (`docs/reference/reader.md` §1). Nothing is unpacked to the disk, and no
+//! The pages of a chapter or a volume: a CBZ, a folder of images or an EPUB (`docs/reference/reader.md` §1). Nothing is unpacked to the disk, and no
 //! file is held open: each page is read when it is asked for. One that still arrives is read the same way, and what is not here is waited for.
 
 use std::cmp::Ordering;
@@ -12,8 +12,11 @@ use tokio::runtime::Handle;
 use zip::ZipArchive;
 use zip::result::ZipError;
 
+use super::novel::text::Block;
+use super::novel::{self, Novel};
 use crate::engine::arriving::{Arrival, Begins, Cut, Feed};
 use crate::error::IpcError;
+pub(super) use crate::library::text_of;
 use crate::library::{is_page, manga_of};
 use crate::series::pictures::kind_of;
 
@@ -35,6 +38,10 @@ pub enum Trouble {
     Password,
     /// No pages in it.
     Empty,
+    /// It has copy protection, which Enten never takes off.
+    Protected,
+    /// A novel without a word in it.
+    NoText,
     /// There is more in it than pages, so all of it has to be here and checked before it is opened.
     NotYet,
     Broken,
@@ -47,6 +54,8 @@ impl From<Trouble> for IpcError {
             Trouble::Kind => IpcError::new("reader_kind", "Enten does not read this kind of file"),
             Trouble::Password => IpcError::new("reader_password", "the file has a password"),
             Trouble::Empty => IpcError::new("reader_empty", "there are no pages in it"),
+            Trouble::Protected => IpcError::new("reader_protected", "the book has copy protection"),
+            Trouble::NoText => IpcError::new("reader_text", "there is no text in it"),
             Trouble::NotYet => IpcError::new(
                 "reader_not_yet",
                 "there is more in it than pages, so it opens once all of it is here",
@@ -108,6 +117,10 @@ pub struct Book {
     pub pages: Vec<Page>,
     /// `Manga` in its `ComicInfo.xml`.
     pub manga: Option<String>,
+    /// A novel. Then `pages` are the pictures in its text.
+    pub text: Option<Novel>,
+    /// The book itself says that its pages go from right to left.
+    pub rtl: bool,
 }
 
 impl Book {
@@ -118,6 +131,8 @@ impl Book {
             Self::of_folder(path.parent().ok_or(Trouble::Gone)?)?
         } else if is_archive(&name) {
             Self::of_archive(path)?
+        } else if is_epub(&name) {
+            Self::of_epub(path)?
         } else {
             return Err(Trouble::Kind);
         };
@@ -139,6 +154,8 @@ impl Book {
 
     fn counted(self) -> Result<Self, Trouble> {
         match self.pages.len() {
+            // A novel often has no picture.
+            0 if self.text.is_some() => Ok(self),
             0 => Err(Trouble::Empty),
             1..=MOST_PAGES => Ok(self),
             _ => Err(Trouble::Broken),
@@ -166,6 +183,8 @@ impl Book {
             kept: Kept::Folder,
             pages,
             manga: info.as_deref().and_then(manga_of),
+            text: None,
+            rtl: false,
         })
     }
 
@@ -198,6 +217,8 @@ impl Book {
             kept: Kept::Folder,
             pages,
             manga: info.as_deref().and_then(manga_of),
+            text: None,
+            rtl: false,
         })
     }
 
@@ -227,6 +248,8 @@ impl Book {
             kept: Kept::Folder,
             pages,
             manga: info.as_deref().and_then(manga_of),
+            text: None,
+            rtl: false,
         })
     }
 
@@ -249,7 +272,42 @@ impl Book {
             kept: Kept::Archive(path.to_path_buf(), stamp.0, stamp.1),
             pages,
             manga: info.as_deref().and_then(manga_of),
+            text: None,
+            rtl: false,
         })
+    }
+
+    /// A novel, or a manga in the clothes of one.
+    fn of_epub(path: &Path) -> Result<Self, Trouble> {
+        let file = File::open(path)?;
+        let stamp = stamp(&file)?;
+        let mut archive = ZipArchive::new(BufReader::new(file))?;
+        let found = novel::read(&mut archive, false)?;
+        let mut pages = Vec::with_capacity(found.novel.pictures.len());
+        for at in &found.novel.pictures {
+            pages.push(page_of(&mut archive, *at)?);
+        }
+        Ok(Self {
+            kept: Kept::Archive(path.to_path_buf(), stamp.0, stamp.1),
+            pages,
+            manga: None,
+            rtl: found.rtl,
+            text: (!found.only_pictures).then_some(found.novel),
+        })
+    }
+
+    /// The text of one file of a novel.
+    pub fn part(&self, part: usize) -> Result<Vec<Block>, Trouble> {
+        let (Some(novel), Kept::Archive(path, bytes, date)) = (&self.text, &self.kept) else {
+            return Err(Trouble::Kind);
+        };
+        let file = File::open(path)?;
+        if stamp(&file)? != (*bytes, *date) {
+            return Err(Trouble::Gone);
+        }
+        let mut archive = ZipArchive::new(BufReader::new(file))?;
+        let sizes: Vec<_> = self.pages.iter().map(|page| page.size).collect();
+        novel.part(&mut archive, part, &sizes)
     }
 
     /// The picture of a page, and what its first bytes say it is. For one that is not here it waits until `cut` ends that.
@@ -372,7 +430,7 @@ fn some_of(from: impl Read, most: u64) -> std::io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn inside<R: Read + Seek>(
+pub(super) fn inside<R: Read + Seek>(
     archive: &mut ZipArchive<R>,
     at: usize,
     most: u64,
@@ -393,6 +451,22 @@ pub(crate) fn folder_of(path: &str) -> &str {
 pub(crate) fn is_archive(path: &str) -> bool {
     let ending = path.rsplit_once('.').map_or("", |(_, ending)| ending);
     ending.eq_ignore_ascii_case("cbz") || ending.eq_ignore_ascii_case("zip")
+}
+
+pub(crate) fn is_epub(path: &str) -> bool {
+    let ending = path.rsplit_once('.').map_or("", |(_, ending)| ending);
+    ending.eq_ignore_ascii_case("epub")
+}
+
+/// Whether an EPUB is one to read, not one of pictures. `None` when nobody can say.
+pub(crate) fn is_novel(path: &Path) -> Option<bool> {
+    let mut archive = ZipArchive::new(BufReader::new(File::open(path).ok()?)).ok()?;
+    match novel::read(&mut archive, true) {
+        Ok(found) => Some(!found.only_pictures),
+        // Nobody protects a manga that way.
+        Err(Trouble::Protected) => Some(true),
+        Err(_) => None,
+    }
 }
 
 /// Whether the start of a file is what its name says.
@@ -422,6 +496,10 @@ fn is_junk(name: &str) -> bool {
 
 fn is_shown(name: &str) -> bool {
     is_page(name) && !is_junk(name)
+}
+
+pub(super) fn is_picture(bytes: &[u8]) -> bool {
+    picture(bytes).is_some()
 }
 
 /// The kinds of pictures a page can be, by its first bytes.

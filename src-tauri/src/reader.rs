@@ -4,9 +4,17 @@
 
 pub(crate) mod arriving;
 mod book;
+mod novel;
+mod places;
 pub mod sitting;
 
-pub(crate) use self::book::{begins_with, folder_of, is_archive, natural};
+pub use self::novel::text::{Block, Spot};
+pub use self::places::Mark;
+
+#[cfg(test)]
+pub(crate) use self::novel::tests::epub;
+
+pub(crate) use self::book::{begins_with, folder_of, is_archive, is_epub, is_novel, natural};
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;

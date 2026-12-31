@@ -26,7 +26,7 @@ use crate::platform::{self, PlatformInfo};
 use crate::player::watch::{self, PlayerAction, WatchState, Watching};
 use crate::player::{self, Capture, CaptureKind, Launched, PlayerFound, PlayerKind, Players};
 use crate::reader::sitting::{Look, LookChange, ReaderSession, Reading, Target, set_look};
-use crate::reader::{self, ReaderFound, ReaderOpened};
+use crate::reader::{self, Block, Mark, ReaderFound, ReaderOpened, Spot};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::saved_searches::{self, SavedSearch};
 use crate::series::people::{self, FavoriteKind, Person, PersonDetail, PersonKind, SeriesCredit};
@@ -1939,6 +1939,67 @@ pub async fn reader_at(
 ) -> Result<Option<Progress>, IpcError> {
     let progress = reading.at(&app, &db, &session, page).await?;
     Ok(progress.filter(|_| lock.require_unlocked().is_ok()))
+}
+
+/// The paragraph of a novel at the top of the screen. As `reader_at`, it is also kept while Enten locks.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn reader_place(
+    app: AppHandle,
+    db: State<'_, Db>,
+    reading: State<'_, Reading>,
+    lock: State<'_, LockService>,
+    session: String,
+    part: usize,
+    block: usize,
+    seen: bool,
+) -> Result<Option<Progress>, IpcError> {
+    let at = Spot { part, block };
+    let progress = reading.place(&app, &db, &session, at, seen).await?;
+    Ok(progress.filter(|_| lock.require_unlocked().is_ok()))
+}
+
+/// The text of one file of a novel.
+#[tauri::command]
+pub async fn reader_part(
+    reading: State<'_, Reading>,
+    lock: State<'_, LockService>,
+    session: String,
+    part: usize,
+) -> Result<Vec<Block>, IpcError> {
+    lock.require_unlocked()?;
+    let blocks = reading.part(&session, part).await?;
+    // It can have been locked while the text was read.
+    lock.require_unlocked()?;
+    Ok(blocks)
+}
+
+/// The bookmarks of a volume, in the order of the book.
+#[tauri::command]
+pub async fn reader_marks(
+    db: State<'_, Db>,
+    reading: State<'_, Reading>,
+    lock: State<'_, LockService>,
+    unit_id: i64,
+) -> Result<Vec<Mark>, IpcError> {
+    lock.require_unlocked()?;
+    reading.marks(&db, unit_id).await
+}
+
+/// Puts a bookmark at a paragraph of the novel that is open, or takes it away.
+#[tauri::command]
+pub async fn reader_mark(
+    db: State<'_, Db>,
+    reading: State<'_, Reading>,
+    lock: State<'_, LockService>,
+    session: String,
+    part: usize,
+    block: usize,
+    on: bool,
+) -> Result<Vec<Mark>, IpcError> {
+    lock.require_unlocked()?;
+    let at = Spot { part, block };
+    reading.mark(&db, &session, at, on).await
 }
 
 /// Closes what is open. Without a session it also ends the wait for a download.

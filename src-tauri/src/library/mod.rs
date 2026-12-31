@@ -82,7 +82,7 @@ pub use self::hidden::{
 };
 pub use self::info::Cleared;
 use self::inside::Inside;
-pub(crate) use self::inside::manga_of;
+pub(crate) use self::inside::{manga_of, text_of};
 pub(crate) use self::items::passed;
 pub use self::items::{LibraryItem, ListStatus, NextUnit};
 pub use self::job::LibraryJob;

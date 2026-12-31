@@ -16,6 +16,9 @@ use tokio::sync::watch;
 
 use super::arriving::{self, Coming, EVENT, Ready};
 use super::book::{Book, Page, Trouble};
+use super::novel::Chapter;
+use super::novel::text::{Block, Spot};
+use super::places::{self, Mark};
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::engine::arriving::{Arrival, Cut, Phase};
@@ -109,6 +112,8 @@ pub struct LookChange {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Said {
+    /// The book itself, an EPUB of pictures.
+    Book,
     ComicInfo,
     Country,
     Pages,
@@ -189,6 +194,25 @@ pub struct Copy {
     pub name: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Letters {
+    pub letters: usize,
+}
+
+/// `NovelBook` in `ipc.md`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct NovelBook {
+    /// In the order of the book.
+    pub parts: Vec<Letters>,
+    pub contents: Vec<Chapter>,
+    /// The end of the last chapter.
+    pub end: Spot,
+    /// How many letters there are up to there.
+    pub letters: usize,
+    /// Where to begin.
+    pub at: Spot,
+}
+
 /// What `reader_start` opens.
 #[derive(Debug, Clone, Copy)]
 pub enum Target {
@@ -214,6 +238,8 @@ pub struct ReaderSession {
     pub unit: Option<SittingUnit>,
     pub pages: Vec<PageSize>,
     pub at: usize,
+    /// A novel. It has no pages then.
+    pub text: Option<NovelBook>,
     pub look: Look,
     pub found: Found,
     pub previous: Option<Beside>,
@@ -228,6 +254,8 @@ pub struct ReaderSession {
 #[derive(Clone)]
 struct Shown {
     book: Arc<Book>,
+    /// Of the Library.
+    file_id: Option<i64>,
     series_id: Option<i64>,
     units: Vec<i64>,
 }
@@ -377,7 +405,7 @@ impl Reading {
                     Ready::Arriving(arrival, book) => {
                         let before = self.now.lock().clone();
                         let sitting = self
-                            .begin_arriving(db, &settings, *arrival, Arc::new(book))
+                            .begin_arriving(db, &settings, *arrival, Arc::new(*book))
                             .await?;
                         tell_begun(app, before);
                         let (own, app, db) = (self.clone(), app.clone(), db.clone());
@@ -474,6 +502,7 @@ impl Reading {
         session.arriving = Some(Coming::of(db, &arrival).await);
         let shown = Shown {
             book,
+            file_id: None,
             series_id,
             units: Vec::new(),
         };
@@ -566,7 +595,7 @@ impl Reading {
         let _turn = sitting.turn.lock().await;
         let shown = sitting.shown.lock().clone();
         let pages = shown.book.pages.len();
-        if page >= pages {
+        if page >= pages || shown.book.text.is_some() {
             return Err(IpcError::new("invalid_args", "there is no such page"));
         }
         let fraction = (page + 1) as f64 / pages as f64;
@@ -587,6 +616,125 @@ impl Reading {
             sitting.done.store(done, Ordering::Relaxed);
         }
         Ok((first, finished))
+    }
+
+    /// `reader_place`: the paragraph at the top of the screen. `seen`: the end of the last chapter is on it.
+    pub async fn place(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        session: &str,
+        at: Spot,
+        seen: bool,
+    ) -> Result<Option<Progress>, IpcError> {
+        let (progress, finished) = self.keep_place(db, session, at, seen).await?;
+        if finished && let Some(sitting) = self.open_now(session) {
+            tell(app, &sitting);
+        }
+        Ok(progress)
+    }
+
+    /// Answers with whether it was finished just now, too.
+    async fn keep_place(
+        &self,
+        db: &Db,
+        session: &str,
+        at: Spot,
+        seen: bool,
+    ) -> Result<(Option<Progress>, bool), IpcError> {
+        let sitting = self.novel(session)?;
+        let _turn = sitting.turn.lock().await;
+        let shown = sitting.shown.lock().clone();
+        let (Some(novel), Some(file)) = (&shown.book.text, shown.file_id) else {
+            return Err(Trouble::Kind.into());
+        };
+        if !novel.has(at) {
+            return Err(IpcError::new("invalid_args", "there is no such place"));
+        }
+        let fraction = novel.fraction(at);
+        let over = seen || fraction >= sitting.read_at;
+        let was = sitting.done.load(Ordering::Relaxed);
+        let (finished, done) = (over && !was, over || was);
+        let step = Step {
+            fraction: if done { 1.0 } else { fraction },
+            completed: finished.then_some(true),
+            begins: !sitting.begun.load(Ordering::Relaxed),
+            player: Some(NAME),
+            ..Step::default()
+        };
+        let first = keep_units(db, &shown.units, step).await?;
+        // Whoever reads it again begins at the front, and from then on where that was left.
+        places::keep(db, file, (!done).then_some(at)).await?;
+        if first.is_some() {
+            sitting.begun.store(true, Ordering::Relaxed);
+        }
+        sitting.done.store(done, Ordering::Relaxed);
+        Ok((first, finished))
+    }
+
+    fn novel(&self, session: &str) -> Result<Arc<Sitting>, IpcError> {
+        self.open_now(session)
+            .ok_or_else(|| IpcError::new("reader_closed", "that book is not open any more"))
+    }
+
+    /// `reader_part`: the text of one file of the novel that is open.
+    pub async fn part(&self, session: &str, part: usize) -> Result<Vec<Block>, IpcError> {
+        let book = Arc::clone(&self.novel(session)?.shown.lock().book);
+        Ok(read_part(book, part).await?)
+    }
+
+    /// `reader_marks`.
+    pub async fn marks(&self, db: &Db, unit: i64) -> Result<Vec<Mark>, IpcError> {
+        let open = self.now.lock().clone();
+        let shown = open.map(|sitting| sitting.shown.lock().clone());
+        let shown = shown.filter(|shown| shown.units.first() == Some(&unit));
+        let rows = places::rows(db, unit).await?;
+        // A bookmark that was put into another copy is looked for in the text.
+        let found = tokio::task::spawn_blocking(move || {
+            let book = shown.as_ref().map(|shown| &shown.book);
+            let file = shown.as_ref().and_then(|shown| shown.file_id);
+            let novel = book.and_then(|book| book.text.as_ref());
+            places::marks(rows, file.zip(novel), |part| book?.part(part).ok())
+        });
+        found
+            .await
+            .map_err(|e| IpcError::new("internal", e.to_string()))
+    }
+
+    /// `reader_mark`: puts a bookmark at a paragraph, or takes the one there away.
+    pub async fn mark(
+        &self,
+        db: &Db,
+        session: &str,
+        at: Spot,
+        on: bool,
+    ) -> Result<Vec<Mark>, IpcError> {
+        let sitting = self.novel(session)?;
+        let shown = sitting.shown.lock().clone();
+        let (Some(novel), Some(file), Some(&unit)) =
+            (&shown.book.text, shown.file_id, shown.units.first())
+        else {
+            return Err(IpcError::new("invalid_args", "that book has no bookmarks"));
+        };
+        if !novel.has(at) {
+            return Err(IpcError::new("invalid_args", "there is no such place"));
+        }
+        let _turn = sitting.turn.lock().await;
+        let there = self.marks(db, unit).await?;
+        let there = there.iter().find(|mark| mark.spot == at);
+        match (on, there) {
+            (true, None) => {
+                let blocks = read_part(Arc::clone(&shown.book), at.part).await?;
+                // A picture or a break has no words, and what comes after it has.
+                let words = blocks.iter().skip(at.block).map(places::words_of);
+                let words = words.into_iter().find(|words| !words.is_empty());
+                let words = words.unwrap_or_default();
+                places::add(db, (unit, file), at, novel.fraction(at), words).await?;
+            }
+            (false, Some(mark)) => places::remove(db, mark.id).await?,
+            _ => {}
+        }
+        self.marks(db, unit).await
     }
 
     /// `reader_stop`. `None` closes whatever is open.
@@ -627,6 +775,15 @@ impl Reading {
         // It can have been locked while the page was read.
         lock.require_unlocked().map_err(|_| StatusCode::FORBIDDEN)?;
         read
+    }
+}
+
+async fn read_part(book: Arc<Book>, part: usize) -> Result<Vec<Block>, Trouble> {
+    let read = tokio::task::spawn_blocking(move || book.part(part));
+    match tokio::time::timeout(PATIENCE, read).await {
+        Ok(Ok(blocks)) => blocks,
+        Ok(Err(_)) => Err(Trouble::Broken),
+        Err(_) => Err(Trouble::Gone),
     }
 }
 
@@ -733,10 +890,14 @@ async fn opened(
     };
     let shown = Shown {
         book: Arc::clone(&book),
+        file_id: Some(file_id),
         series_id: facts.series_id,
         units: units_in(db, file_id).await?,
     };
     let mut session = session_of(settings, id, &book, about, facts.at);
+    if let (Some(text), Some(novel)) = (&mut session.text, &book.text) {
+        text.at = places::left_at(db, file_id, novel).await?;
+    }
     session.file = SittingFile {
         id: Some(file_id),
         name: name_of(&path),
@@ -759,7 +920,8 @@ fn session_of(
     about: Option<About>,
     at: usize,
 ) -> ReaderSession {
-    let pages: Vec<PageSize> = book.pages.iter().map(PageSize::from).collect();
+    let pages = book.pages.iter().filter(|_| book.text.is_none());
+    let pages: Vec<PageSize> = pages.map(PageSize::from).collect();
     let (series, country, look) = match about {
         Some(about) => (Some(about.series), about.country, about.look),
         None => (None, None, Look::default()),
@@ -772,12 +934,29 @@ fn session_of(
             id: None,
             name: String::new(),
         },
-        found: found(
-            book.manga.as_deref(),
-            country.as_deref(),
-            &pages,
-            direction.and_then(|value| value.as_str()),
-        ),
+        found: match book.rtl {
+            true => Found {
+                mode: Layout::Paged,
+                direction: Direction::Rtl,
+                from: Said::Book,
+            },
+            false => found(
+                book.manga.as_deref(),
+                country.as_deref(),
+                &pages,
+                direction.and_then(|value| value.as_str()),
+            ),
+        },
+        text: book.text.as_ref().map(|novel| NovelBook {
+            parts: novel
+                .letters_of_parts()
+                .map(|letters| Letters { letters })
+                .collect(),
+            contents: novel.contents.clone(),
+            end: novel.end,
+            letters: novel.letters,
+            at: Spot::default(),
+        }),
         at: at.min(pages.len().saturating_sub(1)),
         pages,
         series,
