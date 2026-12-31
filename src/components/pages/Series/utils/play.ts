@@ -26,12 +26,14 @@ export function targetOf({ mode, series }: SeriesDetail, file: LibraryFile | nul
 	};
 }
 
-/** What a manga program opens. An artbook as loose pictures is none. */
+/** What a manga program opens. */
 const BOOK = /\.(cbz|zip|cbr|cb7|pdf|epub)$/i;
+/** The first page of a folder of pictures. Enten reads those too, when they are a chapter: an artbook as loose pictures is none. */
+const PAGE = /\.(jpe?g|png|webp|avif|gif)$/i;
 
 /** What *Read* opens, for a chapter, a volume or a file that is none. `null`: there is nothing here to read. */
 export function bookOf({ mode, series }: SeriesDetail, file: LibraryFile | null, unit: Unit | null, t: IntlState["t"]): ReadTarget | null {
-	if (mode !== "manga" || !file || file.missing || !BOOK.test(file.path)) return null;
+	if (mode !== "manga" || !file || file.missing || !(BOOK.test(file.path) || (unit && PAGE.test(file.path)))) return null;
 	return { fileId: file.id, name: unit ? `${series.title} ${unitName(unit, t)}` : file.name };
 }
 

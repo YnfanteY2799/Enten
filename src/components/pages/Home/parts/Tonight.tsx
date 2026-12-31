@@ -6,6 +6,7 @@ import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { PRIMARY } from "@/components/pages/Series/parts/card.ts";
 import usePlay from "@/components/session/utils/usePlay.ts";
+import useRead from "@/components/session/utils/useRead.ts";
 import { usePlayerStore } from "@/stores/playerStore.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -35,6 +36,7 @@ function Pick({ mode, pick }: { mode: Mode; pick: TonightPick }): ReactNode {
 	// Hooks
 	const t = useT();
 	const play = usePlay();
+	const read = useRead();
 	const starting = usePlayerStore((state) => state.starting);
 
 	// Constants
@@ -65,12 +67,16 @@ function Pick({ mode, pick }: { mode: Mode; pick: TonightPick }): ReactNode {
 				</Link>
 				<p className="mt-0.5 text-[13px] text-muted-foreground tabular-nums">{facts.filter(Boolean).join(" · ")}</p>
 			</div>
-			{first && mode === "anime" ? (
+			{first && (
 				<button
 					type="button"
 					aria-disabled={wait}
 					aria-label={t("home.tonight.startLabel", { title, unit: unitName(first, t) })}
-					onClick={(): void =>
+					onClick={(): void => {
+						if (mode === "manga") {
+							read({ fileId: first.fileId, name: `${first.of?.title ?? title} ${unitName({ kind: first.kind, number: first.number }, t)}` });
+							return;
+						}
 						play({
 							fileId: first.fileId,
 							seriesId: first.of?.seriesId ?? seriesId,
@@ -79,23 +85,19 @@ function Pick({ mode, pick }: { mode: Mode; pick: TonightPick }): ReactNode {
 							unit: { kind: first.kind, number: first.number },
 							name: null,
 							path: null,
-						})
-					}
+						});
+					}}
 					className={start}
 				>
 					{wait ? (
 						<SpinnerGapIcon aria-hidden weight="bold" className="size-4.5 motion-safe:animate-spin" />
+					) : mode === "manga" ? (
+						<BookOpenIcon aria-hidden weight="fill" className="size-4.5" />
 					) : (
 						<PlayIcon aria-hidden weight="fill" className="size-4.5" />
 					)}
 					{t("home.tonight.start")}
 				</button>
-			) : (
-				// ponytail: it opens the chapter's page until the reader is in (M10).
-				<Link to={seriesPath(first?.of?.seriesId ?? seriesId, first?.number)} className={start}>
-					<BookOpenIcon aria-hidden weight="fill" className="size-4.5" />
-					{t("home.tonight.open")}
-				</Link>
 			)}
 		</div>
 	);

@@ -1847,7 +1847,6 @@
 	"home.tonight.disk": "en disco",
 	"home.tonight.start": "Empezar",
 	"home.tonight.startLabel": "Empezar {title} en {unit}",
-	"home.tonight.open": "Abrir",
 	"home.empty.library": "Abrir la biblioteca",
 	"home.spot.series": "Abrir la serie",
 	"home.stale": "Esto es de antes: {reason}",

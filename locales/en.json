@@ -1847,7 +1847,6 @@
 	"home.tonight.disk": "on disk",
 	"home.tonight.start": "Start",
 	"home.tonight.startLabel": "Start {title} at {unit}",
-	"home.tonight.open": "Open",
 	"home.empty.library": "Open the Library",
 	"home.spot.series": "Open the series",
 	"home.stale": "These are from before: {reason}",

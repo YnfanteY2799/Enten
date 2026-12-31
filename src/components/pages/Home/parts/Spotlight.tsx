@@ -1,18 +1,9 @@
-import {
-	ArrowRightIcon,
-	DownloadSimpleIcon,
-	FolderOpenIcon,
-	MagnifyingGlassIcon,
-	PlayIcon,
-	PlugsConnectedIcon,
-	SpinnerGapIcon,
-	SquaresFourIcon,
-	type Icon,
-} from "@phosphor-icons/react";
+import { ArrowRightIcon, DownloadSimpleIcon, FolderOpenIcon, MagnifyingGlassIcon, PlugsConnectedIcon, SquaresFourIcon, type Icon } from "@phosphor-icons/react";
 import { formatUnitTag, qualityTags } from "@/components/pages/Search/utils/index.ts";
 import { revealDownload } from "@/components/pages/Downloads/utils/revealFiles.ts";
 import SafetyBadgeChip from "@/components/ui/safety/SafetyBadgeChip.tsx";
 import { itemKey, itemPath, noteText, unitTag } from "../utils/words.ts";
+import { unitName } from "@/components/pages/Library/utils/words.ts";
 import DitherProgress from "@/components/pages/Downloads/parts/DitherProgress.tsx";
 import { SMALL_TEXT_WASH } from "@/components/ui/cards/ink/utils/textWash.ts";
 import InkHeroCopy from "@/components/ui/cards/ink/parts/InkHeroCopy.tsx";
@@ -26,9 +17,7 @@ import PondSky from "@/components/ui/dither/PondSky.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
 import { Link } from "react-router";
-import usePlay from "@/components/session/utils/usePlay.ts";
-import { usePlayerStore } from "@/stores/playerStore.ts";
-import { targetOfCard } from "../utils/play.ts";
+import useCardOpen from "../utils/useCardOpen.ts";
 import Cover from "./Cover.tsx";
 
 import type { InkSky } from "@/components/ui/cards/ink/utils/types.ts";
@@ -97,11 +86,9 @@ function Lit({ mode, item }: { mode: Mode; item: HomeBlockItem }): ReactNode {
 	// Hooks
 	const words = useIntl();
 	const { t } = words;
-	const play = usePlay();
-	const starting = usePlayerStore((state) => state.starting);
+	const way = useCardOpen(item, mode);
 
 	// Constants
-	const target = targetOfCard(item, mode);
 	const note = noteText(item.note, mode, words);
 	const { torrentId, parsed, safetyBadge } = item;
 	const download = torrentId !== undefined;
@@ -129,14 +116,12 @@ function Lit({ mode, item }: { mode: Mode; item: HomeBlockItem }): ReactNode {
 				</div>
 			)}
 			<div className="mt-6 flex flex-wrap gap-3">
-				{target && (
-					<button type="button" onClick={(): void => play(target)} className={PRIMARY}>
-						{starting === target.fileId ? (
-							<SpinnerGapIcon aria-hidden weight="bold" className="size-4 motion-safe:animate-spin" />
-						) : (
-							<PlayIcon aria-hidden weight="fill" className="size-4" />
-						)}
-						{t((item.progress ?? 0) > 0 ? "home.play.resume" : "home.play.watch", { unit: unit ?? "" })}
+				{way && (
+					<button type="button" onClick={way.open} className={PRIMARY}>
+						<way.icon aria-hidden weight={way.busy ? "bold" : "fill"} className={cn("size-4", way.busy && "motion-safe:animate-spin")} />
+						{mode === "manga"
+							? t("reader.read", { unit: item.unit ? unitName(item.unit, t) : "" })
+							: t((item.progress ?? 0) > 0 ? "home.play.resume" : "home.play.watch", { unit: unit ?? "" })}
 					</button>
 				)}
 				{folder !== null && (
@@ -145,7 +130,7 @@ function Lit({ mode, item }: { mode: Mode; item: HomeBlockItem }): ReactNode {
 						{t("downloads.menu.folder")}
 					</button>
 				)}
-				<Link to={itemPath(item)} className={folder === null && !target ? PRIMARY : SECONDARY}>
+				<Link to={itemPath(item)} className={folder === null && !way ? PRIMARY : SECONDARY}>
 					{download ? (
 						<DownloadSimpleIcon aria-hidden weight="bold" className="size-4" />
 					) : (

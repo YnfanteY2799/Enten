@@ -1,13 +1,11 @@
 import { isOrdered } from "../utils/catalog.ts";
-import { itemPath, noteText, resumeLabel, unitTag } from "../utils/words.ts";
+import { itemPath, noteText, unitTag } from "../utils/words.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
-import { CaretRightIcon, PlayIcon, SpinnerGapIcon } from "@phosphor-icons/react";
-import usePlay from "@/components/session/utils/usePlay.ts";
-import { usePlayerStore } from "@/stores/playerStore.ts";
+import { CaretRightIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import { Link } from "react-router";
-import { targetOfCard } from "../utils/play.ts";
+import useCardOpen from "../utils/useCardOpen.ts";
 import { Arrive } from "./Entrance.tsx";
 import Cover from "./Cover.tsx";
 
@@ -45,8 +43,8 @@ function Pips({ count, finale }: { count: number; finale: boolean }): ReactNode 
 }
 
 /**
- * A series as one line of a list. *Almost finished* and *Finale soon* count down what is left in dots, and an episode of *Continue* that is
- * on this computer has its play button at the end.
+ * A series as one line of a list. *Almost finished* and *Finale soon* count down what is left in dots, and what *Continue* goes on with, when it is
+ * on this computer has its button at the end.
  *
  * @example
  * ```tsx
@@ -56,12 +54,9 @@ function Pips({ count, finale }: { count: number; finale: boolean }): ReactNode 
 export default function SeriesRow({ mode, type, item, index, placed = isOrdered(type), style = "poster" }: SeriesRowProps): ReactNode {
 	// Hooks
 	const words = useIntl();
-	const play = usePlay();
-	const starting = usePlayerStore((state) => state.starting);
+	const way = useCardOpen(item, mode);
 
 	// Constants
-	const target = targetOfCard(item, mode);
-	const busy = target !== null && starting === target.fileId;
 	const note = noteText(item.note, mode, words);
 	const both = (style === "info" || style === "minimal") && item.native !== item.title;
 	const left = item.note?.kind === "left" || item.note?.kind === "finale" ? item.note.count : 0;
@@ -102,27 +97,23 @@ export default function SeriesRow({ mode, type, item, index, placed = isOrdered(
 						</span>
 					)
 				)}
-				{!target && (
+				{!way && (
 					<CaretRightIcon aria-hidden weight="bold" className="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover/row:translate-x-0.5" />
 				)}
 			</Link>
-			{target && (
+			{way && (
 				<button
 					type="button"
-					aria-disabled={busy}
-					title={resumeLabel(item, mode, words.t)}
-					aria-label={resumeLabel(item, mode, words.t)}
-					onClick={(): void => play(target)}
+					aria-disabled={way.busy}
+					title={way.label}
+					aria-label={way.label}
+					onClick={way.open}
 					className={cn(
 						FOCUS_RING,
 						"ml-2 grid size-9 shrink-0 cursor-pointer place-items-center rounded-full bg-primary text-primary-foreground transition-colors hover:bg-primary/90",
 					)}
 				>
-					{busy ? (
-						<SpinnerGapIcon aria-hidden weight="bold" className="size-4 motion-safe:animate-spin" />
-					) : (
-						<PlayIcon aria-hidden weight="fill" className="size-4" />
-					)}
+					<way.icon aria-hidden weight={way.busy ? "bold" : "fill"} className={cn("size-4", way.busy && "motion-safe:animate-spin")} />
 				</button>
 			)}
 		</Arrive>

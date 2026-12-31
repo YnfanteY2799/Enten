@@ -1,4 +1,5 @@
 import {
+	ArrowSquareOutIcon,
 	ArrowsLeftRightIcon,
 	BookOpenIcon,
 	CheckCircleIcon,
@@ -23,6 +24,8 @@ import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
 import { clockText } from "@/components/session/utils/players.ts";
 import usePlay from "@/components/session/utils/usePlay.ts";
 import useRead from "@/components/session/utils/useRead.ts";
+import { outsideText } from "@/components/session/utils/readers.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import useQueue from "@/components/session/utils/useQueue.ts";
 import { unitName } from "@/components/pages/Library/utils/words.ts";
 import { bookOf, leftAt, targetOf } from "../utils/play.ts";
@@ -49,6 +52,8 @@ export default function UnitMenu({ page, unit, onShare }: UnitMenuProps): ReactN
 	const play = usePlay();
 	const read = useRead();
 	const { has, add, remove } = useQueue();
+	const { value: reader } = useSettingsSlice("reader");
+	const { value: external } = useSettingsSlice("reader.external");
 
 	// Constants
 	const { setWatched, markUpto, getUnit, compare, releasesState, detail, place, addSubtitles, inspect } = page;
@@ -90,6 +95,11 @@ export default function UnitMenu({ page, unit, onShare }: UnitMenuProps): ReactN
 			{book && (
 				<MenuItem icon={BookOpenIcon} onClick={(): void => read(book)}>
 					{t("reader.action")}
+				</MenuItem>
+			)}
+			{book && reader.builtin && (
+				<MenuItem icon={ArrowSquareOutIcon} onClick={(): void => read(book, true)}>
+					{outsideText(external, t)}
 				</MenuItem>
 			)}
 			{(target ?? book ?? (mode === "anime" && unit.download)) && <MenuRule />}

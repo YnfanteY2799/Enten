@@ -1,11 +1,12 @@
-import { DownloadSimpleIcon, FolderOpenIcon, PlayIcon, SpinnerGapIcon, WaveformIcon } from "@phosphor-icons/react";
+import { BookOpenIcon, DownloadSimpleIcon, FolderOpenIcon, PlayIcon, SpinnerGapIcon, WaveformIcon } from "@phosphor-icons/react";
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
 import useOnDisk from "@/components/pages/Home/utils/useOnDisk.ts";
 import usePlay from "@/components/session/utils/usePlay.ts";
+import useRead from "@/components/session/utils/useRead.ts";
 import { usePlayerStore } from "@/stores/playerStore.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { targetOf } from "../utils/play.ts";
+import { bookOf, targetOf } from "../utils/play.ts";
 import { unitOf } from "../utils/owned.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { Link } from "react-router";
@@ -49,18 +50,28 @@ function GetButton({ release, get }: { release: Release; get: SearchGet }): Reac
 	);
 }
 
-/** *Play* for the release that is here. A chapter shows its folder until the reader is in (M10). */
+/** *Play* or *Read* for the release that is here. What is neither shows its folder. */
 export function MineButton({ page, name, file }: { page: SeriesPageModel; name: string; file: LibraryFile }): ReactNode {
 	// Hooks
 	const t = useT();
 	const play = usePlay();
+	const read = useRead();
 	const on = usePlayerStore((state) => state.open.has(file.id));
 	const starting = usePlayerStore((state) => state.starting === file.id);
 
 	// Constants
-	const target = targetOf(page.detail, file, unitOf(page.detail, file));
-	const label = t(target ? (on ? "series.releases.playing" : "series.releases.play") : "series.releases.show");
-	const Glyph = starting ? SpinnerGapIcon : target ? (on ? WaveformIcon : PlayIcon) : FolderOpenIcon;
+	const unit = unitOf(page.detail, file);
+	const target = targetOf(page.detail, file, unit);
+	const book = bookOf(page.detail, file, unit, t);
+	const label = t(target ? (on ? "series.releases.playing" : "series.releases.play") : book ? "reader.action" : "series.releases.show");
+	const Glyph = starting ? SpinnerGapIcon : target ? (on ? WaveformIcon : PlayIcon) : book ? BookOpenIcon : FolderOpenIcon;
+
+	// Functions
+	function open(): void {
+		if (target) play(target);
+		else if (book) read(book);
+		else void revealFiles(file.path, t("series.file.gone"));
+	}
 
 	return (
 		<button
@@ -68,10 +79,10 @@ export function MineButton({ page, name, file }: { page: SeriesPageModel; name: 
 			data-release-play
 			aria-disabled={starting}
 			aria-label={`${label}: ${name}`}
-			onClick={(): void => (target ? play(target) : void revealFiles(file.path, t("series.file.gone")))}
+			onClick={open}
 			className={cn(FOCUS_RING, BUTTON, "bg-primary text-primary-foreground hover:bg-primary/90")}
 		>
-			<Glyph aria-hidden weight={target && !on && !starting ? "fill" : "bold"} className={cn("size-4", starting && "motion-safe:animate-spin")} />
+			<Glyph aria-hidden weight={(target || book) && !on && !starting ? "fill" : "bold"} className={cn("size-4", starting && "motion-safe:animate-spin")} />
 			{label}
 		</button>
 	);

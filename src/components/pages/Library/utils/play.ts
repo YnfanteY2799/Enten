@@ -7,7 +7,7 @@ import type { PlayTarget } from "@/stores/playerStore.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
 
 /**
- * The next episode of a series, when it is on this computer. Manga has no player: its reader is M10.
+ * The next episode of a series, when it is on this computer. A chapter is read, and not played: `goOnOf`.
  *
  * @example
  * ```ts
@@ -23,7 +23,7 @@ export function targetOfItem({ mode, next, seriesId, title, cover }: LibraryItem
 	return { ...whose, fileId: next.fileId, unit: { kind: next.kind, number: next.number }, name: next.title, path: null };
 }
 
-/** How a series goes on: the next one is here and plays, is here and opens in a manga program, or is looked for. */
+/** How a series goes on: the next one is here and plays, is here and is read, or is looked for. */
 export type GoOn = { kind: "play"; target: PlayTarget } | { kind: "read"; target: ReadTarget } | { kind: "find"; path: string };
 
 /**

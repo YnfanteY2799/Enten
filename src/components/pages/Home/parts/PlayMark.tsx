@@ -1,10 +1,10 @@
-import { PlayIcon, SpinnerGapIcon } from "@phosphor-icons/react";
+import { PlayIcon, type Icon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
 
 import type { ReactNode } from "react";
 
 /**
- * The round play sign in the middle of a picture. It shows under the pointer, with the focus, and always where there is no pointer to
+ * The round play sign in the middle of a picture, or the sign of what `useCardOpen` does. It shows under the pointer, with the focus, and always where there is no pointer to
  * hover with. While the player starts it turns.
  *
  * Trap: decorative. The button is the card (`data-play`), inside a `group/card`.
@@ -14,7 +14,7 @@ import type { ReactNode } from "react";
  * <div className="group/card relative"><button type="button" data-play /><PlayMark /></div>
  * ```
  */
-export default function PlayMark({ busy = false, large = false }: { busy?: boolean; large?: boolean }): ReactNode {
+export default function PlayMark({ busy = false, large = false, icon: Glyph = PlayIcon }: { busy?: boolean; large?: boolean; icon?: Icon }): ReactNode {
 	return (
 		<span
 			aria-hidden
@@ -25,11 +25,7 @@ export default function PlayMark({ busy = false, large = false }: { busy?: boole
 				busy && "opacity-100",
 			)}
 		>
-			{busy ? (
-				<SpinnerGapIcon weight="bold" className={cn("motion-safe:animate-spin", large ? "size-7" : "size-5")} />
-			) : (
-				<PlayIcon weight="fill" className={large ? "size-7" : "size-5"} />
-			)}
+			<Glyph weight={busy ? "bold" : "fill"} className={cn(large ? "size-7" : "size-5", busy && "motion-safe:animate-spin")} />
 		</span>
 	);
 }

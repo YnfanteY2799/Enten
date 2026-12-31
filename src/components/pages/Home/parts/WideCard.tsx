@@ -1,9 +1,7 @@
-import { itemPath, noteText, resumeLabel, unitTag } from "../utils/words.ts";
-import usePlay from "@/components/session/utils/usePlay.ts";
-import { usePlayerStore } from "@/stores/playerStore.ts";
+import { itemPath, noteText, unitTag } from "../utils/words.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
-import { targetOfCard } from "../utils/play.ts";
+import useCardOpen from "../utils/useCardOpen.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import DriftPicture from "./DriftPicture.tsx";
 import { Link } from "react-router";
@@ -29,7 +27,7 @@ type WideCardProps = {
 /**
  * A series you are in the middle of, on its wide picture: where you are, its name, and how much is left (Continue, Tonight).
  *
- * An episode that is on this computer goes on where it was left with one click anywhere on the card (F160); its name still opens the series.
+ * An episode or a chapter that is on this computer goes on where it was left with one click anywhere on the card (F160); its name still opens the series.
  * Every other card is one link to the series.
  *
  * Why its own dark edge and white words: they lie on artwork, so they cannot follow the theme.
@@ -42,12 +40,9 @@ type WideCardProps = {
 export default function WideCard({ mode, item, lead = false, place, drift, className }: WideCardProps): ReactNode {
 	// Hooks
 	const words = useIntl();
-	const play = usePlay();
-	const starting = usePlayerStore((state) => state.starting);
+	const way = useCardOpen(item, mode);
 
 	// Constants
-	const target = targetOfCard(item, mode);
-	const busy = target !== null && starting === target.fileId;
 	const note = noteText(item.note, mode, words);
 	const tag = place ?? (item.unit && unitTag(item.unit.number, mode, item.unit.kind));
 	const name = cn("line-clamp-2 font-heading font-bold", lead ? "text-[26px] leading-tight text-balance" : "text-[17px] leading-snug");
@@ -75,21 +70,21 @@ export default function WideCard({ mode, item, lead = false, place, drift, class
 					{tag}
 				</span>
 			)}
-			{target && (
+			{way && (
 				<button
 					type="button"
 					data-play
-					aria-disabled={busy}
-					aria-label={resumeLabel(item, mode, words.t)}
-					onClick={(): void => play(target)}
+					aria-disabled={way.busy}
+					aria-label={way.label}
+					onClick={way.open}
 					className="absolute inset-0 cursor-pointer outline-none"
 				/>
 			)}
-			{target && <PlayMark busy={busy} large={lead} />}
-			<span className={cn("flex items-end gap-5 text-white", target && "pointer-events-none relative", lead ? "p-5 @3xl:p-6" : "px-4 pb-4")}>
+			{way && <PlayMark busy={way.busy} icon={way.icon} large={lead} />}
+			<span className={cn("flex items-end gap-5 text-white", way && "pointer-events-none relative", lead ? "p-5 @3xl:p-6" : "px-4 pb-4")}>
 				{lead && (item.frame ?? item.banner) && <Cover item={item} className="aspect-2/3 w-26 shrink-0 rounded-(--pic,14px) shadow-lg ring-1 ring-white/20" />}
 				<span className="min-w-0 pb-0.5">
-					{target ? (
+					{way ? (
 						<Link
 							title={item.title}
 							to={itemPath(item)}
@@ -116,7 +111,7 @@ export default function WideCard({ mode, item, lead = false, place, drift, class
 		</>
 	);
 
-	return target ? (
+	return way ? (
 		// The button fills the card, which cuts off a ring drawn round it: the card wears it instead.
 		<div
 			className={cn(
