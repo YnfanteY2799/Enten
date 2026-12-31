@@ -168,7 +168,7 @@ a:is(:hover, :focus-visible) > .lib-card .lib-spine > .lib-note {
 	stroke-dashoffset: 16;
 	transition: stroke-dashoffset 0.7s ease-out;
 }
-:is(a:hover, a:focus-visible) .lib-gold-light {
+:is(a:hover, a:focus-visible, a[data-open]) .lib-gold-light {
 	stroke-dashoffset: -102;
 }
 
@@ -235,7 +235,7 @@ a:is(:hover, :focus-visible) > .lib-card .lib-spine > .lib-note {
 .lib-k-poster img {
 	transition: transform 0.5s ease-out;
 }
-:is(a:hover, a:focus-visible) > .lib-k-poster img {
+:is(a:hover, a:focus-visible, a[data-open]) > .lib-k-poster img {
 	transform: scale(1.035);
 }
 
@@ -355,7 +355,7 @@ a:is(:hover, :focus-visible) > .lib-card .lib-spine > .lib-note {
 .lib-spine:has(.lib-band) {
 	padding-bottom: calc(27% + 60px * var(--k, 1));
 }
-:is(a:hover, a:focus-visible) > .lib-k-spine .lib-spine {
+:is(a:hover, a:focus-visible, a[data-open]) > .lib-k-spine .lib-spine {
 	transform: translateY(-14px);
 }
 
@@ -364,7 +364,7 @@ a:is(:hover, :focus-visible) > .lib-card .lib-spine > .lib-note {
 	filter: drop-shadow(0 12px 14px #0005);
 	transition: transform 0.3s;
 }
-:is(a:hover, a:focus-visible) > .lib-k-ticket {
+:is(a:hover, a:focus-visible, a[data-open]) > .lib-k-ticket {
 	transform: rotate(-1deg) translateY(-3px);
 }
 .lib-ticket {
@@ -501,7 +501,7 @@ a:is(:hover, :focus-visible) > .lib-card .lib-spine > .lib-note {
 	box-shadow: 0 5px 12px -4px #0009;
 	transition: transform 0.3s cubic-bezier(0.2, 1.4, 0.4, 1);
 }
-:is(a:hover, a:focus-visible) > .lib-k-catalogue .lib-clip {
+:is(a:hover, a:focus-visible, a[data-open]) > .lib-k-catalogue .lib-clip {
 	transform: rotate(-1.5deg) translateY(-4px);
 }
 .lib-stamps {
@@ -577,7 +577,7 @@ a:is(:hover, :focus-visible) > .lib-card .lib-spine > .lib-note {
 .lib-upright .lib-strip {
 	transition: transform 0.45s cubic-bezier(0.2, 0.9, 0.3, 1);
 }
-:is(a:hover, a:focus-visible) > .lib-k-upright .lib-strip {
+:is(a:hover, a:focus-visible, a[data-open]) > .lib-k-upright .lib-strip {
 	transform: scale(1.06);
 }
 
@@ -589,7 +589,7 @@ a:is(:hover, :focus-visible) > .lib-card .lib-spine > .lib-note {
 	clip-path: circle(0 at var(--px) var(--py));
 	transition: clip-path 0.55s cubic-bezier(0.3, 0.7, 0.2, 1);
 }
-:is(a:hover, a:focus-visible) > .lib-k-print .lib-colour {
+:is(a:hover, a:focus-visible, a[data-open]) > .lib-k-print .lib-colour {
 	clip-path: circle(150% at var(--px) var(--py));
 }
 
@@ -675,8 +675,19 @@ a:is(:hover, :focus-visible) > .lib-card .lib-spine > .lib-note {
 	background: radial-gradient(circle at var(--px) var(--py), #fff6, transparent 45%);
 	mix-blend-mode: soft-light;
 }
-:is(a:hover, a:focus-visible) > .lib-k-foil .lib-sheen {
+:is(a:hover, a:focus-visible, a[data-open]) > .lib-k-foil .lib-sheen {
 	opacity: 1;
+}
+
+/* Quick edit on a card that turns with the pointer turns with it. The same distances as the card. */
+.lib-tilt {
+	--rx: 0;
+	--ry: 0;
+	transform: perspective(var(--from, 800px)) rotateX(calc(var(--rx) * 1deg)) rotateY(calc(var(--ry) * 1deg));
+	transition: transform 0.25s ease-out;
+}
+.lib-tilt[data-tilt="depth"] {
+	--from: 700px;
 }
 
 /* Waterline: it rises as you watch. Painted by `useWater`; plain water where the graphics card cannot */
@@ -791,10 +802,10 @@ a:is(:hover, :focus-visible) > .lib-card .lib-spine > .lib-note {
 	background: repeating-linear-gradient(90deg, #e8dfca 0 1px, #cfc4a8 1px 2px);
 	transform: rotateY(90deg);
 }
-:is(a:hover, a:focus-visible) > .lib-k-book .lib-volume {
+:is(a:hover, a:focus-visible, a[data-open]) > .lib-k-book .lib-volume {
 	transform: rotateY(8deg) translateX(18%) scale(0.97);
 }
-:is(a:hover, a:focus-visible) > .lib-k-book .lib-front {
+:is(a:hover, a:focus-visible, a[data-open]) > .lib-k-book .lib-front {
 	transform: translateZ(calc(var(--th) / 2)) rotateY(-128deg);
 }
 
@@ -879,13 +890,13 @@ a:is(:hover, :focus-visible) > .lib-card .lib-spine > .lib-note {
 		white-space: nowrap;
 	}
 }
-:is(a:hover, a:focus-visible) > .lib-k-enso .lib-moon {
+:is(a:hover, a:focus-visible, a[data-open]) > .lib-k-enso .lib-moon {
 	clip-path: circle(135cqw at 50% 58.5cqw);
 }
-:is(a:hover, a:focus-visible) > .lib-k-enso .lib-moon::after {
+:is(a:hover, a:focus-visible, a[data-open]) > .lib-k-enso .lib-moon::after {
 	opacity: 1;
 }
-:is(a:hover, a:focus-visible) > .lib-k-enso .lib-enso-ink {
+:is(a:hover, a:focus-visible, a[data-open]) > .lib-k-enso .lib-enso-ink {
 	opacity: 0;
 	transform: scale(1.35);
 }

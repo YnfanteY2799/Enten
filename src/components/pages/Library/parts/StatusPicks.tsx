@@ -10,7 +10,7 @@ import type { ReactNode } from "react";
 type StatusPicksProps = {
 	item: LibraryItem;
 	onChange: (status: ListStatus) => void;
-	/** On a cover: white on dark, and only the drawings, because words have no room there. */
+	/** On a cover: white on dark. Only the picked one has its name, where there is room for it. */
 	onArt?: boolean;
 };
 
@@ -55,14 +55,16 @@ export default function StatusPicks({ item, onChange, onArt = false }: StatusPic
 				onClick={(): void => onChange(choice)}
 				className={cn(
 					FOCUS_RING,
-					"flex min-w-0 flex-auto flex-col items-center justify-center gap-1 rounded-[10px] transition-colors",
-					onArt ? "h-8" : "h-12 px-1 text-[11px] leading-tight",
+					"flex min-w-0 items-center justify-center rounded-[10px] transition-colors",
+					onArt
+						? cn("h-8 gap-1.5 text-[12px] font-semibold", on ? "flex-auto px-1.5" : "flex-1")
+						: "h-12 flex-auto flex-col gap-1 px-1 text-[11px] leading-tight",
 					onArt && (on ? "bg-white text-black" : "text-white hover:bg-white/18"),
 					!onArt && (on ? "bg-foreground/12 font-semibold text-foreground" : "font-medium text-muted-foreground hover:bg-foreground/6 hover:text-foreground"),
 				)}
 			>
 				<Glyph aria-hidden weight={on ? "fill" : "bold"} className={cn("size-4 shrink-0", on && !onArt && "text-primary")} />
-				{!onArt && <span className="max-w-full truncate">{name}</span>}
+				{(on || !onArt) && <span className={cn("max-w-full truncate", onArt && "hidden @min-[11rem]:block")}>{name}</span>}
 			</button>
 		);
 	}

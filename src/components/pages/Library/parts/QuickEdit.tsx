@@ -16,7 +16,7 @@ import { m } from "motion/react";
 
 import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
 import type { LibraryItem } from "@/api/Library/index.ts";
-import type { ReactNode } from "react";
+import type { CSSProperties, ReactNode } from "react";
 
 type QuickEditProps = {
 	item: LibraryItem;
@@ -28,6 +28,7 @@ type QuickEditProps = {
 	/** The list of categories it had open is gone. `from`: its button. */
 	onListClosed?: (from: HTMLElement) => void;
 	className?: string;
+	style?: CSSProperties;
 };
 
 /** On a cover the six share its width, however narrow it is. */
@@ -60,15 +61,14 @@ function Round({ icon: Glyph, name, label, onArt, onClick, className }: RoundPro
 
 /**
  * Quick edit (F167, D-82): go on with a series, the shelf it is on, its score, and the heart, the eye, its categories, the pencil,
- * *Share* and the bin. A panel
- * in the colours of the theme, or white on dark at the foot of a cover.
+ * *Share* and the bin. A drawer in the colours of the theme, or white on dark at the foot of a cover.
  *
  * @example
  * ```tsx
  * <QuickEdit item={item} edits={edits} />
  * ```
  */
-export default function QuickEdit({ item, edits, onArt = false, heading, onListClosed, className }: QuickEditProps): ReactNode {
+export default function QuickEdit({ item, edits, onArt = false, heading, onListClosed, className, style }: QuickEditProps): ReactNode {
 	// Hooks
 	const t = useT();
 
@@ -83,9 +83,7 @@ export default function QuickEdit({ item, edits, onArt = false, heading, onListC
 	}
 
 	function renderScore(): ReactNode {
-		return (
-			<StarScore plain={!onArt} title={title} score={score} onChange={(next): void => edits.setScore(item, next)} className={onArt ? undefined : "w-31"} />
-		);
+		return <StarScore plain={!onArt} title={title} score={score} onChange={(next): void => edits.setScore(item, next)} className={onArt ? "flex-1" : "w-31"} />;
 	}
 
 	function renderActions(): ReactNode {
@@ -132,13 +130,14 @@ export default function QuickEdit({ item, edits, onArt = false, heading, onListC
 	return (
 		<m.div
 			data-quick-edit
+			style={style}
 			animate={{ opacity: 1, y: 0 }}
 			initial={{ opacity: 0, y: onArt ? 8 : -6 }}
 			transition={{ duration: 0.18, ease: MOTION_EASE_OUT }}
 			className={cn(
 				"flex flex-col",
 				onArt
-					? "@container gap-1.5 rounded-b-(--lib-round) bg-linear-to-t from-black/92 from-65% to-transparent p-2 pt-12 text-white"
+					? "@container gap-1.5 rounded-b-(--lib-round) bg-linear-to-t from-black/97 from-70% to-transparent p-2 pt-12 text-white"
 					: "gap-2.5 rounded-[20px] border border-foreground/14 bg-popover p-3 text-popover-foreground shadow-xl",
 				className,
 			)}
@@ -154,7 +153,7 @@ export default function QuickEdit({ item, edits, onArt = false, heading, onListC
 							{t("library.look.action")}
 						</button>
 					)}
-					<QueueButton item={item} className={onArt ? "hidden border-white/25 bg-black/70 text-white hover:bg-black/85 @min-[11rem]:grid" : undefined} />
+					{!onArt && <QueueButton item={item} />}
 					{!onArt && renderHeart()}
 				</div>
 			)}
@@ -162,7 +161,10 @@ export default function QuickEdit({ item, edits, onArt = false, heading, onListC
 			<StatusPicks item={item} onArt={onArt} onChange={(status): void => edits.setStatus(item, status)} />
 			{onArt ? (
 				<>
-					{renderScore()}
+					<div className="flex items-center gap-1">
+						{renderScore()}
+						<QueueButton item={item} className="hidden size-8 border-white/25 text-white hover:bg-white/18 @min-[11rem]:grid" />
+					</div>
 					{renderActions()}
 				</>
 			) : (

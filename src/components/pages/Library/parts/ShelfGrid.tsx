@@ -102,7 +102,6 @@ export default function ShelfGrid({ mode, groups, by, franchises, look, layout, 
 				key={item.seriesId}
 				item={item}
 				look={look}
-				size={size}
 				show={show}
 				deal={deal}
 				badge={badge}

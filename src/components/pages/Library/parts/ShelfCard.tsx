@@ -12,11 +12,11 @@ import StackMark from "./stacks/StackMark.tsx";
 import { usePicked } from "../utils/picked.ts";
 import PickMark from "./several/PickMark.tsx";
 import ShelfFace from "./ShelfFace.tsx";
-import { DEAL, follow, GLIDE, NAME_ROOM, PANEL_ROOM, panelWidth, SIDE_CLASS, spotFor, type Spot } from "../utils/card.ts";
+import { DEAL, follow, GLIDE, holdsPanel, panelRoom, panelWidth, rest as layFlat, SIDE_CLASS, spotFor, turnAsCard, type Spot } from "../utils/card.ts";
 import { Link } from "react-router";
 import { m } from "motion/react";
 
-import type { LibraryCard, LibraryLayout, LibraryShow, LibrarySize } from "@/stores/settingsStore.ts";
+import type { LibraryCard, LibraryLayout, LibraryShow } from "@/stores/settingsStore.ts";
 import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
 import type { LibraryItem } from "@/api/Library/index.ts";
 import type { Stack } from "../utils/stacks.ts";
@@ -28,7 +28,6 @@ type ShelfCardProps = {
 	item: LibraryItem;
 	look: LibraryCard;
 	layout: LibraryLayout;
-	size: LibrarySize;
 	show: ReadonlyArray<LibraryShow>;
 	/** Its place on the shelf, from 0. */
 	index: number;
@@ -61,6 +60,11 @@ const REST_MS = 110;
 /** These follow the pointer. */
 const FOLLOWING: ReadonlySet<LibraryCard> = new Set(["print", "depth", "foil"]);
 
+/** The whole card turns, and quick edit on it. */
+const TILTING: ReadonlySet<LibraryCard> = new Set(["depth", "foil"]);
+/** How far the drawer reaches behind the card, in pixels. */
+const TUCK = 18;
+
 /** A list of quick edit is open over the page. The pointer and the focus are in it, and it goes with quick edit. */
 const listOpen = (card: HTMLElement): boolean => card.querySelector("[data-popup-open]") !== null;
 
@@ -68,7 +72,8 @@ const listOpen = (card: HTMLElement): boolean => card.querySelector("[data-popup
  * A series on the shelf: its face, and quick edit while the pointer rests on it or the focus is in it (F155, F167, F172). *E* opens the editor and
  * the space bar *A look inside*. *P* goes on with it: `usePlayKey`, for the whole shelf.
  *
- * Quick edit is at the foot of the picture of a large enough *Poster*, else in a panel under the card, with the name where the card has none.
+ * Quick edit is part of the card: on the foot of its picture, or a drawer that slides out from under a card with no room for it (`holdsPanel`), with
+ * the name where the card has none.
  *
  * With a `stack` it is the part of a story to go on with (D-88), and a press opens the story in its place. The rest is about that part.
  *
@@ -79,32 +84,12 @@ const listOpen = (card: HTMLElement): boolean => card.querySelector("[data-popup
  *
  * @example
  * ```tsx
- * <ShelfCard item={item} look="poster" layout="grid" size="medium" show={show} index={0} tabbable badge moves deal="below" turn={0} large={false} edits={edits} onStop={setStop} onPoint={point} />
+ * <ShelfCard item={item} look="poster" layout="grid" show={show} index={0} tabbable badge moves deal="below" turn={0} large={false} edits={edits} onStop={setStop} onPoint={point} />
  * ```
  */
 function ShelfCard(props: ShelfCardProps): ReactNode {
 	// Props
-	const {
-		ref,
-		item,
-		look,
-		layout,
-		size,
-		show,
-		index,
-		tabbable,
-		badge,
-		moves,
-		deal,
-		turn,
-		large,
-		edits,
-		stack = null,
-		stackTo,
-		stackOpen,
-		onStop,
-		onPoint,
-	} = props;
+	const { ref, item, look, layout, show, index, tabbable, badge, moves, deal, turn, large, edits, stack = null, stackTo, stackOpen, onStop, onPoint } = props;
 
 	// Refs
 	const timerRef = useRef<number | undefined>(undefined);
@@ -125,7 +110,10 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 	const { seriesId, title } = item;
 	const open = spot !== null && !selecting;
 	const row = layout === "list";
-	const over = look === "poster" && layout === "grid" && size !== "small";
+	const over = holdsPanel(look, layout);
+	const drawer = open && !over && !row;
+	/** Near the lower edge of the window the drawer goes up over the card, and is in front of it. */
+	const tucked = drawer && spot.lift === 0;
 	const nameless = look === "spine" || layout === "compact";
 	const spoken = [
 		title,
@@ -142,7 +130,7 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 	function rest(card: HTMLElement, wait: number): void {
 		window.clearTimeout(timerRef.current);
 		timerRef.current = window.setTimeout(() => {
-			setSpot(spotFor(card, panelWidth(item), nameless ? PANEL_ROOM + NAME_ROOM : PANEL_ROOM));
+			setSpot(spotFor(card, panelWidth(item), panelRoom(item, nameless)));
 			onPoint(seriesId);
 		}, wait);
 	}
@@ -150,7 +138,7 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 	function leave(card: HTMLElement): void {
 		stillRef.current = false;
 		window.clearTimeout(timerRef.current);
-		for (const name of ["--px", "--py", "--rx", "--ry"]) card.querySelector<HTMLElement>(".lib-card")?.style.removeProperty(name);
+		layFlat(card);
 		// The pointer can leave while the keyboard is still in quick edit.
 		if (!card.contains(document.activeElement) && !listOpen(card)) setSpot(null);
 	}
@@ -164,8 +152,7 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 	}
 
 	function onPointerMove(event: PointerEvent<HTMLElement>): void {
-		const face = FOLLOWING.has(look) && event.pointerType === "mouse" ? event.currentTarget.querySelector<HTMLElement>(".lib-card") : null;
-		if (face) follow(face, event);
+		if (FOLLOWING.has(look) && event.pointerType === "mouse") follow(event.currentTarget, event);
 		if (!stillRef.current) return;
 		stillRef.current = false;
 		rest(event.currentTarget, REST_MS);
@@ -243,10 +230,11 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 			)}
 		>
 			{selecting && <PickMark on={picked} row={row} />}
-			<div className={cn("relative", stack && "isolate", row && "flex min-w-0 flex-1")}>
+			<div className={cn("relative", stack && "isolate", tucked && "z-30", row && "flex min-w-0 flex-1")}>
 				{stack && !row && <StackMark stack={stack} open={stackOpen} look={look} compact={layout === "compact"} />}
 				<Link
 					data-shelf-link
+					data-open={open || undefined}
 					to={stackTo ?? shelfPath(item)}
 					draggable={false}
 					aria-label={spoken}
@@ -262,15 +250,32 @@ function ShelfCard(props: ShelfCardProps): ReactNode {
 					<ShelfFace item={item} look={look} layout={layout} show={show} badge={badge} parts={stack?.parts.length} />
 				</Link>
 				{open && over && (
-					<div className="pointer-events-none absolute inset-x-0 top-0 z-10 flex aspect-2/3 flex-col justify-end">
+					<div
+						ref={TILTING.has(look) ? turnAsCard : undefined}
+						data-tilt={look}
+						className={cn(
+							"pointer-events-none absolute inset-x-0 top-0 z-10 flex aspect-2/3 flex-col justify-end",
+							TILTING.has(look) && "lib-tilt",
+							look === "book" && "right-[-7%] left-[26%]",
+						)}
+					>
 						<QuickEdit onArt item={item} edits={edits} onListClosed={settle} className="pointer-events-auto" />
 					</div>
 				)}
 			</div>
-			{open && !over && !row && (
-				// Padding, not a margin: the pointer must not leave the card on its way down.
-				<div style={{ width: panelWidth(item), marginTop: -spot.lift }} className={cn("absolute top-full z-20 pt-2", SIDE_CLASS[spot.side])}>
-					<QuickEdit item={item} edits={edits} onListClosed={settle} heading={nameless ? title : undefined} />
+			{drawer && (
+				// As wide as the card, or as it needs. It starts behind the card, so there is no gap the pointer could leave through.
+				<div
+					style={{ minWidth: panelWidth(item), marginTop: tucked ? -TUCK : -spot.lift }}
+					className={cn("absolute top-full z-20 w-full", SIDE_CLASS[spot.side])}
+				>
+					<QuickEdit
+						item={item}
+						edits={edits}
+						onListClosed={settle}
+						heading={nameless ? title : undefined}
+						style={tucked ? { paddingTop: TUCK + 12 } : undefined}
+					/>
 				</div>
 			)}
 			{row && badge && (

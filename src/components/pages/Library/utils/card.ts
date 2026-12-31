@@ -2,17 +2,26 @@ import { sideOf, type Deal } from "./deal.ts";
 import { quickChoices } from "./shelf.ts";
 import { WAVE_SECONDS } from "./wave.ts";
 
+import type { LibraryCard, LibraryLayout } from "@/stores/settingsStore.ts";
 import type { LibraryItem } from "@/api/Library/index.ts";
 import type { PointerEvent } from "react";
 import type { Variants } from "motion/react";
 
-/** The panel under the card: moved to the side when it would leave the shelf, and up by `lift` when it would leave the window. */
+/** The drawer under the card: moved to the side when it would leave the shelf, and up by `lift` when it would leave the window. */
 export type Side = "start" | "center" | "end";
 export type Spot = { side: Side; lift: number };
 export const SIDE_CLASS: Record<Side, string> = { start: "left-0", center: "left-1/2 -translate-x-1/2", end: "right-0" };
-/** How high the panel is with air under it, and what a name on top adds. */
-export const PANEL_ROOM = 194;
-export const NAME_ROOM = 30;
+/** How high the drawer is with air under it, and what a name on top and the line of missing episodes add. */
+const PANEL_ROOM = 194;
+const NAME_ROOM = 30;
+const GAPS_ROOM = 46;
+export const panelRoom = ({ gaps }: LibraryItem, named: boolean): number => PANEL_ROOM + (named ? NAME_ROOM : 0) + (gaps.length > 0 ? GAPS_ROOM : 0);
+/** Too narrow, or too low, for quick edit on them. */
+const NO_ROOM: ReadonlySet<LibraryCard> = new Set(["spine", "ticket", "catalogue"]);
+
+/** Whether quick edit stands on the card itself. Else it is a drawer that slides out from under it. */
+export const holdsPanel = (look: LibraryCard, layout: LibraryLayout): boolean => layout === "grid" && !NO_ROOM.has(look);
+
 /** Five shelves to pick from need more room than four. */
 export const panelWidth = ({ status }: LibraryItem): number => (quickChoices(status).length > 4 ? 384 : 304);
 
@@ -32,14 +41,30 @@ export const DEAL: Variants = {
 /** Behind the wave, so a place is free before the next card takes it. */
 export const GLIDE = { type: "spring", stiffness: 210, damping: 28, delay: 0.14 } as const;
 
+const FOLLOWS = ["--px", "--py", "--rx", "--ry"] as const;
+/** What turns with the pointer: the face, and quick edit on it. */
+const turning = (card: HTMLElement): Array<HTMLElement> => [...card.querySelectorAll<HTMLElement>(".lib-card, .lib-tilt")];
+
+/** Turns a card to the pointer. */
 export function follow(card: HTMLElement, event: PointerEvent<HTMLElement>): void {
-	const box = card.getBoundingClientRect();
+	const [face, ...rest] = turning(card);
+	if (!face) return;
+	const box = face.getBoundingClientRect();
 	const x = (event.clientX - box.left) / box.width;
 	const y = (event.clientY - box.top) / box.height;
-	card.style.setProperty("--px", `${x * 100}%`);
-	card.style.setProperty("--py", `${y * 100}%`);
-	card.style.setProperty("--ry", String((x - 0.5) * 26));
-	card.style.setProperty("--rx", String((0.5 - y) * 18));
+	const values = [`${x * 100}%`, `${y * 100}%`, String((0.5 - y) * 18), String((x - 0.5) * 26)];
+	for (const part of [face, ...rest]) FOLLOWS.forEach((name, index) => void part.style.setProperty(name, values[index] ?? null));
+}
+
+/** Lays it flat again. */
+export function rest(card: HTMLElement): void {
+	for (const part of turning(card)) for (const name of FOLLOWS) part.style.removeProperty(name);
+}
+
+/** Quick edit comes in on a card that is turned already: it starts as the card stands. */
+export function turnAsCard(panel: HTMLElement | null): void {
+	const face = panel?.closest("li")?.querySelector<HTMLElement>(".lib-card");
+	if (panel && face) for (const name of FOLLOWS) panel.style.setProperty(name, face.style.getPropertyValue(name));
 }
 
 export function spotFor(card: HTMLElement, width: number, height: number): Spot {

@@ -1,10 +1,10 @@
 import type { LibraryCard, LibraryLayout, LibrarySize } from "@/stores/settingsStore.ts";
 
-/** `--k` is how large the drawing is. */
+/** `--k` is how large the drawing is. A cover is wide enough for quick edit on its foot, also the small one. */
 const COVERS: Record<LibrarySize, string> = {
-	small: "grid gap-x-4 gap-y-7 grid-cols-[repeat(auto-fill,minmax(min(7.75rem,30%),1fr))]",
-	medium: "grid gap-x-5 gap-y-8 grid-cols-[repeat(auto-fill,minmax(min(10.5rem,30%),1fr))]",
-	large: "grid gap-x-6 gap-y-10 grid-cols-[repeat(auto-fill,minmax(min(14.5rem,44%),1fr))]",
+	small: "grid gap-x-4 gap-y-7 grid-cols-[repeat(auto-fill,minmax(min(9.5rem,30%),1fr))]",
+	medium: "grid gap-x-5 gap-y-8 grid-cols-[repeat(auto-fill,minmax(min(12.5rem,30%),1fr))]",
+	large: "grid gap-x-6 gap-y-10 grid-cols-[repeat(auto-fill,minmax(min(16rem,44%),1fr))]",
 };
 
 /** Columns by what a card needs, so a wide window gets more of them and not larger ones. */
@@ -19,9 +19,9 @@ const GRID: Record<LibraryCard, Record<LibrarySize, string>> = {
 	tide: COVERS,
 	enso: COVERS,
 	book: {
-		small: "grid gap-x-6 gap-y-9 grid-cols-[repeat(auto-fill,minmax(min(9rem,30%),1fr))]",
-		medium: "grid gap-x-7.5 gap-y-11 grid-cols-[repeat(auto-fill,minmax(min(12rem,30%),1fr))]",
-		large: "grid gap-x-9 gap-y-12 grid-cols-[repeat(auto-fill,minmax(min(16rem,44%),1fr))]",
+		small: "grid gap-x-6 gap-y-9 grid-cols-[repeat(auto-fill,minmax(min(11rem,30%),1fr))]",
+		medium: "grid gap-x-7.5 gap-y-11 grid-cols-[repeat(auto-fill,minmax(min(14rem,30%),1fr))]",
+		large: "grid gap-x-9 gap-y-12 grid-cols-[repeat(auto-fill,minmax(min(18rem,44%),1fr))]",
 	},
 	spine: {
 		small: "flex flex-wrap items-end gap-x-1 gap-y-7 [--k:0.78]",

@@ -15,7 +15,7 @@ type GoOnButtonProps = {
 	item: LibraryItem;
 	/** Also run when it plays, to close what it stands in. */
 	onGo?: () => void;
-	/** In fewer words, for the dark foot of a cover. */
+	/** In fewer words where a cover is too narrow for all of them. It stands in a `@container`. */
 	short?: boolean;
 	/** The key P does the same where it stands: the tooltip says so. */
 	keyed?: boolean;
@@ -74,7 +74,14 @@ export default function GoOnButton({ item, onGo, short = false, keyed = false, c
 			className={cn(FILLED, className)}
 		>
 			<GoIcon aria-hidden weight="fill" className="size-4 shrink-0" />
-			<span className="truncate">{short && way.kind === "play" ? t("player.watch", { unit: unitName(next, t) }) : says}</span>
+			{short && way.kind === "play" ? (
+				<>
+					<span className="truncate @min-[10.5rem]:hidden">{t("player.watch", { unit: unitName(next, t) })}</span>
+					<span className="hidden truncate @min-[10.5rem]:inline">{says}</span>
+				</>
+			) : (
+				<span className="truncate">{says}</span>
+			)}
 		</button>
 	);
 }
