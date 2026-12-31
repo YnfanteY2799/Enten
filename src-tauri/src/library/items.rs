@@ -256,6 +256,88 @@ struct Unit {
     skipped: bool,
 }
 
+// SQLite plans a statement before it knows `?2`, so `(?2 IS NULL OR s.id = ?2)` reads every row to find one. Each
+// statement below is written twice instead: for the whole library, and for one series.
+
+/// The series of the library, or the one that `$which` says.
+macro_rules! series_sql {
+    ($which:literal) => {
+        concat!(
+            "SELECT s.id, ",
+            ids_sql!("s"),
+            " AS ids, COALESCE(json_extract(s.metadata_json, '$.about'), 0) = 1 AS about, s.mode, \
+                    COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
+                    s.title_romaji, s.title_native, NULLIF(s.title_user, '') AS title_user, NULLIF(s.title_english, '') AS title_english, ",
+            tracker_cover_sql!(),
+            " AS anilist_cover, ",
+            cover_sql!(),
+            " AS cover_url, ",
+            cover_color_sql!(),
+            " AS cover_color, ",
+            banner_sql!(),
+            " AS banner_url, s.format, s.season_year, s.season, s.status, \
+                    s.total_units, s.total_volumes, s.next_airing_at, s.next_airing_unit, \
+                    json_extract(s.metadata_json, '$.genres') AS genres, \
+                    CASE s.mode WHEN 'manga' THEN COALESCE(json_extract(s.metadata_json, '$.detail.author'), json_extract(s.metadata_json, '$.facts.author')) \
+                        ELSE json_extract(s.metadata_json, '$.studio') END AS studio, \
+                    COALESCE(json_extract(s.metadata_json, '$.detail.score'), json_extract(s.metadata_json, '$.facts.score')) AS average_score, \
+                    li.list_status, li.score, li.tags, li.on_disk_bytes, li.added_at, li.started_at, li.completed_at, li.finish_by, li.note, li.repeat_count, \
+                    (SELECT r.started_at FROM rewatches r WHERE r.series_id = s.id AND r.finished_at IS NULL) AS again_since, \
+                    EXISTS (SELECT 1 FROM franchise_prefs fp WHERE fp.anilist_id = ",
+            anilist_id_sql!("s"),
+            " AND fp.apart = 1) AS apart, \
+                    (SELECT f.position FROM favorites f WHERE f.mode = s.mode AND f.kind = 'series' AND f.ref = s.id) AS favorite, \
+                    po.position AS plan_position, po.starred, \
+                    (SELECT MAX(h.at) FROM history h WHERE h.series_id = s.id AND h.deleted_at IS NULL AND h.event IN ('started','completed')) AS seen_at \
+             FROM library_items li JOIN series s ON s.id = li.series_id LEFT JOIN plan_order po ON po.series_id = s.id \
+             WHERE li.deleted_at IS NULL AND (?1 IS NULL OR s.mode = ?1) AND ",
+            $which,
+            " \
+               AND NOT (?3 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) AND (?2 IS NOT NULL OR s.id NOT IN (SELECT series_id FROM veiled)) \
+             ORDER BY title COLLATE NOCASE, s.id",
+        )
+    };
+}
+
+/// Their units. `$files` leaves out the files that are of no use to the answer.
+macro_rules! units_sql {
+    ($files:literal, $which:literal) => {
+        concat!(
+            "SELECT u.id, u.series_id, u.kind, u.number, CAST(u.volume AS REAL) AS volume, u.title, u.duration_s, u.aired_at, \
+                    p.fraction, p.completed, p.position_s, p.updated_at, f.file_id, f.unit_to, \
+                    COALESCE(p.fraction, 0) = 0 AND COALESCE(p.completed, 0) = 0 AND u.id IN (SELECT unit_id FROM skipped) AS skipped \
+             FROM library_items li JOIN series s ON s.id = li.series_id JOIN units u ON u.series_id = s.id \
+             LEFT JOIN progress p ON p.unit_id = u.id \
+             LEFT JOIN (SELECT unit_id, MIN(id) AS file_id, MAX(unit_to) AS unit_to FROM files \
+                        WHERE ",
+            $files,
+            "unit_id IS NOT NULL AND missing_at IS NULL AND superseded_by IS NULL GROUP BY unit_id) f ON f.unit_id = u.id \
+             WHERE li.deleted_at IS NULL AND (?1 IS NULL OR s.mode = ?1) AND ",
+            $which,
+            " \
+             ORDER BY u.series_id, u.kind, u.number"
+        )
+    };
+}
+
+/// What is shared of them. The same rule as `is_shared` in the engine.
+macro_rules! shared_sql {
+    ($which:literal) => {
+        concat!(
+            "SELECT f.series_id, t.id, t.name, t.state = 'paused', held.made OR f.torrent_id IS NULL, f.id \
+             FROM (SELECT torrent_file_id, id AS file_id, 0 AS made FROM files WHERE torrent_file_id IS NOT NULL \
+                   UNION ALL SELECT torrent_file_id, file_id, 1 FROM shared_files) held JOIN files f ON f.id = held.file_id \
+             JOIN torrent_files tf ON tf.id = held.torrent_file_id JOIN torrents t ON t.id = tf.torrent_id \
+             JOIN series s ON s.id = f.series_id \
+             WHERE f.missing_at IS NULL AND (t.state = 'seeding' OR (t.state = 'paused' AND t.completed_at IS NOT NULL)) \
+               AND (?1 IS NULL OR s.mode = ?1) AND ",
+            $which,
+            " \
+             ORDER BY t.id DESC, tf.index_in_torrent"
+        )
+    };
+}
+
 /// The whole library of `mode`, by title. `hide18` leaves adult series out.
 pub(super) async fn list(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<LibraryItem>, IpcError> {
     read(db, Some(mode), None, hide18).await
@@ -275,69 +357,30 @@ async fn read(
     // One transaction, so that a file that lands in between is in both answers or in none.
     let mut tx = db.reader.begin().await?;
     let mode = mode.map(Mode::as_str);
-    let rows = sqlx::query(concat!(
-        "SELECT s.id, ",
-        ids_sql!("s"),
-        " AS ids, COALESCE(json_extract(s.metadata_json, '$.about'), 0) = 1 AS about, s.mode, \
-                COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
-                s.title_romaji, s.title_native, NULLIF(s.title_user, '') AS title_user, NULLIF(s.title_english, '') AS title_english, ",
-        tracker_cover_sql!(),
-        " AS anilist_cover, ",
-        cover_sql!(),
-        " AS cover_url, ",
-        cover_color_sql!(),
-        " AS cover_color, ",
-        banner_sql!(),
-        " AS banner_url, s.format, s.season_year, s.season, s.status, \
-                s.total_units, s.total_volumes, s.next_airing_at, s.next_airing_unit, \
-                json_extract(s.metadata_json, '$.genres') AS genres, \
-                CASE s.mode WHEN 'manga' THEN COALESCE(json_extract(s.metadata_json, '$.detail.author'), json_extract(s.metadata_json, '$.facts.author')) \
-                    ELSE json_extract(s.metadata_json, '$.studio') END AS studio, \
-                COALESCE(json_extract(s.metadata_json, '$.detail.score'), json_extract(s.metadata_json, '$.facts.score')) AS average_score, \
-                li.list_status, li.score, li.tags, li.on_disk_bytes, li.added_at, li.started_at, li.completed_at, li.finish_by, li.note, li.repeat_count, \
-                (SELECT r.started_at FROM rewatches r WHERE r.series_id = s.id AND r.finished_at IS NULL) AS again_since, \
-                EXISTS (SELECT 1 FROM franchise_prefs fp WHERE fp.anilist_id = ",
-        anilist_id_sql!("s"),
-        " AND fp.apart = 1) AS apart, \
-                (SELECT f.position FROM favorites f WHERE f.mode = s.mode AND f.kind = 'series' AND f.ref = s.id) AS favorite, \
-                po.position AS plan_position, po.starred, \
-                (SELECT MAX(h.at) FROM history h WHERE h.series_id = s.id AND h.deleted_at IS NULL AND h.event IN ('started','completed')) AS seen_at \
-         FROM library_items li JOIN series s ON s.id = li.series_id LEFT JOIN plan_order po ON po.series_id = s.id \
-         WHERE li.deleted_at IS NULL AND (?1 IS NULL OR s.mode = ?1) AND (?2 IS NULL OR s.id = ?2) \
-           AND NOT (?3 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) AND (?2 IS NOT NULL OR s.id NOT IN (SELECT series_id FROM veiled)) \
-         ORDER BY title COLLATE NOCASE, s.id",
-    )    )
+    let rows = sqlx::query(match only {
+        Some(_) => series_sql!("s.id = ?2"),
+        None => series_sql!("?2 IS NULL"),
+    })
     .bind(mode)
     .bind(only)
     .bind(hide18)
     .fetch_all(&mut *tx)
     .await?;
-    let units = sqlx::query(
-        "SELECT u.id, u.series_id, u.kind, u.number, CAST(u.volume AS REAL) AS volume, u.title, u.duration_s, u.aired_at, \
-                p.fraction, p.completed, p.position_s, p.updated_at, f.file_id, f.unit_to, \
-                COALESCE(p.fraction, 0) = 0 AND COALESCE(p.completed, 0) = 0 AND u.id IN (SELECT unit_id FROM skipped) AS skipped \
-         FROM library_items li JOIN series s ON s.id = li.series_id JOIN units u ON u.series_id = s.id \
-         LEFT JOIN progress p ON p.unit_id = u.id \
-         LEFT JOIN (SELECT unit_id, MIN(id) AS file_id, MAX(unit_to) AS unit_to FROM files \
-                    WHERE unit_id IS NOT NULL AND missing_at IS NULL AND superseded_by IS NULL GROUP BY unit_id) f ON f.unit_id = u.id \
-         WHERE li.deleted_at IS NULL AND (?1 IS NULL OR s.mode = ?1) AND (?2 IS NULL OR s.id = ?2) \
-         ORDER BY u.series_id, u.kind, u.number",
-    )
+    let units = sqlx::query(match only {
+        Some(_) => units_sql!(
+            "unit_id IN (SELECT id FROM units WHERE series_id = ?2) AND ",
+            "s.id = ?2"
+        ),
+        None => units_sql!("", "?2 IS NULL"),
+    })
     .bind(mode)
     .bind(only)
     .fetch_all(&mut *tx)
     .await?;
-    // The same rule as `is_shared` in the engine.
-    let shared: Vec<(i64, i64, String, bool, bool, i64)> = sqlx::query_as(
-        "SELECT f.series_id, t.id, t.name, t.state = 'paused', held.made OR f.torrent_id IS NULL, f.id \
-         FROM (SELECT torrent_file_id, id AS file_id, 0 AS made FROM files WHERE torrent_file_id IS NOT NULL \
-               UNION ALL SELECT torrent_file_id, file_id, 1 FROM shared_files) held JOIN files f ON f.id = held.file_id \
-         JOIN torrent_files tf ON tf.id = held.torrent_file_id JOIN torrents t ON t.id = tf.torrent_id \
-         JOIN series s ON s.id = f.series_id \
-         WHERE f.missing_at IS NULL AND (t.state = 'seeding' OR (t.state = 'paused' AND t.completed_at IS NOT NULL)) \
-           AND (?1 IS NULL OR s.mode = ?1) AND (?2 IS NULL OR s.id = ?2) \
-         ORDER BY t.id DESC, tf.index_in_torrent",
-    )
+    let shared: Vec<(i64, i64, String, bool, bool, i64)> = sqlx::query_as(match only {
+        Some(_) => shared_sql!("s.id = ?2"),
+        None => shared_sql!("?2 IS NULL"),
+    })
     .bind(mode)
     .bind(only)
     .fetch_all(&mut *tx)

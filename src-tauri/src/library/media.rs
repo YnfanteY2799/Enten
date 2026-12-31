@@ -536,13 +536,22 @@ pub(super) async fn marks_by_series(
     conn: &mut sqlx::SqliteConnection,
     only: Option<i64>,
 ) -> Result<HashMap<i64, Vec<&'static str>>, sqlx::Error> {
-    let rows = sqlx::query(concat!(
-        "SELECT f.series_id, ",
-        media_columns!(),
-        " FROM files f JOIN file_media m ON m.file_id = f.id AND m.size_bytes = f.size_bytes AND m.mtime = f.mtime \
-         WHERE f.series_id IS NOT NULL AND f.missing_at IS NULL AND f.superseded_by IS NULL AND m.codec IS NOT NULL \
-           AND (?1 IS NULL OR f.series_id = ?1)",
-    ))
+    // Written twice: `(?1 IS NULL OR f.series_id = ?1)` reads every file to find those of one series.
+    macro_rules! marks_sql {
+        ($which:literal) => {
+            concat!(
+                "SELECT f.series_id, ",
+                media_columns!(),
+                " FROM files f JOIN file_media m ON m.file_id = f.id AND m.size_bytes = f.size_bytes AND m.mtime = f.mtime \
+                 WHERE f.missing_at IS NULL AND f.superseded_by IS NULL AND m.codec IS NOT NULL AND ",
+                $which,
+            )
+        };
+    }
+    let rows = sqlx::query(match only {
+        Some(_) => marks_sql!("f.series_id = ?1"),
+        None => marks_sql!("f.series_id IS NOT NULL AND ?1 IS NULL"),
+    })
     .bind(only)
     .fetch_all(&mut *conn)
     .await?;
