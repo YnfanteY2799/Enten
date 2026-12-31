@@ -160,6 +160,11 @@ impl TorrentEngine {
         }
     }
 
+    /// No replacement of a stalled torrent is on its way.
+    pub(super) async fn no_swap_waits(&self) -> bool {
+        self.stalled.lock().await.pending.is_empty()
+    }
+
     /// Removes a stalled torrent once its replacement has finished Safety and is seeding or done.
     ///
     /// ponytail: files of the old torrent stay, even when it was incomplete.

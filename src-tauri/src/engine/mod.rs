@@ -91,6 +91,15 @@ const DEFAULT_MAX_ACTIVE: u32 = 3;
 
 /// How often what was shared goes to disk. A crash loses no more than this.
 const WRITE_SENT: Duration = Duration::from_secs(30);
+/// How long a loop with nothing to do rests when nothing is written either. The free space and the settings are looked
+/// at again then.
+const RESTS: Duration = Duration::from_secs(30);
+
+/// Waits for the next write to the database. Nothing is added, started or stopped without one, so a loop that found
+/// nothing to do has nothing to do until then.
+pub(crate) async fn rest(written: &mut tokio::sync::watch::Receiver<u64>) {
+    let _ = tokio::time::timeout(RESTS, written.changed()).await;
+}
 
 /// How long an inbound-connection delta stays visible to the port check (F94, D-56).
 const INBOUND_HOUR: Duration = Duration::from_secs(60 * 60);
@@ -1367,11 +1376,14 @@ impl TorrentEngine {
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             let mut written = Instant::now();
             let mut seconds = 0;
+            let mut news = db.written();
             loop {
                 interval.tick().await;
                 if quiet::leaves_out(&mut seconds) {
                     continue;
                 }
+                // Before the reads: what is written while they run is news for the next turn.
+                news.borrow_and_update();
                 engine.sample_inbound();
                 if written.elapsed() >= WRITE_SENT {
                     written = Instant::now();
@@ -1387,11 +1399,21 @@ impl TorrentEngine {
                         continue;
                     }
                 };
+                let mut idle = active.is_empty();
                 if let Err(e) = engine.tick(&app, &db, &active).await {
                     tracing::warn!(error = %e.message, "torrent stats tick failed");
+                    idle = false;
                 }
                 if let Err(e) = engine.housekeeping_tick(&app, &db, &active).await {
                     tracing::warn!(error = %e.message, "disk / seeding tick failed");
+                    idle = false;
+                }
+                // Nothing downloads or is shared, nothing waits for room, and no swap is on its way.
+                if idle
+                    && !engine.disk_alert.load(Ordering::Relaxed)
+                    && engine.no_swap_waits().await
+                {
+                    rest(&mut news).await;
                 }
             }
         });
