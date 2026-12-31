@@ -367,7 +367,8 @@ async fn run_poller(
                 let size = file_len(&p).unwrap_or(0);
                 tracked.insert(p, (size, Instant::now()));
             }
-            _ = interval.tick() => {
+            // With nothing to wait for, only a new file wakes this up.
+            _ = interval.tick(), if !tracked.is_empty() => {
                 let now = Instant::now();
                 let mut ready: Vec<PathBuf> = Vec::new();
                 tracked.retain(|p, (last, changed)| match file_len(p) {
