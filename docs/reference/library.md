@@ -7,7 +7,7 @@
 A finished download goes from quarantine **straight into the library**. `<app data>/completed` is no longer used.
 
 1. The Safety Check passes. Until the files are filed the row stays `scanning`.
-2. **Which series:** the one the download was got for (`torrents.series_id` / `http_transfers.series_id`), else F2 matching on the release name. Confidence ≥ 0.85, or the user's own pick, counts as sure. AniList has an entry per season, so a release that names a season above 1 only matches an entry that names the same one; without it, the release goes to `Unsorted`.
+2. **Which series:** the one the download was got for (`torrents.series_id` / `http_transfers.series_id`), else F2 matching on the release name. A name with marks on its letters that AniList finds nothing for, like `Pokémon`, is asked for again without them. Confidence ≥ 0.85, or the user's own pick, counts as sure. AniList has an entry per season, so a release that names a season above 1 only matches an entry that names the same one; without it, the release goes to `Unsorted`.
 3. **Where:**
 
 | File | Goes to (under `folders.<mode>`) |
@@ -168,7 +168,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - ***Delete files too*** asks first, then sends the files to the recycle bin and stops sharing them. When a drive has no bin or a file is in use, the series stays and the page says so. Nothing is ever deleted for good.
 - **Removing without deleting** keeps the files and the progress. Scans leave the series out until it is added again.
 - **Keyboard:** the shelf is one tab stop. Arrows, Home and End move inside it, *E* edits the series. The hero stays with the card that has the focus until the mouse really moves.
-- **Unsorted** groups the files of one release, so one pick links them all.
+- **Unsorted** groups the files of one release, so one pick links them all. What names the group is what AniList was asked for, not the name of each file: volumes often have a name of their own, as in `v08 - Gold & Silver v01`.
 
 **Differs from the prototype until later:** the hero (now §6.9) offers *Watch* or *Resume* when the next episode is on this computer, or *Find*, which opens the Series page on that unit. A chapter that is here has *Read* since M10. No History link (M13), no franchises or Collections (M21). The hero shows facts in place of a synopsis: `library_list` has none.
 
@@ -1262,7 +1262,7 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
 
 | What | Waits for |
 |---|---|
-| Reading while it downloads (F120) | M10. *Watchable now* (F166) and watching while it downloads are built (`player.md` §3) |
+| Reading while it downloads (F120) | Built with M10 (`reader.md` §9), as watching is (`player.md` §3) |
 | Reader: time left, auto-scroll, duplicates, EPUB | M10, steps 2 and 3 of [reader.md](reader.md) |
 | Follow, rules, people's alerts | M09 |
 | Tracker status, favourites sync | M11 |

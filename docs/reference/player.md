@@ -192,7 +192,7 @@ In the panel *Picture & Anime4K*. It only changes what is on the screen, never t
 - A still works while it arrives. A clip waits for the whole file.
 - An MP4 with its index at the end needs that end first, so it begins a little later.
 - **Only in Enten's own player,** on Windows. Other players would need a web address on this computer.
-- **Reading** while it downloads belongs to the reader (M10).
+- **Reading** while it downloads: `reader.md` §9.
 
 ### After M18
 

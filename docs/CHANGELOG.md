@@ -4,6 +4,19 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.42 · 31 Dec 2026 — Reading while it downloads, and names AniList did not find
+
+**Why:** the second step of M10. And Yassett had 63 volumes of one manga that asked for a series one by one.
+
+### What changed
+
+- **`reference/reader.md` §9** says how the second step works: reading while it downloads (F120), a page that goes on by itself (F125), whose copy of a chapter is read (F126), and the time left (F153). Migration 0042, event `enten:read`, new `reader.*` keys.
+- **Corrected:** volumes with a name of their own (`v01 - Red and Blue`) were each a group in *Files that need a series*. They are one now.
+- **Corrected:** `v08 - Gold & Silver v01` is volume 8. It was filed as volume 1, like every first volume of a part.
+- **Corrected:** AniList finds nothing for a name with marks on its letters, not even `Pokémon Adventures`. Enten asks again without them, so such a download finds its series by itself.
+
+---
+
 ## v1.41 · 31 Dec 2026 — M10 before M09, and the reader
 
 **Why:** Yassett starts with M10, because M09 is being rewritten (D-100).

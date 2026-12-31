@@ -734,7 +734,7 @@ Approved by Yassett from t95u to t100u; ordered by `ROADMAP-PHASES.md` §7 (D-63
 
 #### F120 · Watch or read while downloading · v1.x · 18 (player) + 10 (reader) · M
 - **What:** librqbit streaming (`api_stream`, Range + seek), first and last pieces first, the file in order; magic bytes and archive contents checked before the first frame or page; MKV, faststart MP4, image folders and most CBZ first, CBR / PDF / non-faststart MP4 partly.
-- **Built (29 Dec 2026): the video half**, for Windows (D-97, `player.md` §3). Without a web address: libmpv asks Enten for the bytes. Reading goes with M10.
+- **Built (29 Dec 2026): the video half**, for Windows (D-97, `player.md` §3). Without a web address: libmpv asks Enten for the bytes. **The reading half** came with M10 (31 Dec 2026, `reader.md` §9), for CBZ, ZIP and folders of images.
 - **Mode:** both. **Phase:** Phase 2. **Extends:** F37, F8, F82. **Asked:** t95u §1 (moved out of Later).
 - **Proposed keys:** `player.streamWhileDownloading` (default true), `reader.readWhileDownloading` (default true). **Needs:** F121 checks 1–2 before the first frame / page; piece priority via librqbit's stream API; the MVP external player gets a localhost URL only when the user enables it. **Risk:** CBR / PDF / non-faststart MP4 need the whole file.
 
@@ -761,10 +761,11 @@ Approved by Yassett from t95u to t100u; ordered by `ROADMAP-PHASES.md` §7 (D-63
 #### F125 · Reader auto-scroll and auto page turn · v1.x · Arc 13 (reader) · S
 - **What:** long strip scrolls at a chosen speed; paged mode turns every N seconds; pause on touch / key, speed per series.
 - **Mode:** manga. **Phase:** Phase 2. **Extends:** F8. **Asked:** t100u (Mihon #10).
-- **Proposed keys:** `reader.autoScrollSpeed`, `reader.autoTurnSeconds`.
+- **Built** (31 Dec 2026, `reader.md` §9): `reader.autoScrollSpeed`, `reader.autoTurnSeconds`, both also for one series.
 
 #### F126 · Skip duplicate chapters · v1.x · 10 · S
 - **What:** when two groups release the same chapter, keep the preferred group and hide the rest in reading order; the choice is per series.
+- **Built** (31 Dec 2026, `reader.md` §9).
 - **Mode:** manga. **Phase:** Phase 2. **Extends:** F8, F25. **Asked:** t100u (Mihon #451, Komikku #714).
 
 #### F127 · Light novels (EPUB) · v1.x · 10b · M
@@ -885,6 +886,7 @@ Asked t102u–t108u, approved pt108u. Screen contract: **`rc19-screens.md`**; pr
 
 #### F153 · Reader parity + light novels · v1.x · Phase 2 (with F125, F127) · M
 - **What:** page spreads Auto / Single / Double, reading-time estimate learned from your pace, heart, Continue at page; light-novel reader with text size, Paper / Sepia / Night and bookmarks.
+- **Built** (31 Dec 2026, `reader.md`): all but the light novels.
 - **Mode:** manga. **Phase:** Phase 2. **Extends:** F8, F49, F125, F127. **Asked:** t104u.
 
 #### F154 · Design switcher · MVP · Phase 1 (M08 / M09–10) · S

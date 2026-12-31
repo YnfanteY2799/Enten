@@ -1,6 +1,6 @@
 # The built-in reader (F8)
 
-> **Contract for Milestone 10, approved by Yassett on 31 Dec 2026.** M10 comes before M09 (D-100). Step 1 of §8 is built, the other two are not. Where this file differs from `build/10-reader.md`, this one wins. What is in the code is in [`../STATUS.md`](../STATUS.md).
+> **Contract for Milestone 10, approved by Yassett on 31 Dec 2026.** M10 comes before M09 (D-100). Steps 1 and 2 of §8 are built, step 3 is not. Where this file differs from `build/10-reader.md`, this one wins. What is in the code is in [`../STATUS.md`](../STATUS.md).
 
 ## 1. What it reads
 
@@ -15,18 +15,18 @@
 - **Nothing is unpacked to the disk.** Each page is read out of the archive when it is asked for. The file is never changed.
 - **A page that is broken** or missing shows a card with its number and *Try again*. The others go on.
 - **With a password:** Enten says so and does not open it (D-64).
-- **Only books of the Library.** Any other comic on the computer is not part of M10.
+- **Only books of the Library,** and those of a download that still arrives (§9). Any other comic on the computer is not part of M10.
 
 ## 2. The page
 
-**Route:** `#/Read/:fileId`, and `?page=` to begin at one. Laid out as the reader of RC-19: the collapsed rail at the side without writing `settings.sidebar`, the pages on a dark ground, a bar at the top, and panels at the right.
+**Route:** `#/Read/:fileId`, and `?page=` to begin at one. A download that still arrives: `#/Read/Arriving/:torrentId/:index`, without `index` its first book. Laid out as the reader of RC-19: the collapsed rail at the side without writing `settings.sidebar`, the pages on a dark ground, a bar at the top, and panels at the right.
 
 **The bar at the top:** back, series and chapter, *Paged* or *Webtoon*, *Auto / Single / Double*, the heart of the series, full screen. **At the bottom:** the page, how many there are, and a scrubber with small pictures. It runs from right to left when the pages do. Both go away after 2 s without a movement, and come back with the mouse, a tap in the middle or any focus.
 
 **Panels**, only the ones that work:
 
 - *Reading mode*: direction, first page alone, fit, space between pages and width (webtoon), background.
-- *Chapters*: every chapter or volume that is here, how far each one is, and which ones are missing.
+- *Chapters*: every chapter or volume that is here, how far each one is, and which ones are missing. When this one is here more than once, whose copy is read (§9).
 
 **Different from the prototype on purpose:** no *Image tools* (F49) and no *Bookmarks* (F50) until they are built. On a narrow window the bar at the bottom does not cover the page.
 
@@ -64,6 +64,7 @@ The first that says something counts:
 | N / P | Next / previous chapter. With one missing in between, N shows the card at the end first |
 | D | One or two pages |
 | W | Paged or webtoon |
+| A | It goes on by itself, or stops (§9) |
 | F, Esc | Full screen; Esc closes a panel first, then full screen, then the reader |
 | ? | The list of keys |
 
@@ -77,7 +78,7 @@ A screen reader hears the page after it was turned. With reduced motion nothing 
 - **After the last volume** come the chapters that are in none yet.
 - **A file with several chapters** counts as today: finishing it marks all of them, as with a video that has two episodes.
 - **At the end** a card shows the next one that is here, and goes on with the next page turn. When one is missing in between, the card says which one and offers *Find it*. It never passes over a missing chapter without saying so.
-- **Duplicates:** when a chapter is here twice, the copy that the Library uses is the one that is read.
+- **Duplicates:** when a chapter is here twice, the copy that the Library uses is the one that is read, unless the user picked a group for the series (§9).
 - History, *Continue*, statistics, the play queue and *Up next* follow from the same code as for episodes. The history says `reader`.
 
 ## 4. Safety, lock and speed
@@ -102,28 +103,46 @@ A screen reader hears the page after it was turned. With reduced motion nothing 
 
 | Command | Args | Result |
 |---|---|---|
-| `reader_start` | `{ fileId: number }` | `ReaderSession`. Closes the one that was open, unless this one does not open. Errors: `not_found`, `file_missing`, `file_unsafe`, `invalid_args` (no book), `reader_kind` (not one Enten reads), `reader_password`, `reader_empty` (no pages), `reader_broken` |
+| `reader_start` | `{ fileId: number; exact?: boolean } \| { torrentId: number; index?: number }` | `ReaderSession`. Closes the one that was open, unless this one does not open. `exact`: this copy, whoever else's is usually read. Errors: `not_found`, `file_missing`, `file_unsafe`, `invalid_args` (no book), `reader_kind` (not one Enten reads), `reader_password`, `reader_empty` (no pages), `reader_broken`. `torrentId` answers when the first page can be shown, which may take long; `reader_stop`, another start or the lock end the wait with `cancelled`. Its own errors: `stream_off`, `download_gone`, `download_failed`, `file_threat`, `scan_missing`, `reader_not_yet` (it holds more than pages and notes, so it waits for the whole check) |
 | `reader_at` | `{ session: string; page: number }` | `Progress \| null`: the last page that is on the screen, from 0. `null` for a file without a chapter. It also writes while Enten is locked, and then answers `null`. `reader_closed` when that session is over |
-| `reader_stop` | `{ session: string }` | `null` |
-| `reader_set` | `{ seriesId: number; mode?; direction?; firstAlone? }` | `ReaderLook`. Only what is given changes. `null` in a field goes back to what Enten finds out |
+| `reader_stop` | `{ session: string \| null }` | `null`. Without a session: whatever is open or still waited for |
+| `reader_set` | `{ seriesId: number; mode?; direction?; firstAlone?; group?; scrollSpeed?; turnSeconds? }` | `ReaderLook`. Only what is given changes. `null` in a field goes back to what Enten finds out, or to the setting |
 
 ```ts
 type ReaderSession = {
   session: string;                 // a new one each time
   address: string;                 // the picture of a page is at this address + its number, from 0
-  file: { id: number; name: string };
+  file: { id: number | null; name: string };                      // null: it still arrives
   series: { id: number; title: string; favorite: boolean } | null;
-  unit: { id: number; kind: "chapter" | "volume"; number: number; to: number | null; title: string | null } | null;
+  unit: { id: number | null; kind: "chapter" | "volume"; number: number; to: number | null; title: string | null } | null;
   pages: { width: number | null; height: number | null; broken: boolean }[];
   at: number;                      // where to begin
   look: ReaderLook;                // what the user picked
   found: { mode: "paged" | "webtoon"; direction: "rtl" | "ltr"; from: "comicinfo" | "country" | "pages" | "setting" };
   previous: ReaderNext | null;
   next: ReaderNext | null;
+  copies: { fileId: number; group: string | null; name: string }[]; // of this chapter; empty when there is only one
+  arriving: ReaderArriving | null;
 };
-type ReaderLook = { mode: "paged" | "webtoon" | null; direction: "rtl" | "ltr" | null; firstAlone: boolean | null };
-type ReaderNext = { fileId: number; number: number; to: number | null; kind: "chapter" | "volume"; title: string | null; missing: number[] };
+type ReaderLook = {
+  mode: "paged" | "webtoon" | null; direction: "rtl" | "ltr" | null; firstAlone: boolean | null;
+  group: string | null;            // whose copy is read
+  scrollSpeed: number | null;      // 1–40, percent of the height of the window in a second
+  turnSeconds: number | null;      // 3–120
+};
+type ReaderNext = {
+  fileId: number | null; index: number | null;                    // without a file: that place in the same download
+  number: number; to: number | null; kind: "chapter" | "volume"; title: string | null; missing: number[];
+};
+type ReaderArriving = {
+  torrentId: number; index: number;
+  stage: "arriving" | "paused" | "checking";                      // checking: all of it is here, and the Safety Check looks at it
+  fraction: number; parts: [number, number][];                    // what is here, from 0 to 1
+  bps: number; peers: number;
+};
 ```
+
+**Event `enten:read`,** only for a download: `{ waits: "start" | "check"; fraction; bps; peers }` twice a second until it opens, `{ session; arriving: ReaderArriving }` every second, `{ session; filed: ReaderSession }` when it is a file of the Library and the same pages go on, and `{ session; failed: string }` right before it closes for that reason.
 
 Rust works out the fraction and whether it is read, so `progress_set` does not change.
 
@@ -137,6 +156,8 @@ ALTER TABLE series_prefs ADD COLUMN reader_direction TEXT CHECK (reader_directio
 ALTER TABLE series_prefs ADD COLUMN reader_first_alone INTEGER CHECK (reader_first_alone IS NULL OR reader_first_alone IN (0, 1));
 ```
 
+**Migration 0042** (step 2): `series_prefs.reader_group` (text), `reader_scroll_speed` (1–40), `reader_turn_seconds` (3–120), and the table `arriving_pages`: how far a book was read while it still arrived. It goes with the download.
+
 `progress.page` and `progress.pages` are there since 0001.
 
 | Key | Values | Default |
@@ -148,6 +169,10 @@ ALTER TABLE series_prefs ADD COLUMN reader_first_alone INTEGER CHECK (reader_fir
 | `reader.stripWidth` | 40–100 | 60 |
 | `reader.background` | `black`, `ink`, `paper`, `white`, `theme` | `black` |
 | `reader.edges` | on, off | on |
+| `reader.readWhileDownloading` | on, off | on |
+| `reader.autoScrollSpeed` | 1–40, percent of the height of the window in a second | 8 |
+| `reader.autoTurnSeconds` | 3–120 | 15 |
+| `reader.timeEstimate` | on, off | on |
 
 `reader.direction`, `reader.spreads` and `reader.external` are in `settings.schema.json` already.
 
@@ -156,14 +181,47 @@ ALTER TABLE series_prefs ADD COLUMN reader_first_alone INTEGER CHECK (reader_fir
 ## 8. The steps
 
 1. **The reader:** everything above.
-2. **Then, each on its own:** the time that is left, learned on this computer (`reader.timeEstimate`, F153); auto-scroll and pages that turn by themselves (F125); which group's copy of a chapter is read (F126); reading while it downloads (F120), for CBZ and folders and with the gate of D-64.
+2. **Then:** the time that is left, learned on this computer (`reader.timeEstimate`, F153); auto-scroll and pages that turn by themselves (F125); which group's copy of a chapter is read (F126); reading while it downloads (F120), for CBZ and folders and with the gate of D-64. How each works is in §9.
 3. **Last, with a contract of its own:** light novels (EPUB, F127).
 
 **Not in M10:** PDF, CBR and CB7. The docs name both pdf.js and pdfium for PDF, and that is decided with F122. Image tools (F49), bookmarks (F50), incognito (M13), trackers (M11) and Android (M12).
 
-## 9. How it is checked
+## 9. Step 2
 
-- **Tests in Rust:** the order of pages; a CBZ made in the test with 5 PNGs; a folder; an archive that lies about its size; one with a password; names that lead out of the archive; a picture that is something else; which mode it begins with; next, previous and what is missing; the page and *read* after closing; migration 0041 on a database with rows.
+### Reading while it downloads (F120)
+
+- **From where:** *Read* in the menu and in the details of a download, for every book of a pack too, and *Readable now* on a download as soon as the start of its first book is here. The list of the pages, at the end of an archive, is fetched first when it is opened, which takes a moment more. A paused download goes on when it is read.
+- **What:** CBZ, ZIP and folders of images. The others wait until they are filed.
+- **When it begins:** the list of its pages and the start of the first page are here, it is what its name says, and the antivirus has looked at what arrived. `player.streamSafety` `balanced` leaves that last one out. At the strict safety level, no antivirus means it does not begin. An archive with anything but pages and notes in it waits for the whole check. Meanwhile the page says what it waits for.
+- **How:** the torrent fetches what is read first: the page on the screen, then the ones after it. There is no web address and no open port.
+- **A page that is not here yet** has its place and a spinner, and comes by itself. Jumping works anywhere: that part then comes first.
+- **The chip at the top** says how much is here, or that the download is paused. A click lets it go on.
+- **When all of it is here** the Safety Check looks at the whole file as always. The file moves to the Library while one reads, and the same page stays on the screen. From then on it is a chapter. If the check refuses it, it closes and the page says so.
+- **Where it was left** is kept until then, and becomes the progress of the chapter. Removing the download forgets it.
+- **Next and previous** also find the other books of the same download, before they are filed.
+
+### By itself (F125)
+
+- `A`, or the button at the bottom: a webtoon moves, and pages turn after some seconds. The speed is in *Reading mode*, for the series, and in Settings → Reader for all of them.
+- A click on the page, the wheel or any key stops it. So do the end of the chapter, the lock and a window that is not seen. It waits while a panel is open and while a page is not here yet.
+- It never opens the next chapter. The screen does not go to sleep as long as it runs.
+- It also runs with reduced motion, because somebody starts it. Pages then change without sliding.
+
+### Whose copy (F126)
+
+- When a chapter is here more than once, the panel *Chapters* lists the copies with their groups. The one that is picked is read, and its group is the one for the whole series: next and previous take that group's copy wherever there is one. Where there is none, it is the Library's.
+- *Read* on one file, in the list of files of a chapter, opens that file, whoever's it is.
+- Nothing is deleted. For that there is *Duplicates*.
+
+### Time left (F153)
+
+- *About 6 min left* beside the page number, for the rest of the chapter. It says nothing until it saw ten turns.
+- It learns from the time between two turns, for pages and for webtoons apart. Leafing through, being away and jumping do not count, nor does what turns by itself.
+- Only two numbers are kept, on this computer (`localStorage`, `enten.pace`). They are in no backup, and switching it off forgets them.
+
+## 10. How it is checked
+
+- **Tests in Rust:** the order of pages; a CBZ made in the test with 5 PNGs; a folder; an archive that lies about its size; one with a password; names that lead out of the archive; a picture that is something else; which mode it begins with; next, previous and what is missing; the page and *read* after closing; migrations 0041 and 0042 on a database with rows. For step 2: a CBZ and a folder read from a slow client on the same computer, filed while they are read, left before and after, refused, and a pack.
 - **In the real app**, beside the user's, with its own data and on the second monitor: paged, two pages and webtoon, closed in the middle and opened again, the lock in the middle, the file moved while it is read, on to the next chapter, and the sidebar as it was afterwards.
 - **Measured:** how long a page that is ready takes to show, and the memory with a volume of 200 pages.
 - **Pictures** in tests are made up, never pages of a real manga.
