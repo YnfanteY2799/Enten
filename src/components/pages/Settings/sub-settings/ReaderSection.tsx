@@ -118,6 +118,43 @@ export default function ReaderSection({ title, mark }: { title: string; mark: st
 						hint={t("settings.reader.readAt.hint")}
 						onChange={(readAt): void => patch({ readAt })}
 					/>
+					<SwitchRow
+						disabled={!ready}
+						checked={reader.timeEstimate}
+						title={t("settings.reader.time")}
+						hint={t("settings.reader.time.hint")}
+						onChange={(timeEstimate): void => patch({ timeEstimate })}
+					/>
+					<SwitchRow
+						disabled={!ready}
+						checked={reader.readWhileDownloading}
+						title={t("settings.reader.stream")}
+						hint={t("settings.reader.stream.hint")}
+						onChange={(readWhileDownloading): void => patch({ readWhileDownloading })}
+					/>
+					<SettingGroupTitle>{t("settings.reader.auto")}</SettingGroupTitle>
+					<StepperRow
+						unit="%"
+						min={1}
+						max={40}
+						step={1}
+						disabled={!ready}
+						value={reader.autoScrollSpeed}
+						title={t("settings.reader.auto.speed")}
+						hint={t("settings.reader.auto.speed.hint")}
+						onChange={(autoScrollSpeed): void => patch({ autoScrollSpeed })}
+					/>
+					<StepperRow
+						min={3}
+						max={120}
+						step={1}
+						disabled={!ready}
+						value={reader.autoTurnSeconds}
+						title={t("settings.reader.auto.turn")}
+						unit={t("settings.reader.auto.turn.unit")}
+						hint={t("settings.reader.auto.turn.hint")}
+						onChange={(autoTurnSeconds): void => patch({ autoTurnSeconds })}
+					/>
 				</>
 			)}
 		</SettingSection>
