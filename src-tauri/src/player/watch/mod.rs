@@ -13,6 +13,7 @@ mod find;
 mod gpu;
 mod heard;
 mod kinds;
+mod lines;
 mod marks;
 mod mpv;
 mod opened;
@@ -44,6 +45,8 @@ use self::anime4k::{Drops, Facts};
 use self::arriving::{Coming, Running};
 pub use self::capture::{remove as remove_capture, small_of};
 pub use self::kinds::{KINDS as VIDEO_KINDS, is_video_name};
+use self::lines::Known;
+pub use self::lines::Lines;
 pub use self::marks::{Chapter, MarkType, SkipMark};
 use self::mpv::{Mpv, Signal};
 use self::opened::{Habit, Owner};
@@ -326,6 +329,10 @@ struct Session {
     only_here: AtomicBool,
     /// What the series had when it opened, in milliseconds.
     series_delay: i64,
+    /// Every line of the subtitles that are shown, once they were read.
+    known: Mutex<Option<Known>>,
+    /// The file is read by a second player: one at a time.
+    reads: tokio::sync::Mutex<()>,
     /// Where it was told to go, until it is there.
     aim: Mutex<Option<Aim>>,
 }
@@ -829,6 +836,8 @@ impl Watching {
             decoded: AtomicBool::new(false),
             only_here: AtomicBool::new(own_delay.is_some()),
             series_delay,
+            known: Mutex::default(),
+            reads: tokio::sync::Mutex::default(),
             aim: Mutex::new((start > 0.0).then(|| Aim::at(start))),
         });
         if session.item.get().is_none() {

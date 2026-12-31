@@ -2190,6 +2190,17 @@ pub async fn player_drop_subtitles(
     watching.drop_subtitles(&db, paths).await
 }
 
+/// Every line of the subtitles that are shown (F44).
+#[tauri::command]
+pub async fn player_lines(
+    app: AppHandle,
+    watching: State<'_, Watching>,
+    lock: State<'_, LockService>,
+) -> Result<watch::Lines, IpcError> {
+    lock.require_unlocked()?;
+    watching.lines(&app).await
+}
+
 /// Allowed while locked: it only closes something.
 #[tauri::command]
 pub async fn player_stop(app: AppHandle, watching: State<'_, Watching>) -> Result<(), IpcError> {
