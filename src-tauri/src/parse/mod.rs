@@ -994,7 +994,45 @@ fn is_year_f64(n: f64) -> bool {
     n.fract() == 0.0 && is_year_like(n as u32)
 }
 
+/// Of `Pokémon Adventures v08 - Gold & Silver v01` it is volume 8. What comes after the dash is the part of the story, which
+/// counts its own volumes.
+fn take_volume_with_a_name(work: &mut String) -> Option<NumRange> {
+    let lower = work.to_ascii_lowercase();
+    let mut found: Vec<(usize, usize, u32)> = ["volume ", "vol. ", "vol ", "vol.", "vol", "v"]
+        .into_iter()
+        .flat_map(|marker| {
+            let lower = &lower;
+            markers_before_digit(lower, marker)
+                .into_iter()
+                .filter_map(move |at| {
+                    let digits = at + marker.len();
+                    let (number, len) = read_int_prefix(&lower[digits..])?;
+                    Some((at, digits + len, number))
+                })
+        })
+        .collect();
+    found.sort_unstable();
+    let (&(start, after, number), &(second, end, _)) = (found.first()?, found.last()?);
+    if second <= after {
+        return None;
+    }
+    let between = lower[after..second].trim_start();
+    // "v01 - v05" names two volumes.
+    let named = ["- ", "– ", "— "]
+        .iter()
+        .find_map(|dash| between.strip_prefix(dash))
+        .is_some_and(|name| name.chars().any(char::is_alphanumeric));
+    if !named || !lower[after..].starts_with(' ') {
+        return None;
+    }
+    remove_span(work, start, end);
+    Some(NumRange::single(f64::from(number)))
+}
+
 fn take_volume_range(work: &mut String) -> Option<NumRange> {
+    if let Some(range) = take_volume_with_a_name(work) {
+        return Some(range);
+    }
     let lower = work.to_ascii_lowercase();
     // v01-41, v01, vol. 1, volume 01
     for marker in ["volume ", "vol. ", "vol ", "vol.", "vol", "v"] {
@@ -2077,6 +2115,37 @@ mod tests {
     fn normalize_unifies_ou() {
         assert_eq!(normalize_title("Shōgun"), "shougun");
         assert_eq!(normalize_title("Shogun Season 1"), "shogun");
+    }
+
+    #[test]
+    fn a_volume_with_a_name_of_its_own_counts_before_the_dash() {
+        for (name, title, volume) in [
+            (
+                "Pokémon Adventures v08 - Gold & Silver v01 (2018) (Digital) (Fan).cbz",
+                "Pokémon Adventures",
+                8.0,
+            ),
+            (
+                "Pokémon Adventures v56 - X•Y v01 (2022) (Digital) (Fan).cbz",
+                "Pokémon Adventures",
+                56.0,
+            ),
+            (
+                "Pokémon Adventures v54 - Black 2 & White 2 v03 (2021) (Digital) (Fan).cbz",
+                "Pokémon Adventures",
+                54.0,
+            ),
+            ("Berserk Vol. 3 - Golden Age Vol. 1.cbz", "Berserk", 3.0),
+        ] {
+            let parsed = parse(name, Mode::Manga);
+            assert_eq!(parsed.volumes, Some(NumRange::single(volume)), "{name}");
+            assert_eq!(parsed.title, title, "{name}");
+        }
+        // Nothing between them: two volumes, whatever that was read as before.
+        assert_ne!(
+            parse("Berserk v01 - v05 (Digital).cbz", Mode::Manga).volumes,
+            Some(NumRange::single(1.0))
+        );
     }
 
     #[test]
