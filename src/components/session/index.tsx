@@ -1,8 +1,8 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { bindLockSessionEvents, useSessionStore } from "@/stores/sessionStore.ts";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { loadNotificationsPanel } from "./utils/loaders.ts";
-import LockScreen from "./parts/LockScreen.tsx";
 import PrivacyCurtain from "./parts/PrivacyCurtain.tsx";
+import LockScreen from "./parts/LockScreen.tsx";
 
 const NotificationsPanel = lazy(loadNotificationsPanel);
 

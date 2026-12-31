@@ -43,11 +43,12 @@ function watches(): boolean {
 export default function DropAnywhere(): ReactNode {
 	// Hooks
 	const t = useT();
-	const navigate = useNavigate();
 	const video = useOpenVideo();
 	const { mode } = useLayout();
+	const navigate = useNavigate();
 	const torrent = useTorrentAdd(mode);
 	const { value: intake } = useSettingsSlice("intake");
+
 	const dragging = useFileDrop({
 		extensions: ["torrent"],
 		enabled: intake.dropAnywhere,

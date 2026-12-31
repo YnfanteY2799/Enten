@@ -1,8 +1,8 @@
-import { useLayout } from "@/utils/hooks/useLayout.ts";
 import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import useTorrentAdd from "@/utils/hooks/useTorrentAdd.ts";
+import { useLayout } from "@/utils/hooks/useLayout.ts";
 import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { m, AnimatePresence } from "motion/react";
@@ -45,12 +45,12 @@ export default function ClipboardMagnetOffer(): ReactNode {
 			<AnimatePresence>
 				{offer && torrent.pending === null && (
 					<m.div
-						data-clip-offer
 						role="dialog"
-						aria-label={t("desktop.clipboard.offerTitle")}
-						initial={{ opacity: 0, y: 12 }}
-						animate={{ opacity: 1, y: 0 }}
+						data-clip-offer
 						exit={{ opacity: 0, y: 8 }}
+						animate={{ opacity: 1, y: 0 }}
+						initial={{ opacity: 0, y: 12 }}
+						aria-label={t("desktop.clipboard.offerTitle")}
 						transition={{ type: "spring", stiffness: 420, damping: 32 }}
 						className="pointer-events-auto fixed right-4 bottom-4 z-50 w-[min(22rem,calc(100vw-2rem))] rounded-xl border border-border bg-card p-4 shadow-lg"
 					>
