@@ -37,6 +37,7 @@ use crate::db::Db;
 use crate::error::IpcError;
 use crate::library;
 use crate::lock::library_events_allowed;
+use crate::quiet;
 use crate::safety::{self, FileReport, PreDecision, ScanTarget, TrustFlags};
 use crate::settings::{Mode, Safety, Settings};
 
@@ -159,8 +160,12 @@ impl DirectEngine {
             }
             let mut interval = tokio::time::interval(Duration::from_secs(1));
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            let mut seconds = 0;
             loop {
                 interval.tick().await;
+                if quiet::leaves_out(&mut seconds) {
+                    continue;
+                }
                 let Some(settings) = net::load_settings(&app).await else {
                     continue;
                 };

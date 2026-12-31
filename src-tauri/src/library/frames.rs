@@ -13,6 +13,7 @@ use super::filing::{blocking, failed};
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
 use crate::player::watch::{Watching, probe};
+use crate::quiet;
 use crate::series::covers::cover_base;
 
 /// Between two pictures along the bar.
@@ -267,8 +268,9 @@ pub async fn ask(app: &AppHandle, db: &Db, file_id: i64) -> Result<Option<BarFra
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(AFTER).await;
         let frames = app.state::<Frames>();
-        // Closed again: they are made the next time.
+        // Closed again, or a game runs beside it: they are made the next time.
         if app.state::<Watching>().is_playing()
+            && !quiet::is_on()
             && let Err(e) = frames.bar(&library, Path::new(&path), &folder).await
         {
             tracing::warn!(error = %e.message, "the pictures along the bar were not made");

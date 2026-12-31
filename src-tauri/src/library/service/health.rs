@@ -20,6 +20,7 @@ use crate::library::scan::is_away;
 use crate::library::subtitles::{self, AddedSubtitles, NewSubtitle};
 use crate::library::{emit_changed, modes_of, paths_of, places};
 use crate::player::watch::{Watching, probe};
+use crate::quiet;
 use crate::safety;
 use crate::settings::{Mode, SettingsStore};
 
@@ -133,7 +134,10 @@ impl Library {
             if !look && !frame {
                 continue;
             }
-            while app.state::<Watching>().is_playing() {
+            // A look that somebody asked for does not wait for a game.
+            while app.state::<Watching>().is_playing()
+                || (quiet::is_on() && !self.0.asked.load(Ordering::Acquire))
+            {
                 prober = None;
                 tokio::time::sleep(WAIT).await;
             }

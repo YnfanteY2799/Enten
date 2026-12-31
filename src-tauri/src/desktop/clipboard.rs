@@ -10,6 +10,7 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 use crate::engine::magnet::infohash_from_magnet;
 use crate::error::IpcError;
 use crate::percent;
+use crate::quiet;
 use crate::settings::SettingsStore;
 
 use super::DesktopService;
@@ -106,7 +107,8 @@ async fn poll_once(app: &AppHandle) {
     let focused = window.is_focused().unwrap_or(false);
     let visible = window.is_visible().unwrap_or(true);
     let tray_resident = !visible;
-    if !focused && !tray_resident {
+    // From the tray it reads for the game too. What was copied is offered when the game is over.
+    if !focused && (!tray_resident || quiet::is_on()) {
         return;
     }
 

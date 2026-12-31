@@ -57,6 +57,7 @@ use crate::db::{Db, json_ids};
 use crate::engine::{TorrentEngine, disk};
 use crate::error::IpcError;
 use crate::lock::library_events_allowed;
+use crate::quiet;
 use crate::series::detail::Freshness;
 use crate::series::{SeriesMatcher, covers};
 use crate::settings::{Mode, SettingsStore, Storage};
@@ -183,6 +184,7 @@ impl Library {
             self.0.infos_due.notified().await;
             // Changes come in groups.
             tokio::time::sleep(INFOS_AFTER).await;
+            quiet::over().await;
             if let Err(e) = self.settle_infos(app, db).await {
                 tracing::warn!(error = %e.message, "the info files were not kept");
             }

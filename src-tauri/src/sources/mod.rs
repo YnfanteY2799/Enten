@@ -60,6 +60,7 @@ use self::types::RawRelease;
 use self::watch::LocalWatch;
 use crate::db::Db;
 use crate::error::IpcError;
+use crate::quiet;
 use crate::safety::ReleaseHints;
 use crate::settings::{Mode, SettingsStore, SourcesSettings};
 
@@ -452,7 +453,7 @@ impl SourceEngine {
     }
 
     /// F83 schedule: every `sources.checkEvery` (never at launch), enabled sources only, never while battery
-    /// saver is on (the daily repository look waits too). On battery with the saver off, checks run.
+    /// saver or Gaming mode is on (the daily repository look waits too). On battery with the saver off, checks run.
     ///
     /// Why a one-minute tick and not a timer of the chosen length: a change on the gear sheet applies
     /// within a minute without restarting anything, and the first tick after the saver goes off runs.
@@ -470,7 +471,9 @@ impl SourceEngine {
                 let Ok(settings) = store.get().await else {
                     continue;
                 };
-                if crate::engine::TorrentEngine::power_status(&settings).battery_saver {
+                if quiet::is_on()
+                    || crate::engine::TorrentEngine::power_status(&settings).battery_saver
+                {
                     continue;
                 }
                 if repos_looked.is_none_or(|at| at.elapsed() >= REPO_LOOK_EVERY) {

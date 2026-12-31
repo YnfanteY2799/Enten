@@ -9,6 +9,7 @@ use crate::db::Db;
 use crate::error::IpcError;
 use crate::library::{cleanup, emit_changed};
 use crate::player::watch::Watching;
+use crate::quiet;
 use crate::settings::Mode;
 
 /// Not while the app starts.
@@ -29,6 +30,7 @@ impl Library {
                 wait = SOON;
             }
             wait = EVERY;
+            quiet::over().await;
             for mode in [Mode::Anime, Mode::Manga] {
                 if let Err(e) = self.clean(app, db, mode).await {
                     tracing::warn!(error = %e.message, "the cleanup rules were not followed");

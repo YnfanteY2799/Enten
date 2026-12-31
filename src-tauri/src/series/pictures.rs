@@ -21,6 +21,7 @@ use tokio::task::JoinSet;
 use super::covers::cover_base;
 use crate::db::Db;
 use crate::error::IpcError;
+use crate::quiet;
 use crate::sources::SourceEngine;
 use crate::trackers::is_picture;
 
@@ -300,6 +301,7 @@ impl Pictures {
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(START_AFTER).await;
             loop {
+                quiet::over().await;
                 // Asked for each time: the proxy can change.
                 let client = app.state::<SourceEngine>().http().client();
                 let wait = match pictures.settle(&db, &client).await {

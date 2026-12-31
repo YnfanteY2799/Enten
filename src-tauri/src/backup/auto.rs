@@ -21,6 +21,7 @@ use crate::clock::now_ms;
 use crate::db::Db;
 use crate::error::IpcError;
 use crate::player::watch::Watching;
+use crate::quiet;
 use crate::settings::{BackupEvery, SettingsStore, Storage};
 
 const FOLDER: &str = "backups";
@@ -338,7 +339,7 @@ async fn see(app: &AppHandle, db: &Db, app_data: &Path) {
     );
 }
 
-/// Looks now and then whether it is time for the next one. Not while something plays.
+/// Looks now and then whether it is time for the next one. Not while something plays or a game runs.
 pub fn start(app: AppHandle, db: Db) {
     tauri::async_runtime::spawn(async move {
         let Ok(app_data) = app.path().app_data_dir().map_err(|e| {
@@ -348,6 +349,7 @@ pub fn start(app: AppHandle, db: Db) {
         };
         tokio::time::sleep(FIRST_LOOK).await;
         loop {
+            quiet::over().await;
             if !app.state::<Watching>().is_playing() {
                 see(&app, &db, &app_data).await;
             }
