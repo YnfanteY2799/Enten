@@ -1,16 +1,23 @@
+import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
+import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
+import StepperRow from "@/components/ui/settings/StepperRow.tsx";
 import SettingRow from "@/components/ui/settings/SettingRow.tsx";
+import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import SettingSection from "../parts/SettingSection.tsx";
 import { useReaderStore } from "@/stores/readerStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import Select from "@/components/ui/Select.tsx";
 
+import type { ReaderPrefs } from "@/stores/settingsStore.ts";
 import type { ReactNode } from "react";
 
+const FITS: ReadonlyArray<ReaderPrefs["fit"]> = ["smart", "page", "width", "original"];
+const GROUNDS: ReadonlyArray<ReaderPrefs["background"]> = ["black", "ink", "paper", "white", "theme"];
+
 /**
- * Settings → Reader: the program chapters open in (D-96).
- *
- * ponytail: mode, direction, fit and tap zones come with Enten's own reader (M10).
+ * Settings → Reader: Enten's own reader and how it shows a book (F8), and the program for what it does not read (D-96).
  *
  * @example
  * ```tsx
@@ -20,14 +27,31 @@ import type { ReactNode } from "react";
 export default function ReaderSection({ title, mark }: { title: string; mark: string }): ReactNode {
 	// Hooks
 	const t = useT();
-	const { value: reader, ready } = useSettingsSlice("reader.external");
+	const { value: reader, ready, patch } = useSettingsSlice("reader");
+	const { value: external } = useSettingsSlice("reader.external");
 
 	// Constants
-	const opensWith = reader.kind === "system" ? t("reader.system") : reader.kind === "none" ? t("reader.setting.none") : reader.path;
+	const { builtin } = reader;
+	const opensWith = external.kind === "system" ? t("reader.system") : external.kind === "none" ? t("reader.setting.none") : external.path;
 
 	return (
 		<SettingSection title={title} mark={mark}>
-			<SettingRow title={t("reader.setting")} hint={<span className="wrap-anywhere">{opensWith}</span>}>
+			<SwitchRow
+				checked={builtin}
+				disabled={!ready}
+				title={t("settings.reader.builtin")}
+				hint={t(builtin ? "settings.reader.builtin.hint" : "settings.reader.builtin.off")}
+				onChange={(on): void => patch({ builtin: on })}
+			/>
+			<SettingRow
+				title={t(builtin ? "settings.reader.outside" : "reader.setting")}
+				hint={
+					<>
+						<span className="block wrap-anywhere">{opensWith}</span>
+						{builtin && <span className="mt-0.5 block">{t("settings.reader.outside.hint")}</span>}
+					</>
+				}
+			>
 				<Button
 					type="button"
 					data-reader-pick
@@ -36,10 +60,66 @@ export default function ReaderSection({ title, mark }: { title: string; mark: st
 					className="h-9 rounded-full px-4 text-[13px]"
 					onClick={(): void => useReaderStore.setState({ picking: { target: null, lost: false } })}
 				>
-					{t(reader.kind === "none" ? "reader.setting.pick" : "settings.playback.program.change")}
+					{t(external.kind === "none" ? "reader.setting.pick" : "settings.playback.program.change")}
 				</Button>
 			</SettingRow>
-			<p className="py-4 text-[13px] leading-relaxed text-muted-foreground">{t("settings.reader.stub")}</p>
+			{builtin && (
+				<>
+					<SettingGroupTitle>{t("settings.reader.pages")}</SettingGroupTitle>
+					<SegmentedRow
+						disabled={!ready}
+						value={reader.direction}
+						title={t("reader.direction")}
+						hint={t("settings.reader.direction.hint")}
+						onChange={(direction): void => patch({ direction })}
+						options={(["auto", "rtl", "ltr"] as const).map((value) => ({ value, label: t(`settings.reader.direction.${value}`) }))}
+					/>
+					<SegmentedRow
+						disabled={!ready}
+						value={reader.spreads}
+						title={t("reader.spreads.label")}
+						hint={t("settings.reader.spreads.hint")}
+						onChange={(spreads): void => patch({ spreads })}
+						options={(["auto", "single", "double"] as const).map((value) => ({ value, label: t(`reader.spreads.${value}`) }))}
+					/>
+					<SettingRow title={t("reader.fit")} hint={t(`settings.reader.fit.${reader.fit}Hint`)}>
+						<Select
+							value={reader.fit}
+							disabled={!ready}
+							ariaLabel={t("reader.fit")}
+							onChange={(fit): void => patch({ fit })}
+							options={FITS.map((value) => ({ value, label: t(`reader.fit.${value}`) }))}
+						/>
+					</SettingRow>
+					<SettingRow title={t("reader.background")}>
+						<Select
+							disabled={!ready}
+							value={reader.background}
+							ariaLabel={t("reader.background")}
+							onChange={(background): void => patch({ background })}
+							options={GROUNDS.map((value) => ({ value, label: t(`reader.background.${value}`) }))}
+						/>
+					</SettingRow>
+					<SwitchRow
+						disabled={!ready}
+						checked={reader.edges}
+						title={t("reader.edges")}
+						hint={t("reader.edges.hint")}
+						onChange={(edges): void => patch({ edges })}
+					/>
+					<StepperRow
+						unit="%"
+						min={50}
+						max={100}
+						step={5}
+						disabled={!ready}
+						value={reader.readAt}
+						title={t("settings.reader.readAt")}
+						hint={t("settings.reader.readAt.hint")}
+						onChange={(readAt): void => patch({ readAt })}
+					/>
+				</>
+			)}
 		</SettingSection>
 	);
 }

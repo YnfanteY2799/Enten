@@ -1603,7 +1603,6 @@
 	"settings.playback.mediaKeys.previewHidden": "Reproduciendo",
 	"settings.playback.mediaKeys.previewOff": "Apagado — no se publica nada",
 	"settings.reader.title": "Lector",
-	"settings.reader.stub": "La dirección de lectura, el ajuste y las zonas de toque llegan con el lector propio de Enten.",
 	"settings.reader.builtin": "Leer en Enten",
 	"settings.reader.builtin.hint": "Los capítulos y tomos se abren aquí, y Enten recuerda la página.",
 	"settings.reader.builtin.off": "Se abren en tu programa. No le dice a Enten hasta dónde llegaste.",

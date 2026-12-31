@@ -1603,7 +1603,6 @@
 	"settings.playback.mediaKeys.previewHidden": "Playing",
 	"settings.playback.mediaKeys.previewOff": "Off — nothing published",
 	"settings.reader.title": "Reader",
-	"settings.reader.stub": "Reading direction, fit and tap zones come with Enten’s own reader.",
 	"settings.reader.builtin": "Read in Enten",
 	"settings.reader.builtin.hint": "Chapters and volumes open here, and Enten remembers the page.",
 	"settings.reader.builtin.off": "They open in your own program. It does not tell Enten how far you got.",
