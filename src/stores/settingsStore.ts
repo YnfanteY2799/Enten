@@ -439,7 +439,7 @@ const SLICE_DEFAULTS: SliceMap = {
 	spoilers: { enabled: false, hideTitles: true, hideThumbnails: true, hideSynopses: true, revealNext: true },
 	theme: { blurEffects: "auto", blurLevel: "high" },
 	intake: { clipboard: false, dropAnywhere: true },
-	safety: { level: "balanced", scanEnabled: true },
+	safety: { level: "balanced", scanEnabled: true, markOfTheWeb: true, hashList: true },
 	security: { hide18: true, blurIncognito: true },
 	"network.proxy": { kind: "none", host: "", port: 1080, username: null, peers: true, trackers: true, sources: true, remoteDns: true, failClosed: true },
 	power: { onBattery: "throttle", onMetered: "pause", throttlePct: 30, resumeOnPower: true },

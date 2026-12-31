@@ -2,6 +2,7 @@ import SafetyBadgeChip from "@/components/ui/safety/SafetyBadgeChip.tsx";
 import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
 import { fileKind, KIND_ICON, videoTags } from "@/utils/functions/fileKind.ts";
 import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
+import { reasonKey } from "@/components/ui/safety/utils/reasons.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { BookOpenIcon, PlayIcon } from "@phosphor-icons/react";
 import RoundButton from "./RoundButton.tsx";
@@ -11,7 +12,7 @@ import { useId, type ReactNode } from "react";
 import type { OpensAs } from "../utils/useCanWatch.ts";
 import type { FileReport } from "@/api/Safety/index.ts";
 import type { MetaFile } from "@/api/Torrents/index.ts";
-import type { SafetyBadge } from "@/types/common.ts";
+import type { Mode, SafetyBadge } from "@/types/common.ts";
 
 type DownloadDetailFileProps = {
 	file: MetaFile;
@@ -24,6 +25,7 @@ type DownloadDetailFileProps = {
 	moving: boolean;
 	badge: SafetyBadge;
 	report: FileReport | undefined;
+	mode: Mode;
 	onToggle: (selected: boolean) => void;
 	/** `null`: it cannot be watched or read yet, or from somewhere else. */
 	opens: OpensAs | null;
@@ -54,12 +56,12 @@ function FileFacts({ file, release, badge }: Pick<DownloadDetailFileProps, "file
  *
  * @example
  * ```tsx
- * <DownloadDetailFile moving file={file} release={torrent.name} badge="clean" report={fileReport} doneBytes={0} locked={false} onToggle={pick} opens={null} onWatch={watch} />
+ * <DownloadDetailFile moving file={file} release={torrent.name} badge="clean" report={fileReport} mode="anime" doneBytes={0} locked={false} onToggle={pick} opens={null} onWatch={watch} />
  * ```
  */
 export default function DownloadDetailFile(props: DownloadDetailFileProps): ReactNode {
 	// Props
-	const { file, release, locked, badge, report, moving, doneBytes, opens, onToggle, onWatch } = props;
+	const { file, release, locked, badge, report, mode, moving, doneBytes, opens, onToggle, onWatch } = props;
 
 	// Hooks
 	const t = useT();
@@ -82,7 +84,9 @@ export default function DownloadDetailFile(props: DownloadDetailFileProps): Reac
 					{file.path.slice(cut)}
 				</label>
 				<FileFacts file={file} release={release} badge={badge} />
-				{report?.reason && <p className="text-[12.5px] text-amber-800 dark:text-amber-200/90">{t("downloads.detail.reason", { reason: report.reason })}</p>}
+				{report?.reason && (
+					<p className="text-[12.5px] text-amber-800 dark:text-amber-200/90">{t(`search.get.why.${reasonKey(report.reason)}`, { mode, why: "" })}</p>
+				)}
 				{arriving && (
 					<DitherProgress
 						rows={4}

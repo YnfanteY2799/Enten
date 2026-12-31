@@ -1,4 +1,5 @@
 import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
+import DetailChecked from "./DetailChecked.tsx";
 import DownloadDetailFile from "./DownloadDetailFile.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { fileBadge, isHeld, isUnfiled, liveState, progressOf } from "../utils/index.ts";
@@ -104,6 +105,7 @@ export default function DetailFiles({ torrent, stats, report, details, busy, onS
 								key={file.index}
 								file={{ ...file, selected: isPicked(file) }}
 								report={fileReport}
+								mode={report?.mode ?? "anime"}
 								release={file === main ? torrent.name : ""}
 								badge={fileBadge(fileReport, report !== null)}
 								doneBytes={doneBytes(file, torrent, stats, isHere(file))}
@@ -118,6 +120,7 @@ export default function DetailFiles({ torrent, stats, report, details, busy, onS
 					})}
 				</ul>
 			</Tooltip.Provider>
+			<DetailChecked torrentId={torrent.id} state={state} />
 			<p className="px-1 text-[12.5px] text-muted-foreground">
 				{!settled && hasSome && missing.length > 0 && <>{t("downloads.files.more")} </>}
 				{t("downloads.files.note")}

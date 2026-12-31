@@ -9,11 +9,14 @@ import {
 	MagnetIcon,
 	PauseIcon,
 	PlayIcon,
+	ProhibitIcon,
+	ShieldCheckIcon,
 	TrashIcon,
 } from "@phosphor-icons/react";
 import { TRANSFER_PRIORITIES, canResume, isHeld } from "../utils/index.ts";
 import { MenuItem, MenuRule, MoreButton, RightClickMenu } from "./RowMenuKit.tsx";
 import useCanWatch from "../utils/useCanWatch.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { Menu } from "@base-ui/react/menu";
 
@@ -36,10 +39,12 @@ function MenuItems({ torrent, state, ahead, commands }: Omit<RowMenuProps, "name
 	// Hooks
 	const t = useT();
 	const canWatch = useCanWatch();
+	const { value: safety } = useSettingsSlice("safety");
 
 	// Constants
 	const { id, options } = torrent;
 	const opens = canWatch(torrent, state);
+	const canMark = safety.hashList && torrent.completedAt !== null;
 	const waits = state === "queued" || (canResume(torrent, state) && torrent.completedAt === null);
 
 	return (
@@ -52,6 +57,11 @@ function MenuItems({ torrent, state, ahead, commands }: Omit<RowMenuProps, "name
 			<MenuItem icon={InfoIcon} onClick={(): void => commands.open(id)}>
 				{t("downloads.menu.details")}
 			</MenuItem>
+			{isHeld(torrent, state) && (
+				<MenuItem icon={ShieldCheckIcon} onClick={(): void => commands.checkAgain(id)}>
+					{t("downloads.held.again")}
+				</MenuItem>
+			)}
 			{waits && state !== "error" && (
 				<MenuItem icon={LightningIcon} onClick={(): void => commands.startNow(id)}>
 					{t("downloads.menu.startNow")}
@@ -109,6 +119,11 @@ function MenuItems({ torrent, state, ahead, commands }: Omit<RowMenuProps, "name
 				{t("downloads.menu.copyName")}
 			</MenuItem>
 			<MenuRule />
+			{canMark && !isHeld(torrent, state) && (
+				<MenuItem icon={ProhibitIcon} onClick={(): void => commands.markBad(id)}>
+					{t("safety.bad.action")}
+				</MenuItem>
+			)}
 			<MenuItem icon={TrashIcon} onClick={(): void => commands.remove(id)} className="text-destructive">
 				{t("downloads.menu.remove")}
 			</MenuItem>

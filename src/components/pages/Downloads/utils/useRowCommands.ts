@@ -4,6 +4,8 @@ import { usePlayerStore, watchRoute } from "@/stores/playerStore.ts";
 import { arrivingRoute } from "@/stores/readerStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useNavigate } from "react-router";
+import useMarkBad from "@/components/ui/safety/utils/useMarkBad.ts";
+import { fullTitle } from "./queueOrder.ts";
 import { revealDownload } from "./revealFiles.ts";
 
 import type { DownloadsQueue } from "./useDownloadsQueue.ts";
@@ -26,6 +28,10 @@ export type RowCommands = {
 	setPriority: (id: number, priority: TransferPriority) => void;
 	/** Asks first. */
 	remove: (id: number) => void;
+	/** The Safety Check once more, for one it holds. */
+	checkAgain: (id: number) => void;
+	/** *This file is bad* (F121), with an Undo. */
+	markBad: (id: number) => void;
 	openFolder: (id: number) => void;
 	copyName: (id: number) => void;
 	copyMagnet: (id: number) => void;
@@ -56,6 +62,7 @@ export default function useRowCommands({ queue, actions, onOpen, onSelect, onRem
 	// Hooks
 	const t = useT();
 	const navigate = useNavigate();
+	const markBad = useMarkBad();
 
 	// Functions
 	function setPriority(id: number, priority: TransferPriority): void {
@@ -91,6 +98,11 @@ export default function useRowCommands({ queue, actions, onOpen, onSelect, onRem
 		open: onOpen,
 		select: onSelect,
 		remove: onRemove,
+		checkAgain: (id) => void actions.checkAgain(id),
+		markBad: (id) => {
+			const row = queue.torrents.find((torrent) => torrent.id === id);
+			if (row) markBad({ torrentId: id }, fullTitle(queue.names[row.name], row.name), { key: `torrent-${id}`, forget: queue.refresh });
+		},
 		pause: (id) => void actions.pause(id),
 		resume: (id) => void actions.resume(id),
 		startNow: (id) => void actions.startNow(id),

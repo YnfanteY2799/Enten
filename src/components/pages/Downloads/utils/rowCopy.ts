@@ -1,5 +1,6 @@
 import { formatSpeed, roughEta } from "@/utils/functions/helpers.ts";
 import { isHeld, isUnfiled, liveState, progressOf } from "./index.ts";
+import { heldParts, heldWhy } from "@/components/ui/safety/utils/held.ts";
 import { isWaitingForSpace } from "./queueOrder.ts";
 
 import type { Torrent, TorrentStats } from "@/api/Torrents/index.ts";
@@ -22,6 +23,11 @@ type RowCopyInput = {
 	locale: string;
 	t: IntlState["t"];
 };
+
+/** What is held back, and why. */
+export function heldSentence(error: string | null, t: IntlState["t"]): string {
+	return t("downloads.row.held", { why: heldWhy(heldParts(error ?? "").code, t) });
+}
 
 /** Clock time `secs` from now, with the weekday when that is not today. */
 function clockIn(secs: number, locale: string): string {
@@ -86,7 +92,7 @@ export function rowCopy(input: RowCopyInput): RowCopy {
 			return { figure: null, sentence: t("downloads.row.done"), status: t("downloads.row.status.done") };
 		case "error":
 			return isHeld(torrent, state)
-				? { figure: null, sentence: t("downloads.row.held"), status: t("downloads.row.status.held") }
+				? { figure: null, sentence: heldSentence(torrent.error, t), status: t("downloads.row.status.held") }
 				: {
 						figure: null,
 						status: t("downloads.row.status.stopped"),

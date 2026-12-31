@@ -1,4 +1,4 @@
-import { errorText, isHeld, liveState, progressOf } from "../utils/index.ts";
+import { errorText, heldFile, isHeld, liveState, progressOf } from "../utils/index.ts";
 import { RowContextMenu, RowMenuButton } from "./RowMenu.tsx";
 import { cn, formatSizeBytes, formatSpeed } from "@/utils/functions/helpers.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
@@ -48,7 +48,8 @@ function statsLine(torrent: Torrent, state: TorrentState, stats: TorrentStats | 
 	if (state === "metadata") return [peers];
 	if (state === "downloading") return [amount, formatSpeed(stats?.downloadBps ?? 0), peers];
 	if (state === "seeding") return sent ? [size, peers, sent] : [size, peers];
-	// Why, after the sentence that says what it means.
+	// The sentence says why it is held. For the rest, why comes after what it means.
+	if (isHeld(torrent, state)) return [size, heldFile(torrent.error ?? "")].filter(Boolean);
 	if (state === "error" && torrent.error) return [size, errorText(torrent.error, t)];
 	// Of one that is still arriving, only the detail sheet says it.
 	return sent && fraction >= 1 ? [amount, sent] : [amount];

@@ -13,7 +13,15 @@ const KNOWN: ReadonlySet<string> = new Set([
 	"type_mismatch",
 	"size_heuristic",
 	"remake_auto_download",
+	"hidden_signs",
+	"windows_name",
+	"held_before",
 ]);
+
+/** The end of the `search.get.why.*` key of a code. One that nobody wrote words for is `other`. */
+export function reasonKey(code: string): string {
+	return KNOWN.has(code) ? code : "other";
+}
 
 /** The name at the end of a path inside a torrent. */
 function nameOf(path: string): string {
@@ -32,7 +40,7 @@ function nameOf(path: string): string {
 export function reasonsOf({ files, warnings }: SafetyReport): Array<Reason> {
 	const found = new Map<string, Array<string>>();
 	const put = (code: string, name: string | null): void => {
-		const key = KNOWN.has(code) ? code : "other";
+		const key = reasonKey(code);
 		const names = found.get(key) ?? [];
 		if (name !== null) names.push(name);
 		found.set(key, names);

@@ -13,6 +13,7 @@ import {
 	ListChecksIcon,
 	ListPlusIcon,
 	PlayIcon,
+	ProhibitIcon,
 	QueueIcon,
 	SkipForwardIcon,
 	XIcon,
@@ -30,6 +31,7 @@ import useQueue from "@/components/session/utils/useQueue.ts";
 import { unitName } from "@/components/pages/Library/utils/words.ts";
 import { bookOf, leftAt, targetOf } from "../utils/play.ts";
 import MarkMenu from "./marks/MarkMenu.tsx";
+import useMarkBad from "@/components/ui/safety/utils/useMarkBad.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
@@ -54,6 +56,8 @@ export default function UnitMenu({ page, unit, onShare }: UnitMenuProps): ReactN
 	const { has, add, remove } = useQueue();
 	const { value: reader } = useSettingsSlice("reader");
 	const { value: external } = useSettingsSlice("reader.external");
+	const { value: safety } = useSettingsSlice("safety");
+	const markBad = useMarkBad();
 
 	// Constants
 	const { setWatched, markUpto, getUnit, compare, releasesState, detail, place, addSubtitles, inspect } = page;
@@ -149,6 +153,11 @@ export default function UnitMenu({ page, unit, onShare }: UnitMenuProps): ReactN
 					<MenuItem icon={InfoIcon} onClick={(): void => inspect({ file: here, unit })}>
 						{t("series.details.title")}
 					</MenuItem>
+					{safety.hashList && (
+						<MenuItem icon={ProhibitIcon} onClick={(): void => markBad({ fileId: here.id }, name, { key: `file-${here.id}` })}>
+							{t("safety.bad.action")}
+						</MenuItem>
+					)}
 				</>
 			)}
 		</>

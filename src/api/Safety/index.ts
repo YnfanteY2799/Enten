@@ -1,3 +1,4 @@
+import { queryOptions } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 
 import type { TorrentMetadata } from "@/api/Torrents/index.ts";
@@ -25,7 +26,17 @@ export type SafetyReport = {
 	policyVersion: number;
 	warnings: Array<string>;
 	files: Array<FileReport>;
+	/** It failed before, or the user called it bad (F121). `reason` is a code, or `user`. */
+	heldBefore?: { reason: string; at: number };
 };
+
+/** What was remembered as bad: a whole download, or one file when it has a size. */
+export type KnownBad = { id: number; at: number; name: string; reason: string; sizeBytes: number | null };
+
+/** What *This file is bad* is about. */
+export type BadThing = { torrentId: number } | { directId: number } | { fileId: number };
+
+export const KNOWN_BAD_KEY = ["safety-known"] as const;
 
 export type SafetyEvent = {
 	id: number;
@@ -44,9 +55,37 @@ export function safetyEvaluate(metadata: TorrentMetadata, mode: Mode): Promise<S
 	return invoke<SafetyReport>("safety_evaluate", { metadata, mode });
 }
 
-export function safetyScan(torrentId: number): Promise<SafetyReport> {
-	return invoke<SafetyReport>("safety_scan", { torrentId });
+/** *Check again*. A file straight from a host is checked in the background, and answers `null`. */
+export function safetyScan(download: { torrentId: number } | { directId: number }): Promise<SafetyReport | null> {
+	return invoke<SafetyReport | null>("safety_scan", download);
 }
+
+export function safetyKnownRemove(ids: ReadonlyArray<number>): Promise<void> {
+	return invoke("safety_known_remove", { ids });
+}
+
+/** To the recycle bin, and held back from now on. */
+export function safetyMarkBad(thing: BadThing): Promise<void> {
+	return invoke("safety_mark_bad", thing);
+}
+
+export const knownBadOptions = queryOptions({
+	queryKey: KNOWN_BAD_KEY,
+	queryFn: () => invoke<Array<KnownBad>>("safety_known_list"),
+});
+
+/** The antivirus that would be asked on this computer. */
+export const safetyScannerOptions = queryOptions({
+	queryKey: ["safety-scanner"],
+	queryFn: () => invoke<{ name: string | null }>("safety_scanner"),
+});
+
+/** What the check wrote down about one torrent. `state`: ask again when that changes. */
+export const safetyEventsOptions = (torrentId: number, state: string) =>
+	queryOptions({
+		queryKey: ["safety-events", torrentId, state],
+		queryFn: () => safetyEvents({ torrentId, limit: 500 }),
+	});
 
 export function safetyEvents(args?: { torrentId?: number; limit?: number }): Promise<Array<SafetyEvent>> {
 	return invoke<Array<SafetyEvent>>("safety_events", { torrentId: args?.torrentId ?? null, limit: args?.limit ?? null });

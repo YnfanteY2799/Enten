@@ -9,6 +9,7 @@ import {
 	torrentStartNow,
 	type TransferOptions,
 } from "@/api/Torrents/index.ts";
+import { safetyScan } from "@/api/Safety/index.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { keepHandOrder, removeDownload } from "./undoable.ts";
 import { useQueryClient } from "@tanstack/react-query";
@@ -27,6 +28,8 @@ export type TorrentActions = {
 	resume: (id: number) => Promise<void>;
 	/** Takes a slot even when all of them are in use. */
 	startNow: (id: number) => Promise<void>;
+	/** The Safety Check once more, for one it holds. */
+	checkAgain: (id: number) => Promise<void>;
 	pauseMany: (ids: ReadonlyArray<number>) => Promise<void>;
 	resumeMany: (ids: ReadonlyArray<number>) => Promise<void>;
 	/** Leaves the list now; the real remove waits for the undo toast to run out (F170). */
@@ -96,6 +99,10 @@ export default function useTorrentActions(mode: Mode, onChanged: () => void): To
 		await run(id, () => torrentStartNow(id));
 	}
 
+	async function checkAgain(id: number): Promise<void> {
+		await run(id, () => safetyScan({ torrentId: id }));
+	}
+
 	async function pauseMany(ids: ReadonlyArray<number>): Promise<void> {
 		await runMany(ids, torrentPause);
 	}
@@ -138,6 +145,7 @@ export default function useTorrentActions(mode: Mode, onChanged: () => void): To
 	return {
 		busyId,
 		error,
+		checkAgain,
 		pause,
 		resume,
 		startNow,

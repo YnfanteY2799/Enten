@@ -7,12 +7,15 @@ import {
 	LinkSimpleIcon,
 	PauseIcon,
 	PlayIcon,
+	ProhibitIcon,
+	ShieldCheckIcon,
 	TrashIcon,
 } from "@phosphor-icons/react";
 import { MenuItem, MenuRule, MoreButton, RightClickMenu } from "./RowMenuKit.tsx";
 import { directCopy, directProgress } from "../utils/directCopy.ts";
 import { canPause, canResume, isHeld } from "../utils/index.ts";
 import { fullTitle, type ReleaseName } from "../utils/queueOrder.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import DitherProgress from "./DitherProgress.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -39,9 +42,10 @@ type DirectRowProps = {
 	commands: DirectCommands;
 };
 
-function DirectMenuItems({ transfer, ahead, commands }: Pick<DirectRowProps, "transfer" | "ahead" | "commands">): ReactNode {
+function DirectMenuItems({ transfer, title, ahead, commands }: Pick<DirectRowProps, "transfer" | "ahead" | "commands"> & { title: string }): ReactNode {
 	// Hooks
 	const t = useT();
+	const { value: safety } = useSettingsSlice("safety");
 
 	return (
 		<>
@@ -62,6 +66,11 @@ function DirectMenuItems({ transfer, ahead, commands }: Pick<DirectRowProps, "tr
 				{t("downloads.menu.copyName")}
 			</MenuItem>
 			<MenuRule />
+			{safety.hashList && transfer.state === "completed" && (
+				<MenuItem icon={ProhibitIcon} onClick={(): void => commands.markBad(transfer.id, title)}>
+					{t("safety.bad.action")}
+				</MenuItem>
+			)}
 			<MenuItem icon={TrashIcon} onClick={(): void => commands.askRemove(transfer.id)} className="text-destructive">
 				{t("downloads.menu.remove")}
 			</MenuItem>
@@ -89,7 +98,7 @@ export default function DirectRow({ transfer, stats, name, ahead, held, perHost,
 	const { sentence, facts } = directCopy({ transfer, stats, ahead, held, perHost, t });
 	const motion: InkMotion = state === "downloading" && fraction !== null ? "flow" : state === "downloading" || state === "scanning" ? "scan" : "still";
 	const hasInk = state !== "completed" && !isHeld(transfer, state) && (motion !== "still" || (fraction ?? 0) > 0);
-	const items = <DirectMenuItems transfer={transfer} ahead={ahead} commands={commands} />;
+	const items = <DirectMenuItems transfer={transfer} title={title} ahead={ahead} commands={commands} />;
 
 	return (
 		<RightClickMenu
@@ -139,6 +148,9 @@ export default function DirectRow({ transfer, stats, name, ahead, held, perHost,
 			<div className="flex shrink-0 items-center gap-1">
 				{state !== "scanning" && canPause(state) && (
 					<RoundButton icon={PauseIcon} name={title} busy={busy} onClick={(): void => commands.pause(id)} label={t("downloads.row.pause")} />
+				)}
+				{isHeld(transfer, state) && (
+					<RoundButton icon={ShieldCheckIcon} name={title} busy={busy} onClick={(): void => commands.checkAgain(id)} label={t("downloads.held.again")} />
 				)}
 				{canResume(transfer, state) && (
 					<RoundButton

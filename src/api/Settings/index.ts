@@ -5,7 +5,7 @@ import type { SafetyLevel } from "@/api/Safety/index.ts";
 import type { Mode } from "@/types/common.ts";
 import type { Theme } from "@/types/index.ts";
 
-export type SafetyPrefs = { level: SafetyLevel; scanEnabled: boolean };
+export type SafetyPrefs = { level: SafetyLevel; scanEnabled: boolean; markOfTheWeb: boolean; hashList: boolean };
 export type SettingsFolders = { anime: string; manga: string };
 
 export type SettingsSnapshot = {

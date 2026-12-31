@@ -1,5 +1,5 @@
-import { PauseIcon, PlayIcon } from "@phosphor-icons/react";
-import { canPause, canResume } from "../utils/index.ts";
+import { PauseIcon, PlayIcon, ShieldCheckIcon } from "@phosphor-icons/react";
+import { canPause, canResume, isHeld } from "../utils/index.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import RoundButton from "./RoundButton.tsx";
 
@@ -41,6 +41,9 @@ export default function RowActions({ torrent, state, name, busy, commands, child
 			{waits && <RoundButton icon={PlayIcon} name={name} busy={busy} onClick={(): void => commands.startNow(id)} label={t("downloads.menu.startNow")} />}
 			{!waits && canPause(state) && (
 				<RoundButton icon={PauseIcon} name={name} busy={busy} onClick={(): void => commands.pause(id)} label={t("downloads.row.pause")} />
+			)}
+			{isHeld(torrent, state) && (
+				<RoundButton icon={ShieldCheckIcon} name={name} busy={busy} onClick={(): void => commands.checkAgain(id)} label={t("downloads.held.again")} />
 			)}
 			{canResume(torrent, state) && (
 				<RoundButton

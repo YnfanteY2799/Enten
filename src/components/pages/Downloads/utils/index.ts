@@ -1,3 +1,4 @@
+import { heldParts, heldWhy } from "@/components/ui/safety/utils/held.ts";
 import type { SafetyBadge } from "@/types/common.ts";
 import { BYTES_PER_MB } from "@/utils/functions/helpers.ts";
 
@@ -158,11 +159,18 @@ export function isUnfiled(torrent: Pick<QueueRow, "error">, state: TorrentState)
 	return state === "error" && (torrent.error?.startsWith("filing:") ?? false);
 }
 
+/** The file that is meant, for the eye: `Vol 1.cbz › setup.exe`. Empty when it is about the whole download. */
+export function heldFile(error: string): string {
+	const { file } = heldParts(error);
+	return (file ?? "").split(/[/\\]/).slice(-2).join(" › ");
+}
+
 const FILING_REASONS = ["file_missing", "folder_missing", "no_permission", "disk_full", "removed"] as const;
 
-/** Why a download stopped: our words for the library's reasons, the engine's own for the rest. */
+/** Why a download stopped: our words for the library's reasons and the Safety Check's, the engine's own for the rest. */
 export function errorText(error: string, t: IntlState["t"]): string {
 	const [, kind, detail = ""] = /^(?:(safety|filing):\s*)?(.*)$/s.exec(error) ?? [];
+	if (kind === "safety") return [heldWhy(heldParts(error).code, t), heldFile(error)].filter(Boolean).join(" · ");
 	if (kind !== "filing") return detail.replace(/_/g, " ");
 	return t(`downloads.filing.${FILING_REASONS.find((reason) => reason === detail) ?? "other"}`);
 }

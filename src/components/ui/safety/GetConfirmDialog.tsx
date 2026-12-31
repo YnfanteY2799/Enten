@@ -3,6 +3,7 @@ import Button from "@/components/ui/animated/form/button/index.tsx";
 import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { reasonsOf } from "./utils/reasons.ts";
+import { heldWhy } from "./utils/held.ts";
 
 import type { SafetyReport } from "@/api/Safety/index.ts";
 import type { ReactNode } from "react";
@@ -40,6 +41,8 @@ export default function GetConfirmDialog(props: GetConfirmDialogProps): ReactNod
 	const warnings = report?.warnings.length ?? 0;
 	const blocked = report?.blocked === true;
 	const reasons = report ? reasonsOf(report) : [];
+	// With every file kept out there is nothing to add.
+	const empty = report !== null && report.files.length > 0 && report.files.every((file) => !file.selected);
 
 	// Functions
 	function onOpenChange(next: boolean): void {
@@ -55,14 +58,14 @@ export default function GetConfirmDialog(props: GetConfirmDialogProps): ReactNod
 				</Header>
 				<div className="flex flex-col gap-3">
 					<p className="truncate text-[14.5px] font-medium text-foreground">{title}</p>
-					{blocked && <FormError className="text-[13px]">{t("search.get.blocked")}</FormError>}
+					{(blocked || empty) && <FormError className="text-[13px]">{t(empty ? "search.get.nothing" : "search.get.blocked")}</FormError>}
 					{warnings > 0 && <p className="text-[13px] text-amber-700 dark:text-amber-200/90">{t("search.get.warnings", { count: warnings })}</p>}
-					{deselected > 0 && !blocked && <p className="text-[13px] text-muted-foreground">{t("search.get.deselected", { count: deselected })}</p>}
+					{deselected > 0 && !blocked && !empty && <p className="text-[13px] text-muted-foreground">{t("search.get.deselected", { count: deselected })}</p>}
 					{report && reasons.length > 0 && (
 						<ul className="m-0 flex max-h-56 list-none flex-col gap-2.5 overflow-y-auto p-0 [scrollbar-width:thin]">
 							{reasons.map(({ key, files: [first, ...rest] }) => (
 								<li key={key} className="text-[13.5px] leading-relaxed">
-									{t(`search.get.why.${key}`, { mode: report.mode })}
+									{t(`search.get.why.${key}`, { mode: report.mode, why: heldWhy(report.heldBefore?.reason ?? "other", t) })}
 									{first !== undefined && (
 										<span className="block text-[12.5px] break-all text-muted-foreground">
 											{rest.length > 0 ? t("search.get.why.more", { name: first, count: rest.length }) : first}
@@ -82,7 +85,7 @@ export default function GetConfirmDialog(props: GetConfirmDialogProps): ReactNod
 							</Button>
 						}
 					/>
-					<Button type="button" size="lg" disabled={busy || blocked || report === null} className="h-11 rounded-full px-6" onClick={onConfirm}>
+					<Button type="button" size="lg" disabled={busy || blocked || empty || report === null} className="h-11 rounded-full px-6" onClick={onConfirm}>
 						{t("search.get.confirm")}
 					</Button>
 				</Footer>

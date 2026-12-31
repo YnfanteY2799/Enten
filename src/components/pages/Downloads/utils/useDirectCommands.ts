@@ -1,4 +1,6 @@
 import { DIRECT_LISTS_KEY, directMoveFirst, directPause, directRemove, directResume } from "@/api/Direct/index.ts";
+import { safetyScan } from "@/api/Safety/index.ts";
+import useMarkBad from "@/components/ui/safety/utils/useMarkBad.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { keepHandOrder, removeDownload } from "./undoable.ts";
 import { useQueryClient } from "@tanstack/react-query";
@@ -19,6 +21,10 @@ export type DirectCommands = {
 	removing: DirectTransfer | null;
 	pause: (id: number) => void;
 	resume: (id: number) => void;
+	/** The Safety Check once more, for one it holds. */
+	checkAgain: (id: number) => void;
+	/** *This file is bad* (F121), with an Undo. */
+	markBad: (id: number, name: string) => void;
 	moveFirst: (id: number) => void;
 	openFolder: (transfer: DirectTransfer) => void;
 	copy: (text: string) => void;
@@ -48,6 +54,7 @@ export default function useDirectCommands(mode: Mode, queue: DirectQueue): Direc
 	// Hooks
 	const t = useT();
 	const queryClient = useQueryClient();
+	const markBad = useMarkBad();
 
 	// Functions
 	async function run(id: number, work: (id: number) => Promise<unknown>): Promise<void> {
@@ -71,6 +78,8 @@ export default function useDirectCommands(mode: Mode, queue: DirectQueue): Direc
 		removing: queue.transfers.find((row) => row.id === removingId) ?? null,
 		pause: (id) => void run(id, directPause),
 		resume: (id) => void run(id, directResume),
+		checkAgain: (id) => void run(id, () => safetyScan({ directId: id })),
+		markBad: (id, name) => markBad({ directId: id }, name, { key: `direct-${id}`, forget: queue.refresh }),
 		moveFirst: (id) =>
 			void run(id, async () => {
 				await directMoveFirst(id);

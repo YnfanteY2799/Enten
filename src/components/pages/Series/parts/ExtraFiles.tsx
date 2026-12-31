@@ -1,10 +1,12 @@
-import { BookOpenIcon, FolderOpenIcon, InfoIcon, PlayIcon, ShareNetworkIcon } from "@phosphor-icons/react";
+import { BookOpenIcon, FolderOpenIcon, InfoIcon, PlayIcon, ProhibitIcon, ShareNetworkIcon } from "@phosphor-icons/react";
 import { MenuItem, MoreButton } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
 import usePlay from "@/components/session/utils/usePlay.ts";
 import useRead from "@/components/session/utils/useRead.ts";
 import { bookOf, targetOf } from "../utils/play.ts";
 import { formatSizeBytes } from "@/utils/functions/helpers.ts";
+import useMarkBad from "@/components/ui/safety/utils/useMarkBad.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
@@ -24,6 +26,8 @@ export default function ExtraFiles({ page, onShare }: { page: SeriesPageModel; o
 	const t = useT();
 	const play = usePlay();
 	const read = useRead();
+	const markBad = useMarkBad();
+	const { value: safety } = useSettingsSlice("safety");
 
 	// Constants
 	const { detail } = page;
@@ -68,6 +72,11 @@ export default function ExtraFiles({ page, onShare }: { page: SeriesPageModel; o
 						<MenuItem icon={InfoIcon} onClick={(): void => page.inspect({ file, unit: null })}>
 							{t("series.details.title")}
 						</MenuItem>
+						{safety.hashList && (
+							<MenuItem icon={ProhibitIcon} onClick={(): void => markBad({ fileId: file.id }, file.name, { key: `file-${file.id}` })}>
+								{t("safety.bad.action")}
+							</MenuItem>
+						)}
 					</MoreButton>
 				</li>
 			))}
