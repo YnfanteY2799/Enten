@@ -506,6 +506,33 @@ fn holds(held: &UnitRef, unit: &Unit) -> bool {
         && unit.number <= held.to.unwrap_or(held.number)
 }
 
+/// [`coming`], for who has only the ID.
+pub(super) async fn coming_for(
+    db: &Db,
+    id: i64,
+) -> Result<Vec<(&'static str, f64, f64)>, IpcError> {
+    let row = sqlx::query(concat!(
+        "SELECT ",
+        series_columns!(),
+        " FROM series s WHERE s.id = ?1"
+    ))
+    .bind(id)
+    .fetch_optional(&db.reader)
+    .await?;
+    let (Some(row), Some(name)) = (row, series_name(db, id).await?) else {
+        return Ok(Vec::new());
+    };
+    let mode = Mode::from_label(&row.try_get::<String, _>("mode")?);
+    let coming = coming(db, mode, &card_of(&row, db.main())?, &name).await?;
+    Ok(coming
+        .into_iter()
+        .map(|(unit, _)| {
+            let last = unit.to.unwrap_or(unit.number);
+            (unit.kind.as_str(), unit.number, last)
+        })
+        .collect())
+}
+
 /// [`downloads`] of a series, with those of the entries that are part of it and without what belongs to another one.
 async fn coming(
     db: &Db,
@@ -598,7 +625,9 @@ async fn downloads(
             out.extend(named(mode, name).map(|unit| (unit, download)));
             continue;
         }
-        let places = layout(mode, Some(series), name, &inside);
+        let mut series = series.clone();
+        series.shift = super::shift_of(db, mode, &series, *id, name, &inside).await?;
+        let places = layout(mode, Some(&series), name, &inside);
         out.extend(
             places
                 .into_iter()

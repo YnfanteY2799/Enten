@@ -144,7 +144,15 @@ pub async fn file_release(
     }
     let told = told_by(&release).await;
     let series = match series_id {
-        Some(id) => series_name(db, id).await?,
+        Some(id) => {
+            let mut series = series_name(db, id).await?;
+            if let (Some(series), From::Torrent(torrent)) = (&mut series, release.from) {
+                let files: Vec<String> =
+                    release.files.iter().map(|file| file.path.clone()).collect();
+                series.shift = shift_of(db, mode, series, torrent, release.name, &files).await?;
+            }
+            series
+        }
         None => {
             let paths = release.files.iter().map(|file| file.path.as_str());
             let form = form_of(mode, paths, &told);
@@ -186,6 +194,121 @@ pub fn volumes_came(app: &AppHandle, db: &Db, units: Vec<i64>) {
             tracing::warn!(error = %e.message, "the chapters of a volume stay");
         }
     });
+}
+
+/// What to add to the numbers in a torrent that a rule fetched for one episode or chapter: the rule knows which one it is.
+async fn shift_of(
+    db: &Db,
+    mode: Mode,
+    series: &SeriesName,
+    torrent_id: i64,
+    release: &str,
+    files: &[String],
+) -> Result<f64, IpcError> {
+    let wanted: Vec<(i64, String, f64)> = sqlx::query_as(
+        "SELECT a.series_id, a.kind, a.number FROM auto_units a JOIN torrents t ON t.infohash = a.infohash \
+         WHERE t.id = ?1 AND t.picked_by IS NOT NULL LIMIT 2",
+    )
+    .bind(torrent_id)
+    .fetch_all(&db.reader)
+    .await?;
+    let [(into, kind, number)] = wanted.as_slice() else {
+        return Ok(0.0);
+    };
+    let said = numbers_in(mode, series, release, files);
+    let [(said_kind, said)] = said.as_slice() else {
+        return Ok(0.0);
+    };
+    if said_kind != kind || kind == "volume" {
+        return Ok(0.0);
+    }
+    let rules = merging::rules(db).await?;
+    let (landed, moved) = rules.land(series.id, Some((kind, *said)));
+    if landed == *into && said + moved as f64 == *number {
+        return Ok(0.0);
+    }
+    // What was put together moves on from here by itself.
+    let own = match rules.merge_of(series.id) {
+        Some(rule) => number - rule.shift_of(kind).unwrap_or(0) as f64,
+        None => *number,
+    };
+    Ok(own - said)
+}
+
+/// The episodes, chapters or volumes that the files of a release say they are, each once.
+fn numbers_in(
+    mode: Mode,
+    series: &SeriesName,
+    release: &str,
+    files: &[String],
+) -> Vec<(&'static str, f64)> {
+    let mut out: Vec<(&'static str, f64)> = Vec::new();
+    for unit in layout::layout(mode, Some(series), release, files)
+        .into_iter()
+        .filter_map(|place| place.unit)
+    {
+        let one = (unit.kind.as_str(), unit.number);
+        if !out.contains(&one) {
+            out.push(one);
+        }
+    }
+    out
+}
+
+/// What each file of a release is, for a series: its kind, its number and the last one it has. `None` for what is no
+/// episode or chapter.
+pub(crate) async fn units_inside(
+    db: &Db,
+    mode: Mode,
+    series_id: i64,
+    release: &str,
+    files: &[String],
+) -> Result<Vec<Option<(&'static str, f64, f64)>>, IpcError> {
+    let Some(series) = series_name(db, series_id).await? else {
+        return Err(IpcError::new("not_found", "that series is not known"));
+    };
+    Ok(layout::layout(mode, Some(&series), release, files)
+        .into_iter()
+        .map(|place| {
+            let unit = place.unit?;
+            Some((
+                unit.kind.as_str(),
+                unit.number,
+                unit.to.unwrap_or(unit.number),
+            ))
+        })
+        .collect())
+}
+
+/// What is on its way for a series.
+pub(crate) async fn units_coming(
+    db: &Db,
+    series_id: i64,
+) -> Result<Vec<(&'static str, f64, f64)>, IpcError> {
+    detail::coming_for(db, series_id).await
+}
+
+/// Puts a series on the shelf when it is not there.
+pub(crate) async fn put_on_shelf(
+    conn: &mut sqlx::SqliteConnection,
+    series_id: i64,
+) -> Result<(), sqlx::Error> {
+    filing::join_library(conn, series_id).await
+}
+
+/// The episode, chapter or volume that a release name says, and the last one when it has several.
+pub(crate) fn unit_named(mode: Mode, release: &str) -> Option<(&'static str, f64, f64)> {
+    let unit = detail::named(mode, release)?;
+    Some((
+        unit.kind.as_str(),
+        unit.number,
+        unit.to.unwrap_or(unit.number),
+    ))
+}
+
+/// An opening, a trailer or something else that is no episode.
+pub(crate) fn is_extra(release: &str) -> bool {
+    layout::is_bonus(release)
 }
 
 /// Which series a release is of, when Enten is sure. Only its name says so, and what its `files` in this folder are.
@@ -428,6 +551,7 @@ async fn series_name(db: &Db, id: i64) -> Result<Option<SeriesName>, IpcError> {
             .into_iter()
             .map(|(named, number, title)| (kind(&named), number, title))
             .collect(),
+        shift: 0.0,
     }))
 }
 

@@ -19,7 +19,7 @@ mod intake;
 mod live;
 pub(crate) mod magnet;
 #[cfg(test)]
-mod mock;
+pub(crate) mod mock;
 mod net;
 mod persist;
 mod power;
@@ -47,6 +47,7 @@ use crate::error::IpcError;
 use crate::library::{self, Filed};
 use crate::lock::library_events_allowed;
 use crate::quiet;
+use crate::rules::PickedBy;
 use crate::safety::{self, ReleaseHints, SafetyReport};
 use crate::settings::{
     Downloads, Mode, QueueOrders, Safety, SafetyLevel, Settings, SettingsStore, Storage,
@@ -73,6 +74,7 @@ pub use self::qb::{
     resolve_backup as qb_resolve_backup, scan as qb_scan_backup,
 };
 pub use self::stalled::StalledOffer;
+pub(crate) use self::stalled::magnet_for as stalled_magnet;
 pub use self::types::{
     MetaFile, Torrent, TorrentDetails, TorrentMetadata, TorrentState, TorrentStats, TransferOptions,
 };
@@ -84,6 +86,8 @@ pub struct Purpose {
     pub series_id: Option<i64>,
     /// See [`TransferOptions::share`].
     pub share: Option<bool>,
+    /// Nobody asked for it by hand.
+    pub by: Option<PickedBy>,
 }
 
 /// Fallback when settings cannot be read inside a loop.
@@ -739,6 +743,11 @@ impl TorrentEngine {
     }
 
     /// Metadata-only inspect (librqbit list-only). Writes no payload and persists nothing.
+    /// What the source says of a release, for the Safety Check.
+    pub(crate) fn hint(&self, infohash: &str, trusted: bool, remake: bool) {
+        self.hints.record(infohash, trusted, remake);
+    }
+
     pub async fn inspect(
         &self,
         magnet: Option<String>,
@@ -770,7 +779,11 @@ impl TorrentEngine {
                     .ok_or_else(|| IpcError::new("settings_io", "settings are not loaded"))?;
                 let settings = store.get().await?;
                 (
-                    settings.mode,
+                    // What a rule fetches is of the mode of its series, whichever one is open.
+                    match purpose.series_id.filter(|_| purpose.by.is_some()) {
+                        Some(series) => persist::mode_of_series(db, series).await?,
+                        None => settings.mode,
+                    },
                     settings.safety.clone(),
                     settings.storage.clone(),
                     settings.downloads.guard_block_start,
@@ -791,6 +804,11 @@ impl TorrentEngine {
                 true,
             ),
         };
+        let safety_cfg = if purpose.by.is_some() {
+            safety_cfg.unattended()
+        } else {
+            safety_cfg
+        };
         let source = AddSource::from_args(magnet, torrent_path)?;
         if let AddSource::Magnet(m) = &source {
             let hash = magnet::infohash_from_magnet(m)?;
@@ -807,7 +825,8 @@ impl TorrentEngine {
         let trust = self.hints.get(&meta.infohash);
         let mut report = safety::evaluate(&meta, mode, safety_cfg.level, trust);
         // By hand it can be fetched again. The confirm dialog said that it was held back before.
-        safety::recall(db, &safety_cfg, &mut report, false).await?;
+        safety::recall(db, &safety_cfg, &mut report, purpose.by.is_some()).await?;
+        report.blocked |= purpose.by.is_some() && report.has_program();
         if let Some(app) = app {
             let _ = app.emit("enten:safety-status", &report);
         }
@@ -871,7 +890,7 @@ impl TorrentEngine {
             )
             .await?;
             persist::insert_files(db, id, &meta.files).await?;
-            persist::set_purpose(db, id, purpose.series_id, purpose.share).await?;
+            persist::set_purpose(db, id, purpose).await?;
             safety::save_file_decisions(db, id, &report.files).await?;
             // A .torrent add has no magnet to come back from: keep the file, so a restart can re-add it.
             if let AddSource::TorrentFile(path) = &source
@@ -1492,6 +1511,9 @@ impl TorrentEngine {
     ) -> Result<SafetyReport, IpcError> {
         let torrent = persist::get(db, torrent_id).await?;
         let mode = persist::torrent_mode(db, torrent_id).await?;
+        let picked = persist::picked_by(db, torrent_id).await?;
+        let unattended = picked.map(|_| safety_cfg.unattended());
+        let safety_cfg = unattended.as_ref().unwrap_or(safety_cfg);
         if matches!(
             torrent.state,
             TorrentState::Metadata
@@ -1612,6 +1634,9 @@ impl TorrentEngine {
             }
         }
 
+        if let Some(app) = app {
+            crate::rules::arrived(app, picked.is_some());
+        }
         let done = persist::get(db, torrent.id).await?;
         self.emit_event(
             app,
@@ -1907,8 +1932,27 @@ impl TorrentEngine {
         Self::with_mock(mock::MockBackend::default(), app_data)
     }
 
+    /// Every file of a download is there, with these bytes in it, and the Safety Check runs.
     #[cfg(test)]
-    fn with_mock(mock: mock::MockBackend, app_data: PathBuf) -> Self {
+    pub(crate) async fn finish(&self, db: &Db, id: i64, bytes: &[u8]) {
+        let row = persist::get(db, id).await.unwrap();
+        let folder = disk::quarantine_dir(&self.app_data, &row.infohash);
+        for file in row.files.iter().filter(|file| file.selected) {
+            let path = folder.join(&file.path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, bytes).unwrap();
+        }
+        persist::set_scanning(db, id, 10).await.unwrap();
+        let checks = Safety {
+            level: SafetyLevel::Off,
+            scan_enabled: false,
+            ..default_safety()
+        };
+        self.scan_torrent(None, db, id, &checks).await.unwrap();
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_mock(mock: mock::MockBackend, app_data: PathBuf) -> Self {
         let blocklists = Arc::new(blocklist::BlocklistStore::new(&app_data));
         Self::with_backend(
             Backend::Mock(mock),
@@ -2504,7 +2548,7 @@ mod tests {
         mock.add_fixture(&AddSource::Magnet(magnet.clone()), fixture);
         let purpose = Purpose {
             series_id: Some(new_series(&db, series).await),
-            share: None,
+            ..Purpose::default()
         };
         let row = engine
             .add(None, &db, 3, Some(magnet), None, None, purpose)
@@ -2557,9 +2601,17 @@ mod tests {
                 .fetch_one(&db.reader)
                 .await
                 .unwrap();
-            persist::set_purpose(&db, row.id, Some(series), Some(shared))
-                .await
-                .unwrap();
+            persist::set_purpose(
+                &db,
+                row.id,
+                Purpose {
+                    series_id: Some(series),
+                    share: Some(shared),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
             arrive(&engine, &db, &row, &dir).await;
 
             let expected = if shared {
@@ -2653,9 +2705,16 @@ mod tests {
         let (db, dir, mock, engine, row) =
             added_for("Frieren", "Frieren - 01", &[("Frieren - 01.mkv", 10)]).await;
         mock.remove(&row.infohash, false).await.unwrap();
-        persist::set_purpose(&db, row.id, None, Some(true))
-            .await
-            .unwrap();
+        persist::set_purpose(
+            &db,
+            row.id,
+            Purpose {
+                share: Some(true),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
         arrive(&engine, &db, &row, &dir).await;
         assert_eq!(state_of(&db, &row).await, TorrentState::Seeding);
         assert!(mock.contains(&row.infohash));
@@ -2685,9 +2744,16 @@ mod tests {
         let (db, dir, mock, engine, row) =
             added_for("Frieren", "Frieren - 01", &[("Frieren - 01.mkv", 10)]).await;
         mock.remove(&row.infohash, false).await.unwrap();
-        persist::set_purpose(&db, row.id, None, Some(true))
-            .await
-            .unwrap();
+        persist::set_purpose(
+            &db,
+            row.id,
+            Purpose {
+                share: Some(true),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
         arrive(&engine, &db, &row, &dir).await;
         engine.library_changed(None, &db, &[]).await.unwrap();
         assert_eq!(state_of(&db, &row).await, TorrentState::Seeding);
@@ -2823,9 +2889,16 @@ mod tests {
     #[tokio::test]
     async fn a_torrent_that_was_shared_is_shared_again_once_the_lost_file_is_back() {
         let (db, dir, mock, engine, row) = pack_without_the_second().await;
-        persist::set_purpose(&db, row.id, None, Some(true))
-            .await
-            .unwrap();
+        persist::set_purpose(
+            &db,
+            row.id,
+            Purpose {
+                share: Some(true),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
         again(&engine, &db, 3, row.id, &[1]).await.unwrap();
         mock.remove(&row.infohash, false).await.unwrap();
         comes_back(&engine, &db, &row, &dir).await;
@@ -3032,9 +3105,16 @@ mod tests {
     async fn files_that_are_not_wanted_after_all_leave_the_download_as_it_was() {
         for shares in [false, true] {
             let (db, dir, mock, engine, row) = only_the_first().await;
-            persist::set_purpose(&db, row.id, None, Some(shares))
-                .await
-                .unwrap();
+            persist::set_purpose(
+                &db,
+                row.id,
+                Purpose {
+                    share: Some(shares),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
             tick(&engine, &db, row.id, &[0, 1]).await;
             let folder = disk::quarantine_dir(dir.path(), &row.infohash);
             std::fs::create_dir_all(&folder).unwrap();

@@ -319,7 +319,17 @@ impl TorrentEngine {
                 };
             // *Keep seeding* is its own answer, whatever Settings says.
             let noted = match persist::insert_files(db, id, &meta.files).await {
-                Ok(()) => persist::set_purpose(db, id, None, Some(keep_seeding)).await,
+                Ok(()) => {
+                    persist::set_purpose(
+                        db,
+                        id,
+                        super::Purpose {
+                            share: Some(keep_seeding),
+                            ..Default::default()
+                        },
+                    )
+                    .await
+                }
                 Err(err) => Err(err),
             };
             if let Err(err) = noted {

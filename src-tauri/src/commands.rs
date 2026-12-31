@@ -1281,7 +1281,11 @@ pub async fn torrent_add(
             magnet,
             torrent_path,
             file_indexes,
-            Purpose { series_id, share },
+            Purpose {
+                series_id,
+                share,
+                by: None,
+            },
         )
         .await?;
     // Which source found it (the Sources sheet's tally); the download is added either way.

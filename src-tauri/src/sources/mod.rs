@@ -16,6 +16,7 @@ pub mod torrent_file;
 mod types;
 mod watch;
 
+pub(crate) use aggregate::{audio_matches as has_audio, has_quality, subs_matches as has_subs};
 pub use package::{InstallEntry, InstallKind, InstallPreview};
 pub use titles::{MoveTitlesResult, TitleMatch};
 pub use types::{
@@ -75,21 +76,30 @@ pub struct SourceEngine {
     defaults: Arc<Mutex<SourceDefaults>>,
 }
 
-/// A source to search, read once for the whole search.
-/// A source that may be asked now, with its sheet.
+/// A source that may be asked now, with its sheet. It is read once for the whole search.
+#[derive(Clone)]
 pub(crate) struct Searchable {
     source: Source,
     manifest: Manifest,
     prefs: SourcePrefs,
 }
 
-/// What a source without its own rate or language follows (`sources.rate`, `sources.lang`).
 impl Searchable {
+    pub(crate) fn id(&self) -> &str {
+        &self.source.id
+    }
+
     pub(crate) fn name(&self) -> &str {
         &self.source.name
     }
+
+    /// The language its releases are in when their names say none.
+    pub(crate) fn lang(&self) -> &str {
+        &self.manifest.lang
+    }
 }
 
+/// What a source without its own rate or language follows (`sources.rate`, `sources.lang`).
 #[derive(Debug, Clone)]
 struct SourceDefaults {
     rate: u32,
@@ -903,6 +913,16 @@ impl SourceEngine {
     ) -> Result<Option<Searchable>, IpcError> {
         let all = searchable(db, mode, hide18, SearchUse::Search).await?;
         Ok(all.into_iter().find(|asked| asked.source.id == id))
+    }
+
+    /// The sources that Enten may ask by itself.
+    pub(crate) async fn automatic(
+        &self,
+        db: &Db,
+        mode: Mode,
+        hide18: bool,
+    ) -> Result<Vec<Searchable>, IpcError> {
+        searchable(db, mode, hide18, SearchUse::Auto).await
     }
 
     /// What one source lists for `query` (its newest page when empty), through its own sheet, newest first. The answer

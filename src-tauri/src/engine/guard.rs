@@ -235,6 +235,7 @@ mod tests {
             port: None,
             upnp: true,
             bind_interface: bind.map(str::to_owned),
+            auto_grab: true,
             limit_down_kbps: None,
             limit_up_kbps: None,
             kill_switch: kill,

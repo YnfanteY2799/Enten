@@ -148,6 +148,19 @@ pub struct SafetyReport {
     pub scan: Option<Vec<super::scan::FileScanReport>>,
 }
 
+impl SafetyReport {
+    /// A program, or a name that hides what the file is. It is left out, and by hand the user is asked about the rest. For
+    /// what Enten fetches by itself nobody is there to ask, so such a release does not come at all.
+    pub fn has_program(&self) -> bool {
+        self.files.iter().any(|file| {
+            matches!(
+                file.reason.as_deref(),
+                Some("dangerous_extension" | "double_extension" | "hidden_signs")
+            )
+        })
+    }
+}
+
 /// Evaluates torrent metadata before payload download according to `docs/reference/safety.md`.
 pub fn evaluate(
     meta: &TorrentMetadata,

@@ -263,6 +263,21 @@ pub struct Safety {
     pub hash_list: bool,
 }
 
+impl Safety {
+    /// For what Enten fetches by itself: nobody looked at the names first, so it is never less careful than *Balanced*,
+    /// and what was held back before does not come again (D-115).
+    pub fn unattended(&self) -> Self {
+        Self {
+            level: match self.level {
+                SafetyLevel::Off => SafetyLevel::Balanced,
+                level => level,
+            },
+            hash_list: true,
+            ..self.clone()
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SafetyLevel {
@@ -321,6 +336,9 @@ pub struct Downloads {
     /// Which link Search's Get starts from when a release has both. Only the UI reads it.
     #[serde(default)]
     pub get_from: GetFrom,
+    /// What a rule finds is fetched at once. Off: it waits for the user (M09).
+    #[serde(default = "default_true")]
+    pub auto_grab: bool,
 }
 
 impl Downloads {
@@ -878,6 +896,12 @@ impl Settings {
             .get("hide18")
             .and_then(|v| v.as_bool())
             .unwrap_or(true)
+    }
+
+    /// `following.checkEveryMin`: how often the rules look at the sources.
+    pub fn look_every_min(&self) -> i64 {
+        let minutes = self.following.get("checkEveryMin").and_then(Value::as_i64);
+        minutes.unwrap_or(15).clamp(5, 120)
     }
 
     /// `filler.skip`: filler and recaps are passed over, off by default (F76).

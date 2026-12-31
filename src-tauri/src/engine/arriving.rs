@@ -827,7 +827,7 @@ pub(crate) mod rig {
             let series = db.execute(crate::db::Priority::User, query).await.unwrap();
             let purpose = Purpose {
                 series_id: Some(series.last_insert_rowid()),
-                share: None,
+                ..Purpose::default()
             };
             let link = link.to_string_lossy().into_owned();
             let row = engine

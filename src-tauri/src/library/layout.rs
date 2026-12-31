@@ -68,6 +68,9 @@ pub struct SeriesName {
     pub year: Option<i64>,
     /// The episodes and chapters that have a title.
     pub unit_titles: Vec<(UnitKind, f64, String)>,
+    /// What to add to the numbers that a release says: `X - 33` is the fifth episode of its second season. 0 unless a rule
+    /// found that out.
+    pub shift: f64,
 }
 
 impl SeriesName {
@@ -293,6 +296,14 @@ impl Ctx<'_> {
         let named = unit_of(self.mode, name, parsed);
         told.map_or(named, |inside| inside.complete(named))
             .or_else(|| (self.single && !is_bonus(name)).then(|| only_unit(self.mode)))
+            .map(|unit| match unit.kind {
+                UnitKind::Volume => unit,
+                UnitKind::Episode | UnitKind::Chapter => UnitRef {
+                    number: unit.number + self.series.shift,
+                    to: unit.to.map(|to| to + self.series.shift),
+                    ..unit
+                },
+            })
     }
 }
 

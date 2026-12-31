@@ -9,7 +9,8 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 
 pub use lang::{Languages, detect as detect_languages};
-use normalize::{fold_fullwidth_digits, is_cjk_kana_or_hangul};
+use normalize::fold_fullwidth_digits;
+pub(crate) use normalize::is_cjk_kana_or_hangul;
 pub use normalize::{normalize_title, without_marks};
 
 use crate::settings::Mode;

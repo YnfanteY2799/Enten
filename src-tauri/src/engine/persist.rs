@@ -3,6 +3,7 @@ use std::path::Path;
 
 use sqlx::{Row, sqlite::SqliteRow};
 
+use super::Purpose;
 use super::boost::LineRow;
 use super::types::{
     MetaFile, SeedGoal, SeedUntil, Torrent, TorrentMetadata, TorrentState, TransferOptions,
@@ -11,6 +12,7 @@ use super::types::{
 use crate::clock::now_ms;
 use crate::db::{Db, Priority, flag, json_ids};
 use crate::error::IpcError;
+use crate::rules::{Origin, PickedBy};
 use crate::settings::Mode;
 
 /// Every column `row_to_torrent` reads, and the end of the statement.
@@ -116,22 +118,33 @@ pub async fn set_series(db: &Db, id: i64, series_id: i64) -> Result<(), IpcError
     Ok(())
 }
 
-/// What a download is for, as the user said when adding it.
-pub async fn set_purpose(
-    db: &Db,
-    id: i64,
-    series_id: Option<i64>,
-    share: Option<bool>,
-) -> Result<(), IpcError> {
+/// What a download is for, and who wanted it.
+pub async fn set_purpose(db: &Db, id: i64, purpose: Purpose) -> Result<(), IpcError> {
     let query = sqlx::query(
-        "UPDATE torrents SET share = ?2, series_id = (SELECT id FROM series WHERE id = ?3 AND mode = torrents.mode) \
+        "UPDATE torrents SET share = ?2, series_id = (SELECT id FROM series WHERE id = ?3 AND mode = torrents.mode), \
+           picked_by = ?4, rule_id = (SELECT id FROM follow_rules WHERE id = ?5) \
          WHERE id = ?1",
     )
     .bind(id)
-    .bind(share)
-    .bind(series_id);
+    .bind(purpose.share)
+    .bind(purpose.series_id)
+    .bind(purpose.by.map(|by| by.origin.as_str()))
+    .bind(purpose.by.and_then(|by| by.rule_id));
     db.execute(Priority::User, query).await?;
     Ok(())
+}
+
+/// What fetched a download by itself. `None`: the user did.
+pub async fn picked_by(db: &Db, id: i64) -> Result<Option<PickedBy>, IpcError> {
+    let row: Option<(Option<String>, Option<i64>)> =
+        sqlx::query_as("SELECT picked_by, rule_id FROM torrents WHERE id = ?1")
+            .bind(id)
+            .fetch_optional(&db.reader)
+            .await?;
+    Ok(row.and_then(|(origin, rule_id)| {
+        let origin = Origin::of(&origin?)?;
+        Some(PickedBy { origin, rule_id })
+    }))
 }
 
 /// A file of a torrent, and whether the library has a row for it.

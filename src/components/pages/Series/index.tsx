@@ -1,6 +1,8 @@
 import { seriesDetailOptions, type LibraryFile, type SeriesDetail } from "@/api/Library/index.ts";
 import { ipcCode, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import RuleDialog from "@/components/pages/Following/parts/rule/RuleDialog.tsx";
 import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
+import useRule from "@/components/pages/Following/utils/useRule.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import SeriesEditor from "@/components/pages/Library/parts/SeriesEditor.tsx";
 import BinDialog from "@/components/pages/Library/parts/BinDialog.tsx";
@@ -13,6 +15,7 @@ import { Link, useNavigate, useParams } from "react-router";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import useSeriesPage from "./utils/useSeriesPage.ts";
 import useSideColumn from "./utils/useSideColumn.ts";
+import { groupsOf } from "./utils/groups.ts";
 import { shareFiles } from "./utils/share.ts";
 import { PILL } from "./parts/card.ts";
 import useComparison from "./utils/useComparison.ts";
@@ -55,6 +58,8 @@ import AnimeHero from "./parts/AnimeHero.tsx";
 import MangaHero from "./parts/MangaHero.tsx";
 import { CountdownBody } from "./parts/Countdown.tsx";
 import StickyBar from "./parts/StickyBar.tsx";
+import FollowButton from "./parts/FollowButton.tsx";
+import RuleCard from "./parts/RuleCard.tsx";
 import DetailCard from "./parts/DetailCard.tsx";
 import SeriesColumns from "./parts/SeriesColumns.tsx";
 import ProgressDialog from "./parts/ProgressDialog.tsx";
@@ -82,6 +87,8 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 	const [moving, setMoving] = useState<boolean>(false);
 	/** *Edit progress* is open. */
 	const [tracking, setTracking] = useState<boolean>(false);
+	/** The dialog of the rule is open. */
+	const [ruling, setRuling] = useState<boolean>(false);
 
 	// Hooks
 	const words = useIntl();
@@ -90,6 +97,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 	const { scrollY } = useScroll({ container: mainRef });
 	const [params, patchParams] = useUrlParams();
 	const comparison = useComparison(page);
+	const follow = useRule(detail.mode, detail.series.seriesId ?? 0, detail.series.title);
 
 	// Constants
 	const { t } = words;
@@ -134,6 +142,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 						<>
 							<PrimaryAction page={page} />
 							<StatusMenu page={page} />
+							<FollowButton follow={follow} onOpen={(): void => setRuling(true)} />
 							<CategoriesButton page={page} />
 							{firstShared && (
 								<button type="button" data-share onClick={(): void => onShare(firstShared.file)} className={cn(FOCUS_RING, PILL)}>
@@ -150,6 +159,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 				side={side}
 				cards={[
 					...(soon ? [{ id: "next" as const, name: t("series.next.label", { mode }) }] : []),
+					...(follow.rule ? [{ id: "rule" as const, name: t("rules.card") }] : []),
 					{ id: "releases", name: t("series.releases") },
 					...(page.item ? [{ id: "note" as const, name: t("library.note.title") }] : []),
 					{ id: "details", name: t("series.info") },
@@ -161,6 +171,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 								<CountdownBody mode={mode} next={soon} />
 							</FoldCard>
 						)}
+						<RuleCard page={page} side={side} follow={follow} onEdit={(): void => setRuling(true)} />
 						<ReleaseOptions page={page} side={side} onShare={onShare} />
 						<NoteCard page={page} side={side} />
 						<DetailCard page={page} side={side} onGetMissing={(): void => setGetting(true)} />
@@ -194,6 +205,22 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 			<GetMissingDialog page={page} only={only} open={getting || (only?.length ?? 0) > 0} onClose={closeGetting} />
 			<CompareDialog page={page} comparison={comparison} />
 			<ProgressDialog page={page} open={tracking} onClose={(): void => setTracking(false)} />
+			<RuleDialog
+				mode={mode}
+				open={ruling}
+				follow={follow}
+				name={series.title}
+				joins={page.item === null}
+				groups={groupsOf(page)}
+				missing={page.missing.map(({ number }) => number)}
+				seriesId={series.seriesId ?? 0}
+				onClose={(): void => setRuling(false)}
+				next={nextAiring ? { kind: detail.counted, number: nextAiring.unit } : null}
+				onGetMissing={(): void => {
+					setRuling(false);
+					setGetting(true);
+				}}
+			/>
 			<PlaceDialog page={page} />
 			<MarksDialog page={page} />
 			<BridgeDialog page={page} />

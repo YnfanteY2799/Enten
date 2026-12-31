@@ -2,7 +2,7 @@ import { readFlag, writeFlag } from "@/utils/functions/flags.ts";
 import { useState } from "react";
 
 /** The cards beside the series, in their order. */
-export const SIDE_CARDS = ["next", "releases", "note", "details"] as const;
+export const SIDE_CARDS = ["next", "rule", "releases", "note", "details"] as const;
 export type SideCardId = (typeof SIDE_CARDS)[number];
 
 export type SideColumn = {

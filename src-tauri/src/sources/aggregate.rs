@@ -223,14 +223,10 @@ fn passes_filters(
             return false;
         }
     }
-    if let Some(ref want) = filters.resolution {
-        let ok = match manga_quality(mode, want) {
-            Some(word) => r.title.to_ascii_lowercase().contains(word),
-            None => resolution_matches(parsed.resolution.as_deref().unwrap_or(""), want),
-        };
-        if !ok {
-            return false;
-        }
+    if let Some(ref want) = filters.resolution
+        && !has_quality(&r.title, parsed, mode, want)
+    {
+        return false;
     }
     if let Some(ref want) = filters.group {
         match &parsed.group {
@@ -244,6 +240,14 @@ fn passes_filters(
         return false;
     }
     true
+}
+
+/// Whether a release has the resolution, or for manga the kind of images, that was asked for.
+pub(crate) fn has_quality(title: &str, parsed: &ParsedRelease, mode: Mode, want: &str) -> bool {
+    match manga_quality(mode, want) {
+        Some(word) => title.to_ascii_lowercase().contains(word),
+        None => resolution_matches(parsed.resolution.as_deref().unwrap_or(""), want),
+    }
 }
 
 /// `es` takes every Spanish; `es-419` and `es-ES` take their own and a Spanish the name does not narrow.
@@ -260,7 +264,7 @@ fn names(list: &[String], want: &str) -> bool {
 
 /// A name that says nothing about audio carries the original (Japanese); `Dual Audio` alone is
 /// Japanese and English, as on Nyaa's English-translated releases.
-fn audio_matches(l: &Languages, want: &str) -> bool {
+pub(crate) fn audio_matches(l: &Languages, want: &str) -> bool {
     let any_audio = l.dual_audio || l.multi_audio;
     match want {
         "dual" => any_audio,
@@ -278,7 +282,12 @@ fn audio_matches(l: &Languages, want: &str) -> bool {
 
 /// Multi-sub releases (Crunchyroll's, mostly) carry English and both Spanish tracks. A name that
 /// names no subtitles takes them from the category (`Anime - English-translated`) or the source's language.
-fn subs_matches(l: &Languages, want: &str, category: Option<&str>, source_lang: &str) -> bool {
+pub(crate) fn subs_matches(
+    l: &Languages,
+    want: &str,
+    category: Option<&str>,
+    source_lang: &str,
+) -> bool {
     if want == "multi" {
         return l.multi_subs || l.subs.len() >= 3;
     }

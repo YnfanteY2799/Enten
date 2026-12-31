@@ -416,6 +416,69 @@ mod tests {
         assert!(broken.await.unwrap().is_empty());
     }
 
+    /// A rule and what it decided are still there after 0049, and following again wakes the old rule.
+    #[tokio::test]
+    async fn the_rules_migration_keeps_rules_and_decisions() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("enten.db");
+        let mut conn = SqliteConnectOptions::new()
+            .filename(&path)
+            .create_if_missing(true)
+            .foreign_keys(true)
+            .collation("ENTEN_PATH", path::cmp)
+            .connect()
+            .await
+            .unwrap();
+        let mut before = sqlx::migrate!("./migrations");
+        before.migrations.to_mut().retain(|one| one.version < 49);
+        before.run(&mut conn).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO series (id, mode, title_romaji, created_at, updated_at) VALUES (1, 'manga', 'A', 0, 0); \
+             INSERT INTO follow_rules (id, series_id, search_terms, source_ids, created_at, updated_at, deleted_at) VALUES (4, 1, '[]', '[\"old\"]', 0, 0, 5); \
+             INSERT INTO rule_decisions (rule_id, infohash, title, decision, reason, at) VALUES (4, 'aa', 'A - 01', 'grab', 'match', 3); \
+             INSERT INTO torrents (infohash, name, save_path, state, added_at) VALUES ('aa', 'A - 01', '', 'seeding', 0);",
+        )
+        .execute(&mut conn)
+        .await
+        .unwrap();
+        conn.close().await.unwrap();
+
+        let db = open(&path).await.unwrap();
+        let kept: (String, String, i64, i64, String, i64) = sqlx::query_as(
+            "SELECT mode, origin, rule_id, series_id, decision, at FROM rule_decisions",
+        )
+        .fetch_one(&db.reader)
+        .await
+        .unwrap();
+        assert_eq!(
+            kept,
+            ("manga".into(), "rule".into(), 4, 1, "grab".into(), 3)
+        );
+        let by_hand: Option<String> = sqlx::query_scalar("SELECT picked_by FROM torrents")
+            .fetch_one(&db.reader)
+            .await
+            .unwrap();
+        assert_eq!(by_hand, None);
+
+        let again = "INSERT INTO follow_rules (series_id, search_terms, source_ids, backup_source_ids, created_at, updated_at) \
+                     VALUES (1, '[]', '[\"new\"]', '[\"backup\"]', 9, 9)";
+        db.execute(Priority::User, sqlx::query(again))
+            .await
+            .unwrap();
+        let rules: Vec<(i64, String, String, Option<i64>)> = sqlx::query_as(
+            "SELECT id, source_ids, backup_source_ids, deleted_at FROM follow_rules",
+        )
+        .fetch_all(&db.reader)
+        .await
+        .unwrap();
+        assert_eq!(
+            rules,
+            [(4, "[\"new\"]".into(), "[\"backup\"]".into(), None)]
+        );
+        let broken = sqlx::query("PRAGMA foreign_key_check").fetch_all(&db.reader);
+        assert!(broken.await.unwrap().is_empty());
+    }
+
     /// What was set for a series is still there after 0041, and it is read the way Enten finds out.
     #[tokio::test]
     async fn the_reader_migration_keeps_what_was_picked() {

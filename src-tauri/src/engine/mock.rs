@@ -58,6 +58,10 @@ impl MockBackend {
         self.inner.lock().fixtures.insert(key(src), meta);
     }
 
+    pub fn add_magnet(&self, magnet: &str, meta: TorrentMetadata) {
+        self.add_fixture(&AddSource::Magnet(magnet.to_string()), meta);
+    }
+
     /// Makes every later `add` wait until the returned handle is notified.
     pub fn hold_adds(&self) -> Arc<tokio::sync::Notify> {
         let wait = Arc::new(tokio::sync::Notify::new());

@@ -207,6 +207,22 @@ impl Graph {
             .collect()
     }
 
+    /// Whether AniList was asked what is next to an entry.
+    pub fn was_asked(&self, id: i64) -> bool {
+        self.nodes
+            .get(&id)
+            .is_some_and(|node| node.asked_at.is_some())
+    }
+
+    /// The parts of its story that come right before an entry.
+    pub fn prequels(&self, id: i64) -> Vec<i64> {
+        self.near(id)
+            .into_iter()
+            .filter(|(to, tie)| *tie == Tie::Story && self.word(id, *to) == "PREQUEL")
+            .map(|(to, _)| to)
+            .collect()
+    }
+
     /// The whole story of an entry, itself first, and after it the spin-offs and other versions next to its parts.
     pub fn story(&self, id: i64) -> Vec<Part> {
         let mut parts = vec![Part {

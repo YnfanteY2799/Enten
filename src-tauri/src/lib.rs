@@ -19,6 +19,7 @@ pub mod platform;
 pub mod player;
 pub mod quiet;
 pub mod reader;
+pub mod rules;
 pub mod safety;
 pub mod saved_searches;
 pub mod series;
@@ -144,6 +145,17 @@ pub fn run() {
             commands::series_by_genre,
             commands::series_season,
             commands::series_id_set,
+            rules::commands::rules_list,
+            rules::commands::rules_get,
+            rules::commands::rules_save,
+            rules::commands::rules_remove,
+            rules::commands::rules_restore,
+            rules::commands::rules_dry_run,
+            rules::commands::rules_run_now,
+            rules::commands::rules_log,
+            rules::commands::rules_answer,
+            rules::commands::release_prefs_get,
+            rules::commands::release_prefs_save,
             commands::trackers_status,
             commands::trackers_set_main,
             commands::trackers_set_client_id,
@@ -438,12 +450,15 @@ pub fn run() {
             let watching = player::watch::Watching::default();
             app.manage(watching.clone());
             watching.install(app.handle());
+            let rules = rules::Rules::default();
+            app.manage(rules.clone());
             // These finish what the last run left in the Safety Check, and filing asks the state above for the
             // folders and the series.
             torrent_engine.start_stats_loop(app.handle().clone(), db.clone());
             direct_engine.start(app.handle().clone(), db.clone());
             library.start(app.handle().clone(), db.clone());
             pictures.start(app.handle().clone(), db.clone());
+            rules.start(app.handle().clone(), db.clone());
             backup::auto::start(app.handle().clone(), db);
             lock_os::install(app.handle());
             desktop::install(app.handle());

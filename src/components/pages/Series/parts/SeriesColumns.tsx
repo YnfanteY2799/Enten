@@ -1,5 +1,5 @@
 import { AnimatePresence, animate, m, useMotionValue, useMotionValueEvent, useReducedMotion } from "motion/react";
-import { CalendarBlankIcon, CaretLeftIcon, CaretRightIcon, InfoIcon, NoteIcon, StackIcon, type Icon } from "@phosphor-icons/react";
+import { BellSimpleIcon, CalendarBlankIcon, CaretLeftIcon, CaretRightIcon, InfoIcon, NoteIcon, StackIcon, type Icon } from "@phosphor-icons/react";
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import useMediaQuery from "@/utils/hooks/useMediaQuery.ts";
@@ -23,7 +23,7 @@ const STRIP_PX = 52;
 const UNDER_BAR = 92;
 const UNDER_CARD = 24;
 
-const GLYPHS: Record<SideCardId, Icon> = { next: CalendarBlankIcon, releases: StackIcon, note: NoteIcon, details: InfoIcon };
+const GLYPHS: Record<SideCardId, Icon> = { next: CalendarBlankIcon, rule: BellSimpleIcon, releases: StackIcon, note: NoteIcon, details: InfoIcon };
 
 type SeriesColumnsProps = {
 	side: SideColumn;

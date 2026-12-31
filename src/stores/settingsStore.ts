@@ -52,6 +52,8 @@ export type DownloadsPrefs = {
 	perTransferLimits: boolean;
 	/** Search's Get: the `.torrent` file (trackers and file list inside, starts at once) or the magnet (waits for peers). */
 	getFrom: GetFrom;
+	/** What a rule finds is downloaded. Off: it waits for the user. */
+	autoGrab: boolean;
 };
 
 /** Files that come straight from a host (F64). */
@@ -378,6 +380,9 @@ export type SpoilerPrefs = {
 	revealNext: boolean;
 };
 
+/** How often the sources are asked for what the rules want, 5–120 minutes. */
+export type FollowingPrefs = { checkEveryMin: number };
+
 /** Who tells Enten about series. Written with `trackers_set_main`, not with a patch: the backend has to change over too. */
 export type TrackersPrefs = { main: MainTracker };
 
@@ -415,6 +420,7 @@ export type SliceMap = {
 	"network.blocklists": BlocklistsPrefs;
 	sources: SourcesPrefs;
 	trackers: TrackersPrefs;
+	following: FollowingPrefs;
 };
 
 export type SliceKey = keyof SliceMap;
@@ -530,6 +536,7 @@ const SLICE_DEFAULTS: SliceMap = {
 	folders: { anime: "", manga: "" },
 	notifications: { onDownloadFinished: true },
 	trackers: { main: "anilist" },
+	following: { checkEveryMin: 15 },
 	sources: { searchMode: "all", lang: "any", autoUpdate: true, checkEvery: "1h", timeout: 8, rate: 2 },
 	downloads: {
 		seedRatio: 1,
@@ -555,6 +562,7 @@ const SLICE_DEFAULTS: SliceMap = {
 		maxPeers: 80,
 		perTransferLimits: true,
 		getFrom: "torrentFile",
+		autoGrab: true,
 	},
 };
 

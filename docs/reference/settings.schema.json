@@ -264,7 +264,7 @@
     "autoGrab": {
      "type": "boolean",
      "default": true,
-     "description": "F82. Off turns auto-download rule matches into Inbox suggestions."
+     "description": "F82, M09. Off: what a rule finds waits for the user instead of being downloaded."
     },
     "encryption": {
      "enum": [
@@ -2647,6 +2647,13 @@
    "additionalProperties": false,
    "description": "F116 (RC-18, D-62). Rust: #[serde(default)] following: Map<String, Value> (or typed).",
    "properties": {
+    "checkEveryMin": {
+     "type": "integer",
+     "minimum": 5,
+     "maximum": 120,
+     "default": 15,
+     "description": "M09. How often the rules look at the sources."
+    },
     "view": {
      "enum": [
       "upcoming",

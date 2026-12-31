@@ -278,6 +278,7 @@ impl TorrentEngine {
         let purpose = super::Purpose {
             series_id: persist::series_id(db, id).await?,
             share: persist::get(db, id).await?.options.share,
+            by: persist::picked_by(db, id).await?,
         };
         let max_active = super::max_active(app).await;
         if let Err(e) = self.pause(Some(app), db, max_active, id).await {
@@ -548,7 +549,7 @@ fn same_infohash(hit: &SearchHit, infohash: &str) -> bool {
         .is_some_and(|hash| hash.eq_ignore_ascii_case(infohash))
 }
 
-fn magnet_for(hit: &SearchHit) -> Option<String> {
+pub(crate) fn magnet_for(hit: &SearchHit) -> Option<String> {
     if let Some(magnet) = hit
         .magnet
         .as_deref()

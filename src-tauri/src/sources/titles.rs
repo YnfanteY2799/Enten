@@ -6,7 +6,7 @@
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 
-use crate::clock::now_secs;
+use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
 use crate::settings::Mode;
@@ -55,10 +55,16 @@ pub async fn titles_using(db: &Db, mode: Mode, source_id: &str) -> Result<Vec<Ti
     rows.iter()
         .map(|r| {
             let terms: String = r.try_get("search_terms")?;
+            let title: String = r.try_get("title")?;
+            // The titles of the series always count, whatever names the rule has beside them.
+            let mut search_terms: Vec<String> = serde_json::from_str(&terms).unwrap_or_default();
+            if !search_terms.contains(&title) {
+                search_terms.push(title.clone());
+            }
             Ok(TitleUse {
                 series_id: r.try_get("series_id")?,
-                title: r.try_get("title")?,
-                search_terms: serde_json::from_str(&terms).unwrap_or_default(),
+                title,
+                search_terms,
             })
         })
         .collect()
@@ -75,7 +81,7 @@ pub async fn move_titles(
     let from = from.to_string();
     let to = to.to_string();
     let ids = series_ids.to_vec();
-    let now = now_secs();
+    let now = now_ms();
     db.write(Priority::User, move |conn| {
         Box::pin(async move {
             let mut done = MoveTitlesResult::default();

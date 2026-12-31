@@ -53,7 +53,7 @@ use super::{
     volumes_came,
 };
 use crate::clock::now_ms;
-use crate::db::{Db, json_ids};
+use crate::db::{Db, Priority, json_ids};
 use crate::engine::{TorrentEngine, disk};
 use crate::error::IpcError;
 use crate::lock::library_events_allowed;
@@ -1344,6 +1344,55 @@ impl Library {
         Ok((binned.map(|()| cleaned), plan.series))
     }
 
+    /// The old files of better versions that Enten fetched by itself (M09). One that is shared, imported or outside of the
+    /// library stays, and is looked at again later.
+    pub(crate) async fn replace_old(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        file_ids: &[i64],
+    ) -> Result<(), IpcError> {
+        let _scanning = self.0.scanning.lock().await;
+        let engine = app.state::<TorrentEngine>();
+        let _moving = engine.filing_lock().lock().await;
+        let settings = app.state::<SettingsStore>().get().await?;
+        let roots = paths_of(&settings.folders);
+        let units: Vec<i64> = sqlx::query_scalar(
+            "SELECT DISTINCT unit_id FROM files WHERE unit_id IS NOT NULL AND id IN (SELECT value FROM json_each(?1))",
+        )
+        .bind(json_ids(file_ids))
+        .fetch_all(&db.reader)
+        .await?;
+        for unit in duplicates::held(db, duplicates::Which::Units(units)).await? {
+            let old = unit
+                .copies
+                .iter()
+                .filter(|copy| file_ids.contains(&copy.file.id) && copy.may_go(&roots));
+            let old: Vec<i64> = old.map(|copy| copy.file.id).collect();
+            if old.is_empty() {
+                continue;
+            }
+            let binned = Self::bin_copies(app, db, &old)
+                .await
+                .and_then(|(done, _)| done);
+            if let Err(e) = binned {
+                tracing::warn!(unit = unit.unit_id, error = %e.message, "the old file of a better version did not go");
+                continue;
+            }
+            let query = sqlx::query(
+                "INSERT INTO history (unit_id, series_id, event, at) VALUES (?1, ?2, 'upgraded', ?3)",
+            )
+            .bind(unit.unit_id)
+            .bind(unit.series_id)
+            .bind(now_ms());
+            db.execute(Priority::Background, query).await?;
+            for mode in modes_of(db, &[unit.series_id]).await? {
+                emit_changed(app, mode, &[unit.series_id]);
+            }
+        }
+        Ok(())
+    }
+
     /// *Prefer volumes*, for units that got a file just now.
     pub(super) async fn prefer_volumes(
         &self,
@@ -1352,7 +1401,12 @@ impl Library {
         units: &[i64],
     ) -> Result<(), IpcError> {
         let settings = app.state::<SettingsStore>().get().await?;
-        if !settings.library.prefer_volumes {
+        let units = if settings.library.prefer_volumes {
+            units.to_vec()
+        } else {
+            crate::rules::volumes_first(db, units).await?
+        };
+        if units.is_empty() {
             return Ok(());
         }
         let _scanning = self.0.scanning.lock().await;
@@ -1360,7 +1414,7 @@ impl Library {
         let _moving = engine.filing_lock().lock().await;
         let roots = paths_of(&settings.folders);
         let spare = settings.storage.favourites;
-        for (series, volume, files) in volumes::going(db, units, &roots, spare).await? {
+        for (series, volume, files) in volumes::going(db, &units, &roots, spare).await? {
             let count = files.len();
             let title: String = sqlx::query_scalar(
                 "SELECT COALESCE(NULLIF(title_user, ''), NULLIF(title_english, ''), title_romaji) FROM series WHERE id = ?1",
