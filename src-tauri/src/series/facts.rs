@@ -9,12 +9,13 @@ use serde::Serialize;
 use sqlx::Row;
 
 use super::SeriesMatcher;
-use super::anilist::AniFacts;
 use super::detail::author_of;
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
 use crate::settings::Mode;
+use crate::trackers::anilist::AniFacts;
+use crate::trackers::ids::anilist_id_sql;
 
 /// AniList gives a page of this many at most.
 pub(super) const PER_REQUEST: usize = 50;
@@ -116,10 +117,16 @@ impl SeriesMatcher {
 /// The series of the library, and their AniList ids, that neither the Series page nor this knows about.
 async fn missing(db: &Db, mode: Mode, now: i64) -> Result<Vec<(i64, i64)>, IpcError> {
     let rows = sqlx::query(
-        "SELECT s.id, s.anilist_id FROM library_items li JOIN series s ON s.id = li.series_id \
-         WHERE li.deleted_at IS NULL AND s.mode = ?1 AND s.anilist_id IS NOT NULL \
+        concat!(
+            "SELECT s.id, ",
+            anilist_id_sql!("s"),
+            " AS anilist_id FROM library_items li JOIN series s ON s.id = li.series_id \
+         WHERE li.deleted_at IS NULL AND s.mode = ?1 AND ",
+            anilist_id_sql!("s"),
+            " IS NOT NULL \
            AND MAX(COALESCE(json_extract(s.metadata_json, '$.detail.at'), 0), COALESCE(json_extract(s.metadata_json, '$.facts.at'), 0)) < ?2 \
          ORDER BY s.id",
+        ),
     )
     .bind(mode.as_str())
     .bind(now - FRESH_MS)
@@ -187,6 +194,7 @@ mod tests {
                     .bind(opened)
                     .execute(&mut *conn)
                     .await?;
+                sqlx::query(crate::trackers::ids::FROM_COLUMNS).execute(&mut *conn).await?;
                 sqlx::query("INSERT INTO library_items (series_id, added_at, updated_at) VALUES (1, 0, 0), (2, 0, 0), (3, 0, 0), (4, 0, 0), (5, 0, 0)")
                     .execute(&mut *conn)
                     .await?;

@@ -1,5 +1,6 @@
 import { barsOf, placeIn, seasonAt, weekIn, type SeasonBar, type SeasonSpan } from "../utils/season.ts";
 import { CaretLeftIcon, CaretRightIcon, HeartIcon } from "@phosphor-icons/react";
+import { seriesKey, standInId } from "@/utils/functions/seriesRef.ts";
 import RefreshIcon from "@/components/ui/dither/RefreshIcon.tsx";
 import { itemPath, relative, unitTag, upcoming } from "../utils/words.ts";
 import { isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
@@ -48,10 +49,10 @@ function Bar({
 	const reduced = Boolean(useReducedMotion());
 
 	// Constants
-	const { title, titleRomaji, titleNative, cover, coverColor, anilistId, nextAiring, mine } = series;
+	const { title, titleRomaji, titleNative, cover, coverColor, nextAiring, mine } = series;
 	const item: HomeBlockItem = {
 		title,
-		seriesId: anilistId,
+		seriesId: standInId(series),
 		...(titleRomaji !== null && { romaji: titleRomaji }),
 		...(titleNative !== null && { native: titleNative }),
 		...(cover !== null && { poster: cover }),
@@ -220,7 +221,7 @@ export default function WidgetSeason({ block }: { block: HomeBlock }): ReactNode
 						<ul key={`${span.year} ${span.season} ${data === undefined}`} className="relative m-0 flex min-h-70 list-none flex-col gap-2 p-0">
 							{/* Its own: the one around the page keeps what is in it from coming in. */}
 							<AnimatePresence>
-								{data && bars.map((bar, index) => <Bar key={bar.series.anilistId} bar={bar} span={span} now={now} mode={mode} index={index} />)}
+								{data && bars.map((bar, index) => <Bar key={seriesKey(bar.series)} bar={bar} span={span} now={now} mode={mode} index={index} />)}
 							</AnimatePresence>
 							{!data && WAITING.map((left) => <li key={left} style={{ marginLeft: percent(left) }} className="h-8 rounded-(--pic,10px) bg-foreground/6" />)}
 						</ul>

@@ -13,6 +13,7 @@ use crate::library::filing::join_library;
 use crate::library::items::ListStatus;
 use crate::series::parts::Rules;
 use crate::settings::Mode;
+use crate::trackers::ids::{anilist_id_sql, mal_id_sql};
 
 /// Entries that are written at once. The rest of the app gets its turn in between.
 const AT_ONCE: usize = 50;
@@ -31,10 +32,15 @@ pub(in crate::library) async fn place(
     db: &Db,
     entries: Vec<Entry>,
 ) -> Result<(Vec<Placed>, Vec<Entry>), IpcError> {
-    let rows: Vec<(i64, String, Option<i64>, Option<i64>)> =
-        sqlx::query_as("SELECT id, mode, anilist_id, mal_id FROM series")
-            .fetch_all(&db.reader)
-            .await?;
+    let rows: Vec<(i64, String, Option<i64>, Option<i64>)> = sqlx::query_as(concat!(
+        "SELECT s.id, s.mode, ",
+        anilist_id_sql!("s"),
+        ", ",
+        mal_id_sql!("s"),
+        " FROM series s",
+    ))
+    .fetch_all(&db.reader)
+    .await?;
     let (mut anilist, mut mal) = (HashMap::new(), HashMap::new());
     for (id, mode, anilist_id, mal_id) in rows {
         let mode = Mode::from_label(&mode) == Mode::Manga;

@@ -6,6 +6,7 @@ import SeriesEditor from "@/components/pages/Library/parts/SeriesEditor.tsx";
 import BinDialog from "@/components/pages/Library/parts/BinDialog.tsx";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
 import { Link, useNavigate, useParams } from "react-router";
@@ -93,7 +94,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 	const { t } = words;
 	const { series, mode, previously, related, extras, units } = detail;
 	const { nextAiring } = series;
-	const inStory = new Set(detail.story.map((part) => part.series.anilistId));
+	const inStory = new Set(detail.story.map((part) => seriesKey(part.series)));
 	const { get } = page;
 	const soon = mode === "manga" ? nextAiring : null;
 	const files = [...new Map([...units.flatMap((unit) => (unit.file ? [unit.file] : [])), ...extras].map((file) => [file.id, file])).values()];
@@ -177,7 +178,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 			</SeriesColumns>
 			<PageShell.Item className="relative mt-14 flex flex-col gap-12 empty:hidden">
 				<WatchOrder page={page} />
-				<RelatedSeries mode={mode} items={related.filter(({ series: { anilistId } }) => !inStory.has(anilistId))} />
+				<RelatedSeries mode={mode} items={related.filter((one) => !inStory.has(seriesKey(one.series)))} />
 				<TryNextRow detail={detail} />
 				<Adaptations page={page} />
 			</PageShell.Item>

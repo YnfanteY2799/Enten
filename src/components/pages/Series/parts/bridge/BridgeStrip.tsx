@@ -1,5 +1,6 @@
 import { BookOpenIcon, FilmSlateIcon, PencilSimpleIcon } from "@phosphor-icons/react";
 import useBridge, { chapterAfter } from "../../utils/useBridge.ts";
+import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -41,7 +42,7 @@ export default function BridgeStrip({ page }: { page: SeriesPageModel }): ReactN
 
 	// Functions
 	function edit(): void {
-		patchParams({ bridge: String(other.series.anilistId) });
+		patchParams({ bridge: seriesKey(other.series) });
 	}
 
 	return (

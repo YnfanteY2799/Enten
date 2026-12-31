@@ -2,6 +2,7 @@ import { seriesMatchOptions, type SeriesCandidate, type SeriesCard } from "@/api
 import { FIELD_CLASS, FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useState, type ReactNode, type SubmitEvent } from "react";
 import { MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useQuery } from "@tanstack/react-query";
@@ -56,7 +57,7 @@ export default function SeriesPicks({ mode, title, candidates, start = "", busy,
 					className="m-0 mt-3 grid list-none grid-cols-[repeat(auto-fill,minmax(13rem,1fr))] gap-2 p-0"
 				>
 					{offered.map(({ series }) => (
-						<li key={series.anilistId}>
+						<li key={seriesKey(series)}>
 							<button
 								type="button"
 								disabled={busy}

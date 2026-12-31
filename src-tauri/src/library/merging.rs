@@ -12,6 +12,8 @@ use crate::db::{Db, Priority};
 use crate::error::IpcError;
 use crate::series::parts::{Rule, Rules, restore, settle};
 use crate::settings::Mode;
+use crate::trackers::SeriesRef;
+use crate::trackers::ids::anilist_id_sql;
 
 /// `SeriesPart` in `ipc.md`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -23,7 +25,7 @@ pub struct SeriesPart {
     /// `into`: numbers of the other series are here. `out`: numbers of this one are there.
     pub way: &'static str,
     pub series_id: i64,
-    pub anilist_id: Option<i64>,
+    pub series_ref: Option<SeriesRef>,
     pub title: String,
     pub title_romaji: String,
     pub unit: String,
@@ -656,7 +658,11 @@ pub(super) async fn parts(db: &Db, series_id: i64) -> Result<Vec<SeriesPart>, Ip
         let into = rule.into_id == series_id;
         let other = if into { rule.from_id } else { rule.into_id };
         let known: Option<(String, String, Option<i64>)> = sqlx::query_as(
-            "SELECT COALESCE(NULLIF(title_user, ''), NULLIF(title_english, ''), title_romaji), title_romaji, anilist_id FROM series WHERE id = ?1",
+            concat!(
+                "SELECT COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji), s.title_romaji, ",
+                anilist_id_sql!("s"),
+                " FROM series s WHERE s.id = ?1",
+            ),
         )
         .bind(other)
         .fetch_optional(&mut *conn)
@@ -682,7 +688,7 @@ pub(super) async fn parts(db: &Db, series_id: i64) -> Result<Vec<SeriesPart>, Ip
             kind: rule.kind.clone(),
             way: if into { "into" } else { "out" },
             series_id: other,
-            anilist_id,
+            series_ref: anilist_id.map(SeriesRef::anilist),
             title,
             title_romaji,
             unit: rule.unit.clone(),

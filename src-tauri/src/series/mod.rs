@@ -4,7 +4,6 @@
 //! Automatic matches are not written anywhere: AniList's answer is cached in memory for a day, and the `series` table only gains
 //! rows the user chose.
 
-pub mod anilist;
 pub mod covers;
 pub mod detail;
 mod facts;
@@ -29,14 +28,16 @@ use serde_json::json;
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection};
 
-pub use self::anilist::AniSeason;
-use self::anilist::{AniDate, AniList, AniMedia, PER_PAGE};
 use self::matching::{AUTO_LINK, OFFER, rank, rank_as, sure};
 use crate::clock::now_ms;
 use crate::db::{Db, Priority, json_ids};
 use crate::error::IpcError;
 use crate::parse::{self, normalize_title};
 use crate::settings::Mode;
+use crate::trackers::anilist::{AniList, PER_PAGE};
+use crate::trackers::ids::{self, Origin, anilist_id_sql};
+use crate::trackers::media::{Media, PartialDate, Season};
+use crate::trackers::{Provider, SeriesRef};
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -50,7 +51,8 @@ pub struct NextAiring {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct SeriesCard {
-    pub anilist_id: i64,
+    /// What a tracker calls it. `None` for a series that no tracker was asked about.
+    pub series_ref: Option<SeriesRef>,
     /// The local row, when the user has picked this series before.
     pub series_id: Option<i64>,
     /// The user's own title, else the English one when AniList has one, else romaji.
@@ -89,8 +91,8 @@ pub struct SeasonSeries {
     #[serde(flatten)]
     pub series: SeriesCard,
     /// Either can be known only to the month or the year.
-    pub starts: Option<AniDate>,
-    pub ends: Option<AniDate>,
+    pub starts: Option<PartialDate>,
+    pub ends: Option<PartialDate>,
     /// In your library or followed.
     pub mine: bool,
 }
@@ -141,10 +143,22 @@ impl SeriesMatch {
 }
 
 impl SeriesCard {
-    pub(crate) fn from_media(media: &AniMedia, series_id: Option<i64>) -> Self {
+    pub(crate) fn anilist_id(&self) -> Option<i64> {
+        self.series_ref.as_ref().and_then(SeriesRef::anilist_id)
+    }
+
+    /// Both are of one series.
+    pub(crate) fn is(&self, other: &Self) -> bool {
+        match (&self.series_ref, &other.series_ref) {
+            (Some(one), Some(two)) => one == two,
+            _ => self.series_id.is_some() && self.series_id == other.series_id,
+        }
+    }
+
+    pub(crate) fn from_media(media: &Media, series_id: Option<i64>) -> Self {
         let romaji = media.title.romaji.clone();
         Self {
-            anilist_id: media.id,
+            series_ref: Some(media.series_ref()),
             series_id,
             title: media
                 .title
@@ -248,7 +262,7 @@ impl Form {
         key.strip_suffix(Self::NOVEL).unwrap_or(key)
     }
 
-    fn fits(self, media: &AniMedia) -> bool {
+    fn fits(self, media: &Media) -> bool {
         let novel = media.format.as_deref() == Some("NOVEL");
         self == Self::Anime || novel == (self == Self::Novel)
     }
@@ -295,15 +309,21 @@ impl SeriesMatcher {
         db: &Db,
         client: &reqwest::Client,
         mode: Mode,
-        season: AniSeason,
+        season: Season,
         year: i32,
     ) -> Result<Vec<SeasonSeries>, IpcError> {
         let media = self.anilist.season(client, mode, season, year).await?;
         let mine: Vec<(i64, i64)> = sqlx::query_as(
-            "SELECT s.anilist_id, s.id FROM series s \
-             WHERE s.mode = ? AND s.anilist_id IS NOT NULL AND s.id NOT IN (SELECT series_id FROM veiled) \
+            concat!(
+                "SELECT ",
+                anilist_id_sql!("s"),
+                ", s.id FROM series s \
+             WHERE s.mode = ? AND ",
+                anilist_id_sql!("s"),
+                " IS NOT NULL AND s.id NOT IN (SELECT series_id FROM veiled) \
                AND (EXISTS (SELECT 1 FROM library_items li WHERE li.series_id = s.id AND li.deleted_at IS NULL) \
                     OR EXISTS (SELECT 1 FROM follow_rules fr WHERE fr.series_id = s.id AND fr.enabled = 1 AND fr.deleted_at IS NULL))",
+            ),
         )
         .bind(mode.as_str())
         .fetch_all(&db.reader)
@@ -355,7 +375,10 @@ impl SeriesMatcher {
             .collect();
         if let Some(mut series) = picked {
             // Fresher than the stored row (next episode, cover) when AniList just answered for it.
-            if let Some(media) = found.iter().find(|media| media.id == series.anilist_id) {
+            if let Some(media) = found
+                .iter()
+                .find(|media| Some(media.series_ref()) == series.series_ref)
+            {
                 series = SeriesCard::from_media(media, series.series_id);
             }
             return Ok(Some(SeriesMatch {
@@ -446,14 +469,14 @@ impl SeriesMatcher {
             }
             None => self.anilist.cached(mode, &search_key).unwrap_or_default(),
         };
-        let of_season = |media: &AniMedia| names_season(&mut media.titles(), season);
+        let of_season = |media: &Media| names_season(&mut media.titles(), season);
         match sure(form, &key, &found, of_season) {
             Some(media) => self.store(db, mode, media).await.map(Some),
             None => Ok(None),
         }
     }
 
-    async fn store(&self, db: &Db, mode: Mode, media: AniMedia) -> Result<i64, IpcError> {
+    async fn store(&self, db: &Db, mode: Mode, media: Media) -> Result<i64, IpcError> {
         let id = db
             .write(Priority::User, move |conn| {
                 Box::pin(async move { upsert_series(conn, mode, &media).await })
@@ -463,12 +486,7 @@ impl SeriesMatcher {
     }
 
     /// Stores what AniList said of several entries.
-    pub async fn store_all(
-        &self,
-        db: &Db,
-        mode: Mode,
-        found: Vec<AniMedia>,
-    ) -> Result<(), IpcError> {
+    pub async fn store_all(&self, db: &Db, mode: Mode, found: Vec<Media>) -> Result<(), IpcError> {
         db.write(Priority::User, move |conn| {
             Box::pin(async move {
                 for media in &found {
@@ -529,14 +547,8 @@ impl SeriesMatcher {
 
     /// The local id of an entry that an info file names. One Enten does not know yet is stored with what the file says,
     /// and [`Self::complete_told`] asks AniList about it later.
-    pub async fn adopt_told(&self, db: &Db, mode: Mode, media: AniMedia) -> Result<i64, IpcError> {
-        let known: Option<i64> =
-            sqlx::query_scalar("SELECT id FROM series WHERE anilist_id = ?1 AND mode = ?2")
-                .bind(media.id)
-                .bind(mode.as_str())
-                .fetch_optional(&db.reader)
-                .await?;
-        if let Some(id) = known {
+    pub async fn adopt_told(&self, db: &Db, mode: Mode, media: Media) -> Result<i64, IpcError> {
+        if let Some(id) = ids::find(&db.reader, mode, &media.series_ref()).await? {
             return Ok(id);
         }
         let id = db
@@ -563,9 +575,13 @@ impl SeriesMatcher {
         mode: Mode,
         each: impl Fn(&[i64]),
     ) -> Result<(), IpcError> {
-        let told: Vec<(i64, i64)> = sqlx::query_as(
-            "SELECT id, anilist_id FROM series WHERE mode = ?1 AND anilist_id IS NOT NULL AND json_extract(metadata_json, '$.told') = 1 ORDER BY id",
-        )
+        let told: Vec<(i64, i64)> = sqlx::query_as(concat!(
+            "SELECT s.id, ",
+            anilist_id_sql!("s"),
+            " FROM series s WHERE s.mode = ?1 AND ",
+            anilist_id_sql!("s"),
+            " IS NOT NULL AND json_extract(s.metadata_json, '$.told') = 1 ORDER BY s.id",
+        ))
         .bind(mode.as_str())
         .fetch_all(&db.reader)
         .await?;
@@ -655,23 +671,18 @@ impl SeriesMatcher {
         offered(rank_as(form, &key, &found))
     }
 
-    /// The local id of an AniList entry. One Enten does not know yet is asked for and stored.
+    /// The local id of an entry. One Enten does not know yet is asked for and stored.
     pub async fn adopt(
         &self,
         db: &Db,
         client: Option<&reqwest::Client>,
         mode: Mode,
-        anilist_id: i64,
+        series: &SeriesRef,
     ) -> Result<i64, IpcError> {
-        let known: Option<i64> =
-            sqlx::query_scalar("SELECT id FROM series WHERE anilist_id = ?1 AND mode = ?2")
-                .bind(anilist_id)
-                .bind(mode.as_str())
-                .fetch_optional(&db.reader)
-                .await?;
-        if let Some(id) = known {
+        if let Some(id) = ids::find(&db.reader, mode, series).await? {
             return Ok(id);
         }
+        let anilist_id = series.anilist_id().ok_or_else(|| series.unavailable())?;
         let known = match self.anilist.cached_id(mode, anilist_id) {
             Some(media) => Some(media),
             None => relations::seen(db, mode, anilist_id, false).await?,
@@ -739,7 +750,7 @@ impl SeriesMatcher {
         client: &reqwest::Client,
         mode: Mode,
         query: &str,
-        anilist_id: i64,
+        series: &SeriesRef,
     ) -> Result<SeriesMatch, IpcError> {
         let Some((title, key)) = title_of(query, mode) else {
             return Err(IpcError::new(
@@ -748,7 +759,11 @@ impl SeriesMatcher {
             ));
         };
         let found = self.anilist.named(client, mode, &key, &title).await?;
-        let Some(media) = found.iter().find(|media| media.id == anilist_id).cloned() else {
+        let Some(media) = found
+            .iter()
+            .find(|media| media.series_ref() == *series)
+            .cloned()
+        else {
             return Err(IpcError::new(
                 "not_found",
                 "that series is not among the candidates for this search",
@@ -815,12 +830,12 @@ pub(crate) fn season_key(key: &str, season: u32) -> String {
 }
 
 /// The ones a guess is made from.
-fn first(found: &[AniMedia]) -> &[AniMedia] {
+fn first(found: &[Media]) -> &[Media] {
     &found[..found.len().min(PER_PAGE)]
 }
 
 /// Everything with a name, best first. AniList gives a season only to anime, so the others get the year they started.
-fn cards(key: &str, found: &[AniMedia]) -> Vec<SeriesCard> {
+fn cards(key: &str, found: &[Media]) -> Vec<SeriesCard> {
     rank(key, found)
         .iter()
         .map(|(media, _)| {
@@ -832,11 +847,11 @@ fn cards(key: &str, found: &[AniMedia]) -> Vec<SeriesCard> {
         .collect()
 }
 
-fn candidates(key: &str, found: &[AniMedia]) -> Vec<SeriesCandidate> {
+fn candidates(key: &str, found: &[Media]) -> Vec<SeriesCandidate> {
     offered(rank(key, found))
 }
 
-fn offered(ranked: Vec<(AniMedia, f64)>) -> Vec<SeriesCandidate> {
+fn offered(ranked: Vec<(Media, f64)>) -> Vec<SeriesCandidate> {
     ranked
         .into_iter()
         .map(|(media, confidence)| SeriesCandidate {
@@ -850,14 +865,16 @@ fn offered(ranked: Vec<(AniMedia, f64)>) -> Vec<SeriesCandidate> {
 macro_rules! series_columns {
     () => {
         concat!(
-            "s.id, s.mode, s.anilist_id, s.format, s.title_user, s.title_romaji, s.title_english, s.title_native, s.status, s.season, \
+            "s.id, s.mode, ",
+            $crate::trackers::ids::anilist_id_sql!("s"),
+            " AS anilist_id, s.format, s.title_user, s.title_romaji, s.title_english, s.title_native, s.status, s.season, \
              s.season_year, s.total_units, s.total_volumes, s.next_airing_at, s.next_airing_unit, s.metadata_json, ",
             $crate::series::pictures::banner_sql!(),
             " AS banner_url, ",
             $crate::series::covers::cover_sql!(),
             " AS cover_url, ",
             $crate::series::covers::cover_color_sql!(),
-            " AS cover_color"
+            " AS cover_color",
         )
     };
 }
@@ -880,9 +897,9 @@ pub(crate) fn card_of(row: &SqliteRow) -> Result<SeriesCard, sqlx::Error> {
     let next_at: Option<i64> = row.try_get("next_airing_at")?;
     let next_unit: Option<f64> = row.try_get("next_airing_unit")?;
     Ok(SeriesCard {
-        anilist_id: row
+        series_ref: row
             .try_get::<Option<i64>, _>("anilist_id")?
-            .unwrap_or_default(),
+            .map(SeriesRef::anilist),
         series_id: Some(row.try_get("id")?),
         title: title.unwrap_or_default(),
         title_english: english.filter(|title| !title.is_empty()),
@@ -923,7 +940,9 @@ async fn picked_series(db: &Db, mode: Mode, key: &str) -> Result<Option<SeriesCa
         "SELECT ",
         series_columns!(),
         " FROM series_aliases a JOIN series s ON s.id = a.series_id \
-         WHERE a.normalized = ? AND a.source = 'user' AND s.mode = ? AND s.anilist_id IS NOT NULL \
+         WHERE a.normalized = ? AND a.source = 'user' AND s.mode = ? AND ",
+        anilist_id_sql!("s"),
+        " IS NOT NULL \
          LIMIT 1",
     ))
     .bind(key)
@@ -950,7 +969,7 @@ async fn forget_pick(
 }
 
 /// Stores (or refreshes) the series row and points `key` at it, replacing an earlier pick for the same words.
-async fn save_pick(db: &Db, mode: Mode, key: &str, media: &AniMedia) -> Result<i64, IpcError> {
+async fn save_pick(db: &Db, mode: Mode, key: &str, media: &Media) -> Result<i64, IpcError> {
     let key = key.to_string();
     let media = media.clone();
     db.write(Priority::User, move |conn| {
@@ -991,7 +1010,7 @@ async fn point_at(
 async fn upsert_series(
     conn: &mut SqliteConnection,
     mode: Mode,
-    media: &AniMedia,
+    media: &Media,
 ) -> Result<i64, sqlx::Error> {
     let mode_s = mode.as_str();
     let now = now_ms();
@@ -1003,23 +1022,37 @@ async fn upsert_series(
     };
     // Merged with what is there: a search must not take away what the Series page asked for (`detail`).
     let meta = json!({ "studio": card.studio, "genres": card.genres, "adult": media.is_adult, "told": null });
-    let id = sqlx::query_scalar(
-                "INSERT INTO series (mode, anilist_id, mal_id, format, title_romaji, title_english, title_native, synonyms, status, season, \
+    let series = media.series_ref();
+    let mut known = ids::find(&mut *conn, mode, &series).await?;
+    // The one its IDs count with.
+    let mut of = mode;
+    if known.is_none() && series.provider == Provider::Anilist {
+        // AniList counts anime and manga together. A list or an info file can have the wrong one of the two.
+        let other = match mode {
+            Mode::Anime => Mode::Manga,
+            Mode::Manga => Mode::Anime,
+        };
+        known = ids::find(&mut *conn, other, &series).await?;
+        if known.is_some() {
+            of = other;
+        }
+    }
+    let id: i64 = sqlx::query_scalar(
+                "INSERT INTO series (id, mode, format, title_romaji, title_english, title_native, synonyms, status, season, \
                    season_year, total_units, total_volumes, cover_url, banner_url, cover_color, country, next_airing_at, next_airing_unit, \
-                   metadata_json, metadata_at, created_at, updated_at) \
+                   metadata_json, metadata_from, metadata_at, created_at, updated_at) \
                  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) \
-                 ON CONFLICT (anilist_id) DO UPDATE SET format = excluded.format, title_romaji = excluded.title_romaji, \
+                 ON CONFLICT (id) DO UPDATE SET format = excluded.format, title_romaji = excluded.title_romaji, \
                    title_english = excluded.title_english, title_native = excluded.title_native, synonyms = excluded.synonyms, \
                    status = excluded.status, season = excluded.season, season_year = excluded.season_year, total_units = excluded.total_units, \
                    total_volumes = excluded.total_volumes, cover_url = excluded.cover_url, banner_url = excluded.banner_url, \
                    cover_color = excluded.cover_color, country = excluded.country, next_airing_at = excluded.next_airing_at, \
-                   next_airing_unit = excluded.next_airing_unit, metadata_json = json_patch(COALESCE(series.metadata_json, '{}'), excluded.metadata_json), metadata_at = excluded.metadata_at, \
+                   next_airing_unit = excluded.next_airing_unit, metadata_json = json_patch(COALESCE(series.metadata_json, '{}'), excluded.metadata_json), metadata_from = excluded.metadata_from, metadata_at = excluded.metadata_at, \
                    updated_at = excluded.updated_at \
                  RETURNING id",
             )
+            .bind(known)
             .bind(mode_s)
-            .bind(media.id)
-            .bind(media.id_mal)
             .bind(&media.format)
             .bind(media.title.romaji.clone().unwrap_or_else(|| card.title.clone()))
             .bind(&media.title.english)
@@ -1037,11 +1070,19 @@ async fn upsert_series(
             .bind(card.next_airing.as_ref().map(|n| n.at))
             .bind(card.next_airing.as_ref().map(|n| n.unit as f64))
             .bind(meta.to_string())
+            .bind(series.provider.as_str())
             .bind(now)
             .bind(now)
             .bind(now)
             .fetch_one(&mut *conn)
             .await?;
+    if known.is_none() {
+        ids::give(conn, id, of, &series, Origin::Provider).await?;
+    }
+    if let Some(mal) = media.id_mal {
+        let mal = SeriesRef::new(Provider::Mal, mal);
+        ids::give(conn, id, of, &mal, Origin::Provider).await?;
+    }
     parts::keep_own(conn, id).await?;
     units::complete(conn, id).await?;
     parts::settle(conn, id).await?;
@@ -1052,12 +1093,12 @@ async fn upsert_series(
 mod tests {
     use super::*;
     use crate::db;
-    use crate::series::anilist::AniTitle;
+    use crate::trackers::media::MediaTitle;
 
-    fn media(id: i64, romaji: &str, english: &str) -> AniMedia {
-        AniMedia {
+    fn media(id: i64, romaji: &str, english: &str) -> Media {
+        Media {
             id,
-            title: AniTitle {
+            title: MediaTitle {
                 romaji: Some(romaji.into()),
                 english: Some(english.into()),
                 native: None,
@@ -1099,12 +1140,12 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(guess.series.anilist_id, 1);
+        assert_eq!(guess.series.anilist_id(), Some(1));
         assert!(!guess.picked);
         assert_eq!(guess.candidates.len(), 2);
 
         let picked = matcher
-            .pick(&db, &client, Mode::Anime, "blue", 2)
+            .pick(&db, &client, Mode::Anime, "blue", &SeriesRef::anilist(2))
             .await
             .unwrap();
         assert!(picked.picked && picked.series.series_id.is_some());
@@ -1113,7 +1154,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(again.series.anilist_id, 2);
+        assert_eq!(again.series.anilist_id(), Some(2));
         assert!(again.picked && again.linked);
         // Manga keeps its own words.
         matcher.anilist().remember_named(Mode::Manga, &key, vec![]);
@@ -1131,7 +1172,7 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(after.series.anilist_id, 1);
+        assert_eq!(after.series.anilist_id(), Some(1));
     }
 
     #[tokio::test]
@@ -1142,7 +1183,7 @@ mod tests {
         let matcher = SeriesMatcher::default();
         let mut found = vec![media(1, "Gintama", "Gintama")];
         found.extend((2..=8).map(|id| media(id, &format!("Gintama: Movie {id}"), "Gintama")));
-        found[7].start_date = Some(AniDate {
+        found[7].start_date = Some(PartialDate {
             year: Some(2026),
             ..Default::default()
         });
@@ -1155,18 +1196,25 @@ mod tests {
             .await
             .unwrap()
             .unwrap();
-        assert_eq!(all.series.anilist_id, 1);
+        assert_eq!(all.series.anilist_id(), Some(1));
         assert_eq!((all.candidates.len(), all.named.len()), (5, 8));
-        let last = all.named.iter().find(|one| one.anilist_id == 8).unwrap();
+        let last = all
+            .named
+            .iter()
+            .find(|one| one.anilist_id() == Some(8))
+            .unwrap();
         assert_eq!(last.year, Some(2026));
         assert_eq!(matcher.guesses(Mode::Anime, "Gintama", None).len(), 5);
 
         // One that is not among the first five can be picked too, and the rest stay.
         let picked = matcher
-            .pick(&db, &client, Mode::Anime, "gintama", 8)
+            .pick(&db, &client, Mode::Anime, "gintama", &SeriesRef::anilist(8))
             .await
             .unwrap();
-        assert_eq!((picked.series.anilist_id, picked.named.len()), (8, 8));
+        assert_eq!(
+            (picked.series.anilist_id(), picked.named.len()),
+            (Some(8), 8)
+        );
     }
 
     #[test]
@@ -1187,11 +1235,15 @@ mod tests {
         let first = media(1, "One Punch Man", "One-Punch Man");
         let third = media(3, "One Punch Man 3", "One-Punch Man Season 3");
         let of = async |id: Option<i64>| -> Option<i64> {
-            sqlx::query_scalar("SELECT anilist_id FROM series WHERE id = ?1")
-                .bind(id?)
-                .fetch_one(&db.reader)
-                .await
-                .unwrap()
+            sqlx::query_scalar(concat!(
+                "SELECT ",
+                anilist_id_sql!("s"),
+                " FROM series s WHERE s.id = ?1"
+            ))
+            .bind(id?)
+            .fetch_one(&db.reader)
+            .await
+            .unwrap()
         };
         let third_key = format!("{key} season 3");
         matcher
@@ -1223,9 +1275,73 @@ mod tests {
             vec![media(1, "Sousou no Frieren", "Frieren")],
         );
         let err = matcher
-            .pick(&db, &reqwest::Client::new(), Mode::Anime, "frieren", 99)
+            .pick(
+                &db,
+                &reqwest::Client::new(),
+                Mode::Anime,
+                "frieren",
+                &SeriesRef::anilist(99),
+            )
             .await
             .unwrap_err();
         assert_eq!(err.code, "not_found");
+    }
+
+    #[tokio::test]
+    async fn an_answer_keeps_the_ids_and_who_said_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::open(&dir.path().join("enten.db")).await.unwrap();
+        let keep = async |mode, id, mal| {
+            let one = Media {
+                id_mal: mal,
+                ..media(id, "Frieren", "Frieren")
+            };
+            db.write(Priority::User, move |conn| {
+                Box::pin(async move { upsert_series(conn, mode, &one).await })
+            })
+            .await
+            .unwrap()
+        };
+        let first = keep(Mode::Anime, 1, None).await;
+        assert_eq!(keep(Mode::Anime, 1, Some(50)).await, first, "said later");
+        // AniList has this ID once. MyAnimeList can have one for two of its entries: the first one keeps it.
+        assert_eq!(keep(Mode::Manga, 1, Some(50)).await, first);
+        let second = keep(Mode::Anime, 2, Some(50)).await;
+        assert_ne!(second, first);
+
+        type Row = (i64, String, String, String);
+        let ids: Vec<Row> = sqlx::query_as(
+            "SELECT series_id, provider, mode, external_id FROM series_external_ids ORDER BY 1, 2",
+        )
+        .fetch_all(&db.reader)
+        .await
+        .unwrap();
+        let row = |id: i64, provider: &str, there: &str| -> Row {
+            (id, provider.into(), "anime".into(), there.into())
+        };
+        assert_eq!(
+            ids,
+            [
+                row(first, "anilist", "1"),
+                row(first, "mal", "50"),
+                row(second, "anilist", "2"),
+            ]
+        );
+        let from: Vec<String> = sqlx::query_scalar("SELECT DISTINCT metadata_from FROM series")
+            .fetch_all(&db.reader)
+            .await
+            .unwrap();
+        assert_eq!(from, ["anilist"]);
+    }
+
+    #[test]
+    fn a_card_names_its_series_as_the_contract_has_it() {
+        let card = SeriesCard::from_media(&media(7, "Frieren", "Frieren"), None);
+        let card = serde_json::to_value(card).unwrap();
+        assert_eq!(
+            card["seriesRef"],
+            json!({ "provider": "anilist", "id": "7" })
+        );
+        assert!(card.get("anilistId").is_none());
     }
 }

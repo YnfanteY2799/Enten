@@ -4,6 +4,7 @@ import Button from "@/components/ui/animated/form/button/index.tsx";
 import { LIBRARY_KEY, libraryMatch } from "@/api/Library/index.ts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ipcMessage } from "@/utils/functions/helpers.ts";
+import { refOf } from "@/utils/functions/seriesRef.ts";
 import { seriesPath } from "../utils/paths.ts";
 import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -33,11 +34,11 @@ export default function WrongSeriesDialog({ detail, files, open, onClose }: Wron
 	const navigate = useNavigate();
 	const client = useQueryClient();
 	const { mutate, isPending, error, reset } = useMutation({
-		mutationFn: (to: SeriesCard) =>
+		mutationFn: async (to: SeriesCard) =>
 			libraryMatch(
 				mode,
 				files.map((file) => file.id),
-				to.anilistId,
+				refOf(to),
 			),
 		onSuccess: async ({ linked, seriesId }, to) => {
 			showToast({ key: "library-match", tone: "done", text: t("library.unsorted.linked", { count: linked, name: to.title }) });

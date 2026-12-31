@@ -23,6 +23,7 @@ pub mod saved_searches;
 pub mod series;
 pub mod settings;
 pub mod sources;
+pub mod trackers;
 
 use std::path::{Path, PathBuf};
 

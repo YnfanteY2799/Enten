@@ -5,18 +5,41 @@
 pub mod people;
 
 use std::collections::HashMap;
+use std::sync::LazyLock;
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
-use serde::{Deserialize, Serialize};
+use regex::Regex;
+use serde::Deserialize;
 use serde_json::json;
 
-use super::Form;
+use super::media::{Media, MediaAiring, Season};
 use crate::error::IpcError;
 use crate::parse::without_marks;
+use crate::series::Form;
 use crate::settings::Mode;
 
 const ENDPOINT: &str = "https://graphql.anilist.co";
+
+/// Where AniList has its pictures.
+macro_rules! anilist_pictures {
+    () => {
+        "https://s4.anilist.co/"
+    };
+}
+pub(crate) use anilist_pictures;
+
+/// The manga whose page at AniList a text has the address of. `None` when it has several.
+pub fn manga_in(web: &str) -> Option<i64> {
+    static ENTRY: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r"(?i)\banilist\.co/manga/(\d{1,9})\b").ok());
+    let mut ids = ENTRY
+        .as_ref()?
+        .captures_iter(web)
+        .filter_map(|found| found[1].parse::<i64>().ok());
+    let first = ids.next().filter(|id| *id > 0)?;
+    ids.all(|id| id == first).then_some(first)
+}
 /// AniList allows 90 requests a minute and drops to 30 when it is under load. One every two seconds stays under both.
 const SPACING: Duration = Duration::from_secs(2);
 const TIMEOUT: Duration = Duration::from_secs(8);
@@ -108,7 +131,7 @@ struct GenreEnvelope {
 }
 
 /// Each genre with its series, in the order asked, from a `genre_query` answer. A missing page is an empty shelf.
-fn parse_genres(body: &str, genres: &[&str]) -> Result<Vec<(String, Vec<AniMedia>)>, IpcError> {
+fn parse_genres(body: &str, genres: &[&str]) -> Result<Vec<(String, Vec<Media>)>, IpcError> {
     let envelope: GenreEnvelope = serde_json::from_str(body).map_err(unexpected)?;
     let mut pages = envelope.data.unwrap_or_default();
     Ok(genres
@@ -127,41 +150,8 @@ fn parse_genres(body: &str, genres: &[&str]) -> Result<Vec<(String, Vec<AniMedia
 /// A season's chart: what people wait for most, and no more than one request brings.
 const PER_SEASON: u32 = 30;
 
-/// A date AniList may only know in part.
-#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
-pub struct AniDate {
-    pub year: Option<i32>,
-    pub month: Option<u32>,
-    pub day: Option<u32>,
-}
-
-/// The quarters the anime year is cut in. AniList files a series under the one it starts in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum AniSeason {
-    Winter,
-    Spring,
-    Summer,
-    Fall,
-}
-
-impl AniSeason {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Winter => "WINTER",
-            Self::Spring => "SPRING",
-            Self::Summer => "SUMMER",
-            Self::Fall => "FALL",
-        }
-    }
-
-    fn first_month(self) -> i32 {
-        self as i32 * 3 + 1
-    }
-}
-
 /// What starts in a season, the most awaited first. Manga has no seasons on AniList, so it is what starts in those three months.
-fn season_body(mode: Mode, season: AniSeason, year: i32) -> serde_json::Value {
+fn season_body(mode: Mode, season: Season, year: i32) -> serde_json::Value {
     let (args, which) = match mode {
         Mode::Anime => (
             "$season: MediaSeason, $year: Int",
@@ -189,99 +179,18 @@ fn genre_key(genre: &str) -> String {
     format!("\u{0}genre:{genre}")
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct AniTitle {
-    pub romaji: Option<String>,
-    pub english: Option<String>,
-    pub native: Option<String>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct AniCover {
-    pub large: Option<String>,
-    pub color: Option<String>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
-pub struct AniStudio {
-    pub name: String,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
-pub struct AniStudios {
-    #[serde(default)]
-    pub nodes: Vec<AniStudio>,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct AniAiring {
-    /// Unix seconds, as AniList sends it.
-    pub airing_at: i64,
-    pub episode: i64,
-}
-
-/// One AniList media entry, with only the fields Search shows.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct AniMedia {
-    pub id: i64,
-    pub id_mal: Option<i64>,
-    pub format: Option<String>,
-    pub status: Option<String>,
-    pub episodes: Option<i64>,
-    pub chapters: Option<i64>,
-    pub volumes: Option<i64>,
-    pub season: Option<String>,
-    pub season_year: Option<i64>,
-    pub country_of_origin: Option<String>,
-    #[serde(default)]
-    pub title: AniTitle,
-    #[serde(default)]
-    pub synonyms: Vec<String>,
-    pub cover_image: Option<AniCover>,
-    pub banner_image: Option<String>,
-    pub studios: Option<AniStudios>,
-    pub next_airing_episode: Option<AniAiring>,
-    #[serde(default)]
-    pub genres: Vec<String>,
-    #[serde(default)]
-    pub is_adult: bool,
-    /// How many people have it in a list. Two entries can have the same title.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub popularity: Option<i64>,
-    /// Only a season's chart, the Series page and the parts of a story ask for this one, and only the first for `end_date`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub start_date: Option<AniDate>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub end_date: Option<AniDate>,
-}
-
-impl AniMedia {
-    /// Every title AniList knows, for matching.
-    pub fn titles(&self) -> impl Iterator<Item = &str> {
-        [&self.title.romaji, &self.title.english, &self.title.native]
-            .into_iter()
-            .flatten()
-            .map(String::as_str)
-            .chain(self.synonyms.iter().map(String::as_str))
-    }
-}
-
 /// What the Series page asks for: the entry, and what [`DETAIL_FIELDS`] adds to it.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AniDetail {
     #[serde(flatten)]
-    pub media: AniMedia,
+    pub media: Media,
     pub description: Option<String>,
     pub average_score: Option<i64>,
     /// Minutes of one episode.
     pub duration: Option<i64>,
     pub streaming_episodes: Option<Vec<AniStreaming>>,
-    pub airing_schedule: Option<AniNodes<AniAiring>>,
+    pub airing_schedule: Option<AniNodes<MediaAiring>>,
     pub staff: Option<AniEdges<AniStaff>>,
     pub relations: Option<AniEdges<AniRelation>>,
     pub recommendations: Option<AniNodes<AniRecommendation>>,
@@ -291,7 +200,7 @@ pub struct AniDetail {
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct AniStory {
     #[serde(flatten)]
-    pub media: AniMedia,
+    pub media: Media,
     pub relations: Option<AniEdges<AniRelation>>,
 }
 
@@ -361,7 +270,7 @@ pub struct AniRelated {
     #[serde(rename = "type")]
     pub kind: Option<String>,
     #[serde(flatten)]
-    pub media: AniMedia,
+    pub media: Media,
 }
 
 #[derive(Deserialize)]
@@ -417,7 +326,7 @@ struct PageData {
 #[derive(Deserialize)]
 struct Page {
     #[serde(default)]
-    media: Vec<AniMedia>,
+    media: Vec<Media>,
 }
 
 /// The cache key of everything with a name. A NUL never appears in a normalized title, so it cannot meet a search.
@@ -426,7 +335,7 @@ fn name_key(key: &str) -> String {
 }
 
 /// The entries in an answer with one page, and after them the novels that were asked for apart.
-fn page_of(text: &str) -> Result<Vec<AniMedia>, IpcError> {
+fn page_of(text: &str) -> Result<Vec<Media>, IpcError> {
     let envelope: Envelope = serde_json::from_str(text).map_err(unexpected)?;
     let Some(PageData { page, novels }) = envelope.data else {
         return Ok(Vec::new());
@@ -442,7 +351,7 @@ fn page_of(text: &str) -> Result<Vec<AniMedia>, IpcError> {
 
 struct Cached {
     at: Instant,
-    media: Vec<AniMedia>,
+    media: Vec<Media>,
 }
 
 #[derive(Default)]
@@ -454,7 +363,7 @@ pub struct AniList {
 
 impl AniList {
     /// Cached results for a normalized title, if they are still fresh.
-    pub fn cached(&self, mode: Mode, key: &str) -> Option<Vec<AniMedia>> {
+    pub fn cached(&self, mode: Mode, key: &str) -> Option<Vec<Media>> {
         let cache = self.cache.lock();
         cache
             .get(&(mode == Mode::Manga, key.to_string()))
@@ -463,7 +372,7 @@ impl AniList {
     }
 
     /// Stores results under a normalized title. Also how tests stand in for the network.
-    pub fn remember(&self, mode: Mode, key: &str, media: Vec<AniMedia>) {
+    pub fn remember(&self, mode: Mode, key: &str, media: Vec<Media>) {
         let mut cache = self.cache.lock();
         if cache.len() >= CACHE_MAX {
             cache.retain(|_, hit| hit.at.elapsed() < CACHE_TTL);
@@ -539,7 +448,7 @@ impl AniList {
         form: Form,
         key: &str,
         title: &str,
-    ) -> Result<Vec<AniMedia>, IpcError> {
+    ) -> Result<Vec<Media>, IpcError> {
         let mode = form.mode();
         if let Some(hit) = self.cached(mode, key) {
             return Ok(hit);
@@ -557,7 +466,7 @@ impl AniList {
         form: Form,
         title: &str,
         per_page: usize,
-    ) -> Result<Vec<AniMedia>, IpcError> {
+    ) -> Result<Vec<Media>, IpcError> {
         let found = self.ask_as(client, form, title, per_page).await?;
         let plain = without_marks(title);
         if !found.is_empty() || plain == title {
@@ -572,7 +481,7 @@ impl AniList {
         form: Form,
         title: &str,
         per_page: usize,
-    ) -> Result<Vec<AniMedia>, IpcError> {
+    ) -> Result<Vec<Media>, IpcError> {
         let query = if form == Form::Novel { NOVELS } else { QUERY };
         let body = json!({ "query": query, "variables": { "search": title, "type": media_type(form.mode()), "perPage": per_page } });
         page_of(&self.post(client, body).await?)
@@ -586,7 +495,7 @@ impl AniList {
         mode: Mode,
         key: &str,
         title: &str,
-    ) -> Result<Vec<AniMedia>, IpcError> {
+    ) -> Result<Vec<Media>, IpcError> {
         if let Some(hit) = self.cached(mode, &name_key(key)) {
             return Ok(hit);
         }
@@ -600,14 +509,14 @@ impl AniList {
     }
 
     /// Stores everything with a name. Its first ones answer [`Self::search`] too, so a release got from there is not asked about again.
-    pub fn remember_named(&self, mode: Mode, key: &str, media: Vec<AniMedia>) {
+    pub fn remember_named(&self, mode: Mode, key: &str, media: Vec<Media>) {
         let first = media.iter().take(PER_PAGE).cloned().collect();
         self.remember(mode, key, first);
         self.remember(mode, &name_key(key), media);
     }
 
     /// One entry, when today's answers have it.
-    pub fn cached_id(&self, mode: Mode, id: i64) -> Option<AniMedia> {
+    pub fn cached_id(&self, mode: Mode, id: i64) -> Option<Media> {
         let cache = self.cache.lock();
         cache
             .iter()
@@ -625,7 +534,7 @@ impl AniList {
         client: &reqwest::Client,
         mode: Mode,
         id: i64,
-    ) -> Result<Option<AniMedia>, IpcError> {
+    ) -> Result<Option<Media>, IpcError> {
         // A page of one: asking for the entry itself answers 404 when there is none.
         let query = format!(
             "query ($id: Int, $type: MediaType) {{ Page(perPage: 1) {{ media(id: $id, type: $type) {{ {MEDIA_FIELDS} }} }} }}"
@@ -686,7 +595,7 @@ impl AniList {
         client: &reqwest::Client,
         mode: Mode,
         ids: &[i64],
-    ) -> Result<Vec<AniMedia>, IpcError> {
+    ) -> Result<Vec<Media>, IpcError> {
         let query = format!(
             "query ($ids: [Int], $type: MediaType) {{ Page(perPage: 50) {{ media(id_in: $ids, type: $type) {{ {MEDIA_FIELDS} }} }} }}"
         );
@@ -700,7 +609,7 @@ impl AniList {
         client: &reqwest::Client,
         mode: Mode,
         ids: &[i64],
-    ) -> Result<Vec<AniMedia>, IpcError> {
+    ) -> Result<Vec<Media>, IpcError> {
         let query = format!(
             "query ($ids: [Int], $type: MediaType) {{ Page(perPage: 50) {{ media(idMal_in: $ids, type: $type) {{ {MEDIA_FIELDS} }} }} }}"
         );
@@ -715,8 +624,8 @@ impl AniList {
         client: &reqwest::Client,
         mode: Mode,
         genres: &[&str],
-    ) -> Result<Vec<(String, Vec<AniMedia>)>, IpcError> {
-        let cached: Option<Vec<(String, Vec<AniMedia>)>> = genres
+    ) -> Result<Vec<(String, Vec<Media>)>, IpcError> {
+        let cached: Option<Vec<(String, Vec<Media>)>> = genres
             .iter()
             .map(|genre| {
                 self.cached(mode, &genre_key(genre))
@@ -741,9 +650,9 @@ impl AniList {
         &self,
         client: &reqwest::Client,
         mode: Mode,
-        season: AniSeason,
+        season: Season,
         year: i32,
-    ) -> Result<Vec<AniMedia>, IpcError> {
+    ) -> Result<Vec<Media>, IpcError> {
         let key = format!("\u{0}season:{}:{year}", season.as_str());
         if let Some(hit) = self.cached(mode, &key) {
             return Ok(hit);
@@ -775,7 +684,7 @@ mod tests {
 
     #[test]
     fn a_season_is_three_months() {
-        let anime = season_body(Mode::Anime, AniSeason::Winter, 2027);
+        let anime = season_body(Mode::Anime, Season::Winter, 2027);
         assert_eq!(
             anime["variables"],
             json!({ "season": "WINTER", "year": 2027 })
@@ -786,7 +695,7 @@ mod tests {
                 .unwrap()
                 .contains("startDate { year month day }")
         );
-        let manga = season_body(Mode::Manga, AniSeason::Fall, 2026);
+        let manga = season_body(Mode::Manga, Season::Fall, 2026);
         assert_eq!(
             manga["variables"],
             json!({ "from": 20_260_999, "to": 20_261_232 })
@@ -810,9 +719,9 @@ mod tests {
     #[tokio::test]
     async fn genres_come_from_the_cache_when_every_one_is_there() {
         let anilist = AniList::default();
-        let media = AniMedia {
+        let media = Media {
             id: 7,
-            ..AniMedia::default()
+            ..Media::default()
         };
         anilist.remember(Mode::Anime, &genre_key("Fantasy"), vec![media.clone()]);
         anilist.remember(Mode::Anime, &genre_key("Drama"), vec![]);
@@ -902,7 +811,7 @@ mod tests {
         anilist.remember(
             Mode::Anime,
             "frieren",
-            vec![AniMedia {
+            vec![Media {
                 id: 1,
                 ..Default::default()
             }],

@@ -5,6 +5,7 @@ import useOpenSeries from "@/components/pages/Series/utils/useOpenSeries.ts";
 import useSize from "@/components/pages/Home/utils/useSize.ts";
 import { CaretDownIcon, SquaresFourIcon } from "@phosphor-icons/react";
 import SectionTitle from "@/components/ui/SectionTitle.tsx";
+import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -18,12 +19,12 @@ type NamedSeriesProps = {
 	/** The query as it was searched: the opened shelf is remembered by it. */
 	query: string;
 	series: ReadonlyArray<SeriesCard>;
-	/** AniList ids of what is in the library. */
-	owned: ReadonlySet<number>;
+	/** What is in the library, by `seriesKey`. */
+	owned: ReadonlySet<string>;
 	/** Set while the user says which series the words mean: a cover then picks and does not open. */
-	onPick?: (anilistId: number) => void;
+	onPick?: (series: SeriesCard) => void;
 	/** The one being kept as the pick. */
-	pickingId: number | null;
+	pickingId: string | null;
 	pickFailed: boolean;
 };
 
@@ -71,7 +72,7 @@ export default function NamedSeries({ mode, query, series, owned, onPick, pickin
 
 	function choose(one: SeriesCard): void {
 		if (!onPick) void open(one, mode);
-		else if (pickingId === null) onPick(one.anilistId);
+		else if (pickingId === null) onPick(one);
 	}
 
 	if (series.length === 0) return null;
@@ -113,15 +114,15 @@ export default function NamedSeries({ mode, query, series, owned, onPick, pickin
 					>
 						{shown.map((one, index) => (
 							<SeriesTile
-								key={one.anilistId}
+								key={seriesKey(one)}
 								series={one}
 								stop={index === keys.stop}
 								onOpen={(): void => choose(one)}
 								onStop={(): void => keys.onStop(index)}
-								busy={(onPick ? pickingId : opening) === one.anilistId}
+								busy={(onPick ? pickingId : opening) === seriesKey(one)}
 								line={[one.format && t("library.format", { format: one.format }), one.year].filter(Boolean).join(" · ")}
 							>
-								{owned.has(one.anilistId) && (
+								{owned.has(seriesKey(one)) && (
 									<span className="pointer-events-none absolute top-2 left-2 rounded-full bg-background/88 px-2 py-0.5 text-[11.5px] font-semibold text-foreground">
 										{t("search.row.inLibrary")}
 									</span>

@@ -299,6 +299,7 @@ mod tests {
         for sql in [
             "INSERT INTO series (id, mode, anilist_id, title_romaji, status, created_at, updated_at) VALUES \
              (1, 'anime', 1, 'A', 'FINISHED', 0, 0), (2, 'anime', 2, 'B', 'FINISHED', 0, 0)",
+            crate::trackers::ids::FROM_COLUMNS,
             "INSERT INTO units (id, series_id, kind, number) VALUES (1, 1, 'episode', 1), (2, 1, 'episode', 2), (3, 1, 'episode', 3), \
              (4, 1, 'episode', 4), (5, 1, 'episode', 5), (6, 1, 'episode', 6), (7, 1, 'special', 3), (8, 2, 'episode', 3)",
             "INSERT INTO files (id, path, size_bytes, mtime, series_id, unit_id, seen_at) \

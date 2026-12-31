@@ -1,3 +1,4 @@
+import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import { GraphIcon } from "@phosphor-icons/react";
 import useShelfKeys from "@/components/pages/Library/utils/useShelfKeys.ts";
 import SectionTitle from "@/components/ui/SectionTitle.tsx";
@@ -39,10 +40,10 @@ export default function RelatedSeries({ mode, items }: RelatedSeriesProps): Reac
 			<ul ref={keys.ref} aria-labelledby="series-related" onKeyDown={keys.onKeyDown} className={TILES}>
 				{items.map(({ relation, series }, index) => (
 					<SeriesTile
-						key={series.anilistId}
+						key={seriesKey(series)}
 						series={series}
 						stop={index === keys.stop}
-						busy={opening === series.anilistId}
+						busy={opening === seriesKey(series)}
 						onStop={(): void => keys.onStop(index)}
 						onOpen={(): void => void open(series, mode)}
 						line={[t("series.relation", { relation }), series.year].filter(Boolean).join(" · ")}

@@ -1,4 +1,5 @@
 import { LIBRARY_KEY, libraryRemove, librarySet, seriesDetailOptions, seriesOpen, type ListStatus, type TryNext } from "@/api/Library/index.ts";
+import { refOf, seriesKey } from "@/utils/functions/seriesRef.ts";
 import { ipcMessage } from "@/utils/functions/helpers.ts";
 import { useQueryClient } from "@tanstack/react-query";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -12,23 +13,23 @@ type Named = Pick<TryNext, "series">;
 type PlanSeries = {
 	plan: (next: Named) => Promise<void>;
 	planAll: (all: ReadonlyArray<Named>) => Promise<void>;
-	busy: number | null;
+	busy: string | null;
 };
 
 /**
- * Puts series the page names in *Up next*, with an Undo that takes them out again. `busy`: the AniList id of the one on its way.
+ * Puts series the page names in *Up next*, with an Undo that takes them out again. `busy`: the `seriesKey` of the one on its way.
  *
  * `planAll` puts several there in the order they are given.
  *
  * @example
  * ```tsx
  * const { plan, busy } = usePlanSeries(page.detail);
- * <button type="button" onClick={(): void => void plan(next)} aria-busy={busy === next.series.anilistId} />
+ * <button type="button" onClick={(): void => void plan(next)} aria-busy={busy === seriesKey(next.series)} />
  * ```
  */
 export default function usePlanSeries({ mode, series: from }: SeriesPageModel["detail"]): PlanSeries {
 	// State
-	const [busy, setBusy] = useState<number | null>(null);
+	const [busy, setBusy] = useState<string | null>(null);
 
 	// Hooks
 	const t = useT();
@@ -38,10 +39,10 @@ export default function usePlanSeries({ mode, series: from }: SeriesPageModel["d
 	const { queryKey } = seriesDetailOptions(mode, from.seriesId ?? 0);
 
 	// Functions
-	function show(anilistId: number, status: ListStatus | null): void {
+	function show(key: string, status: ListStatus | null): void {
 		client.setQueryData(
 			queryKey,
-			(prev) => prev && { ...prev, recommended: prev.recommended.map((one) => (one.series.anilistId === anilistId ? { ...one, status } : one)) },
+			(prev) => prev && { ...prev, recommended: prev.recommended.map((one) => (seriesKey(one.series) === key ? { ...one, status } : one)) },
 		);
 	}
 
@@ -56,18 +57,19 @@ export default function usePlanSeries({ mode, series: from }: SeriesPageModel["d
 
 	async function plan({ series }: Named): Promise<void> {
 		if (busy !== null) return;
-		const { anilistId, title } = series;
-		setBusy(anilistId);
+		const { title } = series;
+		const key = seriesKey(series);
+		setBusy(key);
 		await run(title, async () => {
-			const id = series.seriesId ?? (await seriesOpen(mode, anilistId)).id;
+			const id = series.seriesId ?? (await seriesOpen(mode, refOf(series))).id;
 			await librarySet(id, { status: "planning" });
-			show(anilistId, "planning");
+			show(key, "planning");
 			showToast({
 				key: `status-${String(id)}`,
 				text: t("library.edit.moved", { name: title, status: t("library.status.planning", { mode }) }),
 				undo: () =>
 					void run(title, async () => {
-						show(anilistId, null);
+						show(key, null);
 						await libraryRemove(id, false);
 					}),
 			});
@@ -80,9 +82,9 @@ export default function usePlanSeries({ mode, series: from }: SeriesPageModel["d
 		const added: Array<number> = [];
 		// One after the other: each goes to the end of the plan.
 		for (const { series } of all) {
-			setBusy(series.anilistId);
+			setBusy(seriesKey(series));
 			try {
-				const id = series.seriesId ?? (await seriesOpen(mode, series.anilistId)).id;
+				const id = series.seriesId ?? (await seriesOpen(mode, refOf(series))).id;
 				await librarySet(id, { status: "planning" });
 				added.push(id);
 			} catch (cause) {
@@ -92,7 +94,7 @@ export default function usePlanSeries({ mode, series: from }: SeriesPageModel["d
 		}
 		if (added.length > 0)
 			showToast({
-				key: `story-${from.anilistId}`,
+				key: `story-${seriesKey(from)}`,
 				text: t("series.story.planned", { count: added.length, mode }),
 				undo: () =>
 					void run(from.title, async () => {

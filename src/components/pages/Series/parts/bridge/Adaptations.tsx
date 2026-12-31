@@ -1,6 +1,7 @@
 import useShelfKeys from "@/components/pages/Library/utils/useShelfKeys.ts";
 import { BookOpenIcon, FilmSlateIcon } from "@phosphor-icons/react";
 import SectionTitle from "@/components/ui/SectionTitle.tsx";
+import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import useOpenSeries from "../../utils/useOpenSeries.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
@@ -41,10 +42,10 @@ export default function Adaptations({ page }: { page: SeriesPageModel }): ReactN
 			<ul ref={keys.ref} aria-labelledby="series-adaptations" onKeyDown={keys.onKeyDown} className={TILES}>
 				{bridges.map(({ other: { relation, series }, link }, index) => (
 					<SeriesTile
-						key={series.anilistId}
+						key={seriesKey(series)}
 						series={series}
 						stop={index === keys.stop}
-						busy={opening === series.anilistId}
+						busy={opening === seriesKey(series)}
 						onStop={(): void => keys.onStop(index)}
 						onOpen={(): void => void open(series, mode)}
 						line={[t("series.relation", { relation }), series.year].filter(Boolean).join(" · ")}
@@ -52,7 +53,7 @@ export default function Adaptations({ page }: { page: SeriesPageModel }): ReactN
 						<button
 							type="button"
 							tabIndex={index === keys.stop ? 0 : -1}
-							onClick={(): void => patchParams({ bridge: String(series.anilistId) })}
+							onClick={(): void => patchParams({ bridge: seriesKey(series) })}
 							className={cn(
 								FOCUS_RING,
 								"mt-1.5 inline-flex min-h-7 items-center rounded-[14px] px-2.5 py-1 text-left text-[12.5px] font-medium tabular-nums transition-colors",

@@ -2,6 +2,7 @@ import SeriesPicks from "@/components/pages/Library/parts/SeriesPicks.tsx";
 import { CheckSquareIcon, SquareIcon } from "@phosphor-icons/react";
 import Fold from "@/components/pages/Search/parts/Fold.tsx";
 import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
+import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { nameOf, unitsText } from "./addWords.ts";
@@ -48,7 +49,7 @@ export default function AddGroupCard({ mode, group, series, ticked, busy, onTogg
 	const had = inLibrary ? 0 : units.filter(({ have }) => have).length;
 	const names = group.paths.slice(0, files).map(nameOf);
 	const facts = [unitsText(units, { t, intl }), t("library.add.files", { count: files }), formatSizeBytes(bytes)].filter(Boolean);
-	const others = candidates.filter((one) => one.series.anilistId !== series?.anilistId);
+	const others = candidates.filter((one) => !series || seriesKey(one.series) !== seriesKey(series));
 	const Box = ticked ? CheckSquareIcon : SquareIcon;
 
 	// Functions

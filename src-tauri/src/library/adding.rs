@@ -20,6 +20,7 @@ use crate::error::IpcError;
 use crate::safety::{ScanDecision, check_file_type};
 use crate::series::{SeriesCandidate, SeriesCard};
 use crate::settings::Mode;
+use crate::trackers::SeriesRef;
 
 /// More files than this in one drop is somebody's whole drive.
 const MOST: usize = 50_000;
@@ -65,7 +66,7 @@ pub struct Refused {
 #[serde(rename_all = "camelCase")]
 pub struct AddPick {
     pub paths: Vec<String>,
-    pub anilist_id: Option<i64>,
+    pub series_ref: Option<SeriesRef>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

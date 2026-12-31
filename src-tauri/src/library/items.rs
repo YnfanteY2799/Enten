@@ -17,6 +17,8 @@ use crate::series::covers::{cover_color_sql, cover_sql};
 use crate::series::parts::Rules;
 use crate::series::pictures::{anilist_cover_sql, banner_sql};
 use crate::settings::Mode;
+use crate::trackers::SeriesRef;
+use crate::trackers::ids::anilist_id_sql;
 
 /// AniList only says when the next episode airs. The one before it aired a week earlier.
 const WEEK_MS: i64 = 7 * 24 * 60 * 60 * 1000;
@@ -50,7 +52,7 @@ impl ListStatus {
 #[serde(rename_all = "camelCase")]
 pub struct LibraryItem {
     pub series_id: i64,
-    pub anilist_id: Option<i64>,
+    pub series_ref: Option<SeriesRef>,
     pub mode: Mode,
     pub title: String,
     pub title_romaji: String,
@@ -272,7 +274,9 @@ async fn read(
     let mut tx = db.reader.begin().await?;
     let mode = mode.map(Mode::as_str);
     let rows = sqlx::query(concat!(
-        "SELECT s.id, s.anilist_id, s.mode, \
+        "SELECT s.id, ",
+        anilist_id_sql!("s"),
+        " AS anilist_id, s.mode, \
                 COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
                 s.title_romaji, s.title_native, NULLIF(s.title_user, '') AS title_user, NULLIF(s.title_english, '') AS title_english, ",
         anilist_cover_sql!(),
@@ -290,7 +294,9 @@ async fn read(
                 COALESCE(json_extract(s.metadata_json, '$.detail.score'), json_extract(s.metadata_json, '$.facts.score')) AS average_score, \
                 li.list_status, li.score, li.tags, li.on_disk_bytes, li.added_at, li.started_at, li.completed_at, li.finish_by, li.note, li.repeat_count, \
                 (SELECT r.started_at FROM rewatches r WHERE r.series_id = s.id AND r.finished_at IS NULL) AS again_since, \
-                EXISTS (SELECT 1 FROM franchise_prefs fp WHERE fp.anilist_id = s.anilist_id AND fp.apart = 1) AS apart, \
+                EXISTS (SELECT 1 FROM franchise_prefs fp WHERE fp.anilist_id = ",
+        anilist_id_sql!("s"),
+        " AND fp.apart = 1) AS apart, \
                 (SELECT f.position FROM favorites f WHERE f.mode = s.mode AND f.kind = 'series' AND f.ref = s.id) AS favorite, \
                 po.position AS plan_position, po.starred, \
                 (SELECT MAX(h.at) FROM history h WHERE h.series_id = s.id AND h.deleted_at IS NULL AND h.event IN ('started','completed')) AS seen_at \
@@ -509,7 +515,9 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
     };
     Ok(LibraryItem {
         series_id: row.try_get("id")?,
-        anilist_id: row.try_get("anilist_id")?,
+        series_ref: row
+            .try_get::<Option<i64>, _>("anilist_id")?
+            .map(SeriesRef::anilist),
         mode,
         title: row.try_get("title")?,
         title_romaji: row.try_get("title_romaji")?,

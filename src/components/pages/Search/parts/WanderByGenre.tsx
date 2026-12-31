@@ -3,6 +3,7 @@ import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-prese
 import { useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { AnimatePresence, m, useReducedMotion, type Variants } from "motion/react";
 import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { CompassIcon } from "@phosphor-icons/react";
@@ -261,7 +262,7 @@ export default function WanderByGenre({ mode, onPick }: WanderByGenreProps): Rea
 									className="m-0 grid list-none grid-cols-3 gap-x-4 gap-y-5 p-0 @min-[40rem]/shelf:grid-cols-6"
 								>
 									{shelf.series.map((series) => (
-										<Cover key={series.anilistId} series={series} onPick={onPick} />
+										<Cover key={seriesKey(series)} series={series} onPick={onPick} />
 									))}
 								</m.ol>
 							</AnimatePresence>

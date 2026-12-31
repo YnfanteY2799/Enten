@@ -2,6 +2,7 @@ import { LIBRARY_KEY, libraryAdd, libraryAddLook, type AddGroup, type AddLook } 
 import { ipcCode, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useLibraryBusy } from "@/stores/libraryJobStore.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useAddStore } from "@/stores/addStore.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
@@ -101,7 +102,7 @@ export default function useAdding(onStarted: () => void): UseAdding {
 		setPicks((now) => {
 			const next = new Map(now);
 			// The guess again is no change.
-			if ((series?.anilistId ?? null) === (group.guess?.anilistId ?? null)) next.delete(keyOf(group));
+			if ((series && seriesKey(series)) === (group.guess && seriesKey(group.guess))) next.delete(keyOf(group));
 			else next.set(keyOf(group), series);
 			return next;
 		});
@@ -121,7 +122,7 @@ export default function useAdding(onStarted: () => void): UseAdding {
 		try {
 			await libraryAdd(
 				mode,
-				[...fresh, ...moved].map((group) => ({ paths: group.paths, anilistId: seriesOf(group)?.anilistId ?? null })),
+				[...fresh, ...moved].map((group) => ({ paths: group.paths, seriesRef: seriesOf(group)?.seriesRef ?? null })),
 				how,
 			);
 			void client.invalidateQueries({ queryKey: [LIBRARY_KEY] });

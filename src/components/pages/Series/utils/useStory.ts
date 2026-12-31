@@ -1,4 +1,5 @@
 import { franchiseSet, LIBRARY_KEY, libraryListOptions, seriesDetailOptions, type LibraryItem, type StoryPart } from "@/api/Library/index.ts";
+import { anilistIdOf, seriesKey } from "@/utils/functions/seriesRef.ts";
 import { readFlag, writeFlag } from "@/utils/functions/flags.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -50,20 +51,21 @@ export default function useStory({ mode, series, story }: SeriesPageModel["detai
 	const { data } = useQuery({ ...libraryListOptions(mode), enabled: story.length > 0 && isTauriRuntime() });
 
 	// Memoized Constants
-	const items = useMemo(() => new Map((data ?? []).map((item) => [item.anilistId, item])), [data]);
+	const items = useMemo(() => new Map((data ?? []).map((item) => [seriesKey(item), item])), [data]);
 
 	// Constants
 	const { queryKey } = seriesDetailOptions(mode, series.seriesId ?? 0);
 	const line = story.filter(({ apart }) => !apart);
-	const main = line.filter((part) => !isExtra(part, series.anilistId));
+	const here = seriesKey(series);
+	const main = line.filter((part) => !isExtra(part, here));
 	const extras = main.length > 1 ? line.length - main.length : 0;
 	const shown = short && extras > 0 ? main : line;
-	const itemOf = (part: StoryPart): LibraryItem | undefined => items.get(part.series.anilistId);
+	const itemOf = (part: StoryPart): LibraryItem | undefined => items.get(seriesKey(part.series));
 
 	// Functions
 	async function arrange(order: ReadonlyArray<number> | null): Promise<void> {
 		if (order) {
-			const place = (part: StoryPart): number => (part.apart ? order.length : order.indexOf(part.series.anilistId));
+			const place = (part: StoryPart): number => (part.apart ? order.length : order.indexOf(anilistIdOf(part.series)));
 			client.setQueryData(queryKey, (prev) => prev && { ...prev, story: [...prev.story].sort((a, b) => place(a) - place(b)) });
 		}
 		try {
@@ -84,7 +86,7 @@ export default function useStory({ mode, series, story }: SeriesPageModel["detai
 		apart: story.filter(({ apart }) => apart),
 		done: shown.filter((part) => stateOf(itemOf(part)) === "done").length,
 		// Until the library is read, nobody knows what is missing.
-		missing: data ? shown.filter((part) => !itemOf(part) && part.series.anilistId !== series.anilistId) : [],
+		missing: data ? shown.filter((part) => !itemOf(part) && seriesKey(part.series) !== here) : [],
 		setShort: (next) => {
 			setShort(next);
 			writeFlag(SHORT_KEY, next);

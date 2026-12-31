@@ -9,9 +9,10 @@ use super::keep::bare_role;
 use super::{Known, Person, PersonDetail, PersonKind, SeriesCredit, Work, not_found};
 use crate::db::{Db, json_ids};
 use crate::error::IpcError;
-use crate::series::anilist::people::AniWork;
 use crate::series::{SeriesCard, card_of, series_columns};
 use crate::settings::Mode;
+use crate::trackers::anilist::people::AniWork;
+use crate::trackers::ids::series_of_anilist_sql;
 
 const WORKED_WITH: i64 = 6;
 
@@ -156,7 +157,7 @@ fn join(text: &mut String, more: &str) {
 fn add(works: &mut Vec<Work>, role: &str, character: Option<&str>, series: SeriesCard) {
     let at = works
         .iter()
-        .position(|work| work.series.anilist_id == series.anilist_id)
+        .position(|work| work.series.is(&series))
         .unwrap_or_else(|| {
             works.push(Work {
                 role: String::new(),
@@ -238,27 +239,20 @@ pub(super) async fn profile(
         card.year = card.year.or(work.media.season_year);
         match work.media.status.as_deref() {
             Some("NOT_YET_RELEASED") => {
-                if !upcoming.iter().any(|one| one.anilist_id == card.anilist_id) {
+                if !upcoming.iter().any(|one| one.is(&card)) {
                     upcoming.push(card);
                 }
             }
             Some("CANCELLED") if mine.is_none() => {}
             _ => {
-                if let Some(had) = works
-                    .iter_mut()
-                    .find(|had| had.series.anilist_id == card.anilist_id)
-                {
+                if let Some(had) = works.iter_mut().find(|had| had.series.is(&card)) {
                     had.series.year = card.year;
                 }
                 add(&mut works, &work.role, work.character.as_deref(), card);
             }
         }
     }
-    works.retain(|work| {
-        !upcoming
-            .iter()
-            .any(|one| one.anilist_id == work.series.anilist_id)
-    });
+    works.retain(|work| !upcoming.iter().any(|one| one.is(&work.series)));
     // Stable, so the works of one year stay as they were.
     works.sort_by_key(|work| std::cmp::Reverse(work.series.year.unwrap_or(0)));
 
@@ -281,7 +275,8 @@ async fn local_cards(
     let rows = sqlx::query(concat!(
         "SELECT ",
         series_columns!(),
-        " FROM series s WHERE s.mode = ?1 AND s.anilist_id IN (SELECT value FROM json_each(?2))",
+        " FROM series s WHERE s.mode = ?1 AND s.id IN ",
+        series_of_anilist_sql!("?2"),
     ))
     .bind(mode.as_str())
     .bind(json_ids(&ids))
@@ -289,7 +284,11 @@ async fn local_cards(
     .await?;
     let cards = rows
         .iter()
-        .map(|row| card_of(row).map(|card| (card.anilist_id, card)))
+        .filter_map(|row| {
+            card_of(row)
+                .map(|card| Some((card.anilist_id()?, card)))
+                .transpose()
+        })
         .collect::<Result<_, _>>()?;
     Ok(cards)
 }

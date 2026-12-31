@@ -1,3 +1,5 @@
+import { seriesKey } from "@/utils/functions/seriesRef.ts";
+
 import type { LibraryItem, StoryPart } from "@/api/Library/index.ts";
 
 /** AniList's words for what stands beside the main line, whatever its format. */
@@ -14,11 +16,11 @@ export type PartState = "done" | "going" | "kept" | "out";
  *
  * @example
  * ```ts
- * line.filter((part) => !isExtra(part, here.anilistId));
+ * line.filter((part) => !isExtra(part, seriesKey(here)));
  * ```
  */
-export function isExtra({ relation, series }: StoryPart, here: number): boolean {
-	if (series.anilistId === here) return false;
+export function isExtra({ relation, series }: StoryPart, here: string): boolean {
+	if (seriesKey(series) === here) return false;
 	return BESIDE.has(relation) || SHORT.has(series.format ?? "") || (series.format === "SPECIAL" && !ON_THE_LINE.has(relation));
 }
 

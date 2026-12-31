@@ -2,6 +2,7 @@ import { ipcCode, ipcMessage, isTauriRuntime, cn } from "@/utils/functions/helpe
 import { ArrowLeftIcon, ArrowRightIcon } from "@phosphor-icons/react";
 import { Link, useNavigate, useParams } from "react-router";
 import { libraryListOptions } from "@/api/Library/index.ts";
+import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { personOptions } from "@/api/People/index.ts";
 import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
@@ -45,11 +46,11 @@ function ProfileView({ detail }: { detail: PersonDetail }): ReactNode {
 	const { data: library } = useQuery({ ...libraryListOptions(mode), enabled: isTauriRuntime() });
 
 	// Memoized Constants
-	const owned = useMemo(() => new Set((library ?? []).map((item) => item.anilistId)), [library]);
+	const owned = useMemo(() => new Set((library ?? []).map(seriesKey)), [library]);
 
 	// Constants
-	const mine = works.filter((work) => owned.has(work.series.anilistId));
-	const others = works.filter((work) => !owned.has(work.series.anilistId));
+	const mine = works.filter((work) => owned.has(seriesKey(work.series)));
+	const others = works.filter((work) => !owned.has(seriesKey(work.series)));
 	// A character's list holds their voices, and a voice actor's starts with their characters.
 	const cast = kind === "character" ? workedWith : workedWith.filter((one) => one.kind === "character");
 	const colleagues = kind === "character" ? [] : workedWith.filter((one) => one.kind !== "character");

@@ -22,14 +22,7 @@ use super::covers::cover_base;
 use crate::db::Db;
 use crate::error::IpcError;
 use crate::sources::SourceEngine;
-
-/// Where AniList has its pictures. Nothing else is fetched.
-macro_rules! anilist_pictures {
-    () => {
-        "https://s4.anilist.co/"
-    };
-}
-pub(crate) use anilist_pictures;
+use crate::trackers::anilist::anilist_pictures;
 
 /// The address of a picture of `series s`: the app's own for a series of the library, else AniList's. What comes after
 /// `v` only makes it another address when the picture is another one.
@@ -39,7 +32,7 @@ macro_rules! kept_sql {
             "CASE WHEN s.",
             $column,
             " LIKE '",
-            $crate::series::pictures::anilist_pictures!(),
+            $crate::trackers::anilist::anilist_pictures!(),
             "%' AND EXISTS (SELECT 1 FROM library_items kept WHERE kept.series_id = s.id AND kept.deleted_at IS NULL) THEN '",
             $crate::series::covers::cover_base!(),
             "' || s.id || '/",
@@ -47,7 +40,7 @@ macro_rules! kept_sql {
             "?v=' || substr(s.",
             $column,
             ", 1 + length('",
-            $crate::series::pictures::anilist_pictures!(),
+            $crate::trackers::anilist::anilist_pictures!(),
             "')) ELSE s.",
             $column,
             " END"

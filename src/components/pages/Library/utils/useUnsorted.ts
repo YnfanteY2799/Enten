@@ -2,6 +2,7 @@ import { LIBRARY_KEY, libraryLeaveOut, libraryLeftOutOptions, libraryMatch, libr
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { groupUnsorted, idOf, type UnsortedGroup } from "./unsorted.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { refOf } from "@/utils/functions/seriesRef.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { showToast } from "@/stores/undoStore.ts";
 import { useCallback, useMemo, useState } from "react";
@@ -108,7 +109,7 @@ export default function useUnsorted(mode: Mode): Unsorted {
 			for (const { group, series: to } of picks) {
 				const ids = group.files.map(({ file }) => file.id);
 				try {
-					const matched = await libraryMatch(mode, ids, to.anilistId);
+					const matched = await libraryMatch(mode, ids, refOf(to));
 					linked += matched.linked;
 					series.set(matched.seriesId, to.title);
 					settled.push(...ids);

@@ -19,6 +19,7 @@ use crate::library::Frames;
 use crate::lock::LockService;
 use crate::player::{watch::small_of, whole_capture};
 use crate::sources::SourceEngine;
+use crate::trackers::ids::anilist_id_sql;
 
 /// The scheme of the addresses. `tauri.conf.json` allows it under `img-src`.
 pub const SCHEME: &str = "enten-cover";
@@ -161,11 +162,15 @@ pub(crate) async fn dress<'a>(
     cards: impl Iterator<Item = &'a mut SeriesCard>,
 ) -> Result<(), IpcError> {
     let own: Vec<(i64, String, Option<String>)> = sqlx::query_as(concat!(
-        "SELECT s.anilist_id, ",
+        "SELECT ",
+        anilist_id_sql!("s"),
+        ", ",
         cover_sql!(),
         ", ",
         cover_color_sql!(),
-        " FROM series_covers c JOIN series s ON s.id = c.series_id WHERE s.anilist_id IS NOT NULL",
+        " FROM series_covers c JOIN series s ON s.id = c.series_id WHERE ",
+        anilist_id_sql!("s"),
+        " IS NOT NULL",
     ))
     .fetch_all(&db.reader)
     .await?;
@@ -177,7 +182,7 @@ pub(crate) async fn dress<'a>(
         .map(|(id, cover, color)| (id, (cover, color)))
         .collect();
     for card in cards {
-        if let Some((cover, color)) = own.get(&card.anilist_id) {
+        if let Some((cover, color)) = card.anilist_id().and_then(|id| own.get(&id)) {
             card.cover = Some(cover.clone());
             card.cover_color.clone_from(color);
         }
@@ -329,6 +334,12 @@ mod tests {
                 "INSERT INTO series (id, mode, anilist_id, title_romaji, cover_url, cover_color, created_at, updated_at) VALUES \
                  (1, 'anime', 11, 'One', 'https://a/1.jpg', '#111111', 0, 0), (2, 'anime', 12, 'Two', 'https://a/2.jpg', NULL, 0, 0)",
             ),
+        )
+        .await
+        .unwrap();
+        db.execute(
+            Priority::User,
+            sqlx::query(crate::trackers::ids::FROM_COLUMNS),
         )
         .await
         .unwrap();

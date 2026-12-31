@@ -328,6 +328,64 @@ mod tests {
         assert!(broken.await.unwrap().is_empty());
     }
 
+    /// Every series has the IDs after 0048 that it had before, and it still says who told about it.
+    #[tokio::test]
+    async fn the_trackers_migration_keeps_every_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("enten.db");
+        let mut conn = SqliteConnectOptions::new()
+            .filename(&path)
+            .create_if_missing(true)
+            .foreign_keys(true)
+            .collation("ENTEN_PATH", path::cmp)
+            .connect()
+            .await
+            .unwrap();
+        let mut before = sqlx::migrate!("./migrations");
+        before.migrations.to_mut().retain(|one| one.version < 48);
+        before.run(&mut conn).await.unwrap();
+        sqlx::raw_sql(
+            "INSERT INTO series (id, mode, anilist_id, mal_id, kitsu_id, title_romaji, metadata_json, created_at, updated_at) VALUES \
+             (1, 'anime', 154587, 52991, 46474, 'Frieren', '{}', 0, 0), (2, 'manga', 30002, 52991, NULL, 'Berserk', '{}', 0, 0), \
+             (3, 'anime', NULL, NULL, NULL, 'By hand', NULL, 0, 0);",
+        )
+        .execute(&mut conn)
+        .await
+        .unwrap();
+        conn.close().await.unwrap();
+
+        let db = open(&path).await.unwrap();
+        let ids: Vec<(i64, String, String, String, String)> = sqlx::query_as(
+            "SELECT series_id, provider, mode, external_id, origin FROM series_external_ids ORDER BY 1, 2",
+        )
+        .fetch_all(&db.reader)
+        .await
+        .unwrap();
+        let row = |id: i64, provider: &str, mode: &str, there: &str| {
+            let [provider, mode, there] = [provider, mode, there].map(str::to_string);
+            (id, provider, mode, there, "provider".to_string())
+        };
+        assert_eq!(
+            ids,
+            [
+                row(1, "anilist", "anime", "154587"),
+                row(1, "kitsu", "anime", "46474"),
+                row(1, "mal", "anime", "52991"),
+                row(2, "anilist", "manga", "30002"),
+                row(2, "mal", "manga", "52991"),
+            ]
+        );
+        let from: Vec<Option<String>> =
+            sqlx::query_scalar("SELECT metadata_from FROM series ORDER BY id")
+                .fetch_all(&db.reader)
+                .await
+                .unwrap();
+        let anilist = Some("anilist".to_string());
+        assert_eq!(from, [anilist.clone(), anilist, None]);
+        let broken = sqlx::query("PRAGMA foreign_key_check").fetch_all(&db.reader);
+        assert!(broken.await.unwrap().is_empty());
+    }
+
     /// What was set for a series is still there after 0041, and it is read the way Enten finds out.
     #[tokio::test]
     async fn the_reader_migration_keeps_what_was_picked() {

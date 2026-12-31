@@ -39,6 +39,7 @@ use crate::series::{
     Form, SeriesCandidate, SeriesMatcher, is_anilist, remember_told, season_key, title_of,
 };
 use crate::settings::{Mode, Storage};
+use crate::trackers::SeriesRef;
 
 /// `LibraryFile` in `ipc.md`.
 #[derive(Debug, Clone, Serialize)]
@@ -215,8 +216,9 @@ struct Shelf {
 }
 
 /// The user's own title from an info file, for a series that was never in this library.
-const TITLE_BACK: &str = "UPDATE series SET title_user = ?2 WHERE id = ?1 AND anilist_id = ?3 AND title_user IS NULL \
-   AND NOT EXISTS (SELECT 1 FROM library_items WHERE series_id = ?1)";
+const TITLE_BACK: &str = "UPDATE series SET title_user = ?2 WHERE id = ?1 AND title_user IS NULL \
+   AND NOT EXISTS (SELECT 1 FROM library_items WHERE series_id = ?1) \
+   AND EXISTS (SELECT 1 FROM series_external_ids WHERE series_id = ?1 AND provider = 'anilist' AND external_id = CAST(?3 AS TEXT))";
 
 /// What becomes of the files that [`Desk::recognize`] knows.
 trait Take {
@@ -350,7 +352,9 @@ impl Desk<'_> {
             let form = form_of(&items);
             let mut found = self.matcher.picked(self.db, form, &title, season).await?;
             if let Some(id) = anilist.filter(|_| found.is_none()) {
-                found = self.adopt(&mut client, mode, id).await?;
+                found = self
+                    .adopt(&mut client, mode, &SeriesRef::anilist(id))
+                    .await?;
             }
             let mut by_info = false;
             if let Some(info) = info.filter(|_| found.is_none()) {
@@ -462,18 +466,21 @@ impl Desk<'_> {
                 let id = self.matcher.adopt_told(self.db, info.mode, media).await?;
                 Ok(Some(id))
             }
-            None => self.adopt(client, info.mode, info.anilist).await,
+            None => {
+                let series = SeriesRef::anilist(info.anilist);
+                self.adopt(client, info.mode, &series).await
+            }
         }
     }
 
-    /// The series of an AniList entry. `None` when there is no such entry, or nobody to ask.
+    /// The series of an entry. `None` when there is no such entry, or nobody to ask.
     async fn adopt(
         &self,
         client: &mut Option<&reqwest::Client>,
         mode: Mode,
-        anilist_id: i64,
+        series: &SeriesRef,
     ) -> Result<Option<i64>, IpcError> {
-        match self.matcher.adopt(self.db, *client, mode, anilist_id).await {
+        match self.matcher.adopt(self.db, *client, mode, series).await {
             Err(e) if is_anilist(&e) => {
                 tracing::warn!(error = %e.message, "matching the library needs AniList");
                 *client = None;
@@ -603,11 +610,11 @@ impl Desk<'_> {
         &self,
         mode: Mode,
         ids: &[i64],
-        anilist_id: i64,
+        series: &SeriesRef,
     ) -> Result<Matched, IpcError> {
         let series_id = self
             .matcher
-            .adopt(self.db, self.client, mode, anilist_id)
+            .adopt(self.db, self.client, mode, series)
             .await?;
         let series = series_name(self.db, series_id)
             .await?
@@ -1332,7 +1339,7 @@ fn offers(
         .filter_map(|found| found.first())
         .find(|first| first.confidence >= AUTO_LINK);
     if let Some(first) = sure {
-        own.retain(|other| other.series.anilist_id != first.series.anilist_id);
+        own.retain(|other| !other.series.is(&first.series));
         own.insert(0, first.clone());
     }
     if own.is_empty() {
@@ -1546,7 +1553,8 @@ mod tests {
     use super::super::scan::scan;
     use super::*;
     use crate::db;
-    use crate::series::anilist::{AniMedia, AniTitle};
+    use crate::trackers::ids::anilist_id_sql;
+    use crate::trackers::media::{Media, MediaTitle};
 
     pub(in crate::library::sorting) struct Rig {
         pub dir: tempfile::TempDir,
@@ -1558,10 +1566,10 @@ mod tests {
         moving: Mutex<()>,
     }
 
-    pub(in crate::library::sorting) fn media(id: i64, title: &str) -> AniMedia {
-        AniMedia {
+    pub(in crate::library::sorting) fn media(id: i64, title: &str) -> Media {
+        Media {
             id,
-            title: AniTitle {
+            title: MediaTitle {
                 english: Some(title.into()),
                 ..Default::default()
             },
@@ -1632,7 +1640,7 @@ mod tests {
         }
 
         /// What AniList would answer for these words.
-        pub fn answer(&self, mode: Mode, key: &str, found: &[AniMedia]) {
+        pub fn answer(&self, mode: Mode, key: &str, found: &[Media]) {
             self.matcher.anilist().remember(mode, key, found.to_vec());
         }
 
@@ -1676,10 +1684,12 @@ mod tests {
 
         /// Path, AniList id and unit of every file that is there.
         pub async fn files(&self) -> Vec<(String, Option<i64>, Option<f64>)> {
-            let rows: Vec<(String, Option<i64>, Option<f64>)> = sqlx::query_as(
-                "SELECT f.path, s.anilist_id, u.number FROM files f LEFT JOIN series s ON s.id = f.series_id \
-                 LEFT JOIN units u ON u.id = f.unit_id WHERE f.missing_at IS NULL ORDER BY f.path",
-            )
+            let rows: Vec<(String, Option<i64>, Option<f64>)> = sqlx::query_as(concat!(
+                "SELECT f.path, ",
+                anilist_id_sql!("s"),
+                ", u.number FROM files f LEFT JOIN series s ON s.id = f.series_id \
+                 LEFT JOIN units u ON u.id = f.unit_id WHERE f.missing_at IS NULL ORDER BY f.path"
+            ))
             .fetch_all(&self.db.reader)
             .await
             .unwrap();
@@ -1696,10 +1706,12 @@ mod tests {
 
         /// AniList id, episodes on disk and whether it was removed, of every series on the shelf.
         pub async fn shelf(&self) -> Vec<(i64, i64, bool)> {
-            sqlx::query_as(
-                "SELECT s.anilist_id, l.on_disk_units, l.deleted_at IS NOT NULL FROM library_items l \
-                 JOIN series s ON s.id = l.series_id ORDER BY s.anilist_id",
-            )
+            sqlx::query_as(concat!(
+                "SELECT ",
+                anilist_id_sql!("s"),
+                ", l.on_disk_units, l.deleted_at IS NOT NULL FROM library_items l \
+                 JOIN series s ON s.id = l.series_id ORDER BY 1"
+            ))
             .fetch_all(&self.db.reader)
             .await
             .unwrap()
@@ -1847,7 +1859,7 @@ mod tests {
         let offered: Vec<i64> = lines[0]
             .candidates
             .iter()
-            .map(|one| one.series.anilist_id)
+            .filter_map(|one| one.series.anilist_id())
             .collect();
         assert_eq!((lines.len(), offered), (1, vec![1, 9]));
     }
@@ -1948,7 +1960,10 @@ mod tests {
         assert_eq!(rig.files().await[2], at("Manga/Tablet/013.cbz", 1, 13.0));
         // A pick there is for that series, not for all there is in the folder.
         let ids = rig.ids("%013.cbz").await;
-        rig.desk().pick(Mode::Manga, &ids, 3).await.unwrap();
+        rig.desk()
+            .pick(Mode::Manga, &ids, &SeriesRef::anilist(3))
+            .await
+            .unwrap();
         rig.comic("Manga/Tablet/014.cbz", "<Series>Berserk</Series>");
         rig.comic("Manga/Tablet/015.cbz", "<Series>Nobody knows</Series>");
         rig.scan().await;
@@ -1974,11 +1989,16 @@ mod tests {
         rig.sort().await;
         assert_eq!(rig.files().await, [at("Manga/x/Odd c001.cbz", 3, 1.0)]);
         let ids = rig.ids("%").await;
-        rig.desk().pick(Mode::Manga, &ids, 1).await.unwrap();
+        rig.desk()
+            .pick(Mode::Manga, &ids, &SeriesRef::anilist(1))
+            .await
+            .unwrap();
         // The title went with the file: the chapter it left has none.
-        let left: Vec<(i64, Option<String>)> = sqlx::query_as(
-            "SELECT s.anilist_id, u.title FROM units u JOIN series s ON s.id = u.series_id ORDER BY 1",
-        )
+        let left: Vec<(i64, Option<String>)> = sqlx::query_as(concat!(
+            "SELECT ",
+            anilist_id_sql!("s"),
+            ", u.title FROM units u JOIN series s ON s.id = u.series_id ORDER BY 1"
+        ))
         .fetch_all(&rig.db.reader)
         .await
         .unwrap();
@@ -1994,7 +2014,7 @@ mod tests {
     #[tokio::test]
     async fn a_novel_goes_to_the_novel_and_its_manga_to_the_manga() {
         let rig = Rig::new().await;
-        let of = |id, title, format: &str| AniMedia {
+        let of = |id, title, format: &str| Media {
             format: Some(format.into()),
             popularity: Some(id),
             ..media(id, title)
@@ -2026,13 +2046,16 @@ mod tests {
             .unwrap();
         let first: Vec<i64> = waiting
             .iter()
-            .map(|one| one.candidates[0].series.anilist_id)
+            .filter_map(|one| one.candidates[0].series.anilist_id())
             .collect();
         assert_eq!(first, [4, 3]);
 
         // What the user says counts for the next ones of the same kind, and for no others.
         let ids = rig.ids("%Pluto%").await;
-        rig.desk().pick(Mode::Manga, &ids, 3).await.unwrap();
+        rig.desk()
+            .pick(Mode::Manga, &ids, &SeriesRef::anilist(3))
+            .await
+            .unwrap();
         rig.answer(Mode::Manga, "pluto", &[of(5, "Pluto", "MANGA")]);
         rig.novel("Manga/x/Pluto v02.epub");
         rig.put("Manga/x/Pluto v03.cbz");
@@ -2100,7 +2123,8 @@ mod tests {
         assert_eq!(rig.files().await, wanted);
         // The title is back, and it hides what is for adults before AniList is asked.
         let row: (String, String, i64, i64) = sqlx::query_as(
-            "SELECT title_user, format, json_extract(metadata_json, '$.adult'), json_extract(metadata_json, '$.told') FROM series WHERE anilist_id = 22",
+            "SELECT title_user, format, json_extract(metadata_json, '$.adult'), json_extract(metadata_json, '$.told') FROM series \
+             WHERE id = (SELECT series_id FROM series_external_ids WHERE external_id = '22')",
         )
         .fetch_one(&rig.db.reader)
         .await
@@ -2116,7 +2140,10 @@ mod tests {
         assert_eq!(rig.files().await, wanted);
         // What the user picks here goes before it. A title the user takes away does not come back.
         let ids = rig.ids("%Berserk v01.cbz").await;
-        rig.desk().pick(Mode::Manga, &ids, 9).await.unwrap();
+        rig.desk()
+            .pick(Mode::Manga, &ids, &SeriesRef::anilist(9))
+            .await
+            .unwrap();
         rig.run("UPDATE series SET title_user = NULL").await;
         rig.put("Manga/Berserk/Berserk v02.cbz");
         rig.put("Manga/Berserk/013.cbz");
@@ -2236,7 +2263,10 @@ mod tests {
         assert_eq!(rig.shelf().await, [(1, 2, true)]);
         // Picking it by hand is asking for it.
         let ids = rig.ids("%02.mkv").await;
-        rig.desk().pick(Mode::Anime, &ids, 1).await.unwrap();
+        rig.desk()
+            .pick(Mode::Anime, &ids, &SeriesRef::anilist(1))
+            .await
+            .unwrap();
         assert_eq!(rig.shelf().await, [(1, 2, false)]);
     }
 
@@ -2270,7 +2300,11 @@ mod tests {
             .unwrap();
         assert_eq!(lines.len(), 2);
         let ids: Vec<i64> = lines.iter().map(|line| line.file.id).collect();
-        let done = rig.desk().pick(Mode::Anime, &ids, 1).await.unwrap();
+        let done = rig
+            .desk()
+            .pick(Mode::Anime, &ids, &SeriesRef::anilist(1))
+            .await
+            .unwrap();
         assert_eq!((done.linked, done.filed), (4, 4));
         assert_eq!(
             rig.files().await,
@@ -2323,7 +2357,10 @@ mod tests {
         );
         // An older version took both for the first season.
         let all = rig.ids("%").await;
-        rig.desk().pick(Mode::Anime, &all, 1).await.unwrap();
+        rig.desk()
+            .pick(Mode::Anime, &all, &SeriesRef::anilist(1))
+            .await
+            .unwrap();
         rig.run("DELETE FROM series_aliases").await;
         rig.run(
             "INSERT INTO torrents (id, infohash, name, magnet, save_path, state, added_at) \
@@ -2335,7 +2372,11 @@ mod tests {
         .await;
         assert_eq!(rig.shelf().await, [(1, 2, false)]);
 
-        let done = rig.desk().pick(Mode::Anime, &all, 3).await.unwrap();
+        let done = rig
+            .desk()
+            .pick(Mode::Anime, &all, &SeriesRef::anilist(3))
+            .await
+            .unwrap();
         assert_eq!((done.linked, done.filed, done.left.len()), (2, 1, 1));
         assert_eq!(
             rig.files().await,
@@ -2375,7 +2416,10 @@ mod tests {
             ],
         );
         let all = rig.ids("%").await;
-        rig.desk().pick(Mode::Anime, &all, 1).await.unwrap();
+        rig.desk()
+            .pick(Mode::Anime, &all, &SeriesRef::anilist(1))
+            .await
+            .unwrap();
         rig.run(
             "INSERT INTO torrents (id, infohash, name, magnet, save_path, state, added_at) \
                VALUES (1, 'aa', '[Kira] One-Punch Man S3 - 12 (480p).mkv', '', '', 'completed', 1), \
@@ -2386,7 +2430,11 @@ mod tests {
              UPDATE files SET torrent_file_id = 2, torrent_id = 2, origin = 'download' WHERE path LIKE '%E11%'",
         )
         .await;
-        let done = rig.desk().pick(Mode::Anime, &all, 3).await.unwrap();
+        let done = rig
+            .desk()
+            .pick(Mode::Anime, &all, &SeriesRef::anilist(3))
+            .await
+            .unwrap();
         assert_eq!((done.linked, done.filed, done.left.len()), (2, 1, 1));
         assert_eq!(
             rig.files().await,
@@ -2425,7 +2473,7 @@ mod tests {
         rig.put("Anime/A Silent Voice (2016)/A Silent Voice (2016) [1080p].mkv");
         rig.put("Anime/A Silent Voice (2016)/Extras/Interview.mkv");
         rig.scan().await;
-        let film = AniMedia {
+        let film = Media {
             format: Some("MOVIE".into()),
             episodes: Some(1),
             ..media(1, "A Silent Voice")
@@ -2458,7 +2506,7 @@ mod tests {
         rig.answer(Mode::Manga, "y", &[media(9, "Obscure")]);
         let done = rig
             .desk()
-            .pick(Mode::Manga, &[lines[0].file.id], 9)
+            .pick(Mode::Manga, &[lines[0].file.id], &SeriesRef::anilist(9))
             .await
             .unwrap();
         assert_eq!((done.linked, done.filed), (3, 0));
@@ -2516,7 +2564,11 @@ mod tests {
 
         // The user can still say what one that was left out is.
         rig.answer(Mode::Manga, "y", &[media(9, "Drawings")]);
-        let picked = rig.desk().pick(Mode::Manga, &[drawings], 9).await.unwrap();
+        let picked = rig
+            .desk()
+            .pick(Mode::Manga, &[drawings], &SeriesRef::anilist(9))
+            .await
+            .unwrap();
         assert_eq!(picked.linked, 2);
         assert!(lines(Mode::Manga, true).await.is_empty());
     }
@@ -2583,7 +2635,10 @@ mod tests {
         let rig = Rig::new().await;
         rig.answer(Mode::Anime, "x", &[media(1, "Frieren")]);
         let code = async |ids: &[i64], id| {
-            let done = rig.desk().pick(Mode::Anime, ids, id).await;
+            let done = rig
+                .desk()
+                .pick(Mode::Anime, ids, &SeriesRef::anilist(id))
+                .await;
             done.unwrap_err().code
         };
         assert_eq!(code(&[7], 1).await, "not_found");

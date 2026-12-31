@@ -1,3 +1,4 @@
+import { seriesKey, standInId } from "@/utils/functions/seriesRef.ts";
 import { READY_MADE, SECTIONS } from "./catalog.ts";
 
 import type { HomeBlockItem, HomeBlockPayload, HomeBlockType, HomeBuilder, HomeNote } from "@/api/Home/index.ts";
@@ -12,8 +13,8 @@ const NO_EXAMPLE: ReadonlySet<HomeBlockType> = new Set(["source_latest", "tracke
 
 /** Every series of the shelves once: the most popular ones lead several genres. No films, which have no episodes to count. */
 export function examplePool(shelves: ReadonlyArray<GenreShelf>): Array<SeriesCard> {
-	const pool = new Map<number, SeriesCard>();
-	for (const { series } of shelves) for (const one of series) if (one.cover !== null && one.episodes !== 1) pool.set(one.anilistId, one);
+	const pool = new Map<string, SeriesCard>();
+	for (const { series } of shelves) for (const one of series) if (one.cover !== null && one.episodes !== 1) pool.set(seriesKey(one), one);
 	return [...pool.values()];
 }
 
@@ -92,7 +93,7 @@ export function exampleItems(type: HomeBlockType, pool: ReadonlyArray<SeriesCard
 			return {
 				...item,
 				// Never the id of a real download.
-				torrentId: -series.anilistId,
+				torrentId: -standInId(series),
 				sizeBytes: (mode === "anime" ? 1400 : 60) * 1024 * 1024,
 				parsed: {
 					kind: mode,
@@ -108,7 +109,7 @@ export function exampleItems(type: HomeBlockType, pool: ReadonlyArray<SeriesCard
 		return {
 			...item,
 			// Never the id of a series in the library.
-			seriesId: -series.anilistId,
+			seriesId: -standInId(series),
 			native: series.titleNative ?? undefined,
 			poster: series.cover ?? undefined,
 			banner: series.banner ?? undefined,

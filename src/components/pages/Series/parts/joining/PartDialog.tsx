@@ -5,6 +5,7 @@ import Button from "@/components/ui/animated/form/button/index.tsx";
 import NumberStepper from "@/components/ui/settings/NumberStepper.tsx";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ipcCode, ipcMessage } from "@/utils/functions/helpers.ts";
+import { refOf, seriesKey } from "@/utils/functions/seriesRef.ts";
 import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { showToast } from "@/stores/undoStore.ts";
@@ -42,10 +43,10 @@ function Steps({ page, kind, onClose }: { page: SeriesPageModel; kind: PartKind;
 	const t = useT();
 	const client = useQueryClient();
 	const { mutate, isPending, error, reset } = useMutation({
-		mutationFn: ({ anilistId }: SeriesCard): Promise<Parted> =>
+		mutationFn: async (other: SeriesCard): Promise<Parted> =>
 			kind === "join"
-				? seriesMerge(series.seriesId ?? 0, anilistId, numbers.start)
-				: seriesSplit(series.seriesId ?? 0, anilistId, { ...numbers, last: numbers.last >= most ? null : numbers.last }),
+				? seriesMerge(series.seriesId ?? 0, refOf(other), numbers.start)
+				: seriesSplit(series.seriesId ?? 0, refOf(other), { ...numbers, last: numbers.last >= most ? null : numbers.last }),
 		onSuccess: async ({ partId }, { title }) => {
 			onClose();
 			showToast({
@@ -65,13 +66,13 @@ function Steps({ page, kind, onClose }: { page: SeriesPageModel; kind: PartKind;
 	// Constants
 	const most = Math.max(1, Math.floor(units[units.length - 1]?.number ?? 1));
 	const near = [...detail.related, ...detail.story.map((part) => ({ relation: "", series: part.series }))].map((one) => one.series);
-	const seen = new Set([series.anilistId, ...detail.parts.map(({ anilistId }) => anilistId)]);
-	const candidates = [
-		...new Map(near.filter(({ anilistId, format }) => !seen.has(anilistId) && format !== "MUSIC").map((one) => [one.anilistId, one])).values(),
-	].map((one) => ({
-		series: one,
-		confidence: 1,
-	}));
+	const seen = new Set([series, ...detail.parts].map(seriesKey));
+	const candidates = [...new Map(near.filter((one) => !seen.has(seriesKey(one)) && one.format !== "MUSIC").map((one) => [seriesKey(one), one])).values()].map(
+		(one) => ({
+			series: one,
+			confidence: 1,
+		}),
+	);
 	const unit = (number: number): string => unitLabel({ kind: counted, number }, t);
 
 	// Functions

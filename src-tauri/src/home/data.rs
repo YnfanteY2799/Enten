@@ -738,6 +738,7 @@ mod tests {
                 .bind(start + 60_000)
                 .execute(&mut *conn)
                 .await?;
+                sqlx::query(crate::trackers::ids::FROM_COLUMNS).execute(&mut *conn).await?;
                 sqlx::query("INSERT INTO library_items (series_id, added_at, updated_at) VALUES (2, 0, 0)")
                     .execute(&mut *conn)
                     .await?;
@@ -1127,6 +1128,7 @@ mod tests {
                 for sql in [
                     "INSERT INTO series (id, mode, anilist_id, title_romaji, created_at, updated_at) \
                      VALUES (1, 'anime', 10, 'Older', 0, 0), (2, 'anime', 11, 'Newer', 0, 0)",
+            crate::trackers::ids::FROM_COLUMNS,
                     "INSERT INTO library_items (series_id, added_at, updated_at) VALUES (1, 0, 0), (2, 0, 0)",
                     "INSERT INTO units (id, series_id, kind, number) VALUES \
                      (1, 1, 'episode', 3), (2, 2, 'episode', 6), (3, 2, 'episode', 7), (4, 2, 'episode', 8)",

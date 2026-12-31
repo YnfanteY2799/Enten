@@ -29,6 +29,7 @@ impl Rig {
              (5, 'anime', NULL, 'Not on AniList', NULL, 0, 0)",
         )
         .await;
+        rig.run(crate::trackers::ids::FROM_COLUMNS).await;
         rig
     }
 

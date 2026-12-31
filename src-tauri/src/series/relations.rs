@@ -8,12 +8,14 @@ use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use sqlx::SqliteConnection;
 
 use super::SeriesMatcher;
-use super::anilist::{AniEdges, AniMedia, AniRelation, AniStory};
 use super::facts::PER_REQUEST;
 use crate::clock::now_ms;
 use crate::db::{Db, Priority, json_ids};
 use crate::error::IpcError;
 use crate::settings::Mode;
+use crate::trackers::anilist::{AniEdges, AniRelation, AniStory};
+use crate::trackers::ids::anilist_id_sql;
+use crate::trackers::media::Media;
 
 const FRESH_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 /// How far from a series AniList is asked. Each step is one more round of requests.
@@ -300,7 +302,7 @@ impl Graph {
 pub(super) async fn keep(
     conn: &mut SqliteConnection,
     mode: Mode,
-    media: &AniMedia,
+    media: &Media,
     relations: Option<&AniEdges<AniRelation>>,
     now: i64,
 ) -> Result<(), sqlx::Error> {
@@ -338,7 +340,7 @@ pub(super) async fn keep(
 async fn node(
     conn: &mut SqliteConnection,
     mode: Mode,
-    media: &AniMedia,
+    media: &Media,
     asked_at: Option<i64>,
 ) -> Result<(), sqlx::Error> {
     sqlx::query(
@@ -355,7 +357,7 @@ async fn node(
 }
 
 /// What is kept of entries, by their AniList id.
-pub(crate) async fn media_of(db: &Db, ids: &[i64]) -> Result<HashMap<i64, AniMedia>, IpcError> {
+pub(crate) async fn media_of(db: &Db, ids: &[i64]) -> Result<HashMap<i64, Media>, IpcError> {
     let rows: Vec<(i64, String)> = sqlx::query_as(
         "SELECT anilist_id, media FROM relation_nodes WHERE anilist_id IN (SELECT value FROM json_each(?1))",
     )
@@ -375,7 +377,7 @@ pub(super) async fn seen(
     mode: Mode,
     id: i64,
     old: bool,
-) -> Result<Option<AniMedia>, IpcError> {
+) -> Result<Option<Media>, IpcError> {
     let media: Option<String> = sqlx::query_scalar(
         "SELECT n.media FROM relation_nodes n WHERE n.anilist_id = ?1 AND n.mode = ?2 AND json_extract(n.media, '$.title.romaji') <> '' \
            AND MAX(COALESCE(n.asked_at, 0), COALESCE((SELECT MAX(f.asked_at) FROM relation_edges e JOIN relation_nodes f \
@@ -403,10 +405,14 @@ impl SeriesMatcher {
         let Some(mut asking) = self.stories.turn(mode) else {
             return Ok(());
         };
-        let mine: Vec<i64> = sqlx::query_scalar(
-            "SELECT s.anilist_id FROM library_items li JOIN series s ON s.id = li.series_id \
-             WHERE li.deleted_at IS NULL AND s.mode = ?1 AND s.anilist_id IS NOT NULL",
-        )
+        let mine: Vec<i64> = sqlx::query_scalar(concat!(
+            "SELECT ",
+            anilist_id_sql!("s"),
+            " FROM library_items li JOIN series s ON s.id = li.series_id \
+             WHERE li.deleted_at IS NULL AND s.mode = ?1 AND ",
+            anilist_id_sql!("s"),
+            " IS NOT NULL",
+        ))
         .bind(mode.as_str())
         .fetch_all(&db.reader)
         .await?;
@@ -482,7 +488,7 @@ async fn answered(
             }
             // AniList has no such entry: it is not asked for again until next week.
             for id in asked.iter().filter(|&&id| found.iter().all(|one| one.media.id != id)) {
-                let nobody = AniMedia { id: *id, ..AniMedia::default() };
+                let nobody = Media { id: *id, ..Media::default() };
                 sqlx::query(
                     "INSERT INTO relation_nodes (anilist_id, mode, media, asked_at) VALUES (?1, ?2, ?3, ?4) \
                      ON CONFLICT (anilist_id) DO UPDATE SET asked_at = excluded.asked_at",
@@ -505,21 +511,23 @@ async fn answered(
 mod tests {
     use super::*;
     use crate::db;
-    use crate::series::anilist::{AniDate, AniRelated, AniTitle};
+    use crate::trackers::SeriesRef;
+    use crate::trackers::anilist::AniRelated;
+    use crate::trackers::media::{MediaTitle, PartialDate};
 
-    fn entry(id: i64, year: i32) -> AniMedia {
-        AniMedia {
+    fn entry(id: i64, year: i32) -> Media {
+        Media {
             id,
-            title: AniTitle {
+            title: MediaTitle {
                 romaji: Some(format!("Part {id}")),
-                ..AniTitle::default()
+                ..MediaTitle::default()
             },
-            start_date: Some(AniDate {
+            start_date: Some(PartialDate {
                 year: Some(year),
                 month: Some(4),
                 day: None,
             }),
-            ..AniMedia::default()
+            ..Media::default()
         }
     }
 
@@ -698,7 +706,7 @@ mod tests {
             .unwrap();
         let matcher = SeriesMatcher::default();
         let id = matcher
-            .adopt(&db, Some(&dead), Mode::Anime, 2)
+            .adopt(&db, Some(&dead), Mode::Anime, &SeriesRef::anilist(2))
             .await
             .unwrap();
         let title: String = sqlx::query_scalar("SELECT title_romaji FROM series WHERE id = ?1")
@@ -707,7 +715,9 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(title, "Part 2");
-        let unknown = matcher.adopt(&db, Some(&dead), Mode::Anime, 55).await;
+        let unknown = matcher
+            .adopt(&db, Some(&dead), Mode::Anime, &SeriesRef::anilist(55))
+            .await;
         assert_eq!(unknown.unwrap_err().code, "anilist_unreachable");
     }
 

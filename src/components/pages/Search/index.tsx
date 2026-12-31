@@ -20,6 +20,7 @@ import SearchEmptySources from "./parts/SearchEmptySources.tsx";
 import SeriesMatchBanner from "./parts/SeriesMatchBanner.tsx";
 import PageHeader from "@/components/ui/Shell/PageHeader.tsx";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import useParsedTitles from "./utils/useParsedTitles.ts";
 import SavedSearches from "./parts/SavedSearches.tsx";
 import FreshReleases from "./parts/FreshReleases.tsx";
@@ -133,7 +134,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	const shownSources = useMemo(() => askable(sourceFilter, sources), [sourceFilter, sources]);
 	const parsedByKey = useParsedTitles(search.items, mode);
 	const releases = useMemo(() => summarizeReleases(search.items, parsedByKey, shownSources), [search.items, parsedByKey, shownSources]);
-	const owned = useMemo(() => new Set(library.flatMap(({ anilistId }) => (anilistId === null ? [] : [anilistId]))), [library]);
+	const owned = useMemo(() => new Set(library.map(seriesKey)), [library]);
 	const mine = useMemo(() => libraryMatches(library, searchedQuery), [library, searchedQuery]);
 	const answers = useSourceAnswers({ sources, health, answers: search.answers, startedAt: search.startedAt, items: search.items });
 

@@ -1,3 +1,4 @@
+import { seriesKey, standInId } from "@/utils/functions/seriesRef.ts";
 import type { AddGroup, UnsortedFile } from "@/api/Library/index.ts";
 import type { SeriesCandidate, SeriesCard } from "@/api/Search/index.ts";
 import type { PileItem } from "../parts/hero/CoverPile.tsx";
@@ -43,7 +44,8 @@ export function groupUnsorted(files: ReadonlyArray<UnsortedFile>): Array<Unsorte
 	for (const entry of files) {
 		const title = entry.parsed.title.trim() || entry.file.name;
 		const season = entry.parsed.season ?? null;
-		const key = `${title.toLowerCase()}|${season ?? ""}|${entry.candidates[0]?.series.anilistId ?? ""}`;
+		const guess = entry.candidates[0]?.series;
+		const key = `${title.toLowerCase()}|${season ?? ""}|${guess ? seriesKey(guess) : ""}`;
 		const group = groups.get(key);
 		if (!group) groups.set(key, { key, title, season, files: [entry], candidates: entry.candidates });
 		else group.files.push(entry);
@@ -105,12 +107,13 @@ export function sortUnsorted(groups: ReadonlyArray<UnsortedGroup>, order: Unsort
 /** Every series that some names could be, each once, the best guess of each name first. */
 export function candidatesOf(groups: ReadonlyArray<UnsortedGroup>): ReadonlyArray<SeriesCandidate> {
 	const all = [...groups.flatMap(({ candidates }) => candidates.slice(0, 1)), ...groups.flatMap(({ candidates }) => candidates.slice(1))];
-	return all.filter(({ series }, index) => all.findIndex((one) => one.series.anilistId === series.anilistId) === index);
+	return all.filter(({ series }, index) => all.findIndex((one) => seriesKey(one.series) === seriesKey(series)) === index);
 }
 
-/** A suggestion as the hero draws a cover. It has no row in the library yet, so AniList's number stands in for it. */
-function coverOf({ anilistId, title, titleNative, cover, banner, coverColor }: SeriesCard): PileItem {
-	return { seriesId: anilistId, title, titleNative, cover, banner, coverColor };
+/** A suggestion as the hero draws a cover. It has no row in the library yet, so the tracker's number stands in for it. */
+function coverOf(series: SeriesCard): PileItem {
+	const { title, titleNative, cover, banner, coverColor } = series;
+	return { seriesId: standInId(series), title, titleNative, cover, banner, coverColor };
 }
 
 /** The water of the hero: how many names have a likely suggestion, a possible one, or none. */
@@ -133,7 +136,7 @@ export function guessColumns(
 			level: own.length / most,
 			onPress: () => onPick(guess),
 			label: t("library.unsorted.guess.show", { name, count: own.length }),
-			items: [...new Map(own.flatMap(({ candidates }) => candidates.slice(0, 1)).map(({ series }) => [series.anilistId, coverOf(series)])).values()],
+			items: [...new Map(own.flatMap(({ candidates }) => candidates.slice(0, 1)).map(({ series }) => [seriesKey(series), coverOf(series)])).values()],
 		};
 	});
 }

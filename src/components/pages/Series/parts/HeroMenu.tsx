@@ -24,6 +24,7 @@ import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
 import { playerDetectOptions, seriesSetPlayer } from "@/api/Player/index.ts";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { playerName } from "@/components/session/utils/players.ts";
+import { anilistPage } from "@/utils/functions/seriesRef.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -82,7 +83,8 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 	const others = (found ?? []).filter(({ kind }) => kind !== usual);
 	const { series, mode, units, extras } = page.detail;
 	const file = [...units.map((unit) => unit.file), ...extras].find((one) => one && !one.missing);
-	const { anilistId, title, titleRomaji } = series;
+	const { title, titleRomaji } = series;
+	const anilist = anilistPage(series, mode);
 	// A part of another series is changed there.
 	const inside = page.detail.parts.some((part) => part.kind === "merge" && part.way === "out");
 
@@ -208,11 +210,8 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 							<MenuItem icon={MagnifyingGlassIcon} onClick={(): void => void navigate(`/Search?q=${encodeURIComponent(titleRomaji ?? title)}`)}>
 								{t("series.more.search")}
 							</MenuItem>
-							{anilistId > 0 && (
-								<MenuItem
-									icon={ArrowSquareOutIcon}
-									onClick={(): void => void openUrl(`https://anilist.co/${mode}/${String(anilistId)}`).catch(() => undefined)}
-								>
+							{anilist && (
+								<MenuItem icon={ArrowSquareOutIcon} onClick={(): void => void openUrl(anilist).catch(() => undefined)}>
 									{t("series.more.anilist")}
 								</MenuItem>
 							)}

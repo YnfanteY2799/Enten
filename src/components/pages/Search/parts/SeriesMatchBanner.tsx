@@ -1,4 +1,5 @@
 import { seriesMatchForget, seriesMatchOptions, seriesMatchPick, type SeriesCard, type SeriesMatch } from "@/api/Search/index.ts";
+import { refOf, seriesKey } from "@/utils/functions/seriesRef.ts";
 import { m, useReducedMotion } from "motion/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -17,8 +18,8 @@ type SeriesMatchBannerProps = {
 	query: string;
 	match: SeriesMatch;
 	releases: ReleaseSummary;
-	/** AniList ids of what is in the library. */
-	owned: ReadonlySet<number>;
+	/** What is in the library, by `seriesKey`. */
+	owned: ReadonlySet<string>;
 	/** Results are still arriving: the sentence waits for them. */
 	settling: boolean;
 	/** Open *Pick series* on arrival, as a `pick=1` link asks. */
@@ -67,7 +68,7 @@ export default function SeriesMatchBanner({ mode, query, match, releases, owned,
 
 	// Mutations
 	const pick = useMutation({
-		mutationFn: (anilistId: number) => seriesMatchPick(mode, query, anilistId),
+		mutationFn: async (picked: SeriesCard) => seriesMatchPick(mode, query, refOf(picked)),
 		onSuccess: (next) => {
 			client.setQueryData(seriesMatchOptions(mode, query).queryKey, next);
 			setPicking(false);
@@ -83,8 +84,8 @@ export default function SeriesMatchBanner({ mode, query, match, releases, owned,
 	const units = mode === "anime" ? series.episodes : series.chapters;
 	const eyebrow = [series.titleNative, series.studio, series.year].filter(Boolean).join(" · ");
 	// A guess can be picked too: that is how the user says it is right.
-	const others = match.named.filter(({ anilistId }) => anilistId !== series.anilistId || (picking && !match.linked));
-	const canPick = match.named.some(({ anilistId }) => anilistId !== series.anilistId || !match.linked);
+	const others = match.named.filter((one) => seriesKey(one) !== seriesKey(series) || (picking && !match.linked));
+	const canPick = match.named.some((one) => seriesKey(one) !== seriesKey(series) || !match.linked);
 
 	// Functions
 	function sentence(): string {
@@ -185,8 +186,8 @@ export default function SeriesMatchBanner({ mode, query, match, releases, owned,
 				owned={owned}
 				series={others}
 				pickFailed={picking && pick.isError}
-				pickingId={pick.isPending ? pick.variables : null}
-				onPick={picking ? (anilistId): void => pick.mutate(anilistId) : undefined}
+				pickingId={pick.isPending ? seriesKey(pick.variables) : null}
+				onPick={picking ? (picked): void => pick.mutate(picked) : undefined}
 			/>
 		</section>
 	);

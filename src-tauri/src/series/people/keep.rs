@@ -11,9 +11,10 @@ use super::{FRESH_MS, PersonKind};
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
-use crate::series::anilist::people::{AniCredits, AniProfile, AniWho, AniWork, CREDITS_AT_ONCE};
 use crate::series::detail::plain;
 use crate::settings::Mode;
+use crate::trackers::anilist::people::{AniCredits, AniProfile, AniWho, AniWork, CREDITS_AT_ONCE};
+use crate::trackers::ids::anilist_id_sql;
 
 /// A profile nobody opened for this long is dropped. Until then it is shown when AniList cannot be reached.
 const KEEP_MS: i64 = 2 * FRESH_MS;
@@ -228,12 +229,16 @@ pub(super) async fn keep_credits(
 
 /// Series of the library whose credits were never asked for or are old: (local id, AniList id).
 pub(super) async fn without_credits(db: &Db, mode: Mode) -> Result<Vec<(i64, i64)>, IpcError> {
-    let rows = sqlx::query_as(
-        "SELECT s.id, s.anilist_id FROM library_items li JOIN series s ON s.id = li.series_id \
-         WHERE li.deleted_at IS NULL AND s.mode = ?1 AND s.anilist_id IS NOT NULL \
+    let rows = sqlx::query_as(concat!(
+        "SELECT s.id, ",
+        anilist_id_sql!("s"),
+        " FROM library_items li JOIN series s ON s.id = li.series_id \
+         WHERE li.deleted_at IS NULL AND s.mode = ?1 AND ",
+        anilist_id_sql!("s"),
+        " IS NOT NULL \
            AND COALESCE(json_extract(s.metadata_json, '$.credits.at'), 0) < ?2 \
          ORDER BY li.added_at DESC, s.id LIMIT ?3",
-    )
+    ))
     .bind(mode.as_str())
     .bind(now_ms() - FRESH_MS)
     .bind(CREDITS_AT_ONCE as i64)

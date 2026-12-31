@@ -61,6 +61,7 @@ use crate::series::detail::Freshness;
 use crate::series::{SeriesMatcher, covers};
 use crate::settings::{Mode, SettingsStore, Storage};
 use crate::sources::SourceEngine;
+use crate::trackers::SeriesRef;
 
 /// A scan waits until the folders have been quiet for this long.
 const QUIET: Duration = Duration::from_secs(2);
@@ -988,11 +989,11 @@ impl Library {
         db: &Db,
         mode: Mode,
         ids: &[i64],
-        anilist_id: i64,
+        series: &SeriesRef,
     ) -> Result<Matched, IpcError> {
         let (folders, storage) = places(Some(app), Path::new("")).await?;
         let matched = with_desk(app, db, &roots(&folders), &storage, async |desk| {
-            desk.pick(mode, ids, anilist_id).await
+            desk.pick(mode, ids, series).await
         })
         .await?;
         // Sharing reads the files where they are now.
@@ -1000,9 +1001,9 @@ impl Library {
             .library_changed(Some(app), db, &[])
             .await?;
         Self::arrived(app, db, ids).await?;
-        let mut series = matched.left.clone();
-        series.push(matched.series_id);
-        emit_changed(app, mode, &series);
+        let mut changed = matched.left.clone();
+        changed.push(matched.series_id);
+        emit_changed(app, mode, &changed);
         // Other files with that name have a series now too.
         let (library, app, db) = (self.clone(), app.clone(), db.clone());
         tauri::async_runtime::spawn(async move {
@@ -1530,17 +1531,17 @@ impl Library {
         Ok(())
     }
 
-    /// `series_open`: the local id of an AniList entry, stored when it is new. It does not join the library.
+    /// `series_open`: the local id of a tracker's entry, stored when it is new. It does not join the library.
     pub async fn open(
         &self,
         app: &AppHandle,
         db: &Db,
         mode: Mode,
-        anilist_id: i64,
+        series: &SeriesRef,
     ) -> Result<i64, IpcError> {
         let client = app.state::<SourceEngine>().http().client();
         app.state::<SeriesMatcher>()
-            .adopt(db, Some(&client), mode, anilist_id)
+            .adopt(db, Some(&client), mode, series)
             .await
     }
 

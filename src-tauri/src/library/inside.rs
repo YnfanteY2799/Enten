@@ -21,6 +21,7 @@ use crate::error::IpcError;
 use crate::parse::normalize_title;
 use crate::reader;
 use crate::settings::Mode;
+use crate::trackers::anilist::manga_in;
 
 /// A `ComicInfo.xml` that is larger is not one.
 const MOST: u64 = 1024 * 1024;
@@ -181,17 +182,6 @@ fn chapter_title(title: &str) -> Option<String> {
     (!rest.is_empty()).then(|| rest.to_string())
 }
 
-fn anilist_id(web: &str) -> Option<i64> {
-    static ENTRY: LazyLock<Option<Regex>> =
-        LazyLock::new(|| Regex::new(r"(?i)\banilist\.co/manga/(\d{1,9})\b").ok());
-    let mut ids = ENTRY
-        .as_ref()?
-        .captures_iter(web)
-        .filter_map(|found| found[1].parse::<i64>().ok());
-    let first = ids.next().filter(|id| *id > 0)?;
-    ids.all(|id| id == first).then_some(first)
-}
-
 /// A count that makes sense. `Volume` is the year in the files of some comics, and -1 or -100000 is "none".
 fn count(text: &str, most: f64) -> Option<f64> {
     let number: f64 = text.trim().parse().ok()?;
@@ -261,7 +251,7 @@ fn parse(bytes: &[u8], pages: usize) -> Option<Inside> {
             .filter(|volume| *volume >= 1.0 && volume.fract() == 0.0)
             .map(|volume| volume as i64),
         title: line(info.title).as_deref().and_then(chapter_title),
-        anilist: info.web.as_deref().and_then(anilist_id),
+        anilist: info.web.as_deref().and_then(manga_in),
         chapters,
         novel: false,
     })

@@ -9,6 +9,8 @@ use super::super::scan::is_there;
 use super::super::sorting::{Fresh, Waiting};
 use super::*;
 use crate::db::path_key;
+use crate::trackers::SeriesRef;
+use crate::trackers::ids::anilist_id_sql;
 
 /// How often the page hears how far a look is.
 const TELL_EVERY: Duration = Duration::from_millis(200);
@@ -81,11 +83,11 @@ impl Library {
             }
             let (known, new): (Vec<String>, Vec<String>) =
                 pick.paths.into_iter().partition(is_here);
-            if let (Some(anilist), false) = (pick.anilist_id, known.is_empty()) {
-                here.push((anilist, known));
+            if let (Some(series), false) = (&pick.series_ref, known.is_empty()) {
+                here.push((series.clone(), known));
             }
             if !new.is_empty() {
-                fresh.push((pick.anilist_id, new));
+                fresh.push((pick.series_ref, new));
             }
         }
         if here.is_empty() && fresh.is_empty() {
@@ -97,12 +99,12 @@ impl Library {
 
         let claim = self.claim().await?;
         self.no_move_waits()?;
-        // The series first: without AniList's answer nothing is touched.
+        // The series first: without the tracker's answer nothing is touched.
         let groups = with_desk(app, db, &roots, &storage, async |desk| {
             let mut groups = Vec::with_capacity(fresh.len());
-            for (anilist, paths) in fresh {
-                let series = match anilist {
-                    Some(id) => Some(desk.matcher.adopt(db, desk.client, mode, id).await?),
+            for (picked, paths) in fresh {
+                let series = match picked {
+                    Some(one) => Some(desk.matcher.adopt(db, desk.client, mode, &one).await?),
                     None => None,
                 };
                 groups.push((series, paths));
@@ -197,11 +199,11 @@ impl Library {
         app: &AppHandle,
         db: &Db,
         mode: Mode,
-        picks: Vec<(i64, Vec<String>)>,
+        picks: Vec<(SeriesRef, Vec<String>)>,
         claimed: bool,
     ) -> Result<(), IpcError> {
         let mut looked = false;
-        for (anilist, paths) in picks {
+        for (picked, paths) in picks {
             let files = blocking(move || {
                 let files = paths.into_iter().map(PathBuf::from).flat_map(|path| {
                     if path.is_dir() {
@@ -229,11 +231,11 @@ impl Library {
             let ids: Vec<i64> = files
                 .iter()
                 .filter_map(|file| rows.get(file))
-                .filter(|(_, series)| *series != Some(anilist))
+                .filter(|(_, series)| series.as_ref() != Some(&picked))
                 .map(|(id, _)| *id)
                 .collect();
             if !ids.is_empty() {
-                self.pick(app, db, mode, &ids, anilist).await?;
+                self.pick(app, db, mode, &ids, &picked).await?;
             }
         }
         Ok(())
@@ -279,15 +281,17 @@ impl Library {
 }
 
 /// Path, id and AniList id of the series of every file.
-async fn rows_by_path(db: &Db) -> Result<HashMap<String, (i64, Option<i64>)>, IpcError> {
-    let rows: Vec<(String, i64, Option<i64>)> = sqlx::query_as(
-        "SELECT f.path, f.id, s.anilist_id FROM files f LEFT JOIN series s ON s.id = f.series_id WHERE f.missing_at IS NULL",
-    )
+async fn rows_by_path(db: &Db) -> Result<HashMap<String, (i64, Option<SeriesRef>)>, IpcError> {
+    let rows: Vec<(String, i64, Option<i64>)> = sqlx::query_as(concat!(
+        "SELECT f.path, f.id, ",
+        anilist_id_sql!("s"),
+        " FROM files f LEFT JOIN series s ON s.id = f.series_id WHERE f.missing_at IS NULL",
+    ))
     .fetch_all(&db.reader)
     .await?;
     Ok(rows
         .into_iter()
-        .map(|(path, id, series)| (path_key(&path), (id, series)))
+        .map(|(path, id, series)| (path_key(&path), (id, series.map(SeriesRef::anilist))))
         .collect())
 }
 

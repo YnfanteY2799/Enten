@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -103,7 +104,7 @@ export default function ProfileHero({ detail, art }: { detail: PersonDetail; art
 
 	return (
 		<header>
-			{art && <Backdrop key={art.anilistId} series={art} />}
+			{art && <Backdrop key={seriesKey(art)} series={art} />}
 			<div className="relative pt-32 max-md:pt-24">
 				<div className="flex items-end gap-6 max-md:gap-4">
 					<PersonAvatar person={person} className="size-32 text-[46px] ring-4 ring-background max-md:size-24 max-md:text-[34px]" />

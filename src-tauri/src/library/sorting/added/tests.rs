@@ -30,7 +30,7 @@ fn said(batches: &[Batch]) -> Vec<Said> {
         .iter()
         .map(|batch| {
             (
-                batch.guess.as_ref().map(|card| card.anilist_id),
+                batch.guess.as_ref().and_then(|card| card.anilist_id()),
                 batch.title.clone(),
                 units(batch),
                 batch.paths.len(),
@@ -112,7 +112,7 @@ async fn what_is_in_the_library_already_is_apart_with_the_series_it_has() {
     let here: Vec<(bool, Option<i64>, usize)> = batches
         .iter()
         .map(|batch| {
-            let series = batch.guess.as_ref().map(|card| card.anilist_id);
+            let series = batch.guess.as_ref().and_then(|card| card.anilist_id());
             (batch.here, series, batch.paths.len())
         })
         .collect();

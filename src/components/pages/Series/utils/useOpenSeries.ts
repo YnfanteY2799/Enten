@@ -1,3 +1,4 @@
+import { refOf, seriesKey } from "@/utils/functions/seriesRef.ts";
 import { seriesOpen } from "@/api/Library/index.ts";
 import { ipcMessage } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -10,32 +11,32 @@ import type { SeriesCard } from "@/api/Search/index.ts";
 import type { Mode } from "@/types/common.ts";
 
 /**
- * Opens the page of a series that may not have a local row yet: `series_open` makes one from AniList first. It does not join the library.
+ * Opens the page of a series that may not have a local row yet: `series_open` makes one from the tracker first. It does not join the library.
  *
  * @example
  * ```tsx
  * const { open, opening } = useOpenSeries();
- * <button type="button" onClick={(): void => void open(card, "anime")} aria-busy={opening === card.anilistId} />
+ * <button type="button" onClick={(): void => void open(card, "anime")} aria-busy={opening === seriesKey(card)} />
  * ```
  */
-export default function useOpenSeries(): { open: (series: Pick<SeriesCard, "anilistId" | "seriesId">, mode: Mode) => Promise<void>; opening: number | null } {
+export default function useOpenSeries(): { open: (series: Pick<SeriesCard, "seriesRef" | "seriesId">, mode: Mode) => Promise<void>; opening: string | null } {
 	// State
-	const [opening, setOpening] = useState<number | null>(null);
+	const [opening, setOpening] = useState<string | null>(null);
 
 	// Hooks
 	const t = useT();
 	const navigate = useNavigate();
 
 	// Functions
-	async function open({ anilistId, seriesId }: Pick<SeriesCard, "anilistId" | "seriesId">, mode: Mode): Promise<void> {
+	async function open(series: Pick<SeriesCard, "seriesRef" | "seriesId">, mode: Mode): Promise<void> {
 		if (opening !== null) return;
-		if (seriesId !== null) {
-			void navigate(seriesPath(seriesId));
+		if (series.seriesId !== null) {
+			void navigate(seriesPath(series.seriesId));
 			return;
 		}
-		setOpening(anilistId);
+		setOpening(seriesKey(series));
 		try {
-			const { id } = await seriesOpen(mode, anilistId);
+			const { id } = await seriesOpen(mode, refOf(series));
 			void navigate(seriesPath(id));
 		} catch (cause) {
 			showToast({ key: "series-open", tone: "error", text: t("series.open.failed", { error: ipcMessage(cause, t("series.error.anilist")) }) });

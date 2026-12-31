@@ -8,6 +8,7 @@ async fn rig() -> (tempfile::TempDir, Db) {
         "INSERT INTO series (id, mode, anilist_id, mal_id, title_romaji, status, total_units, created_at, updated_at) VALUES \
          (1, 'anime', 101, 11, 'First, \"one\" & more', 'FINISHED', 3, 0, 0), (2, 'anime', 102, 12, 'Second', 'FINISHED', 3, 0, 0), \
          (3, 'manga', 103, NULL, 'Book', 'RELEASING', NULL, 0, 0)",
+        crate::trackers::ids::FROM_COLUMNS,
         "INSERT INTO library_items (series_id, list_status, score, note, tags, started_at, added_at, updated_at, repeat_count) VALUES \
          (1, 'current', 8.5, '=1+1, two\nlines', '[\"cosy\",\"rain\"]', 86400000, 5, 5, 2), (3, 'planning', NULL, NULL, '[]', NULL, 6, 6, 0)",
         "INSERT INTO units (id, series_id, kind, number) VALUES (1, 1, 'episode', 1), (2, 1, 'episode', 2), (3, 1, 'episode', 3), \

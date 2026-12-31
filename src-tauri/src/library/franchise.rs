@@ -11,6 +11,7 @@ use crate::error::IpcError;
 use crate::series::relations::{Graph, Part, Tie, media_of};
 use crate::series::{SeriesCard, card_of, covers, series_columns};
 use crate::settings::Mode;
+use crate::trackers::ids::{anilist_id_sql, series_of_anilist_sql};
 
 /// `franchise_groups`: series of the library that are one story, in order.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -43,10 +44,16 @@ pub struct StoryChange {
 
 pub(super) async fn groups(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<Franchise>, IpcError> {
     let mine: Vec<(i64, i64, String)> = sqlx::query_as(
-        "SELECT s.anilist_id, s.id, COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) \
+        concat!(
+            "SELECT ",
+            anilist_id_sql!("s"),
+            ", s.id, COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) \
          FROM library_items li JOIN series s ON s.id = li.series_id \
-         WHERE li.deleted_at IS NULL AND s.mode = ?1 AND s.anilist_id IS NOT NULL \
+         WHERE li.deleted_at IS NULL AND s.mode = ?1 AND ",
+            anilist_id_sql!("s"),
+            " IS NOT NULL \
            AND NOT (?2 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) AND s.id NOT IN (SELECT series_id FROM veiled) ORDER BY s.id",
+        ),
     )
     .bind(mode.as_str())
     .bind(hide18)
@@ -114,14 +121,19 @@ pub(super) async fn story(
     let mut mine: HashMap<i64, SeriesCard> = sqlx::query(concat!(
         "SELECT ",
         series_columns!(),
-        " FROM series s WHERE s.mode = ?1 AND s.anilist_id IN (SELECT value FROM json_each(?2))",
+        " FROM series s WHERE s.mode = ?1 AND s.id IN ",
+        series_of_anilist_sql!("?2"),
     ))
     .bind(mode.as_str())
     .bind(json_ids(&ids))
     .fetch_all(&db.reader)
     .await?
     .iter()
-    .map(|row| card_of(row).map(|card| (card.anilist_id, card)))
+    .filter_map(|row| {
+        card_of(row)
+            .map(|card| Some((card.anilist_id()?, card)))
+            .transpose()
+    })
     .collect::<Result<_, _>>()?;
     let mut parts: Vec<StoryPart> = Vec::new();
     for (part, is_apart) in line
@@ -181,11 +193,14 @@ fn in_order(graph: &Graph, parts: Vec<Part>) -> Vec<Part> {
 
 /// `franchise_set`. Says the mode of the series.
 pub(super) async fn set(db: &Db, series_id: i64, change: StoryChange) -> Result<Mode, IpcError> {
-    let found: Option<(String, Option<i64>)> =
-        sqlx::query_as("SELECT mode, anilist_id FROM series WHERE id = ?1")
-            .bind(series_id)
-            .fetch_optional(&db.reader)
-            .await?;
+    let found: Option<(String, Option<i64>)> = sqlx::query_as(concat!(
+        "SELECT s.mode, ",
+        anilist_id_sql!("s"),
+        " FROM series s WHERE s.id = ?1",
+    ))
+    .bind(series_id)
+    .fetch_optional(&db.reader)
+    .await?;
     let (mode, anilist_id) =
         found.ok_or_else(|| IpcError::new("not_found", "that series is not known"))?;
     let mode = Mode::from_label(&mode);
@@ -253,6 +268,7 @@ mod tests {
              (1, 'anime', 11, 'One', NULL, 2010, NULL, 0, 0), (2, 'anime', 12, 'Film', 'My film', 2011, NULL, 0, 0), \
              (3, 'anime', 13, 'Two', NULL, 2012, NULL, 0, 0), (4, 'anime', 14, 'Aside', NULL, 2013, NULL, 0, 0), \
              (5, 'anime', 20, 'Other', NULL, 2010, NULL, 0, 0), (6, 'anime', NULL, 'Not on AniList', NULL, 2010, NULL, 0, 0)",
+            crate::trackers::ids::FROM_COLUMNS,
             "INSERT INTO library_items (series_id, added_at, updated_at) VALUES (1, 0, 0), (2, 0, 0), (4, 0, 0), (5, 0, 0), (6, 0, 0)",
             "INSERT INTO relation_nodes (anilist_id, mode, media, asked_at) VALUES \
              (11, 'anime', '{\"id\":11,\"startDate\":{\"year\":2010}}', 1), (12, 'anime', '{\"id\":12,\"startDate\":{\"year\":2011}}', 1), \
@@ -267,7 +283,7 @@ mod tests {
     }
 
     fn names(parts: &[StoryPart]) -> Vec<(&str, bool)> {
-        let name = |part: &StoryPart| (part.series.anilist_id, part.apart);
+        let name = |part: &StoryPart| (part.series.anilist_id().unwrap(), part.apart);
         parts
             .iter()
             .map(|part| {

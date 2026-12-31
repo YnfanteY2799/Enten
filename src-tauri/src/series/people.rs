@@ -18,12 +18,13 @@ use self::keep::{keep_credits, keep_profile, kept, without_credits};
 pub use self::loved::{FavoriteKind, favorites, reorder, set_favorite};
 pub use self::read::list;
 use self::read::{by_ids, credits_in, profile};
-use super::anilist::people::Profile;
 use super::{SeriesCard, SeriesMatcher};
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
 use crate::settings::Mode;
+use crate::trackers::anilist::people::Profile;
+use crate::trackers::ids::anilist_id_sql;
 
 const FRESH_MS: i64 = 30 * 24 * 60 * 60 * 1000;
 /// After AniList did not answer, the library's credits are left alone for this long.
@@ -159,8 +160,12 @@ impl SeriesMatcher {
     ) -> Result<Vec<SeriesCredit>, IpcError> {
         let _one = self.people.credits.lock().await;
         let (mode, anilist_id, at, adult): (String, Option<i64>, Option<i64>, bool) = sqlx::query_as(
-            "SELECT mode, anilist_id, json_extract(metadata_json, '$.credits.at'), COALESCE(json_extract(metadata_json, '$.adult'), 0) \
-             FROM series WHERE id = ?1",
+            concat!(
+                "SELECT s.mode, ",
+                anilist_id_sql!("s"),
+                ", json_extract(s.metadata_json, '$.credits.at'), COALESCE(json_extract(s.metadata_json, '$.adult'), 0) \
+             FROM series s WHERE s.id = ?1",
+            ),
         )
         .bind(series_id)
         .fetch_optional(&db.reader)

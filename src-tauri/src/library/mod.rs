@@ -122,6 +122,7 @@ use crate::series::pictures::Pictures;
 use crate::series::{Form, SeriesMatcher, is_anilist, title_of};
 use crate::settings::{Folders, LibraryNames, Mode, SettingsStore, Storage};
 use crate::sources::SourceEngine;
+use crate::trackers::SeriesRef;
 
 /// Files a finished, checked download: finds its series, moves its files, and tells the app.
 ///
@@ -356,7 +357,9 @@ async fn find_series(
     let picked = matcher.picked(db, form, title.as_deref().unwrap_or_default(), season);
     let mut found = picked.await?;
     if let Some(id) = inside::only_id(told()).filter(|_| found.is_none()) {
-        found = answered(matcher.adopt(db, Some(&client), mode, id).await.map(Some))?;
+        let series = SeriesRef::anilist(id);
+        let adopted = matcher.adopt(db, Some(&client), mode, &series).await;
+        found = answered(adopted.map(Some))?;
     }
     if found.is_none() {
         found = matcher.resolve(db, &client, form, release).await?;

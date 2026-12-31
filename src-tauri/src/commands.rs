@@ -31,7 +31,7 @@ use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::saved_searches::{self, SavedSearch};
 use crate::series::people::{self, FavoriteKind, Person, PersonDetail, PersonKind, SeriesCredit};
 use crate::series::pictures::Pictures;
-use crate::series::{AniSeason, GenreShelf, SeasonSeries, SeriesMatch, SeriesMatcher, covers};
+use crate::series::{GenreShelf, SeasonSeries, SeriesMatch, SeriesMatcher, covers};
 use crate::settings::{
     BlocklistEntry, BlocklistSourceKind, LibraryNames, Mode, QueueOrder, SearchMode, Settings,
     SettingsStore,
@@ -41,6 +41,8 @@ use crate::sources::{
     SearchFilters, SearchHandle, Source, SourceCheckResult, SourceEngine, SourceHealthSnapshot,
     SourcePermissions, SourcePrefs, TestResult, TrySearchResult,
 };
+use crate::trackers::SeriesRef;
+use crate::trackers::media::Season;
 
 #[tauri::command]
 pub async fn settings_get(store: State<'_, SettingsStore>) -> Result<Arc<Settings>, IpcError> {
@@ -1039,7 +1041,7 @@ pub async fn series_season(
     matcher: State<'_, SeriesMatcher>,
     lock: State<'_, LockService>,
     mode: Mode,
-    season: AniSeason,
+    season: Season,
     year: i32,
 ) -> Result<Vec<SeasonSeries>, IpcError> {
     lock.require_unlocked()?;
@@ -1050,7 +1052,7 @@ pub async fn series_season(
     Ok(found)
 }
 
-/// F2 Pick series: these words mean this AniList entry from now on.
+/// F2 Pick series: these words mean this series from now on.
 #[tauri::command]
 pub async fn series_match_pick(
     db: State<'_, Db>,
@@ -1059,11 +1061,11 @@ pub async fn series_match_pick(
     lock: State<'_, LockService>,
     mode: Mode,
     query: String,
-    anilist_id: i64,
+    series_ref: SeriesRef,
 ) -> Result<SeriesMatch, IpcError> {
     lock.require_unlocked()?;
     let mut picked = matcher
-        .pick(&db, &engine.http().client(), mode, &query, anilist_id)
+        .pick(&db, &engine.http().client(), mode, &query, &series_ref)
         .await?;
     covers::dress(&db, picked.cards_mut()).await?;
     Ok(picked)
@@ -1830,7 +1832,7 @@ pub struct Opened {
     id: i64,
 }
 
-/// The local series of an AniList entry, for the Series page. It does not join the library.
+/// The local series of a tracker's entry, for the Series page. It does not join the library.
 #[tauri::command]
 pub async fn series_open(
     app: AppHandle,
@@ -1838,10 +1840,10 @@ pub async fn series_open(
     library: State<'_, Library>,
     lock: State<'_, LockService>,
     mode: Mode,
-    anilist_id: i64,
+    series_ref: SeriesRef,
 ) -> Result<Opened, IpcError> {
     lock.require_unlocked()?;
-    let id = library.open(&app, &db, mode, anilist_id).await?;
+    let id = library.open(&app, &db, mode, &series_ref).await?;
     Ok(Opened { id })
 }
 
@@ -2574,11 +2576,13 @@ pub async fn series_merge(
     library: State<'_, Library>,
     lock: State<'_, LockService>,
     series_id: i64,
-    anilist_id: i64,
+    series_ref: SeriesRef,
     start: Option<i64>,
 ) -> Result<Parted, IpcError> {
     lock.require_unlocked()?;
-    library.merge(&app, &db, series_id, anilist_id, start).await
+    library
+        .merge(&app, &db, series_id, &series_ref, start)
+        .await
 }
 
 #[tauri::command]
@@ -2589,14 +2593,16 @@ pub async fn series_split(
     library: State<'_, Library>,
     lock: State<'_, LockService>,
     series_id: i64,
-    anilist_id: i64,
+    series_ref: SeriesRef,
     first: i64,
     last: Option<i64>,
     start: Option<i64>,
 ) -> Result<Parted, IpcError> {
     lock.require_unlocked()?;
     let range = Range { first, last, start };
-    library.split(&app, &db, series_id, anilist_id, range).await
+    library
+        .split(&app, &db, series_id, &series_ref, range)
+        .await
 }
 
 #[tauri::command]
@@ -3509,10 +3515,10 @@ pub async fn library_match(
     lock: State<'_, LockService>,
     mode: Mode,
     file_ids: Vec<i64>,
-    anilist_id: i64,
+    series_ref: SeriesRef,
 ) -> Result<Matched, IpcError> {
     lock.require_unlocked()?;
-    library.pick(&app, &db, mode, &file_ids, anilist_id).await
+    library.pick(&app, &db, mode, &file_ids, &series_ref).await
 }
 
 /// *Not a series*, or back among the files that need one. Returns how many files went along.

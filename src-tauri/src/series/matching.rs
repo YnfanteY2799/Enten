@@ -1,8 +1,8 @@
 //! How sure Enten is that a typed title means an AniList entry (F2). Pure functions, so the thresholds can be tested.
 
 use super::Form;
-use super::anilist::AniMedia;
 use crate::parse::normalize_title;
+use crate::trackers::media::Media;
 
 /// At or above this a match links by itself; below it the banner asks "Pick series".
 pub const AUTO_LINK: f64 = 0.85;
@@ -96,8 +96,8 @@ pub fn similarity(query: &str, title: &str) -> (f64, f64) {
 }
 
 /// AniList's candidates with Enten's confidence in each, best first. `query` is already normalized.
-pub fn rank(query: &str, media: &[AniMedia]) -> Vec<(AniMedia, f64)> {
-    let mut ranked: Vec<(AniMedia, f64)> = media
+pub fn rank(query: &str, media: &[Media]) -> Vec<(Media, f64)> {
+    let mut ranked: Vec<(Media, f64)> = media
         .iter()
         .enumerate()
         .map(|(index, entry)| {
@@ -129,7 +129,7 @@ pub fn rank(query: &str, media: &[AniMedia]) -> Vec<(AniMedia, f64)> {
 }
 
 /// [`rank`], with what is of the form asked for before what is not, when they fit as well.
-pub fn rank_as(form: Form, query: &str, media: &[AniMedia]) -> Vec<(AniMedia, f64)> {
+pub fn rank_as(form: Form, query: &str, media: &[Media]) -> Vec<(Media, f64)> {
     let (own, others): (Vec<_>, Vec<_>) = media.iter().cloned().partition(|one| form.fits(one));
     let mut ranked = rank(query, &own);
     ranked.extend(rank(query, &others));
@@ -141,14 +141,14 @@ pub fn rank_as(form: Form, query: &str, media: &[AniMedia]) -> Vec<(AniMedia, f6
 pub fn sure(
     form: Form,
     query: &str,
-    media: &[AniMedia],
-    is_right: impl Fn(&AniMedia) -> bool,
-) -> Option<AniMedia> {
+    media: &[Media],
+    is_right: impl Fn(&Media) -> bool,
+) -> Option<Media> {
     let (own, others): (Vec<_>, Vec<_>) = media.iter().cloned().partition(|one| form.fits(one));
     let (best, confidence) = rank(query, &own)
         .into_iter()
         .find(|(one, _)| is_right(one))?;
-    let close = |one: &AniMedia| {
+    let close = |one: &Media| {
         let titles = one.titles();
         let all = titles.map(|title| similarity(query, &normalize_title(title)).0);
         all.fold(0.0, f64::max)
@@ -165,12 +165,12 @@ pub fn sure(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::series::anilist::AniTitle;
+    use crate::trackers::media::MediaTitle;
 
-    fn media(id: i64, romaji: &str, english: Option<&str>, synonyms: &[&str]) -> AniMedia {
-        AniMedia {
+    fn media(id: i64, romaji: &str, english: Option<&str>, synonyms: &[&str]) -> Media {
+        Media {
             id,
-            title: AniTitle {
+            title: MediaTitle {
                 romaji: Some(romaji.into()),
                 english: english.map(Into::into),
                 native: None,
@@ -198,7 +198,7 @@ mod tests {
 
     #[test]
     fn of_two_with_the_same_title_the_more_read_one_goes_first() {
-        let read_by = |media: AniMedia, popularity: i64| AniMedia {
+        let read_by = |media: Media, popularity: i64| Media {
             popularity: Some(popularity),
             ..media
         };
@@ -217,7 +217,7 @@ mod tests {
 
     #[test]
     fn a_novel_and_its_manga_are_told_apart() {
-        let as_novel = |media: AniMedia| AniMedia {
+        let as_novel = |media: Media| Media {
             format: Some("NOVEL".into()),
             ..media
         };
@@ -227,7 +227,7 @@ mod tests {
             Some("The Apothecary Diaries"),
             &[],
         ));
-        let manga = AniMedia {
+        let manga = Media {
             popularity: Some(9),
             ..media(
                 2,
@@ -238,8 +238,7 @@ mod tests {
         };
         let both = [novel.clone(), manga.clone()];
         let key = normalize_title("The Apothecary Diaries");
-        let sure_id =
-            |form, media: &[AniMedia]| sure(form, &key, media, |_| true).map(|one| one.id);
+        let sure_id = |form, media: &[Media]| sure(form, &key, media, |_| true).map(|one| one.id);
         assert_eq!(sure_id(Form::Novel, &both), Some(1));
         assert_eq!(sure_id(Form::Manga, &both), Some(2));
         // Only the other kind: nobody can be sure, and it is still what is offered first.

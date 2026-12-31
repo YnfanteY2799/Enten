@@ -19,9 +19,10 @@ use super::scan::{Root, is_away};
 use crate::db::{Db, path_key};
 use crate::error::IpcError;
 use crate::parse::normalize_title;
-use crate::series::anilist::{AniMedia, AniTitle};
 use crate::series::title_key;
 use crate::settings::Mode;
+use crate::trackers::ids::anilist_id_sql;
+use crate::trackers::media::{Media, MediaTitle};
 
 const FOLDER: &str = ".enten";
 const FILE: &str = "series.json";
@@ -155,7 +156,7 @@ impl Info {
     }
 
     /// Enough of a series to show it before AniList is asked. `None` when nothing in here has a title.
-    pub fn media(&self) -> Option<AniMedia> {
+    pub fn media(&self) -> Option<Media> {
         let facts = self.series.clone();
         let titles = [&facts.romaji, &facts.english, &facts.native];
         titles.into_iter().flatten().next()?;
@@ -163,21 +164,21 @@ impl Info {
             Mode::Anime => (facts.units, None),
             Mode::Manga => (None, facts.units),
         };
-        Some(AniMedia {
+        Some(Media {
             id: self.anilist,
             format: facts.format,
             episodes,
             chapters,
             volumes: facts.volumes,
             season_year: facts.year,
-            title: AniTitle {
+            title: MediaTitle {
                 romaji: facts.romaji,
                 english: facts.english,
                 native: facts.native,
             },
             synonyms: facts.synonyms,
             is_adult: facts.adult,
-            ..AniMedia::default()
+            ..Media::default()
         })
     }
 
@@ -399,9 +400,15 @@ async fn rows(db: &Db) -> Result<(Vec<Row>, Series), IpcError> {
         })
         .collect();
     let series: Vec<sqlx::sqlite::SqliteRow> = sqlx::query(
-        "SELECT id, mode, anilist_id, NULLIF(title_user, '') AS title_user, title_romaji, title_english, title_native, format, season_year, \
-           total_units, total_volumes, COALESCE(synonyms, '[]') AS synonyms, COALESCE(json_extract(metadata_json, '$.adult'), 0) = 1 AS adult \
-         FROM series WHERE anilist_id > 0 AND id IN (SELECT series_id FROM files WHERE missing_at IS NULL)",
+        concat!(
+            "SELECT s.id, s.mode, ",
+            anilist_id_sql!("s"),
+            " AS anilist_id, NULLIF(s.title_user, '') AS title_user, s.title_romaji, s.title_english, s.title_native, s.format, s.season_year, \
+           s.total_units, s.total_volumes, COALESCE(s.synonyms, '[]') AS synonyms, COALESCE(json_extract(s.metadata_json, '$.adult'), 0) = 1 AS adult \
+         FROM series s WHERE ",
+            anilist_id_sql!("s"),
+            " > 0 AND s.id IN (SELECT series_id FROM files WHERE missing_at IS NULL)",
+        ),
     )
     .fetch_all(&db.reader)
     .await?;

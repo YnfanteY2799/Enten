@@ -1,3 +1,4 @@
+import { anilistIdOf, seriesKey } from "@/utils/functions/seriesRef.ts";
 import { ListNumbersIcon } from "@phosphor-icons/react";
 import useShelfKeys from "@/components/pages/Library/utils/useShelfKeys.ts";
 import SortLines from "@/components/pages/Library/parts/SortLines.tsx";
@@ -63,7 +64,8 @@ export default function WatchOrder({ page }: { page: SeriesPageModel }): ReactNo
 	const { open, opening } = useOpenSeries();
 
 	// Constants
-	const at = shown.findIndex(({ series }) => series.anilistId === from.anilistId);
+	const here = seriesKey(from);
+	const at = shown.findIndex(({ series }) => seriesKey(series) === here);
 	const cut = shown.length > MOST && !whole;
 	const parts = cut ? around(shown, at, MOST) : shown;
 	const there = line.length > 1;
@@ -96,7 +98,7 @@ export default function WatchOrder({ page }: { page: SeriesPageModel }): ReactNo
 	}
 
 	function onOpen({ series }: StoryPart): void {
-		if (series.anilistId === from.anilistId) document.getElementById("enten-main")?.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
+		if (seriesKey(series) === here) document.getElementById("enten-main")?.scrollTo({ top: 0, behavior: reduce ? "auto" : "smooth" });
 		else void open(series, mode);
 	}
 
@@ -142,7 +144,7 @@ export default function WatchOrder({ page }: { page: SeriesPageModel }): ReactNo
 						label={t("series.story.title", { mode })}
 						onReorder={(ids): void => void arrange(ids)}
 						lines={line.map((part) => ({
-							id: part.series.anilistId,
+							id: anilistIdOf(part.series),
 							title: part.series.title,
 							facts: facts(part),
 							picture: <SeriesCover series={part.series} className="h-14 w-10 rounded-[7px] shadow-none" />,
@@ -152,19 +154,19 @@ export default function WatchOrder({ page }: { page: SeriesPageModel }): ReactNo
 			) : (
 				<ol ref={keys.ref} aria-labelledby="series-story" onKeyDown={keys.onKeyDown} className={cn(TILES, "mt-6 -ml-1 overflow-x-clip pt-1 pl-1")}>
 					{parts.map((part, index) => {
-						const { anilistId } = part.series;
+						const key = seriesKey(part.series);
 						return (
 							<StoryTile
-								key={anilistId}
+								key={key}
 								mode={mode}
 								part={part}
 								item={itemOf(part)}
 								stop={index === keys.stop}
-								here={anilistId === from.anilistId}
+								here={key === here}
 								last={part === shown[shown.length - 1]}
 								onOpen={(): void => onOpen(part)}
-								opening={opening === anilistId}
-								planning={busy === anilistId}
+								opening={opening === key}
+								planning={busy === key}
 								onPlan={(): void => void plan(part)}
 								onStop={(): void => keys.onStop(index)}
 							/>
@@ -197,10 +199,10 @@ export default function WatchOrder({ page }: { page: SeriesPageModel }): ReactNo
 					<ul ref={apartKeys.ref} aria-labelledby="series-story-apart" onKeyDown={apartKeys.onKeyDown} className={TILES}>
 						{apart.map((part, index) => (
 							<SeriesTile
-								key={part.series.anilistId}
+								key={seriesKey(part.series)}
 								series={part.series}
 								stop={index === apartKeys.stop}
-								busy={opening === part.series.anilistId}
+								busy={opening === seriesKey(part.series)}
 								onStop={(): void => apartKeys.onStop(index)}
 								onOpen={(): void => void open(part.series, mode)}
 								line={[t("series.relation", { relation: part.relation }), part.series.year].filter(Boolean).join(" · ")}

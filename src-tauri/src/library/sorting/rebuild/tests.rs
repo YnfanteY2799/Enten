@@ -4,6 +4,7 @@ use super::super::tests::{Rig, at, media};
 use super::*;
 use crate::library::naming::Names;
 use crate::settings::LibraryNames;
+use crate::trackers::SeriesRef;
 
 fn meter() -> Meter {
     Meter::new(LibraryJob::new(JobKind::Rebuild, Mode::Anime), |_| {})
@@ -61,7 +62,7 @@ async fn a_right_library_does_not_change() {
     rig.put("Anime/A Silent Voice/A Silent Voice [1080p].mkv");
     rig.put("Anime/A Silent Voice/Extras/Interview.mkv");
     rig.scan().await;
-    let film = crate::series::anilist::AniMedia {
+    let film = crate::trackers::media::Media {
         format: Some("MOVIE".into()),
         episodes: Some(1),
         ..media(3, "A Silent Voice")
@@ -153,8 +154,14 @@ async fn what_the_user_picked_stays_also_after_another_pick_for_that_name() {
         &[media(2, "Another show"), media(3, "A third one")],
     );
     let ids = rig.ids("%").await;
-    rig.desk().pick(Mode::Anime, &ids[..1], 2).await.unwrap();
-    rig.desk().pick(Mode::Anime, &ids[1..], 3).await.unwrap();
+    rig.desk()
+        .pick(Mode::Anime, &ids[..1], &SeriesRef::anilist(2))
+        .await
+        .unwrap();
+    rig.desk()
+        .pick(Mode::Anime, &ids[1..], &SeriesRef::anilist(3))
+        .await
+        .unwrap();
     let files = rig.files().await;
     assert_eq!(rebuild(&rig, Mode::Anime).await, (vec![], vec![]));
     assert_eq!(rig.files().await, files);
@@ -168,7 +175,10 @@ async fn an_empty_library_comes_back_from_the_info_files_alone_and_stays() {
     // The user picked another series than the name says.
     rig.answer(Mode::Anime, "x", &[media(2, "Another show")]);
     let ids = rig.ids("%").await;
-    rig.desk().pick(Mode::Anime, &ids, 2).await.unwrap();
+    rig.desk()
+        .pick(Mode::Anime, &ids, &SeriesRef::anilist(2))
+        .await
+        .unwrap();
     let mut infos = info::Kept::default();
     info::settle(&rig.db, rig.roots.clone(), &mut infos)
         .await
@@ -285,7 +295,9 @@ async fn a_change_in_between_wins() {
     let plan = desk.plan_rebuild(Mode::Anime, &meter()).await.unwrap();
     rig.answer(Mode::Anime, "x", &[media(5, "Mine")]);
     let ids = rig.ids("%Odd Taxi%").await;
-    desk.pick(Mode::Anime, &ids, 5).await.unwrap();
+    desk.pick(Mode::Anime, &ids, &SeriesRef::anilist(5))
+        .await
+        .unwrap();
     assert!(desk.write_rebuild(plan).await.unwrap().is_empty());
     assert!(
         rig.files()
@@ -339,7 +351,10 @@ async fn a_download_is_known_by_the_place_it_was_filed_in() {
     rig.put("Anime/Frieren/Season 01/Frieren - S01E01 [Kira][1080p].mkv");
     rig.scan().await;
     let ids = rig.ids("%").await;
-    rig.desk().pick(Mode::Anime, &ids, 1).await.unwrap();
+    rig.desk()
+        .pick(Mode::Anime, &ids, &SeriesRef::anilist(1))
+        .await
+        .unwrap();
     rig.run("DELETE FROM series_aliases").await;
     rig.run(
         "INSERT INTO torrents (id, infohash, name, magnet, save_path, state, added_at) \
@@ -462,7 +477,11 @@ async fn a_download_named_by_an_earlier_template_is_still_where_enten_put_it() {
     };
     assert_eq!(rebuild(&rig, Mode::Anime).await, (vec![], vec![]));
     let ids = rig.ids("%01%").await;
-    let matched = rig.desk().pick(Mode::Anime, &ids, 2).await.unwrap();
+    let matched = rig
+        .desk()
+        .pick(Mode::Anime, &ids, &SeriesRef::anilist(2))
+        .await
+        .unwrap();
     assert_eq!(matched.filed, ids.len());
     let here: Vec<String> = rig.files().await.into_iter().map(|file| file.0).collect();
     assert!(

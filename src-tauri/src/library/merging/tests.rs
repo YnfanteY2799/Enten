@@ -17,6 +17,7 @@ impl Rig {
             "INSERT INTO series (id, mode, anilist_id, title_romaji, status, total_units, created_at, updated_at) VALUES \
              (1, 'anime', 101, 'First', 'FINISHED', 12, 0, 0), (2, 'anime', 102, 'Second', 'FINISHED', 12, 0, 0), \
              (3, 'anime', 103, 'Third', 'RELEASING', NULL, 0, 0), (4, 'manga', 104, 'Book', 'FINISHED', 9, 0, 0)",
+            crate::trackers::ids::FROM_COLUMNS,
             "INSERT INTO library_items (series_id, list_status, score, note, tags, added_at, updated_at) VALUES \
              (1, 'completed', NULL, NULL, '[\"a\"]', 5, 5), (2, 'current', 8, 'mine', '[\"b\"]', 3, 3)",
             "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 12) \

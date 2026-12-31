@@ -2,9 +2,9 @@ use serde_json::json;
 
 use super::keep::{bare_role, chosen, readable, staff_kind};
 use super::*;
-use crate::series::anilist::people::{AniCredits, AniProfile};
-use crate::series::anilist::{AniMedia, AniTitle};
 use crate::series::upsert_series;
+use crate::trackers::anilist::people::{AniCredits, AniProfile};
+use crate::trackers::media::{Media, MediaTitle};
 
 async fn open() -> (tempfile::TempDir, Db) {
     let dir = tempfile::tempdir().unwrap();
@@ -22,14 +22,14 @@ fn offline() -> reqwest::Client {
 
 /// A series, in the library or only opened.
 async fn add(db: &Db, mode: Mode, anilist_id: i64, adult: bool, shelved: bool) -> i64 {
-    let media = AniMedia {
+    let media = Media {
         id: anilist_id,
-        title: AniTitle {
+        title: MediaTitle {
             romaji: Some(format!("Series {anilist_id}")),
-            ..AniTitle::default()
+            ..MediaTitle::default()
         },
         is_adult: adult,
-        ..AniMedia::default()
+        ..Media::default()
     };
     db.write(Priority::User, move |conn| {
         Box::pin(async move {
@@ -167,7 +167,7 @@ async fn a_studio_that_animated_a_series_is_not_also_its_producer() {
     let mut roles: Vec<_> = page
         .works
         .iter()
-        .map(|one| (one.series.anilist_id, one.role.as_str()))
+        .map(|one| (one.series.anilist_id().unwrap(), one.role.as_str()))
         .collect();
     roles.sort_unstable();
     assert_eq!(
@@ -357,7 +357,7 @@ async fn a_profile_joins_the_library_and_what_anilist_says() {
         .iter()
         .map(|one| {
             (
-                one.series.anilist_id,
+                one.series.anilist_id().unwrap(),
                 one.series.series_id,
                 one.role.as_str(),
                 one.character.as_deref(),
@@ -371,7 +371,11 @@ async fn a_profile_joins_the_library_and_what_anilist_says() {
             (1, Some(id), "MAIN", Some("Frieren, Qual")),
         ]
     );
-    let next: Vec<i64> = page.upcoming.iter().map(|one| one.anilist_id).collect();
+    let next: Vec<i64> = page
+        .upcoming
+        .iter()
+        .filter_map(SeriesCard::anilist_id)
+        .collect();
     assert_eq!(next, [8, 7], "the soonest first");
     assert_eq!(
         names(&page.worked_with),

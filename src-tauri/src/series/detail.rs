@@ -10,12 +10,13 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
 
-use super::anilist::{AniDetail, AniEdges, AniMedia, AniNodes, AniRecommendation, AniStaff};
 use super::{SeriesMatcher, relations, upsert_series};
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
 use crate::settings::Mode;
+use crate::trackers::anilist::{AniDetail, AniEdges, AniNodes, AniRecommendation, AniStaff};
+use crate::trackers::media::Media;
 
 /// AniList's data is a day old at most.
 const FRESH_MS: i64 = 24 * 60 * 60 * 1000;
@@ -54,14 +55,14 @@ pub struct Related {
     /// AniList's own word: `SEQUEL`, `ADAPTATION` …
     pub relation: String,
     pub mode: Mode,
-    pub media: AniMedia,
+    pub media: Media,
 }
 
 /// What people who liked the series say to try next. Always of its own mode.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Recommended {
     pub votes: i64,
-    pub media: AniMedia,
+    pub media: Media,
 }
 
 /// The series AniList is being asked about, and the ones it did not answer for.
@@ -290,7 +291,7 @@ fn recommended(all: Option<&AniNodes<AniRecommendation>>, mode: Mode) -> Vec<Rec
         let media = &next.media;
         let name = media.title.romaji.as_ref().or(media.title.english.as_ref());
         let franchise = franchise(name.map(String::as_str).unwrap_or_default());
-        let year = |media: &AniMedia| (media.season_year.unwrap_or(i64::MAX), media.id);
+        let year = |media: &Media| (media.season_year.unwrap_or(i64::MAX), media.id);
         if let Some((_, first)) = kept.iter_mut().find(|(named, _)| *named == franchise) {
             if year(media) < year(&first.media) {
                 first.media = media.clone();
@@ -409,15 +410,16 @@ pub(super) fn plain(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::series::anilist::{
-        AniAiring, AniEdges, AniNodes, AniPerson, AniPersonName, AniRelated, AniRelation, AniStaff,
-        AniStreaming, AniTitle,
+    use crate::trackers::anilist::{
+        AniEdges, AniNodes, AniPerson, AniPersonName, AniRelated, AniRelation, AniStaff,
+        AniStreaming,
     };
+    use crate::trackers::media::{MediaAiring, MediaTitle};
 
     fn frieren() -> AniDetail {
-        let title = |romaji: &str| AniTitle {
+        let title = |romaji: &str| MediaTitle {
             romaji: Some(romaji.into()),
-            ..AniTitle::default()
+            ..MediaTitle::default()
         };
         let staff = |role: &str, name: &str| {
             Some(AniStaff {
@@ -430,11 +432,11 @@ mod tests {
             })
         };
         AniDetail {
-            media: AniMedia {
+            media: Media {
                 id: 9,
                 title: title("Frieren"),
                 episodes: Some(3),
-                ..AniMedia::default()
+                ..Media::default()
             },
             description: Some("<i>An elf</i> &amp; time.<br><br>\n(Source)".into()),
             average_score: Some(90),
@@ -443,7 +445,7 @@ mod tests {
                 title: Some("Episode 2 - Magic...".into()),
             }]),
             airing_schedule: Some(AniNodes {
-                nodes: Some(vec![Some(AniAiring {
+                nodes: Some(vec![Some(MediaAiring {
                     airing_at: 5,
                     episode: 3,
                 })]),
@@ -459,10 +461,10 @@ mod tests {
                     relation_type: Some("SOURCE".into()),
                     node: Some(AniRelated {
                         kind: Some("MANGA".into()),
-                        media: AniMedia {
+                        media: Media {
                             id: 10,
                             title: title("The manga"),
-                            ..AniMedia::default()
+                            ..Media::default()
                         },
                     }),
                 })]),

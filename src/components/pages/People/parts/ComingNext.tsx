@@ -1,5 +1,6 @@
 import useOpenSeries from "@/components/pages/Series/utils/useOpenSeries.ts";
 import useShelfKeys from "@/components/pages/Library/utils/useShelfKeys.ts";
+import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { SparkleIcon } from "@phosphor-icons/react";
@@ -34,11 +35,11 @@ export default function ComingNext({ mode, items }: { mode: Mode; items: Readonl
 			</h2>
 			<ul ref={keys.ref} aria-labelledby="person-next" onKeyDown={keys.onKeyDown} className="m-0 mt-4 flex list-none flex-wrap gap-3 p-0">
 				{items.map((series, index) => (
-					<li key={series.anilistId} className="max-w-full min-w-0">
+					<li key={seriesKey(series)} className="max-w-full min-w-0">
 						<button
 							type="button"
 							data-shelf-link
-							aria-busy={opening === series.anilistId}
+							aria-busy={opening === seriesKey(series)}
 							tabIndex={index === keys.stop ? 0 : -1}
 							onFocus={(): void => keys.onStop(index)}
 							onClick={(): void => void open(series, mode)}

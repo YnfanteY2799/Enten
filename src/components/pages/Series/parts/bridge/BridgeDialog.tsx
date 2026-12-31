@@ -2,6 +2,7 @@ import { Close, Content, Description, Dialog, Footer, Header, Title } from "@/co
 import useBridge, { type Bridge } from "../../utils/useBridge.ts";
 import NumberStepper from "@/components/ui/settings/NumberStepper.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
+import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -75,7 +76,7 @@ function Form({ page, bridge, onClose }: FormProps): ReactNode {
 }
 
 /**
- * *Where the anime ends* (F53), at `?bridge=` with AniList's id of the other one: the last chapter it tells, in the user's words.
+ * *Where the anime ends* (F53), at `?bridge=` with the `seriesKey` of the other one: the last chapter it tells, in the user's words.
  *
  * @example
  * ```tsx
@@ -89,7 +90,7 @@ export default function BridgeDialog({ page }: { page: SeriesPageModel }): React
 	const [params, patchParams] = useUrlParams();
 
 	// Constants
-	const bridge = bridges.find(({ other }) => String(other.series.anilistId) === params.get("bridge")) ?? null;
+	const bridge = bridges.find(({ other }) => seriesKey(other.series) === params.get("bridge")) ?? null;
 
 	// Functions
 	function close(): void {
@@ -103,7 +104,7 @@ export default function BridgeDialog({ page }: { page: SeriesPageModel }): React
 					<Title className="font-heading text-[23px] leading-tight font-bold tracking-tight">{t("series.bridge.title")}</Title>
 					<Description className="mt-2 text-[14px] leading-relaxed text-muted-foreground">{t("series.bridge.lead")}</Description>
 				</Header>
-				{bridge && <Form key={bridge.other.series.anilistId} page={page} bridge={bridge} onClose={close} />}
+				{bridge && <Form key={seriesKey(bridge.other.series)} page={page} bridge={bridge} onClose={close} />}
 			</Content>
 		</Dialog>
 	);

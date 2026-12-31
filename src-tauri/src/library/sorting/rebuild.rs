@@ -12,6 +12,7 @@ use super::super::job::{Found, Left, Meter, Spot};
 use super::super::scan::is_there;
 use super::*;
 use crate::series::complete_units_of;
+use crate::trackers::ids::anilist_id_sql;
 
 /// Files that are opened before the page hears of it.
 const CHUNK: usize = 32;
@@ -255,9 +256,13 @@ impl Desk<'_> {
     }
 
     async fn anilist_ids(&self, mode: Mode) -> Result<HashMap<i64, i64>, IpcError> {
-        let rows: Vec<(i64, i64)> = sqlx::query_as(
-            "SELECT id, anilist_id FROM series WHERE mode = ?1 AND anilist_id IS NOT NULL",
-        )
+        let rows: Vec<(i64, i64)> = sqlx::query_as(concat!(
+            "SELECT s.id, ",
+            anilist_id_sql!("s"),
+            " FROM series s WHERE s.mode = ?1 AND ",
+            anilist_id_sql!("s"),
+            " IS NOT NULL",
+        ))
         .bind(mode.as_str())
         .fetch_all(&self.db.reader)
         .await?;

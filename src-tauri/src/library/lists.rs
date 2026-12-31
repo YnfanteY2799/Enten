@@ -18,9 +18,10 @@ use super::merging;
 use crate::clock::now_ms;
 use crate::db::Db;
 use crate::error::IpcError;
-use crate::series::anilist::{AniMedia, AniTitle};
 use crate::series::parts::Rule;
 use crate::settings::Mode;
+use crate::trackers::ids::{anilist_id_sql, mal_id_sql};
+use crate::trackers::media::{Media, MediaTitle};
 
 pub(super) use self::put::{Placed, in_library, place, put};
 
@@ -129,9 +130,9 @@ impl Entry {
     }
 
     /// What AniList would say of it, as far as the list knows. AniList is asked for the rest later.
-    pub fn media(&self) -> Option<AniMedia> {
+    pub fn media(&self) -> Option<Media> {
         let anime = self.mode == Mode::Anime;
-        Some(AniMedia {
+        Some(Media {
             id: self.anilist_id?,
             id_mal: self.mal_id,
             format: self.format.clone(),
@@ -139,7 +140,7 @@ impl Entry {
             chapters: self.total.filter(|_| !anime),
             volumes: self.total_volumes,
             season_year: self.year,
-            title: AniTitle {
+            title: MediaTitle {
                 romaji: Some(self.title.clone()),
                 english: None,
                 native: None,
@@ -289,11 +290,15 @@ struct Facts {
 /// Everything in the library of these modes. A series that was joined from several entries is several again: no other
 /// program knows it as one.
 pub(super) async fn gather(db: &Db, modes: &[Mode]) -> Result<Vec<Entry>, IpcError> {
-    let facts: Vec<Facts> = sqlx::query_as(
-        "SELECT s.id, s.anilist_id, s.mal_id, s.title_romaji, s.format, s.season_year, s.total_units, s.total_volumes, \
+    let facts: Vec<Facts> = sqlx::query_as(concat!(
+        "SELECT s.id, ",
+        anilist_id_sql!("s"),
+        " AS anilist_id, ",
+        mal_id_sql!("s"),
+        " AS mal_id, s.title_romaji, s.format, s.season_year, s.total_units, s.total_volumes, \
            COALESCE(l.repeat_count, 0) AS repeat_count \
          FROM series s LEFT JOIN library_items l ON l.series_id = s.id",
-    )
+    ))
     .fetch_all(&db.reader)
     .await?;
     let facts: HashMap<i64, Facts> = facts.into_iter().map(|one| (one.id, one)).collect();

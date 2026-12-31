@@ -1,6 +1,7 @@
 import SeriesCover from "@/components/pages/Series/parts/SeriesCover.tsx";
 import useShelfKeys from "@/components/pages/Library/utils/useShelfKeys.ts";
 import useOpenSeries from "@/components/pages/Series/utils/useOpenSeries.ts";
+import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -45,11 +46,11 @@ export default function WorkGrid({ id, title, mode, works }: WorkGridProps): Rea
 				className="m-0 mt-4 grid list-none grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-x-5 gap-y-6 p-0"
 			>
 				{works.map(({ role, character, series }, index) => (
-					<li key={series.anilistId} className="min-w-0">
+					<li key={seriesKey(series)} className="min-w-0">
 						<button
 							type="button"
 							data-shelf-link
-							aria-busy={opening === series.anilistId}
+							aria-busy={opening === seriesKey(series)}
 							tabIndex={index === keys.stop ? 0 : -1}
 							onFocus={(): void => keys.onStop(index)}
 							onClick={(): void => void open(series, mode)}
@@ -59,7 +60,7 @@ export default function WorkGrid({ id, title, mode, works }: WorkGridProps): Rea
 								series={series}
 								className={cn(
 									"aspect-2/3 w-full rounded-[16px] shadow-none transition-[translate,opacity] duration-200 ease-out group-hover/work:-translate-y-1 group-focus-visible/work:-translate-y-1 motion-reduce:transition-none",
-									opening === series.anilistId && "opacity-60",
+									opening === seriesKey(series) && "opacity-60",
 								)}
 							/>
 							<span title={series.title} className="mt-2.5 line-clamp-2 text-[14px] leading-snug font-semibold">

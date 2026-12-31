@@ -10,6 +10,7 @@ use sqlx::Row;
 use super::marks::MarkType;
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
+use crate::trackers::ids::mal_id_sql;
 
 const ADDRESS: &str = "https://api.aniskip.com/v2/skip-times";
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -71,14 +72,20 @@ fn closest(answer: Answer, duration_s: f64) -> Vec<(MarkType, f64, f64)> {
 /// What MyAnimeList calls the episode: the number of the series and of the episode in it. Parts that were joined to a series
 /// (`series_parts`) count as they did before.
 async fn numbers(db: &Db, unit_id: i64) -> Result<Option<(i64, i64)>, IpcError> {
-    let row = sqlx::query(
-        "SELECT COALESCE(p.mal_id, s.mal_id) AS mal_id, u.number - COALESCE(m.shift, 0) AS number, m.id IS NOT NULL AS joined, p.mal_id AS own \
+    let row = sqlx::query(concat!(
+        "SELECT COALESCE(",
+        mal_id_sql!("p"),
+        ", ",
+        mal_id_sql!("s"),
+        ") AS mal_id, u.number - COALESCE(m.shift, 0) AS number, m.id IS NOT NULL AS joined, ",
+        mal_id_sql!("p"),
+        " AS own \
          FROM units u JOIN series s ON s.id = u.series_id \
          LEFT JOIN series_parts m ON m.kind = 'merge' AND m.into_id = s.id AND m.unit = 'episode' \
            AND u.number >= m.first AND (m.last IS NULL OR u.number <= m.last) \
          LEFT JOIN series p ON p.id = m.from_id \
          WHERE u.id = ?1 AND u.kind = 'episode' AND s.mode = 'anime'",
-    )
+    ))
     .bind(unit_id)
     .fetch_optional(&db.reader)
     .await?;
@@ -250,6 +257,7 @@ mod tests {
         for sql in [
             "INSERT INTO series (id, mode, anilist_id, mal_id, title_romaji, status, created_at, updated_at) VALUES \
              (1, 'anime', 1, 100, 'A', 'FINISHED', 0, 0), (2, 'anime', 2, 200, 'B', 'FINISHED', 0, 0), (3, 'anime', 3, NULL, 'C', 'FINISHED', 0, 0)",
+            crate::trackers::ids::FROM_COLUMNS,
             "INSERT INTO units (id, series_id, kind, number) VALUES (10, 1, 'episode', 3), (11, 1, 'episode', 14), (12, 1, 'episode', 5.5), \
              (13, 1, 'special', 1), (30, 3, 'episode', 1)",
             "INSERT INTO series_parts (kind, from_id, into_id, unit, first, last, shift, created_at) VALUES ('merge', 2, 1, 'episode', 13, 24, 12, 0)",

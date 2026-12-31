@@ -22,7 +22,7 @@ type PlanButtonProps = {
  *
  * @example
  * ```tsx
- * <PlanButton title={series.title} busy={busy === series.anilistId} onPlan={(): void => void plan(part)} />
+ * <PlanButton title={series.title} busy={busy === seriesKey(series)} onPlan={(): void => void plan(part)} />
  * ```
  */
 export default function PlanButton({ title, busy, onPlan, always = false }: PlanButtonProps): ReactNode {

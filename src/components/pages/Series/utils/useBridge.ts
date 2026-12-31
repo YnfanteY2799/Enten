@@ -1,6 +1,7 @@
 import { LIBRARY_KEY, seriesDetailOptions, seriesLinkSet, seriesOpen, type SeriesLink, type SeriesRelation } from "@/api/Library/index.ts";
 import { ipcMessage } from "@/utils/functions/helpers.ts";
 import { useQueryClient } from "@tanstack/react-query";
+import { refOf } from "@/utils/functions/seriesRef.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { showToast } from "@/stores/undoStore.ts";
 import { useNavigate } from "react-router";
@@ -83,7 +84,7 @@ export default function useBridge({ detail, done, next, units }: Pick<SeriesPage
 	}
 
 	async function idOf({ other }: Bridge): Promise<number> {
-		return other.series.seriesId ?? (await seriesOpen(there, other.series.anilistId)).id;
+		return other.series.seriesId ?? (await seriesOpen(there, refOf(other.series))).id;
 	}
 
 	async function write(id: number, coveredThrough: number | null): Promise<void> {

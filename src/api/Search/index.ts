@@ -154,9 +154,16 @@ export function freshReleasesOptions(mode: Mode, filters?: SearchFilters) {
 	});
 }
 
+/** Who tells Enten about series and has IDs of its own. */
+export type Tracker = "anilist" | "mal" | "kitsu";
+
+/** A series by the ID a tracker has for it (`SeriesRef` in `ipc.md`). */
+export type SeriesRef = { provider: Tracker; id: string };
+
 /** A series as Search shows it (F2). Times are Unix milliseconds. */
 export type SeriesCard = {
-	anilistId: number;
+	/** What a tracker calls it. `null` for a series that no tracker was asked about. */
+	seriesRef: SeriesRef | null;
 	/** The local row, once the user has picked this series. */
 	seriesId: number | null;
 	/** The user's own, else the English one when AniList has it, else romaji. */
@@ -202,8 +209,8 @@ export function seriesMatch(mode: Mode, query: string): Promise<SeriesMatch | nu
 	return invoke<SeriesMatch | null>("series_match", { mode, query });
 }
 
-export function seriesMatchPick(mode: Mode, query: string, anilistId: number): Promise<SeriesMatch> {
-	return invoke<SeriesMatch>("series_match_pick", { mode, query, anilistId });
+export function seriesMatchPick(mode: Mode, query: string, seriesRef: SeriesRef): Promise<SeriesMatch> {
+	return invoke<SeriesMatch>("series_match_pick", { mode, query, seriesRef });
 }
 
 export function seriesMatchForget(mode: Mode, query: string): Promise<null> {

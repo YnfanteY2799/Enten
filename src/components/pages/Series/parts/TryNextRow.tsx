@@ -1,6 +1,7 @@
 import { BookmarkSimpleIcon, ThumbsUpIcon } from "@phosphor-icons/react";
 import useShelfKeys from "@/components/pages/Library/utils/useShelfKeys.ts";
 import SectionTitle from "@/components/ui/SectionTitle.tsx";
+import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import usePlanSeries from "../utils/usePlanSeries.ts";
 import useOpenSeries from "../utils/useOpenSeries.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
@@ -41,16 +42,17 @@ export default function TryNextRow({ detail }: { detail: SeriesDetail }): ReactN
 			<ul ref={keys.ref} aria-labelledby="series-recommended" onKeyDown={keys.onKeyDown} className={TILES}>
 				{recommended.map((next, index) => {
 					const { series, votes, status } = next;
-					const { anilistId, title, year, genres } = series;
+					const { title, year, genres } = series;
+					const key = seriesKey(series);
 					const shared = genres.filter((genre) => from.genres.includes(genre)).slice(0, 2);
 					const votesText = t("series.recommended.votes", { count: votes });
-					const asking = busy === anilistId;
+					const asking = busy === key;
 					return (
 						<SeriesTile
-							key={anilistId}
+							key={key}
 							series={series}
 							stop={index === keys.stop}
-							busy={opening === anilistId}
+							busy={opening === key}
 							onStop={(): void => keys.onStop(index)}
 							onOpen={(): void => void open(series, mode)}
 							line={[year, shared.map((genre) => genreName(genre, t)).join(", ")].filter(Boolean).join(" · ")}

@@ -4,9 +4,10 @@
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::{AniEdges, AniList, AniMedia, MEDIA_FIELDS, media_type, unexpected};
+use super::{AniEdges, AniList, MEDIA_FIELDS, media_type, unexpected};
 use crate::error::IpcError;
 use crate::settings::Mode;
+use crate::trackers::media::Media;
 
 /// Series asked about in one request. AniList answers ten in under a second.
 pub const CREDITS_AT_ONCE: usize = 8;
@@ -78,7 +79,7 @@ pub enum Profile {
 pub struct AniWork {
     pub role: String,
     pub character: Option<String>,
-    pub media: AniMedia,
+    pub media: Media,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -133,7 +134,7 @@ struct WorkEdge {
     role: Option<String>,
     is_main_studio: Option<bool>,
     characters: Option<Vec<Option<CharacterName>>>,
-    node: Option<AniMedia>,
+    node: Option<Media>,
 }
 
 #[derive(Deserialize)]

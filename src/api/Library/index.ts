@@ -2,7 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 
 import type { LibraryNames } from "@/stores/settingsStore.ts";
-import type { SeriesCandidate, SeriesCard } from "@/api/Search/index.ts";
+import type { SeriesCandidate, SeriesCard, SeriesRef } from "@/api/Search/index.ts";
 import type { ParsedRelease } from "@/api/Parse/index.ts";
 import type { Mode } from "@/types/common.ts";
 
@@ -33,7 +33,7 @@ export type Placed = { id: number; after: number; unitId: number | null; series:
 /** A series of the library (`docs/reference/ipc.md`). Times are Unix milliseconds. */
 export type LibraryItem = {
 	seriesId: number;
-	anilistId: number | null;
+	seriesRef: SeriesRef | null;
 	mode: Mode;
 	title: string;
 	titleRomaji: string;
@@ -289,7 +289,7 @@ export type SeriesPart = {
 	kind: "merge" | "split";
 	way: "into" | "out";
 	seriesId: number;
-	anilistId: number | null;
+	seriesRef: SeriesRef | null;
 	title: string;
 	titleRomaji: string;
 	unit: UnitKind;
@@ -388,8 +388,8 @@ export type AddGroup = {
 /** What was dropped. `refused` has the first ones of what does not go in, and `otherMode` counts those that are of the other mode. */
 export type AddLook = { groups: Array<AddGroup>; refused: Array<{ path: string; reason: string }>; refusedCount: number; otherMode: number };
 
-/** `anilistId: null`: they wait in *Unsorted*. */
-export type AddPick = { paths: ReadonlyArray<string>; anilistId: number | null };
+/** `seriesRef: null`: they wait in *Unsorted*. */
+export type AddPick = { paths: ReadonlyArray<string>; seriesRef: SeriesRef | null };
 
 /** `LibraryJob` in `src-tauri/src/library/job.rs`: the one long job of the library (D-88). */
 export type LibraryJob = {
@@ -929,8 +929,8 @@ export function libraryScan(mode: Mode): Promise<ScanSummary> {
 }
 
 /** *Pick series*, remembered for the names of these files. Also corrects files that have the wrong one. */
-export function libraryMatch(mode: Mode, fileIds: ReadonlyArray<number>, anilistId: number): Promise<{ seriesId: number; linked: number; filed: number }> {
-	return invoke("library_match", { mode, fileIds, anilistId });
+export function libraryMatch(mode: Mode, fileIds: ReadonlyArray<number>, seriesRef: SeriesRef): Promise<{ seriesId: number; linked: number; filed: number }> {
+	return invoke("library_match", { mode, fileIds, seriesRef });
 }
 
 /** *Not a series*: these files are not asked about again. With `out: false` they are. Says how many went along. */
@@ -939,13 +939,13 @@ export function libraryLeaveOut(mode: Mode, fileIds: ReadonlyArray<number>, out:
 }
 
 /** The entry goes on inside this series. Its first number becomes `start`, or the one after the last. */
-export function seriesMerge(seriesId: number, anilistId: number, start: number | null): Promise<Parted> {
-	return invoke("series_merge", { seriesId, anilistId, start });
+export function seriesMerge(seriesId: number, seriesRef: SeriesRef, start: number | null): Promise<Parted> {
+	return invoke("series_merge", { seriesId, seriesRef, start });
 }
 
 /** The numbers `first` to `last` of this series are the entry, where the first of them is `start`. */
-export function seriesSplit(seriesId: number, anilistId: number, range: { first: number; last: number | null; start: number }): Promise<Parted> {
-	return invoke("series_split", { seriesId, anilistId, ...range });
+export function seriesSplit(seriesId: number, seriesRef: SeriesRef, range: { first: number; last: number | null; start: number }): Promise<Parted> {
+	return invoke("series_split", { seriesId, seriesRef, ...range });
 }
 
 /** Takes one of the two back, with what came later. */
@@ -1029,8 +1029,8 @@ export function libraryRemove(seriesId: number, deleteFiles: boolean): Promise<n
 }
 
 /** The local series for an AniList one, made when there is none. It does not join the library. */
-export function seriesOpen(mode: Mode, anilistId: number): Promise<{ id: number }> {
-	return invoke<{ id: number }>("series_open", { mode, anilistId });
+export function seriesOpen(mode: Mode, seriesRef: SeriesRef): Promise<{ id: number }> {
+	return invoke<{ id: number }>("series_open", { mode, seriesRef });
 }
 
 export function seriesDetailOptions(mode: Mode, id: number) {
