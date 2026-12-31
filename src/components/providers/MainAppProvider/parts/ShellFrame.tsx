@@ -33,6 +33,9 @@ type ShellFrameProps = {
  * drawn again at every new width, so inside the column they cost the GPU a full repaint on each frame of a toggle.
  * The page itself does follow the live width (a fixed width overflows the window while the sidebar is open).
  *
+ * Trap: `Ambient` reaches past the window while the sidebar is open, so the shell is `overflow-clip`. With `overflow-hidden` it can still be
+ * scrolled by `focus()` or `scrollIntoView()`, and then the whole app moves to the left with a black strip beside it.
+ *
  * @example
  * ```tsx
  * <ShellFrame mode={mode} motion="animate" preset={preset} mainRef={mainRef} forceCollapsed={false} sidebar={sidebar} tide={tide} overlays={overlays}>
@@ -75,7 +78,7 @@ export default function ShellFrame(props: ShellFrameProps): ReactNode {
 				data-mode={mode}
 				data-motion={motion}
 				data-collapsed={collapsed || undefined}
-				className="group/shell relative h-svh w-full overflow-hidden bg-background text-foreground"
+				className="group/shell relative h-svh w-full overflow-clip bg-background text-foreground"
 			>
 				<div className="absolute inset-y-0 left-0 z-20">
 					<Activity mode={aside}>{sidebar}</Activity>
