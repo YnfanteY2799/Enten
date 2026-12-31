@@ -82,8 +82,8 @@ impl Rig {
     async fn scan(&self) {
         scan(&self.db, &self.roots, None, true).await.unwrap();
         self.run(
-            "UPDATE files SET series_id = 1 WHERE path LIKE '%One%'; UPDATE files SET series_id = 2 WHERE path LIKE '%Two%'; \
-             UPDATE files SET series_id = 3 WHERE path LIKE '%Three%'",
+            "UPDATE files SET series_id = 1 WHERE path GLOB '*[/\\]One*'; UPDATE files SET series_id = 2 WHERE path GLOB '*[/\\]Two*'; \
+             UPDATE files SET series_id = 3 WHERE path GLOB '*[/\\]Three*'",
         )
         .await;
     }
