@@ -29,6 +29,7 @@ const GROUPS: KeyGroups = [
 			["watch.keys.mute", ["M"]],
 			["watch.keys.voices", ["D"]],
 			["watch.keys.subtitles", ["C"]],
+			["watch.keys.lines", ["T"]],
 			["watch.keys.delay", ["Z", "X"]],
 		],
 	],

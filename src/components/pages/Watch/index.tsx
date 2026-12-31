@@ -403,6 +403,7 @@ export default function WatchPage(): ReactNode {
 		mute: () => state && act({ do: "mute", on: !state.muted }),
 		voices: nextDialogue,
 		subtitles,
+		lines: () => setPanel((now) => (now === "lines" ? null : "lines")),
 		fullscreen: () => void setFull(!fullscreen),
 		next: goOn,
 		pip: () => void setSmall(!pip),
