@@ -228,7 +228,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 
 ### 6.3 People
 
-*Built 26 Dec 2026 (`src/components/pages/People/`, `Series/parts/CreditsRow.tsx`, `series/people.rs` and `series/people/`, `series/anilist/people.rs`).*
+*Built 26 Dec 2026 (`src/components/pages/People/`, `Series/parts/CreditsRow.tsx`, `series/people.rs` and `series/people/`, `trackers/anilist/people.rs`).*
 
 - **Address:** `#/People?kind=staff&q=saito` and `#/People/:id`. Reached from a series' credits and from *People* under Library in the sidebar.
 - **Who is kept:** the main studios, 18 staff roles (director, script, music...), and main and supporting characters with their Japanese voices. For manga, who wrote it (author) or drew it (artist), and the characters. Translators, letterers, assistants and background characters are left out. AniList sends at most 25 staff and 25 characters a series.

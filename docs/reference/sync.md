@@ -13,7 +13,7 @@ The user may connect one or more providers (or choose **Local**). Exactly one ac
 
 OAuth MUST open the **system browser** (`tauri-plugin-opener`), never an embedded webview. Redirect: `http://127.0.0.1:<random port>/cb` on desktop, `enten://auth` on mobile. Tokens go strictly to the OS keychain; `sync_accounts.secret_ref` only in SQLite.
 
-Client IDs are user-supplied configuration (see `AGENTS.md` §10). MUST NOT hard-code a borrowed client ID.
+Client IDs are configuration (see `AGENTS.md` §10). MyAnimeList's is one of Enten's own, given when the app is built, and already needed for its public data in M09; the user may put in their own instead (D-114, [`trackers-rules.md`](trackers-rules.md) §3). MUST NOT hard-code a borrowed client ID.
 
 ## Generic external IDs & metadata (M09, migration `0048_tracker_providers.sql`)
 

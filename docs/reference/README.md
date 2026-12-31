@@ -14,6 +14,7 @@ These files are normative for a coding agent. The friendly docs in `docs/human/`
 | [player.md](player.md) | The built-in player (F37, F108, F99), for any video (D-91, D-92); contract for M18 |
 | [reader.md](reader.md) | The built-in reader (F8, D-100): the contract of M10, with migration `0041_reader.sql` |
 | [safety-more.md](safety-more.md) | The stronger safety checks (F121, D-101): names, first bytes, inside archives, what is remembered, the mark of Windows, ClamAV |
+| [trackers-rules.md](trackers-rules.md) | Trackers, following and rules: the contract of M09, approved (D-115). Step 1 is built |
 | [favorites.md](favorites.md) | Favorites, Music tab, sync (F157 / F158, D-67) |
 | [schema-v10-rc19-draft.sql](schema-v10-rc19-draft.sql) | Proposed tables, for migration 0022 or later: people, people_credits, people_follows, favorites, inbox columns |
 | [polished-features.md](polished-features.md) | Contracts for F35–F89 and the extensions to F3–F29: value, acceptance, data, external APIs, privacy, network ledger (§3) |
@@ -50,6 +51,7 @@ These files are normative for a coding agent. The friendly docs in `docs/human/`
 | [schema-v18-library-four.sql](schema-v18-library-four.sql) | Built as migrations `0036`, `0037` and `0038` (F46, F27, F53): the spoiler shield of one series, filler that is skipped, and where an anime ends in its manga |
 | [schema-v19-player-picture.sql](schema-v19-player-picture.sql) | Built as migrations `0039` and `0040` (F44, F37): the subtitles that were added to a video outside the Library, and how the picture is shown |
 | [schema-v20-player-lines.sql](schema-v20-player-lines.sql) | Built as migrations `0044` and `0045` (F123, F44): what was picked for a video of the Library without a series, and subtitles that were fitted to the sound |
+| [schema-v21-trackers.sql](schema-v21-trackers.sql) | Built as migration `0048` (D-103): the IDs a series has at each tracker, and the map from one tracker's IDs to another's |
 | `0024_player_extras.sql` | No draft here: three columns each for `series_prefs` and `opened_videos` (F123, `player.md` §5) |
 | `0025_captures.sql` | No draft here: the table `captures` (F45, `player.md` §5) |
 | [schema-v1.sql](schema-v1.sql) | Built as migration `0001_init.sql` (small differences: sqlx owns the migrations table, some tables are `STRICT`; **the migration in `src-tauri/migrations/` is the source of truth**) |

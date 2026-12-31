@@ -1,5 +1,20 @@
 # Changelog — Enten docs
 
+## v1.54 · 31 Dec 2026 — M09: the contract, and step 1, trackers and IDs
+
+**Why:** Yassett approved the contract of M09 with every suggestion in it (D-115), and one client ID of Enten's own for MyAnimeList (D-114).
+
+### What changed
+
+- **`reference/trackers-rules.md`** is new: who tells Enten about series, following, rules, safety, and the order it is built in.
+- **Step 1 is built.** A series has its IDs in `series_external_ids`, one per tracker (**migration 0048**, in `schema-v21-trackers.sql`). `series.anilist_id`, `mal_id` and `kitsu_id` get a copy and nobody reads them.
+- **Commands** name a series by `seriesRef: { provider, id }` instead of `anilistId`: `series_match_pick`, `series_open`, `library_match`, `library_add`, `series_merge`, `series_split`, and the types `SeriesCard`, `LibraryItem` and `SeriesPart`. New error: `tracker_unavailable`.
+- AniList is asked as before and is still the only tracker. A MyAnimeList ID that AniList says later is now kept too, and two entries with the same one no longer get in each other's way.
+
+**Checked 31 Dec 2026:** all Rust tests; the same tests once more with the old columns left empty, to see that nothing reads them; 0048 on a copy of a real library; Search, Series, People and Library in a browser with made-up data. Not tried: macOS and Linux.
+
+---
+
 ## v1.53 · 31 Dec 2026 — The column beside a series moves with the page
 
 **Why:** Yassett asked for it: the wheel over the column scrolled the column and not the page, and an icon of the strip opened all the cards.

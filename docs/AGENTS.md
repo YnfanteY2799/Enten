@@ -46,7 +46,7 @@ MUST:
 Traps:
 
 - **Rust embeds files from `docs/`** (`include_str!`): `docs/reference/schema/source-manifest.v1.json` (`sources/manifest.rs`), and in tests `docs/reference/schema/examples/community.nyaa-si.json` and `docs/reference/settings.schema.json`. Moving or changing them changes the build. Keep schema edits backward-compatible and run `cargo test` after touching them.
-- **Never edit a migration that shipped** (0001–0033): they are checksummed and applied in real databases. Add the next number.
+- **Never edit a migration that shipped** (0001–0048): they are checksummed and applied in real databases. Add the next number.
 - **A running `tauri dev` rebuilds on every save in `src-tauri` and runs on the real database and the real library.** Work on filing, migrations or deletion in a copy of the tree with its own `CARGO_TARGET_DIR`, and bring it over once its tests pass.
 - **Never redirect a page from its own address.** During a page transition the page that is leaving renders with the next address. Use a router `loader` (see `toHome` in `src/components/pages/index.tsx`).
 
@@ -249,7 +249,7 @@ Polished 1.0 (approved 2 Dec 2026; **no build docs yet**): arcs 10–15 in `docs
 ## 10. Settled decisions (do not reopen)
 
 1. **Bundle identifier** stays `com.enten.app`. Window title and `productName` are `Enten`.
-2. **OAuth client IDs** for AniList, MAL and Kitsu are needed **at Milestone 11**, not earlier. Do not hard-code borrowed IDs. If they are missing when M11 starts, use a mock server (see `docs/build/11-sync.md`).
+2. **OAuth client IDs** for AniList, MAL and Kitsu are needed **at Milestone 11**, not earlier, except MAL's: it wants one for public data too, so M09 uses Enten's own ID, given when the app is built (D-114). M09 does not wait for it. Do not hard-code borrowed IDs. If they are missing when M11 starts, use a mock server (see `docs/build/11-sync.md`).
 3. **i18n (F23, English + Spanish) and the updater (F22) stay in the MVP** (Milestone 13). Updater **signing keys are only needed when distributing builds.** Local dev builds must implement the updater UI and fail closed, and may skip live signed updates. Do not generate or commit keys. Source-repo signing keys belong to M17 and to whoever later hosts a repo — there is no official public repo to sign now.
 4. **No public Nyaa or community source repo for now.** Sources are added locally (file, folder, or pasted feed). Keep the generic signed-repo architecture in the code, but do not instruct anyone to publish a Nyaa manifest, and do not ship one.
 5. **Koi pond:** in Milestone 06, wire the existing `asciiEnten` component into the `SetupBackground` slot. Rename an `AsciiSharks` export if needed. Keep the slot swappable.

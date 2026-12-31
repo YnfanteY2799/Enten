@@ -84,7 +84,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `search_query` | `{ mode: Mode; query: string; filters: SearchFilters }` | `SearchHandle` (each source is asked in its default category for the mode; with `audio` or `subs` set, Nyaa is asked with the language words as an `(a\|b)` group, and Spanish or multi-sub filters ask every anime or literature category) | 03 / 07 |
 | `search_cancel` | `{ handle: string }` | `{ ok: true }` | 03 |
 | `series_match` | `{ mode: Mode; query: string }` | `SeriesMatch \| null` (F2; `null` when the query names no series, such as a group or a quality) | 07 |
-| `series_match_pick` | `{ mode: Mode; query: string; anilistId: number }` | `SeriesMatch` (F2 *Pick series*; the id must be one of the query's `named`) | 07 |
+| `series_match_pick` | `{ mode: Mode; query: string; seriesRef: SeriesRef }` | `SeriesMatch` (F2 *Pick series*; it must be one of the query's `named`) | 07 |
 | `series_match_forget` | `{ mode: Mode; query: string }` | `null` (F2; drops the pick, Enten guesses again) | 07 |
 | `series_by_genre` | `{ mode: Mode }` | `GenreShelf[]` (Search's *Wander by genre*: eight AniList genres in tile order, each with its six most popular non-adult series in the mode) | 07 |
 | `series_season` | `{ mode: Mode; season: "winter" \| "spring" \| "summer" \| "fall"; year: number }` | `(SeriesCard & { starts: PartialDate \| null; ends: PartialDate \| null; mine: boolean })[]`, the most awaited first, at most 30 (F28, 26 Dec 2026: what starts in that season on AniList, no 18+; for manga, what starts in those three months; cached a day; `PartialDate` is `{ year; month; day }`, each `number \| null`; `mine` is in the library or followed) | 07 |
@@ -100,8 +100,13 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 ```ts
 type GenreShelf = { genre: string; series: SeriesCard[] };
 
+// A series by the ID a tracker has for it (trackers-rules.md §4). For MyAnimeList and Kitsu it only counts with a mode.
+// Until the others are built, one that Enten does not know yet and that is not AniList's is `tracker_unavailable`.
+type SeriesRef = { provider: "anilist" | "mal" | "kitsu"; id: string };
+
 type SeriesCard = {
-  anilistId: number; seriesId: number | null; title: string; titleRomaji: string | null; titleNative: string | null;
+  seriesRef: SeriesRef | null;        // null: no tracker was asked about it
+  seriesId: number | null; title: string; titleRomaji: string | null; titleNative: string | null;
   titleEnglish: string | null;        // `title` can be the user's own, so search and match by these (D-79)
   format: string | null; status: string | null; season: string | null; year: number | null;
   episodes: number | null; chapters: number | null; volumes: number | null;
@@ -318,7 +323,7 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 | `library_scan` | `{ mode?: Mode }` | `{ added: number; missing: number; unsorted: number; offline: Mode[] }` (`offline`: folders that could not be reached; nothing in them was marked missing). While a job of the library runs: `job_running`. Answers within about 10 s of reading the disk; names AniList still has to answer arrive as `enten:library-changed`, and count as `unsorted` until then | 08 |
 | `library_unsorted` | `{ mode: Mode; leftOut?: boolean }` | `UnsortedFile[]`. With `leftOut`, those the user said are no series, which are not in the list otherwise. A chapter made of images is one entry: `path` and `name` are its folder, `id` its first page. `candidates` come from what AniList answered in the last 24 h and can be empty; `series_match` asks | 08 |
 | `library_leave_out` | `{ mode: Mode; fileIds: number[]; out: boolean }` | `number`: how many files, with the pages and subtitles that went along. *Not a series*: they are not listed or matched any more; `out: false` puts them back. Errors: `not_found` when none of them waits for a series | 08 |
-| `library_match` | `{ mode: Mode; fileIds: number[]; anilistId: number }` | `{ seriesId: number; linked: number; filed: number }`. Remembers the pick for the parsed name. Only files a download brought are moved. Also corrects files that have another series. `linked` counts the pages and subtitles that went along. Errors: `not_found`, `anilist_*` | 08 |
+| `library_match` | `{ mode: Mode; fileIds: number[]; seriesRef: SeriesRef }` | `{ seriesId: number; linked: number; filed: number }`. Remembers the pick for the parsed name. Only files a download brought are moved. Also corrects files that have another series. `linked` counts the pages and subtitles that went along. Errors: `not_found`, `anilist_*` | 08 |
 | `share_create` | `{ fileId: number }` | `ShareLink`: the file's original magnet, or a new torrent made from it, shared from the library until the user stops it. Errors: `share_private`, `share_needs_dht`, `file_missing`, `share_failed`, `guard_holding`, `not_found` | 08 (D-78) |
 | `library_set` | `{ seriesId: number; status?: ListStatus; score?: number \| null; title?: string \| null; tags?: string[]; startedAt?: number \| null; completedAt?: number \| null; finishBy?: number \| null }` | `LibraryItem` (F167, D-79). What is left out stays as it is. Adds the series when it is not in the library, so *Plan* is `status: "planning"`; without a status a new one is `current`. `score: null` takes the score away. `title` is the user's own and only for showing: 1–200 characters, `null` is AniList's again. `tags` are all of them: at most 20 of 1–40 characters, the same word once. Finished is not before started. Dates are from 1970 to 9999. Errors: `not_found`, `invalid_args` (a value outside these limits; nothing is changed) | 08 |
 | `library_set_many` | `{ seriesIds: number[]; status?: ListStatus; addTags?: string[]; removeTags?: string[]; favorite?: boolean; remove?: boolean }` | `LibraryItem[]`: the ones that are still in the library. 1 to 2000 series of one mode, all of them or none. New favorites and planned series go last, in the order given. `remove: true` takes them out as `library_remove` without `deleteFiles`. Errors: `not_found` (one is not in the library), `invalid_args` (such as a 21st tag) | 08 (F71, D-87) |
@@ -336,7 +341,7 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 | `share_cancel` | `{ seriesId: number }` | `null`. `share_create_many` then answers `cancelled` | 08 (D-87) |
 | `plan_reorder` | `{ mode: Mode; seriesIds: number[] }` | `null` (F67) | 08 |
 | `plan_star` | `{ seriesId: number; starred: boolean }` | `null` (F67) | 08 |
-| `series_open` | `{ mode: Mode; anilistId: number }` | `{ id: number }`: the local series, made from AniList when there is none. It does not join the library | 08 |
+| `series_open` | `{ mode: Mode; seriesRef: SeriesRef }` | `{ id: number }`: the local series, made from the tracker when there is none. It does not join the library | 08 |
 | `series_get` | `{ id: number }` | `SeriesDetail`. Answers from the database; AniList data older than 24 h is asked for again and arrives as `enten:library-changed` | 08 |
 | `series_set_player` | `{ id: number; kind: PlayerKind \| null }` | `null` (F124 *Open with*; null follows `player.external`) | 08 |
 | `series_credits` | `{ seriesId: number }` | `SeriesCredit[]`: studios, staff, main characters, their voices, then the other characters and theirs, each in AniList's order. Waits for AniList the first time, then kept 30 days. Errors: `not_found`, `anilist_*` (only when nothing was kept) | 08 (F149) |
@@ -378,7 +383,7 @@ type PersonKind = "studio" | "staff" | "author" | "artist" | "character" | "va";
 type FavoriteKind = "series" | "character" | "studio" | "staff" | "author";   // a voice actor is in staff, an artist in author
 
 type LibraryItem = {
-  seriesId: number; anilistId: number | null; mode: Mode;
+  seriesId: number; seriesRef: SeriesRef | null; mode: Mode;
   title: string;                      // the user's own, else AniList's
   titleUser: string | null; titleEnglish: string | null; titleRomaji: string; titleNative: string | null;
   cover: string | null; coverColor: string | null; banner: string | null;   // cover: the user's own, else AniList's
@@ -512,8 +517,8 @@ type SeriesLink = { seriesId: number; coveredThrough: number; at: number | null;
 | `files_bin` | `{ fileIds: number[] }` | `{ removed: number; freed: number }`: to the recycle bin, with their subtitles. Errors: `folder_offline`, `trash_failed` |
 | `file_details` | `{ fileId }` | `FileDetails { id, path, name, bytes, addedAt, group, pages, video: { durationS, width, height, codec, depth, hdr, audio, subs } \| null, beside: { id: number \| null, name, lang }[] }`. `audio` and `subs` are `{ lang, title, codec }[]`, and `subs` only the ones inside. `video: null` until the file was looked at (`health_check`). Errors: `file_missing` |
 | `subtitle_add` | `{ fileId, files: { path: string; lang: string \| null }[] }` | `AddedSubtitles { added: number; fileIds: number[]; left: { path: string; reason: string }[] }`. Copies them beside the video, as `Name.es.srt`. `files_bin` with `fileIds` is the undo. `reason`: `already_there`, `not_subtitle`, `type_mismatch`, `threat`, `not_checked`, `file_missing`, `no_permission`, `in_use`, `disk_full`, or what the system said. Errors: `file_missing` (the video), `invalid_args` |
-| `series_merge` | `{ seriesId, anilistId, start: number \| null }` | `Parted`. The entry goes on inside the series. Errors: `same_series`, `joined_already`, `split_already`, `numbers_taken`, `not_found` |
-| `series_split` | `{ seriesId, anilistId, first, last: number \| null, start: number \| null }` | `Parted`. The numbers `first` to `last` are the entry. Errors: the same and `nothing_there` |
+| `series_merge` | `{ seriesId, seriesRef, start: number \| null }` | `Parted`. The entry goes on inside the series. Errors: `same_series`, `joined_already`, `split_already`, `numbers_taken`, `not_found` |
+| `series_split` | `{ seriesId, seriesRef, first, last: number \| null, start: number \| null }` | `Parted`. The numbers `first` to `last` are the entry. Errors: the same and `nothing_there` |
 | `series_part_undo` | `{ partId }` | `Parted` |
 | `library_export` | `{ path: string; format: ListFormat; modes: Mode[] }` | `ListExported`. `path` is where the user said, ending in `.json`, `.csv` or `.xml`. `mal` takes one mode |
 | `library_import_look` | `{ path }` | `ListLook`. Changes nothing. Error: `list_unreadable` |
@@ -543,7 +548,7 @@ type HealthFile = {
   fine: boolean;
 };
 // SeriesDetail.parts
-type SeriesPart = { id: number; kind: "merge" | "split"; way: "into" | "out"; seriesId: number; anilistId: number | null; title: string; titleRomaji: string; unit: UnitKind; first: number; last: number | null; there: number };
+type SeriesPart = { id: number; kind: "merge" | "split"; way: "into" | "out"; seriesId: number; seriesRef: SeriesRef | null; title: string; titleRomaji: string; unit: UnitKind; first: number; last: number | null; there: number };
 type Parted = { partId: number; seriesId: number; files: number };
 type ListFormat = "json" | "csv" | "mal";
 type ListExported = { path: string; series: number; left: string[] };
@@ -598,7 +603,7 @@ type BarFrames = { base: string; stepS: number; count: number };   // the pictur
 | `tidy_run` | `{ fileIds: number[] }` | `null`, when it has started. Reads each name again first. Files of one mode. `job_running`, also while a move waits to go on |
 | `tidy_undo` | none | `{ restored: number; left: number }`, when it is done. `left`: could not go back now, and can be tried again. `job_running` |
 | `library_add_look` | `{ mode; paths: string[] }` | `AddLook`. Changes nothing. A new one ends the one before (`cancelled`); with no `paths` it does only that. Errors: `too_many` (over 50,000 files) |
-| `library_add` | `{ mode; groups: { paths: string[]; anilistId: number \| null }[]; how: "copy" \| "move" }` | `null`, when it has started. Files that are in the library already only get their series, without a job. Errors: `disk_reserve`, `folder_offline`, `job_running`, also while a move waits to go on |
+| `library_add` | `{ mode; groups: { paths: string[]; seriesRef: SeriesRef \| null }[]; how: "copy" \| "move" }` | `null`, when it has started. Files that are in the library already only get their series, without a job. Errors: `disk_reserve`, `folder_offline`, `job_running`, also while a move waits to go on |
 | `franchise_groups` | `{ mode }` | `{ id: number; title: string; seriesIds: number[] }[]`, two series or more each |
 | `franchise_set` | `{ seriesId; apart?: boolean; order?: number[] \| null }` | `null`. `order`: AniList numbers; `null` is by date again |
 
