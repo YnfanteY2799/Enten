@@ -27,6 +27,11 @@ export function delayText(ms: number, locale: string): string {
 	return `${new Intl.NumberFormat(locale, { signDisplay: "exceptZero", minimumFractionDigits: 2 }).format(ms / 1000)} s`;
 }
 
+/** To find a text without its accents. */
+export function fold(text: string): string {
+	return text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
 export const DIALOGUE: ReadonlyArray<Dialogue> = ["off", "more", "most"];
 
 /** The ones to pick from. */

@@ -32,9 +32,9 @@ import type { Part } from "../utils/useCapture.ts";
 import type { WatchState } from "@/api/Player/index.ts";
 import type { MotionValue } from "motion/react";
 
-export type PanelId = "episodes" | "subs" | "sound" | "playback" | "capture" | "anime4k" | "elsewhere" | "safety" | "info" | "keys";
+export type PanelId = "episodes" | "subs" | "sound" | "playback" | "capture" | "anime4k" | "elsewhere" | "safety" | "info" | "keys" | "lines";
 
-/** In the order of RC-19. *Sound* opens from the volume, *Keys* with `?` and from *Playback*. */
+/** In the order of RC-19. *Sound* opens from the volume, *Keys* with `?` and from *Playback*, *All the lines* from *Subtitles & audio*. */
 const TOOLS: ReadonlyArray<[PanelId, Icon]> = [
 	["episodes", QueueIcon],
 	["subs", ClosedCaptioningIcon],

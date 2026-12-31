@@ -41,6 +41,7 @@ import EpisodesPanel from "./parts/panels/EpisodesPanel.tsx";
 import InfoPanel from "./parts/panels/InfoPanel.tsx";
 import ArrivingRow from "./parts/panels/ArrivingRow.tsx";
 import KeysPanel from "./parts/panels/KeysPanel.tsx";
+import LinesPanel from "./parts/panels/LinesPanel.tsx";
 import MarksEditor from "./parts/panels/MarksEditor.tsx";
 import CapturePanel from "./parts/panels/CapturePanel.tsx";
 import PlaybackPanel from "./parts/panels/PlaybackPanel.tsx";
@@ -82,6 +83,8 @@ export default function WatchPage(): ReactNode {
 	const lastSubs = useRef<number | null>(null);
 	const saveRef = useRef<number | null>(null);
 	const saidRef = useRef<number | null>(null);
+	/** How far this video was played. */
+	const reached = useRef<number>(0);
 	/** The volume that was asked for last. */
 	const asLoud = useRef<{ percent: number; at: number }>({ percent: 0, at: 0 });
 
@@ -133,6 +136,8 @@ export default function WatchPage(): ReactNode {
 	const title = detail?.series.title ?? asked?.series ?? coming?.title ?? state?.name ?? "";
 	const subtitle = unit ? [unitLabel(unit, t), unit.title].filter(Boolean).join(" · ") : asked?.unit ? unitLabel(asked.unit, t) : (coming?.unit ?? null);
 	const cover = detail?.series.cover ?? asked?.cover ?? null;
+	const shielded =
+		state !== null && unit !== null && !unit.progress?.completed && shield.hides("picture", { ...unit, seriesId: state.seriesId ?? 0, seen: false });
 	const shown = awake || panel !== null || state === null || state.paused;
 
 	// Functions
@@ -387,6 +392,7 @@ export default function WatchPage(): ReactNode {
 
 	// Dependant Hooks
 	useMotionValueEvent(position, "change", (now) => {
+		reached.current = Math.max(reached.current, now);
 		if (shown) drawn.set(now);
 	});
 	useWatchKeys({
@@ -556,7 +562,7 @@ export default function WatchPage(): ReactNode {
 							onJump={jump}
 							onSeek={seek}
 							part={captures.part}
-							shielded={unit !== null && !unit.progress?.completed && shield.hides("picture", { ...unit, seriesId: state.seriesId ?? 0, seen: false })}
+							shielded={shielded}
 							onToggle={toggle}
 							position={drawn}
 							fullscreen={fullscreen}
@@ -635,6 +641,18 @@ export default function WatchPage(): ReactNode {
 								adding={added.busy}
 								onFit={(): void => void fit()}
 								onAdd={(): void => void added.pick()}
+								onLines={(): void => setPanel("lines")}
+							/>
+						)}
+						{panel === "lines" && (
+							<LinesPanel
+								state={state}
+								onSeek={seek}
+								shielded={shielded}
+								position={position}
+								reached={(): number => reached.current}
+								onSubs={(): void => setPanel("subs")}
+								onClose={(): void => setPanel(null)}
 							/>
 						)}
 						{panel === "sound" && <SoundPanel state={state} act={act} onVolume={setVolume} onDialogue={setDialogue} />}

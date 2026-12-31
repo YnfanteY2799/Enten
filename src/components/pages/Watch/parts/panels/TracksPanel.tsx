@@ -22,6 +22,8 @@ type TracksPanelProps = {
 	fitting: boolean;
 	onFit: () => void;
 	onUnfit: () => void;
+	/** Opens the list of every line. */
+	onLines: () => void;
 };
 
 /** No track: subtitles off. */
@@ -32,10 +34,10 @@ const OFF = 0;
  *
  * @example
  * ```tsx
- * <TracksPanel state={state} act={act} onAdd={pick} adding={busy} fitting={false} onFit={fit} onUnfit={unfit} />
+ * <TracksPanel state={state} act={act} onAdd={pick} adding={busy} fitting={false} onFit={fit} onUnfit={unfit} onLines={lines} />
  * ```
  */
-export default function TracksPanel({ state, act, onAdd, adding, fitting, onFit, onUnfit }: TracksPanelProps): ReactNode {
+export default function TracksPanel({ state, act, onAdd, adding, fitting, onFit, onUnfit, onLines }: TracksPanelProps): ReactNode {
 	const { tracks, fileId, seriesId, delays } = state;
 
 	// Hooks
@@ -66,9 +68,16 @@ export default function TracksPanel({ state, act, onAdd, adding, fitting, onFit,
 		<>
 			<PanelTitle>{t("watch.subs")}</PanelTitle>
 			{part("subs")}
-			<button type="button" data-watch-add-subs disabled={adding} onClick={onAdd} className={cn(PILL, "mt-2 disabled:opacity-50")}>
-				{t(adding ? "series.subtitle.adding" : "watch.subs.add")}
-			</button>
+			<div className="mt-2 flex flex-wrap gap-2">
+				<button type="button" data-watch-add-subs disabled={adding} onClick={onAdd} className={cn(PILL, "disabled:opacity-50")}>
+					{t(adding ? "series.subtitle.adding" : "watch.subs.add")}
+				</button>
+				{shown && (
+					<button type="button" onClick={onLines} className={PILL}>
+						{t("watch.lines.open")}
+					</button>
+				)}
+			</div>
 			<p className="mt-2 mb-0 text-[12.5px] text-pretty text-white/70">{t(fileId === null ? "watch.subs.add.video" : "watch.subs.add.library")}</p>
 			{tracks.some(({ kind }) => kind === "subs") && (
 				<>

@@ -239,6 +239,30 @@ export function playerDropSubtitles(paths: ReadonlyArray<string>): Promise<null>
 	return invoke<null>("player_drop_subtitles", { paths });
 }
 
+/** One line of the subtitles, at its own time. */
+export type SubtitleLine = { startS: number; endS: number; text: string };
+
+/** `whole: false`: only those that are known so far, as of a download that still arrives. */
+export type SubtitleLines = { lines: ReadonlyArray<SubtitleLine>; whole: boolean };
+
+/** What is known so far grows while it plays. */
+const LINES_GROW_MS = 5_000;
+
+/**
+ * Every line of the subtitles that are shown (F44). `video`: which one it is, for the cache. The first time, the file is read from its beginning to
+ * its end: some seconds. It fails with `no_subtitles`, or with `subtitle_pictures` when they have no words.
+ */
+export function linesOptions(video: string, track: number | null) {
+	return queryOptions({
+		queryKey: ["player", "lines", video, track] as const,
+		queryFn: () => invoke<SubtitleLines>("player_lines"),
+		refetchInterval: ({ state }) => (state.data?.whole === false ? LINES_GROW_MS : false),
+		staleTime: ({ state }) => (state.data?.whole ? Number.POSITIVE_INFINITY : 0),
+		gcTime: 0,
+		retry: false,
+	});
+}
+
 /**
  * *Fit to the sound* (F44): the subtitles that are shown go to the voices they belong to, and Enten keeps that for them. Some seconds. It fails with
  * `fit_unsure`, `fit_other_cut` (they were made for a version that is cut in another way), `fit_arriving`, `no_subtitles` or `subtitle_pictures`.
