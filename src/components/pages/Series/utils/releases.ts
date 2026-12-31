@@ -119,6 +119,16 @@ export function covers(release: Release, unit: Pick<Unit, "kind" | "number" | "v
 	}
 }
 
+/** "Erai-raws 1080p", or the whole name when no group is in it. */
+export const shortName = (parsed: ParsedRelease, name: string): string =>
+	[parsed.group ?? name, parsed.resolution && `${parsed.resolution.replace(/p$/, "")}p`].filter(Boolean).join(" ");
+
+type Named = { parsed: ParsedRelease; name: string };
+
+/** The same group and quality is the same thing, whatever the size says. */
+export const isAlike = (a: Named, b: Named): boolean =>
+	Boolean(a.parsed.group) && shortName(a.parsed, a.name).toLowerCase() === shortName(b.parsed, b.name).toLowerCase();
+
 /** One episode before packs, then the source's own order, trust and seeders. */
 export function byBest(a: Release, b: Release): number {
 	return Number(isPack(a)) - Number(isPack(b)) || compareHits(a.hit, b.hit, "seeders");

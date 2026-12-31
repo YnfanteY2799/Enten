@@ -14,6 +14,8 @@ type SourcePickerProps = {
 	/** Ids of the sources to ask. Empty = all. */
 	sourceFilter: ReadonlyArray<string>;
 	onSourcesChange: (next: Array<string>) => void;
+	/** In a row with little room: it takes what is left, with short words, and only the tiles when it is narrow (needs a `@container`). */
+	short?: boolean;
 };
 
 /** Source tiles by health, like the Sources page: primary when it answers, amber when slow, red when it does not. */
@@ -25,6 +27,7 @@ export const SOURCE_TILE: Record<Source["health"], string> = {
 
 /** Tiles on the trigger, whatever the number of sources. */
 const STACK = 3;
+const SHORT_STACK = 2;
 
 function Tile({ source, className }: { source: Source; className?: string }): ReactNode {
 	return (
@@ -52,7 +55,7 @@ function Tile({ source, className }: { source: Source; className?: string }): Re
  * <SourcePicker sources={enabled} sourceFilter={[]} onSourcesChange={setSrc} />
  * ```
  */
-export default function SourcePicker({ sources, sourceFilter, onSourcesChange }: SourcePickerProps): ReactNode {
+export default function SourcePicker({ sources, sourceFilter, onSourcesChange, short = false }: SourcePickerProps): ReactNode {
 	// State
 	const [draft, setDraft] = useState<Array<string> | null>(null);
 
@@ -69,6 +72,7 @@ export default function SourcePicker({ sources, sourceFilter, onSourcesChange }:
 		: only
 			? only.name
 			: t("search.sources.picked", { picked: picked.size, total: sources.length });
+	const said = !short || only ? value : t(all ? "search.sources.allShort" : "search.sources.pickedShort", { picked: picked.size, total: sources.length });
 
 	// Functions
 	function settle(open: boolean): void {
@@ -86,22 +90,24 @@ export default function SourcePicker({ sources, sourceFilter, onSourcesChange }:
 	return (
 		<Menu.Root modal={false} onOpenChange={settle}>
 			<Menu.Trigger
+				title={short ? value : undefined}
 				aria-label={t("search.sources.askedLabel", { value })}
 				className={cn(
 					FOCUS_RING,
 					"inline-flex h-8 items-center gap-2 rounded-lg border pr-2.5 pl-1.5 text-[13px] whitespace-nowrap transition-colors data-popup-open:border-border",
+					short && "min-w-0 flex-1",
 					all
 						? "border-border/70 bg-card/75 text-foreground/75 hover:border-border hover:text-foreground"
 						: "border-primary/35 bg-primary/12 font-medium text-foreground",
 				)}
 			>
-				<span className="flex gap-0.5">
-					{shown.slice(0, STACK).map((source) => (
+				<span className="flex shrink-0 gap-0.5">
+					{shown.slice(0, short ? SHORT_STACK : STACK).map((source) => (
 						<Tile key={source.id} source={source} />
 					))}
 				</span>
-				<span className="max-w-48 truncate tabular-nums">{value}</span>
-				<CaretDownIcon aria-hidden weight="bold" className="size-3 opacity-60" />
+				<span className={cn("max-w-48 truncate tabular-nums", short && "min-w-0 @max-[21rem]:sr-only")}>{said}</span>
+				<CaretDownIcon aria-hidden weight="bold" className={cn("size-3 shrink-0 opacity-60", short && "ms-auto")} />
 			</Menu.Trigger>
 			<Menu.Portal>
 				<Menu.Positioner align="start" sideOffset={6} className="z-50 outline-none">

@@ -1,5 +1,6 @@
 import { Content, Description, Dialog, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
 import ReleaseAction, { MineButton } from "./ReleaseAction.tsx";
+import { isAlike, shortName } from "../utils/releases.ts";
 import { comparedRows } from "../utils/compared.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
@@ -7,7 +8,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import { unitLabel } from "../utils/words.ts";
 import { CheckIcon } from "@phosphor-icons/react";
 
-import type { Compared, Comparison } from "../utils/useComparison.ts";
+import type { Comparison } from "../utils/useComparison.ts";
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 import type { ReactNode } from "react";
 
@@ -39,17 +40,13 @@ export default function CompareDialog({ page, comparison }: CompareDialogProps):
 	const shown = open && releasesState !== "off" && selected !== null;
 
 	// Functions
-	const short = ({ parsed, name }: Compared): string =>
-		[parsed.group ?? name, parsed.resolution && `${parsed.resolution.replace(/p$/, "")}p`].filter(Boolean).join(" ");
-
 	/** Whether there is anything better than what is here, or why there is no table. */
 	function verdict(): string {
 		if (releasesState === "asking") return t("series.releases.asking");
 		if (releasesState === "failed") return t("series.releases.failed");
 		if (all.length < 2 || !best) return t("series.compare.few");
-		// The same group and quality is the same thing, whatever the size says.
-		if (yours.some((one) => one === best || (one.parsed.group && short(one).toLowerCase() === short(best).toLowerCase()))) return t("series.compare.have");
-		return t(yours.length > 0 ? "series.compare.better" : "series.compare.top", { name: short(best) });
+		if (yours.some((one) => one === best || isAlike(one, best))) return t("series.compare.have");
+		return t(yours.length > 0 ? "series.compare.better" : "series.compare.top", { name: shortName(best.parsed, best.name) });
 	}
 
 	return (
@@ -92,7 +89,7 @@ export default function CompareDialog({ page, comparison }: CompareDialogProps):
 										)}
 									>
 										{one.file && <CheckIcon aria-label={t("series.releases.mine")} weight="bold" className="size-3 shrink-0" />}
-										<span className="truncate">{short(one)}</span>
+										<span className="truncate">{shortName(one.parsed, one.name)}</span>
 									</button>
 								);
 							})}

@@ -1,7 +1,7 @@
 import { AnimatePresence, animate, m, useMotionValue, useMotionValueEvent, useReducedMotion } from "motion/react";
 import { CalendarBlankIcon, CaretLeftIcon, CaretRightIcon, InfoIcon, NoteIcon, StackIcon, type Icon } from "@phosphor-icons/react";
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import useMediaQuery from "@/utils/hooks/useMediaQuery.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
@@ -14,7 +14,7 @@ import type { SideCardId, SideColumn } from "../utils/useSideColumn.ts";
 
 /** Taller than the window it scrolls on its own, without a scrollbar: the edge that has more behind it fades. */
 const SCROLLS = cn(
-	"xl:max-h-[calc(100dvh-6rem)] xl:w-85 xl:scrollbar-none xl:overflow-y-auto xl:overscroll-contain xl:rounded-[26px] xl:[&::-webkit-scrollbar]:hidden",
+	"xl:max-h-[calc(100dvh-6rem)] xl:w-(--side-open) xl:scrollbar-none xl:overflow-y-auto xl:overscroll-contain xl:rounded-[26px] xl:[&::-webkit-scrollbar]:hidden",
 	"xl:data-[more=below]:mask-[linear-gradient(to_bottom,#000_calc(100%-2.5rem),transparent)]",
 	"xl:data-[more=above]:mask-[linear-gradient(to_bottom,transparent,#000_2.5rem)]",
 	"xl:data-[more=both]:mask-[linear-gradient(to_bottom,transparent,#000_2.5rem,#000_calc(100%-2.5rem),transparent)]",
@@ -22,7 +22,10 @@ const SCROLLS = cn(
 
 /** `xl`: under it the column goes below the page, where there is no width to win. */
 const WIDE = "(min-width: 80rem)";
-const OPEN_PX = 340;
+/** With this there is room for a wider column, where the release options have all their buttons in one row. */
+const ROOMY = "(min-width: 96rem)";
+const OPEN_PX = 360;
+const ROOMY_PX = 416;
 const STRIP_PX = 52;
 
 const GLYPHS: Record<SideCardId, Icon> = { next: CalendarBlankIcon, releases: StackIcon, note: NoteIcon, details: InfoIcon };
@@ -53,8 +56,9 @@ export default function SeriesColumns({ side, cards, aside, children }: SeriesCo
 	// Hooks
 	const t = useT();
 	const wide = useMediaQuery(WIDE);
+	const openPx = useMediaQuery(ROOMY) ? ROOMY_PX : OPEN_PX;
 	const reduce = Boolean(useReducedMotion());
-	const width = useMotionValue(open ? OPEN_PX : STRIP_PX);
+	const width = useMotionValue(open ? openPx : STRIP_PX);
 
 	useMotionValueEvent(width, "change", paint);
 
@@ -73,13 +77,17 @@ export default function SeriesColumns({ side, cards, aside, children }: SeriesCo
 	useLayoutEffect(() => paint(width.get()), []);
 
 	useEffect(() => {
-		const run = animate(width, open ? OPEN_PX : STRIP_PX, reduce ? { duration: 0 } : { duration: 0.46, ease: MOTION_EASE_SMOOTH });
+		const run = animate(width, open ? openPx : STRIP_PX, reduce ? { duration: 0 } : { duration: 0.46, ease: MOTION_EASE_SMOOTH });
 		return (): void => run.stop();
-	}, [open, reduce, width]);
+	}, [open, openPx, reduce, width]);
 
 	return (
 		// Not a Motion element: its cards enter with the page, and one in between keeps them from it when the series arrives after the page.
-		<div ref={gridRef} className="relative mt-12 grid grid-cols-[minmax(0,1fr)_var(--side)] items-start gap-10 max-xl:grid-cols-1 max-lg:mt-8 max-lg:gap-8">
+		<div
+			ref={gridRef}
+			style={{ "--side-open": `${String(openPx)}px` } as CSSProperties}
+			className="relative mt-12 grid grid-cols-[minmax(0,1fr)_var(--side)] items-start gap-10 max-xl:grid-cols-1 max-lg:mt-8 max-lg:gap-8"
+		>
 			<PageShell.Item className="flex min-w-0 flex-col gap-6">{children}</PageShell.Item>
 			<PageShell.Item className="relative min-w-0 xl:sticky xl:top-19">
 				{wide && (

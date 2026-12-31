@@ -1,9 +1,9 @@
-import { ArrowsLeftRightIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { ArrowsLeftRightIcon, ArrowUpIcon, CaretDownIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { MoreButton } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
-import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
-import SourcePicker from "@/components/pages/Search/parts/SourcePicker.tsx";
 import RefreshIcon from "@/components/ui/dither/RefreshIcon.tsx";
-import { QUALITIES, type ReleaseQuality } from "../utils/releases.ts";
+import { RELEASE_SORTS, sortReleases, type ReleaseSort } from "../utils/releaseSort.ts";
+import { isAlike, shortName, type Release } from "../utils/releases.ts";
+import { readChoice, writeChoice } from "@/utils/functions/flags.ts";
 import Fold from "@/components/pages/Search/parts/Fold.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -12,7 +12,9 @@ import { cn } from "@/utils/functions/helpers.ts";
 import { useState, type ReactNode } from "react";
 import { CARD, EYEBROW } from "./card.ts";
 import ReleasesLoading from "./ReleasesLoading.tsx";
-import ReleaseRow from "./ReleaseRow.tsx";
+import ReleaseTools from "./ReleaseTools.tsx";
+import SmoothHeight from "./SmoothHeight.tsx";
+import ReleaseList from "./ReleaseList.tsx";
 import { FoldButton } from "./FoldCard.tsx";
 import UnitMenu from "./UnitMenu.tsx";
 import { Link } from "react-router";
@@ -25,6 +27,14 @@ type ReleaseOptionsProps = { page: SeriesPageModel; side: SideColumn; onShare: (
 
 /** Rows before *Show all*. */
 const SHOWN = 5;
+const SORT_KEY = "enten.series.releases.sort";
+
+const named = ({ parsed, hit }: Release): { parsed: Release["parsed"]; name: string } => ({ parsed, name: hit.title });
+
+const WIDE_BUTTON = cn(
+	FOCUS_RING,
+	"flex h-10 min-w-0 flex-1 items-center justify-center gap-2 rounded-[18px] border border-border/70 px-3 text-[13.5px] font-semibold whitespace-nowrap transition-colors hover:bg-foreground/5",
+);
 
 const LINK = cn(
 	FOCUS_RING,
@@ -33,7 +43,7 @@ const LINK = cn(
 
 /**
  * *Release options*: what the sources have of the picked episode, chapter or volume, the best first, each with *Get*. The one you have is on
- * top of them, with *Play*.
+ * top of them, with *Play*, and while it is one of them the others wait behind *Other versions*: whoever has the episode mostly comes to play it.
  *
  * @example
  * ```tsx
@@ -41,12 +51,14 @@ const LINK = cn(
  * ```
  */
 export default function ReleaseOptions({ page, side, onShare }: ReleaseOptionsProps): ReactNode {
-	const { detail, selected, releases, allReleases, releasesState, quality, setQuality, askAgain, mine, compare } = page;
-	const { sources, onlySources, setOnlySources } = page;
+	const { detail, selected, releases, allReleases, releasesState, askAgain, mine, compare, onlySources, setOnlySources } = page;
 	const { mode, series } = detail;
 
 	// State
 	const [all, setAll] = useState<boolean>(false);
+	/** The unit whose other versions are asked for. Another one begins with its own again. */
+	const [othersOf, setOthersOf] = useState<number | null>(null);
+	const [sort, setSort] = useState<ReleaseSort>(() => readChoice(SORT_KEY, RELEASE_SORTS, "best"));
 
 	// Hooks
 	const t = useT();
@@ -54,16 +66,34 @@ export default function ReleaseOptions({ page, side, onShare }: ReleaseOptionsPr
 	// Constants
 	const name = selected ? unitLabel(selected, t) : t("series.releases.everything");
 	const title = selected && page.titleOf(selected);
-	const [best] = releases;
+	const has = Boolean(selected?.file && !selected.file.missing);
 	// The one that is here never hides behind *Show all*.
-	const sorted = [...releases.filter(({ key }) => mine.has(key)), ...releases.filter(({ key }) => !mine.has(key))];
-	const shown = all ? sorted : sorted.slice(0, SHOWN);
+	const held = releases.filter(({ key }) => mine.has(key));
+	const others = sortReleases(
+		releases.filter(({ key }) => !mine.has(key)),
+		sort,
+	);
+	const tucks = has && held.length > 0 && others.length > 0;
+	const apart = othersOf !== null && othersOf === selected?.id;
+	const tucked = tucks && !apart;
+	const sorted = [...held, ...others];
+	const shown = tucked ? held : all ? sorted : sorted.slice(0, Math.max(SHOWN, held.length));
 	const asking = releasesState === "asking";
 	const open = !side.folded.has("releases");
-	const most = releases.reduce((top, { hit }) => Math.max(top, hit.seeders ?? 0), 0);
+	const ready = releasesState === "ready";
+	// While they are asked about something that is here nobody knows yet, and the row would come only to go again.
+	const tools = releasesState !== "off" && !(ready && tucked) && !(asking && has && !apart);
+	const [top] = allReleases;
+	const better = top && held.length > 0 && !held.some((one) => one === top || isAlike(named(one), named(top))) ? shortName(top.parsed, top.hit.title) : null;
+	const compares = selected && ready && allReleases.length + (selected.file && mine.size === 0 ? 1 : 0) > 1;
 	const search = `/Search?q=${encodeURIComponent([series.titleRomaji ?? series.title, selected ? String(selected.number).padStart(2, "0") : ""].join(" ").trim())}`;
 
 	// Functions
+	function changeSort(next: ReleaseSort): void {
+		setSort(next);
+		writeChoice(SORT_KEY, next);
+	}
+
 	function body(): ReactNode {
 		switch (releasesState) {
 			case "off":
@@ -80,21 +110,7 @@ export default function ReleaseOptions({ page, side, onShare }: ReleaseOptionsPr
 			case "failed":
 				return <p className="px-3 pb-3 text-[14px] text-foreground/80">{t("series.releases.failed")}</p>;
 			default:
-				if (releases.length > 0)
-					return (
-						<ul aria-label={t("series.releases.of", { unit: name })} className="m-0 flex list-none flex-col gap-0.5 p-0">
-							{shown.map((release) => (
-								<ReleaseRow
-									key={release.key}
-									page={page}
-									most={most}
-									release={release}
-									file={mine.get(release.key)}
-									best={release === best && releases.length > 1 && (release.hit.seeders ?? 0) > 0}
-								/>
-							))}
-						</ul>
-					);
+				if (releases.length > 0) return <ReleaseList page={page} shown={shown} releases={releases} name={name} />;
 				return (
 					<div className="px-3 pt-1 pb-3 text-[14px] text-foreground/80">
 						<p>
@@ -166,20 +182,17 @@ export default function ReleaseOptions({ page, side, onShare }: ReleaseOptionsPr
 			</header>
 			<Fold open={open}>
 				<div id="series-releases-body">
-					{releasesState !== "off" && (
-						<div className="mx-2.5 mb-2 flex flex-wrap items-center gap-2">
-							<Segmented<ReleaseQuality>
-								size="xs"
-								value={quality}
-								onValueChange={setQuality}
-								aria-label={t("series.releases.quality")}
-								options={QUALITIES[mode].map((value) => ({ value, label: t(`series.quality.${value}`) }))}
-							/>
-							{sources.length > 1 && <SourcePicker sources={sources} sourceFilter={onlySources} onSourcesChange={setOnlySources} />}
-						</div>
+					<Fold open={tools}>
+						<ReleaseTools page={page} count={releases.length} sort={sort} onSort={changeSort} />
+					</Fold>
+					<SmoothHeight token={`${releasesState} ${shown.map(({ key }) => key).join(" ")}`}>{body()}</SmoothHeight>
+					{ready && tucked && better && (
+						<p className="flex items-center gap-1.5 px-3 pt-2 pb-1 text-[13px] text-muted-foreground">
+							<ArrowUpIcon aria-hidden weight="bold" className="size-3.5 shrink-0 text-primary" />
+							{t("series.releases.better", { name: better })}
+						</p>
 					)}
-					{body()}
-					{releases.length > SHOWN && releasesState === "ready" && (
+					{ready && !tucked && sorted.length > SHOWN && (
 						<button
 							type="button"
 							aria-expanded={all}
@@ -189,19 +202,38 @@ export default function ReleaseOptions({ page, side, onShare }: ReleaseOptionsPr
 							{all ? t("series.releases.fewer") : t("series.releases.all", { count: releases.length })}
 						</button>
 					)}
-					{selected && releasesState === "ready" && allReleases.length + (selected.file && mine.size === 0 ? 1 : 0) > 1 && (
-						<button
-							type="button"
-							data-compare
-							onClick={(): void => compare(selected)}
-							className={cn(
-								FOCUS_RING,
-								"mt-1 flex h-10 w-full items-center justify-center gap-2 rounded-[18px] border border-border/70 text-[13.5px] font-semibold transition-colors hover:bg-foreground/5",
+					{((ready && tucks) || compares) && (
+						<div className="mt-1.5 flex gap-1.5">
+							{ready && tucks && (
+								<button
+									type="button"
+									data-others
+									aria-expanded={apart}
+									onClick={(): void => setOthersOf(apart ? null : (selected?.id ?? null))}
+									className={cn(WIDE_BUTTON, "flex-[1.5]")}
+								>
+									<span className="truncate">{apart ? t("series.releases.onlyMine") : t("series.releases.others", { count: others.length })}</span>
+									<CaretDownIcon
+										aria-hidden
+										weight="bold"
+										className={cn("size-3.5 shrink-0 opacity-60 transition-[rotate] duration-300 motion-reduce:transition-none", apart && "rotate-180")}
+									/>
+								</button>
 							)}
-						>
-							<ArrowsLeftRightIcon aria-hidden weight="bold" className="size-4" />
-							{t(selected.file && !selected.file.missing ? "series.compare.withBest" : "series.compare")}
-						</button>
+							{compares && (
+								<button
+									type="button"
+									data-compare
+									onClick={(): void => compare(selected)}
+									title={tucks ? t("series.compare.withBest") : undefined}
+									aria-label={tucks ? t("series.compare.withBest") : undefined}
+									className={WIDE_BUTTON}
+								>
+									<ArrowsLeftRightIcon aria-hidden weight="bold" className="size-4 shrink-0" />
+									{t(tucks ? "series.compare.short" : has ? "series.compare.withBest" : "series.compare")}
+								</button>
+							)}
+						</div>
 					)}
 				</div>
 			</Fold>
