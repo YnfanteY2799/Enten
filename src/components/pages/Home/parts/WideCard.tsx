@@ -49,7 +49,7 @@ export default function WideCard({ mode, item, lead = false, place, drift, class
 	const target = targetOfCard(item, mode);
 	const busy = target !== null && starting === target.fileId;
 	const note = noteText(item.note, mode, words);
-	const tag = place ?? (item.unit && unitTag(item.unit.number, mode));
+	const tag = place ?? (item.unit && unitTag(item.unit.number, mode, item.unit.kind));
 	const name = cn("line-clamp-2 font-heading font-bold", lead ? "text-[26px] leading-tight text-balance" : "text-[17px] leading-snug");
 	const frame = cn(
 		"group/card relative isolate flex min-w-0 flex-col justify-end overflow-hidden rounded-(--pic,24px) shadow-[0_18px_36px_-24px_rgb(0_0_0/0.6)] ring-1 ring-foreground/10",

@@ -90,7 +90,7 @@ export default function SeriesRow({ mode, type, item, index, placed = isOrdered(
 				<span className="min-w-0 flex-1">
 					<span className="block truncate text-[14.5px] font-semibold text-foreground">{item.title}</span>
 					<span className="mt-0.5 block truncate text-[12.5px] text-muted-foreground tabular-nums">
-						{[both && item.native, item.unit && unitTag(item.unit.number, mode), note].filter(Boolean).join(" · ")}
+						{[both && item.native, item.unit && unitTag(item.unit.number, mode, item.unit.kind), note].filter(Boolean).join(" · ")}
 					</span>
 				</span>
 				{left > 0 && left <= MAX_PIPS ? (

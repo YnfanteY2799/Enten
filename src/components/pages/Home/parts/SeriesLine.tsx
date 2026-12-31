@@ -30,7 +30,7 @@ export default function SeriesLine({ mode, item, place }: { mode: Mode; item: Ho
 				</Link>
 			}
 		>
-			{[item.unit && unitTag(item.unit.number, mode), noteText(item.note, mode, words)].filter(Boolean).join(" · ")}
+			{[item.unit && unitTag(item.unit.number, mode, item.unit.kind), noteText(item.note, mode, words)].filter(Boolean).join(" · ")}
 		</CompactLine>
 	);
 }

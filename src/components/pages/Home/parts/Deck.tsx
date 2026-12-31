@@ -72,7 +72,7 @@ export default function Deck({ mode, items, detail }: DeckProps): ReactNode {
 	}
 
 	if (!front) return null;
-	const facts = [front.unit && unitTag(front.unit.number, mode), noteText(front.note, mode, words)].filter(Boolean).join(" · ");
+	const facts = [front.unit && unitTag(front.unit.number, mode, front.unit.kind), noteText(front.note, mode, words)].filter(Boolean).join(" · ");
 
 	return (
 		<div ref={ref} className="flex flex-col gap-5 @2xl:flex-row @2xl:gap-9">

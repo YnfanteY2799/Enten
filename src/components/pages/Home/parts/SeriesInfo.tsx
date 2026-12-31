@@ -31,7 +31,7 @@ export default function SeriesInfo({ mode, item, place }: SeriesInfoProps): Reac
 
 	// Constants
 	const { native, progress, unit } = item;
-	const facts = [unit && unitTag(unit.number, mode), noteText(item.note, mode, words)].filter(Boolean).join(" · ");
+	const facts = [unit && unitTag(unit.number, mode, unit.kind), noteText(item.note, mode, words)].filter(Boolean).join(" · ");
 
 	return (
 		<Link

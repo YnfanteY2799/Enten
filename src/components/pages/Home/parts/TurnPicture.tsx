@@ -20,7 +20,7 @@ export function CardFacts({ mode, item }: { mode: Mode; item: HomeBlockItem }): 
 
 	// Constants
 	const { native, title, progress, unit } = item;
-	const facts = [unit && unitTag(unit.number, mode), noteText(item.note, mode, words)].filter(Boolean).join(" · ");
+	const facts = [unit && unitTag(unit.number, mode, unit.kind), noteText(item.note, mode, words)].filter(Boolean).join(" · ");
 
 	return (
 		<>

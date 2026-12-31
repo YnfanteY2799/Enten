@@ -2,7 +2,7 @@ import { seriesPath } from "@/components/pages/Series/utils/paths.ts";
 import { genreName } from "@/utils/i18n/genre.ts";
 import { sectionKey } from "./catalog.ts";
 
-import type { HomeBlock, HomeBlockItem, HomeNote } from "@/api/Home/index.ts";
+import type { HomeBlock, HomeBlockItem, HomeNote, HomeUnitKind } from "@/api/Home/index.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
 import type { Mode } from "@/types/common.ts";
 
@@ -21,14 +21,14 @@ export function sectionTitle({ type, config, mode }: Pick<HomeBlock, "type" | "c
 	return t(`home.about.${type}`, { about: type === "by_genre" ? genreName(about, t) : about });
 }
 
-/** `E8` or `C8.5`, as Search writes units. */
-export function unitTag(number: number, mode: Mode): string {
-	return `${mode === "anime" ? "E" : "C"}${number}`;
+/** `E8`, `C8.5`, or `V3` for a volume, as Search writes units. */
+export function unitTag(number: number, mode: Mode, kind?: HomeUnitKind): string {
+	return `${mode === "anime" ? "E" : kind === "volume" ? "V" : "C"}${number}`;
 }
 
 /** What the play button of a card does: "Resume E17 of Frieren", or "Watch" when it was not begun. */
 export function resumeLabel({ title, unit, progress }: HomeBlockItem, mode: Mode, t: IntlState["t"]): string {
-	return t((progress ?? 0) > 0 ? "home.play.resumeLabel" : "home.play.watchLabel", { unit: unit ? unitTag(unit.number, mode) : "", title });
+	return t((progress ?? 0) > 0 ? "home.play.resumeLabel" : "home.play.watchLabel", { unit: unit ? unitTag(unit.number, mode, unit.kind) : "", title });
 }
 
 /** "2 hours ago", "yesterday", "in 3 hours". */

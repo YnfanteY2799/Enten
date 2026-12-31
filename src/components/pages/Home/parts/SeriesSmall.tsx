@@ -22,7 +22,7 @@ export default function SeriesSmall({ mode, item }: { mode: Mode; item: HomeBloc
 	const words = useIntl();
 
 	// Constants
-	const facts = [item.unit && unitTag(item.unit.number, mode), noteText(item.note, mode, words)].filter(Boolean).join(" · ");
+	const facts = [item.unit && unitTag(item.unit.number, mode, item.unit.kind), noteText(item.note, mode, words)].filter(Boolean).join(" · ");
 
 	return (
 		<Link

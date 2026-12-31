@@ -22,7 +22,7 @@ export default function CardCaption({ mode, type, item }: { mode: Mode; type: Ho
 
 	// Constants
 	// The queue can have two episodes of one series, side by side.
-	const unit = type === "play_queue" && item.unit ? unitTag(item.unit.number, mode) : null;
+	const unit = type === "play_queue" && item.unit ? unitTag(item.unit.number, mode, item.unit.kind) : null;
 	const note = [unit, noteText(item.note, mode, words)].filter(Boolean).join(" · ");
 
 	return (

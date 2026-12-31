@@ -22,7 +22,7 @@ export default function SeriesMinimal({ mode, item, place }: { mode: Mode; item:
 
 	// Constants
 	const { native, progress, unit } = item;
-	const facts = [unit && unitTag(unit.number, mode), noteText(item.note, mode, words)].filter(Boolean).join(" · ");
+	const facts = [unit && unitTag(unit.number, mode, unit.kind), noteText(item.note, mode, words)].filter(Boolean).join(" · ");
 
 	return (
 		<Link to={itemPath(item)} className={cn(FOCUS_RING, "group/card flex h-full min-w-0 flex-col gap-1.5 rounded-sm")}>
