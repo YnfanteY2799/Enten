@@ -29,7 +29,6 @@ import { unitLabel } from "./words.ts";
 import { isAside } from "./marks.ts";
 import useShield, { type Shield, type Spoilable } from "@/utils/hooks/useShield.ts";
 import { ownedOf } from "./owned.ts";
-import { useReducedMotion } from "motion/react";
 
 import type { ProgressChange } from "@/components/pages/Library/utils/several.ts";
 import type { Source } from "@/api/Sources/index.ts";
@@ -146,7 +145,7 @@ function backTo({ file, airedAt }: Unit): UnitState {
 
 /**
  * The state of the Series page: the units, which one is picked, its releases, and what can be done with them. `reveal` brings the picker in
- * sight when it is folded away.
+ * sight, wherever it is.
  *
  * The picked unit lives in the address (`?u=28`, and `&kind=volume` when it is not what the series is counted in), so other screens can link
  * to it.
@@ -174,7 +173,6 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 
 	// Hooks
 	const { t } = useIntl();
-	const reduced = Boolean(useReducedMotion());
 	const client = useQueryClient();
 	const hidden = useHiddenKeys();
 	const [params, patchParams] = useUrlParams();
@@ -260,11 +258,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 
 	function select(unit: Unit, show = false): void {
 		patchParams({ u: String(unit.number), kind: unit.kind === counted ? null : unit.kind });
-		if (!show) return;
-		reveal?.();
-		const picker = document.getElementById("series-releases");
-		const box = picker?.getBoundingClientRect();
-		if (picker && box && (box.top < 0 || box.top > window.innerHeight * 0.7)) picker.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
+		if (show) reveal?.();
 	}
 
 	function compare(unit: Unit): void {

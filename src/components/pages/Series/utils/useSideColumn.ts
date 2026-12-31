@@ -13,6 +13,10 @@ export type SideColumn = {
 	toggle: (id: SideCardId) => void;
 	/** Brings a card in sight, for this visit: what the user put away stays put away the next time. */
 	reveal: (id: SideCardId) => void;
+	/** The same with that card alone: the others fold, for this visit too. */
+	only: (id: SideCardId) => void;
+	/** The card that was last asked for, a new object each time. */
+	wanted: { id: SideCardId } | null;
 };
 
 const HIDDEN_KEY = "enten.series.side.hidden";
@@ -32,6 +36,8 @@ export default function useSideColumn(): SideColumn {
 	const [open, setOpen] = useState<boolean>(() => !readFlag(HIDDEN_KEY));
 	const [folded, setFolded] = useState<ReadonlySet<SideCardId>>(() => new Set(SIDE_CARDS.filter((id) => readFlag(FOLDED_KEY + id))));
 
+	const [wanted, setWanted] = useState<SideColumn["wanted"]>(null);
+
 	// Functions
 	function put(id: SideCardId, away: boolean): void {
 		setFolded((prev) => {
@@ -45,6 +51,7 @@ export default function useSideColumn(): SideColumn {
 	return {
 		open,
 		folded,
+		wanted,
 		setOpen: (next) => {
 			setOpen(next);
 			writeFlag(HIDDEN_KEY, !next);
@@ -56,6 +63,13 @@ export default function useSideColumn(): SideColumn {
 		reveal: (id) => {
 			setOpen(true);
 			put(id, false);
+			setWanted({ id });
+		},
+		only: (id) => {
+			setOpen(true);
+			writeFlag(HIDDEN_KEY, false);
+			setFolded(new Set(SIDE_CARDS.filter((one) => one !== id)));
+			setWanted({ id });
 		},
 	};
 }

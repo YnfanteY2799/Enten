@@ -7,18 +7,10 @@ import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
-import useEdges from "../utils/useEdges.ts";
+import useTallColumn, { inSight } from "../utils/useTallColumn.ts";
 import { CARD } from "./card.ts";
 
 import type { SideCardId, SideColumn } from "../utils/useSideColumn.ts";
-
-/** Taller than the window it scrolls on its own, without a scrollbar: the edge that has more behind it fades. */
-const SCROLLS = cn(
-	"xl:max-h-[calc(100dvh-6rem)] xl:w-(--side-open) xl:scrollbar-none xl:overflow-y-auto xl:overscroll-contain xl:rounded-[26px] xl:[&::-webkit-scrollbar]:hidden",
-	"xl:data-[more=below]:mask-[linear-gradient(to_bottom,#000_calc(100%-2.5rem),transparent)]",
-	"xl:data-[more=above]:mask-[linear-gradient(to_bottom,transparent,#000_2.5rem)]",
-	"xl:data-[more=both]:mask-[linear-gradient(to_bottom,transparent,#000_2.5rem,#000_calc(100%-2.5rem),transparent)]",
-);
 
 /** `xl`: under it the column goes below the page, where there is no width to win. */
 const WIDE = "(min-width: 80rem)";
@@ -27,6 +19,9 @@ const ROOMY = "(min-width: 96rem)";
 const OPEN_PX = 360;
 const ROOMY_PX = 416;
 const STRIP_PX = 52;
+/** Room over and under a card the page scrolls to. */
+const UNDER_BAR = 92;
+const UNDER_CARD = 24;
 
 const GLYPHS: Record<SideCardId, Icon> = { next: CalendarBlankIcon, releases: StackIcon, note: NoteIcon, details: InfoIcon };
 
@@ -40,6 +35,7 @@ type SeriesColumnsProps = {
 
 /**
  * The page and the column beside it. The column goes to a strip of icons, and the page takes its width bit by bit, so nothing jumps.
+ * A column taller than the window moves with the page; an icon of the strip opens its own card and folds the others.
  *
  * @example
  * ```tsx
@@ -47,11 +43,12 @@ type SeriesColumnsProps = {
  * ```
  */
 export default function SeriesColumns({ side, cards, aside, children }: SeriesColumnsProps): ReactNode {
-	const { open, setOpen, reveal } = side;
+	const { open, setOpen, only, wanted } = side;
 
 	// Refs
 	const gridRef = useRef<HTMLDivElement>(null);
-	const cardsRef = useRef<HTMLDivElement>(null);
+	const spacerRef = useRef<HTMLDivElement>(null);
+	const columnRef = useRef<HTMLDivElement>(null);
 
 	// Hooks
 	const t = useT();
@@ -59,17 +56,28 @@ export default function SeriesColumns({ side, cards, aside, children }: SeriesCo
 	const openPx = useMediaQuery(ROOMY) ? ROOMY_PX : OPEN_PX;
 	const reduce = Boolean(useReducedMotion());
 	const width = useMotionValue(open ? openPx : STRIP_PX);
+	const tallRef = useTallColumn(spacerRef, columnRef, wide);
 
 	useMotionValueEvent(width, "change", paint);
 
 	// Constants
 	const whole = open || !wide;
-	useEdges(cardsRef, whole);
 	const toggleText = t(open ? "series.side.hide" : "series.side.show");
 
 	// Functions
 	function paint(px: number): void {
 		gridRef.current?.style.setProperty("--side", `${String(px)}px`);
+	}
+
+	function show(id: SideCardId): void {
+		const card = columnRef.current?.querySelector(`[data-fold-card="${id}"]`)?.closest<HTMLElement>("section");
+		if (!card) return;
+		const top = tallRef.current?.lift(card, reduce) ?? card.getBoundingClientRect().top;
+		// The page only moves when the column cannot: it is still under the art of the series, or under the page on a narrow window.
+		if (inSight(top)) return;
+		const over = top + card.offsetHeight - window.innerHeight + UNDER_CARD;
+		const by = top < 0 ? top - UNDER_BAR : Math.min(top - UNDER_BAR, over);
+		document.getElementById("enten-main")?.scrollBy({ top: by, behavior: reduce ? "auto" : "smooth" });
 	}
 
 	// Effects
@@ -81,6 +89,11 @@ export default function SeriesColumns({ side, cards, aside, children }: SeriesCo
 		return (): void => run.stop();
 	}, [open, openPx, reduce, width]);
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: once each time a card is asked for.
+	useEffect(() => {
+		if (wanted) show(wanted.id);
+	}, [wanted]);
+
 	return (
 		// Not a Motion element: its cards enter with the page, and one in between keeps them from it when the series arrives after the page.
 		<div
@@ -89,35 +102,38 @@ export default function SeriesColumns({ side, cards, aside, children }: SeriesCo
 			className="relative mt-12 grid grid-cols-[minmax(0,1fr)_var(--side)] items-start gap-10 max-xl:grid-cols-1 max-lg:mt-8 max-lg:gap-8"
 		>
 			<PageShell.Item className="flex min-w-0 flex-col gap-6">{children}</PageShell.Item>
-			<PageShell.Item className="relative min-w-0 xl:sticky xl:top-19">
+			<PageShell.Item className="relative min-w-0 self-stretch [overflow-anchor:none]">
 				{wide && (
-					<button
-						type="button"
-						data-side-toggle
-						title={toggleText}
-						aria-expanded={open}
-						aria-label={toggleText}
-						onClick={(): void => setOpen(!open)}
-						className={cn(
-							FOCUS_RING,
-							"absolute top-5 -left-8.5 z-10 grid size-7 place-items-center rounded-full border border-border/70 bg-card text-foreground/70 transition-colors hover:bg-foreground hover:text-background",
-						)}
-					>
-						{open ? <CaretRightIcon aria-hidden weight="bold" className="size-3.5" /> : <CaretLeftIcon aria-hidden weight="bold" className="size-3.5" />}
-					</button>
+					// It stays in sight when the column goes up with the page.
+					<div className="sticky top-19 z-10 h-0">
+						<button
+							type="button"
+							data-side-toggle
+							title={toggleText}
+							aria-expanded={open}
+							aria-label={toggleText}
+							onClick={(): void => setOpen(!open)}
+							className={cn(
+								FOCUS_RING,
+								"absolute top-5 -left-8.5 grid size-7 place-items-center rounded-full border border-border/70 bg-card text-foreground/70 transition-colors hover:bg-foreground hover:text-background",
+							)}
+						>
+							{open ? <CaretRightIcon aria-hidden weight="bold" className="size-3.5" /> : <CaretLeftIcon aria-hidden weight="bold" className="size-3.5" />}
+						</button>
+					</div>
 				)}
-				<div className="xl:overflow-x-clip">
+				<div ref={spacerRef} aria-hidden />
+				<div ref={columnRef} data-side-column className="xl:sticky xl:top-19 xl:overflow-x-clip">
 					<AnimatePresence initial={false} mode="popLayout">
 						{whole ? (
 							<m.div
 								key="cards"
-								ref={cardsRef}
 								data-side-cards
 								animate={{ opacity: 1, x: 0 }}
 								exit={{ opacity: 0, x: reduce ? 0 : 24, transition: { duration: 0.16 } }}
 								initial={{ opacity: 0, x: reduce ? 0 : 24 }}
 								transition={{ duration: 0.34, ease: MOTION_EASE_SMOOTH }}
-								className={cn("flex min-w-0 flex-col gap-4", SCROLLS)}
+								className="flex min-w-0 flex-col gap-4 xl:w-(--side-open)"
 							>
 								{aside}
 							</m.div>
@@ -141,10 +157,9 @@ export default function SeriesColumns({ side, cards, aside, children }: SeriesCo
 											title={name}
 											aria-label={name}
 											onClick={(): void => {
-												setOpen(true);
-												reveal(id);
+												only(id);
 												// The strip goes away with the button that was pressed.
-												requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-fold-card="${id}"]`)?.focus());
+												requestAnimationFrame(() => document.querySelector<HTMLElement>(`[data-fold-card="${id}"]`)?.focus({ preventScroll: true }));
 											}}
 											className={cn(
 												FOCUS_RING,
