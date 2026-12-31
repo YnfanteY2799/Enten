@@ -360,7 +360,7 @@
     "onGame": {
      "type": "object",
      "additionalProperties": false,
-     "description": "F29 (v1.0): what to do while a game or full-screen app runs. 'pause' is the original behaviour.",
+     "description": "Not used: gamingMode 'auto' with gamingAction and gamingLimitKbps does this (F82). F29 (v1.0): what to do while a game or full-screen app runs. 'pause' is the original behaviour.",
      "properties": {
       "action": {
        "enum": [
@@ -417,9 +417,21 @@
      "description": "F82. Only download after idleAfterMin minutes without keyboard or mouse input. Applied by the engine's power loop (Windows: GetLastInputInfo); where idle time cannot be read the switch is shown disabled."
     },
     "gamingMode": {
-     "type": "boolean",
-     "default": false,
-     "description": "F82 (Dec 2026). The plain Gaming mode switch on the Downloads page: while on, transfers follow gamingAction. Not the weekly grid (scheduleEnabled) and not the automatic game detection of onGame."
+     "enum": [
+      "off",
+      "on",
+      "auto"
+     ],
+     "default": "off",
+     "description": "F82 (Dec 2026). Gaming mode: while it is on, transfers follow gamingAction, background work waits and the page stops drawing when Enten is not in use. 'auto' is on while a game runs (Windows only). Not the weekly grid (scheduleEnabled). Before 'auto' it was a boolean: on read, true is 'on' and false is 'off'."
+    },
+    "notGames": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     },
+     "default": [],
+     "description": "F82. File names, such as 'studio.exe', that gamingMode 'auto' passes over because the user said they are no game."
     },
     "gamingAction": {
      "enum": [
@@ -427,7 +439,7 @@
       "pause"
      ],
      "default": "limit",
-     "description": "F82. What Gaming mode does: slow downloads and uploads to gamingLimitKbps, or pause every transfer until it is turned off."
+     "description": "F82. What Gaming mode does: slow downloads and uploads to gamingLimitKbps, or pause every transfer until it ends."
     },
     "gamingLimitKbps": {
      "type": "integer",
