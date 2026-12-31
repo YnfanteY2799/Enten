@@ -19,6 +19,7 @@ use super::volumes::{in_bookmarks, in_names};
 use crate::db::{Db, Priority, json_ids};
 use crate::error::IpcError;
 use crate::parse::normalize_title;
+use crate::reader;
 use crate::settings::Mode;
 
 /// A `ComicInfo.xml` that is larger is not one.
@@ -49,6 +50,9 @@ pub struct Inside {
     /// The chapters it has, when it is a volume that says so.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub chapters: Vec<f64>,
+    /// An EPUB to read, not one of pictures.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub novel: bool,
 }
 
 impl Inside {
@@ -77,6 +81,22 @@ impl Inside {
             },
         }
     }
+}
+
+/// Whether these files, which belong together, are a novel. What often comes with one, a PDF of it for example, says nothing, and a manga beside it
+/// says no. An EPUB nobody could look into yet mostly is one.
+pub(super) fn are_novel<'a>(
+    files: impl IntoIterator<Item = (&'a str, Option<&'a Inside>)>,
+) -> bool {
+    let mut novel = false;
+    for (path, inside) in files {
+        if reader::is_epub(path) {
+            novel |= inside.is_none_or(|inside| inside.novel);
+        } else if is_page(path) || matches!(ext_of(path).as_str(), "cbz" | "zip" | "cbr" | "cb7") {
+            return false;
+        }
+    }
+    novel
 }
 
 /// The AniList entry that all of these name, when they agree.
@@ -243,6 +263,7 @@ fn parse(bytes: &[u8], pages: usize) -> Option<Inside> {
         title: line(info.title).as_deref().and_then(chapter_title),
         anilist: info.web.as_deref().and_then(anilist_id),
         chapters,
+        novel: false,
     })
 }
 
@@ -254,10 +275,17 @@ type Archive = zip::ZipArchive<std::io::BufReader<File>>;
 
 /// `None` when it cannot be opened now, or reading it would download it.
 pub(super) fn look_inside(path: &Path) -> Option<Inside> {
-    if !is_zip(&path.to_string_lossy()) || is_away(&std::fs::metadata(path).ok()?) {
+    let is_epub = reader::is_epub(&path.to_string_lossy());
+    if !(is_epub || is_zip(&path.to_string_lossy())) || is_away(&std::fs::metadata(path).ok()?) {
         return None;
     }
     let file = File::open(path).ok()?;
+    if is_epub {
+        return Some(Inside {
+            novel: reader::is_novel(path) == Some(true),
+            ..Inside::default()
+        });
+    }
     let found = || {
         let mut archive = zip::ZipArchive::new(std::io::BufReader::new(file)).ok()?;
         let names: Vec<String> = archive
@@ -331,7 +359,7 @@ pub(super) async fn read(db: &Db, only: Option<&[i64]>) -> Result<Vec<i64>, IpcE
     let files: Vec<(i64, String)> = sqlx::query_as(
         "SELECT id, path FROM files WHERE missing_at IS NULL \
            AND (inside IS NULL OR ?2 AND unit_id IN (SELECT id FROM units WHERE kind = 'volume')) \
-           AND (path LIKE '%.cbz' OR path LIKE '%.zip') \
+           AND (path LIKE '%.cbz' OR path LIKE '%.zip' OR path LIKE '%.epub') \
            AND (?1 IS NULL OR id IN (SELECT value FROM json_each(?1))) ORDER BY path",
     )
     .bind(only.map(json_ids))
@@ -443,7 +471,7 @@ pub(super) mod tests {
                 volume: Some(3),
                 title: Some("The Rain".into()),
                 anilist: Some(105398),
-                chapters: Vec::new(),
+                ..Inside::default()
             })
         );
         // The year of a comic, "none", an anime, and two entries.

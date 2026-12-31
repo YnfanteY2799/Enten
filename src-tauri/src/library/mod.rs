@@ -119,7 +119,7 @@ use crate::error::IpcError;
 use crate::lock::library_events_allowed;
 use crate::parse::parse;
 use crate::series::pictures::Pictures;
-use crate::series::{SeriesMatcher, is_anilist, title_of};
+use crate::series::{Form, SeriesMatcher, is_anilist, title_of};
 use crate::settings::{Folders, LibraryNames, Mode, SettingsStore, Storage};
 use crate::sources::SourceEngine;
 
@@ -143,7 +143,11 @@ pub async fn file_release(
     let told = told_by(&release).await;
     let series = match series_id {
         Some(id) => series_name(db, id).await?,
-        None => find_series(app, db, mode, release.name, &told).await?,
+        None => {
+            let paths = release.files.iter().map(|file| file.path.as_str());
+            let form = form_of(mode, paths, &told);
+            find_series(app, db, form, release.name, &told).await?
+        }
     };
     let root = match &series {
         Some(series) => {
@@ -182,14 +186,18 @@ pub fn volumes_came(app: &AppHandle, db: &Db, units: Vec<i64>) {
     });
 }
 
-/// Which series a release is of, when Enten is sure.
+/// Which series a release is of, when Enten is sure. Only its name says so, and what its `files` in this folder are.
 pub async fn guess(
     app: &AppHandle,
     db: &Db,
     mode: Mode,
     release: &str,
+    folder: &Path,
+    files: &[&str],
 ) -> Result<Option<i64>, IpcError> {
-    let found = find_series(Some(app), db, mode, release, &[]).await?;
+    let told = inside::of_release(mode, folder, files.iter().copied()).await;
+    let form = form_of(mode, files.iter().copied(), &told);
+    let found = find_series(Some(app), db, form, release, &[]).await?;
     Ok(found.map(|series| series.id))
 }
 
@@ -229,6 +237,21 @@ fn leave_infos(release: &mut Release<'_>, delete: bool) {
         }
         ours
     });
+}
+
+fn form_of<'a>(
+    mode: Mode,
+    paths: impl Iterator<Item = &'a str>,
+    told: &'a [Option<Inside>],
+) -> Form {
+    let told = told
+        .iter()
+        .map(Option::as_ref)
+        .chain(std::iter::repeat(None));
+    match mode == Mode::Manga && inside::are_novel(paths.zip(told)) {
+        true => Form::Novel,
+        false => mode.into(),
+    }
 }
 
 async fn told_by(release: &Release<'_>) -> Vec<Option<Inside>> {
@@ -313,10 +336,11 @@ pub async fn preview_names(
 async fn find_series(
     app: Option<&AppHandle>,
     db: &Db,
-    mode: Mode,
+    form: Form,
     release: &str,
     told: &[Option<Inside>],
 ) -> Result<Option<SeriesName>, IpcError> {
+    let mode = form.mode();
     let Some((matcher, sources)) = app.and_then(|app| {
         Some((
             app.try_state::<SeriesMatcher>()?,
@@ -329,16 +353,16 @@ async fn find_series(
     let told = || told.iter().flatten();
     let title = title_of(release, mode).map(|(title, _)| title);
     let season = parse(release, mode).season;
-    let picked = matcher.picked(db, mode, title.as_deref().unwrap_or_default(), season);
+    let picked = matcher.picked(db, form, title.as_deref().unwrap_or_default(), season);
     let mut found = picked.await?;
     if let Some(id) = inside::only_id(told()).filter(|_| found.is_none()) {
         found = answered(matcher.adopt(db, Some(&client), mode, id).await.map(Some))?;
     }
     if found.is_none() {
-        found = matcher.resolve(db, &client, mode, release).await?;
+        found = matcher.resolve(db, &client, form, release).await?;
     }
     if let Some(series) = inside::only_series(told()).filter(|_| found.is_none()) {
-        let asked = matcher.resolve_title(db, Some(&client), mode, &series, None);
+        let asked = matcher.resolve_title(db, Some(&client), form, &series, None);
         found = answered(asked.await)?;
     }
     match found {

@@ -192,7 +192,7 @@ impl Desk<'_> {
                 offers(
                     self.matcher,
                     item,
-                    self.matcher.guesses(item.mode, &title, season),
+                    self.matcher.guesses(item.form(), &title, season),
                 )
             })
             .find(|found| !found.is_empty())
@@ -289,14 +289,14 @@ impl Desk<'_> {
             .into_iter()
             .filter(|item| !item.called().borrowed)
             .collect();
-        for (title, season) in names_of(&named) {
+        for (title, season, form) in names_of(&named) {
             let known = self
                 .matcher
-                .resolve_title(self.db, None, mode, &title, season)
+                .resolve_title(self.db, None, form, &title, season)
                 .await?;
             if known != Some(series_id) {
                 self.matcher
-                    .remember_pick(self.db, mode, &title, season, series_id)
+                    .remember_pick(self.db, form, &title, season, series_id)
                     .await?;
             }
         }

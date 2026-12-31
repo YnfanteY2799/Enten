@@ -1,5 +1,6 @@
 //! How sure Enten is that a typed title means an AniList entry (F2). Pure functions, so the thresholds can be tested.
 
+use super::Form;
 use super::anilist::AniMedia;
 use crate::parse::normalize_title;
 
@@ -127,6 +128,40 @@ pub fn rank(query: &str, media: &[AniMedia]) -> Vec<(AniMedia, f64)> {
     ranked
 }
 
+/// [`rank`], with what is of the form asked for before what is not, when they fit as well.
+pub fn rank_as(form: Form, query: &str, media: &[AniMedia]) -> Vec<(AniMedia, f64)> {
+    let (own, others): (Vec<_>, Vec<_>) = media.iter().cloned().partition(|one| form.fits(one));
+    let mut ranked = rank(query, &own);
+    ranked.extend(rank(query, &others));
+    ranked.sort_by(|a, b| b.1.total_cmp(&a.1));
+    ranked
+}
+
+/// The one a file is of, when that is sure. `is_right`: says no to the ones it cannot be.
+pub fn sure(
+    form: Form,
+    query: &str,
+    media: &[AniMedia],
+    is_right: impl Fn(&AniMedia) -> bool,
+) -> Option<AniMedia> {
+    let (own, others): (Vec<_>, Vec<_>) = media.iter().cloned().partition(|one| form.fits(one));
+    let (best, confidence) = rank(query, &own)
+        .into_iter()
+        .find(|(one, _)| is_right(one))?;
+    let close = |one: &AniMedia| {
+        let titles = one.titles();
+        let all = titles.map(|title| similarity(query, &normalize_title(title)).0);
+        all.fold(0.0, f64::max)
+    };
+    // A manga called like the file and a novel called nearly like it: the user knows.
+    let own = close(&best);
+    let other_is_closer = others
+        .iter()
+        .filter(|one| is_right(one))
+        .any(|one| close(one) > own);
+    (confidence >= AUTO_LINK && !other_is_closer).then_some(best)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -178,6 +213,44 @@ mod tests {
             .map(|one| one.0.id)
             .collect();
         assert_eq!(ids, [3, 1, 2, 4]);
+    }
+
+    #[test]
+    fn a_novel_and_its_manga_are_told_apart() {
+        let as_novel = |media: AniMedia| AniMedia {
+            format: Some("NOVEL".into()),
+            ..media
+        };
+        let novel = as_novel(media(
+            1,
+            "Kusuriya no Hitorigoto",
+            Some("The Apothecary Diaries"),
+            &[],
+        ));
+        let manga = AniMedia {
+            popularity: Some(9),
+            ..media(
+                2,
+                "Kusuriya no Hitorigoto",
+                Some("The Apothecary Diaries"),
+                &[],
+            )
+        };
+        let both = [novel.clone(), manga.clone()];
+        let key = normalize_title("The Apothecary Diaries");
+        let sure_id =
+            |form, media: &[AniMedia]| sure(form, &key, media, |_| true).map(|one| one.id);
+        assert_eq!(sure_id(Form::Novel, &both), Some(1));
+        assert_eq!(sure_id(Form::Manga, &both), Some(2));
+        // Only the other kind: nobody can be sure, and it is still what is offered first.
+        assert_eq!(sure_id(Form::Novel, &both[1..]), None);
+        assert_eq!(sure_id(Form::Manga, &both[..1]), None);
+        assert_eq!(rank_as(Form::Novel, &key, &both[1..])[0].0.id, 2);
+        assert_eq!(rank_as(Form::Novel, &key, &both)[0].0.id, 1);
+        assert_eq!(rank_as(Form::Manga, &key, &both)[0].0.id, 2);
+        // A novel that is only called nearly like it.
+        let prequel = as_novel(media(3, "The Apothecary Diaries: Prelude", None, &[]));
+        assert_eq!(sure_id(Form::Novel, &[manga, prequel]), None);
     }
 
     #[test]

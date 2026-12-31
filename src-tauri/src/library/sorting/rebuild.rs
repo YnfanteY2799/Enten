@@ -189,9 +189,11 @@ impl Desk<'_> {
                 asked.push(item.clone());
                 continue;
             };
-            let picked = keys_of(std::slice::from_ref(item))
-                .into_iter()
-                .any(|name| remembered.contains(&(name, id)));
+            let picked = keys_of(std::slice::from_ref(item)).into_iter().any(|name| {
+                // A novel could be picked before its words were kept apart.
+                let plain = Form::words(&name).to_owned();
+                remembered.contains(&(plain, id)) || remembered.contains(&(name, id))
+            });
             let place = match (&item.brought, names.of(self.db, id).await?) {
                 (Some(release), Some(series)) => placed(item, release, series, self.naming),
                 _ => None,

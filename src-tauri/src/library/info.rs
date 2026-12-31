@@ -131,7 +131,11 @@ impl Info {
         };
         // As anywhere else, only a title says enough about a file without a number. A film needs none.
         let counted = called.unit.is_some() || called.extra || self.series.units == Some(1);
+        // A novel in the folder of its manga, with the same name.
+        let is_other = inside.is_some_and(|inside| inside.novel)
+            && self.series.format.as_deref() != Some("NOVEL");
         if let Some(name) = &name
+            && !is_other
             && (is_title(name) || counted && self.names.contains(name))
         {
             return Claim::Sure;

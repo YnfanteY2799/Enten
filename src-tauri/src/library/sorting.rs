@@ -36,7 +36,7 @@ use crate::parse::{ParsedRelease, normalize_title, parse};
 use crate::series::matching::AUTO_LINK;
 use crate::series::parts::Rules;
 use crate::series::{
-    SeriesCandidate, SeriesMatcher, is_anilist, remember_told, season_key, title_of,
+    Form, SeriesCandidate, SeriesMatcher, is_anilist, remember_told, season_key, title_of,
 };
 use crate::settings::{Mode, Storage};
 
@@ -112,7 +112,25 @@ struct Release {
     inner: String,
 }
 
+/// What files that belong together are asked about as.
+fn form_of(items: &[Item]) -> Form {
+    let Some(first) = items.first() else {
+        return Form::Anime;
+    };
+    let files = items
+        .iter()
+        .map(|item| (item.path.as_str(), item.inside.as_ref()));
+    match first.mode == Mode::Manga && inside::are_novel(files) {
+        true => Form::Novel,
+        false => first.mode.into(),
+    }
+}
+
 impl Item {
+    fn form(&self) -> Form {
+        form_of(std::slice::from_ref(self))
+    }
+
     fn page(&self) -> bool {
         self.mode == Mode::Manga && is_page(&self.path)
     }
@@ -325,7 +343,8 @@ impl Desk<'_> {
             if !take.goes_on() {
                 return Ok(());
             }
-            let mut found = self.matcher.picked(self.db, mode, &title, season).await?;
+            let form = form_of(&items);
+            let mut found = self.matcher.picked(self.db, form, &title, season).await?;
             if let Some(id) = anilist.filter(|_| found.is_none()) {
                 found = self.adopt(&mut client, mode, id).await?;
             }
@@ -335,19 +354,19 @@ impl Desk<'_> {
                 by_info = found.is_some();
             }
             if let Some(series) = told.filter(|_| found.is_none()) {
-                found = self.find(&mut client, mode, &series, None).await?;
-                if found.is_none() && !self.matcher.was_asked(mode, &series, None) {
+                found = self.find(&mut client, form, &series, None).await?;
+                if found.is_none() && !self.matcher.was_asked(form, &series, None) {
                     take.unanswered(items);
                     continue;
                 }
             }
             if found.is_none() {
-                found = self.find(&mut client, mode, &title, season).await?;
+                found = self.find(&mut client, form, &title, season).await?;
             }
             match found {
                 Some(id) => take.take(mode, id, items, by_info).await?,
                 // The file's name goes first, so without an answer for it the folder has to wait too.
-                None if title.is_empty() || self.matcher.was_asked(mode, &title, season) => {
+                None if title.is_empty() || self.matcher.was_asked(form, &title, season) => {
                     unknown.extend(items);
                 }
                 None => take.unanswered(items),
@@ -364,9 +383,10 @@ impl Desk<'_> {
             if !take.goes_on() {
                 return Ok(());
             }
-            match self.find(&mut client, mode, &series, None).await? {
+            let form = form_of(&items);
+            match self.find(&mut client, form, &series, None).await? {
                 Some(id) => take.take(mode, id, items, false).await?,
-                None if self.matcher.was_asked(mode, &series, None) => unknown.extend(items),
+                None if self.matcher.was_asked(form, &series, None) => unknown.extend(items),
                 None => take.unanswered(items),
             }
         }
@@ -388,9 +408,10 @@ impl Desk<'_> {
                 return Ok(());
             }
             let Above { title, season, .. } = &shelf.above;
-            let found = self.find(&mut client, shelf.mode, title, *season).await?;
+            let form = form_of(&shelf.items);
+            let found = self.find(&mut client, form, title, *season).await?;
             let Some(id) = found else {
-                if !self.matcher.was_asked(shelf.mode, title, *season) {
+                if !self.matcher.was_asked(form, title, *season) {
                     take.unanswered(shelf.items);
                 }
                 continue;
@@ -407,13 +428,13 @@ impl Desk<'_> {
     async fn find(
         &self,
         client: &mut Option<&reqwest::Client>,
-        mode: Mode,
+        form: Form,
         title: &str,
         season: Option<u32>,
     ) -> Result<Option<i64>, IpcError> {
         let find = async |client| {
             self.matcher
-                .resolve_title(self.db, client, mode, title, season)
+                .resolve_title(self.db, client, form, title, season)
                 .await
         };
         match find(*client).await {
@@ -596,9 +617,9 @@ impl Desk<'_> {
                 "those files are not in the library",
             ));
         }
-        for (title, season) in names_of(&chosen) {
+        for (title, season, form) in names_of(&chosen) {
             self.matcher
-                .remember_pick(self.db, mode, &title, season, series_id)
+                .remember_pick(self.db, form, &title, season, series_id)
                 .await?;
         }
 
@@ -1181,8 +1202,8 @@ fn groups(items: Vec<Item>) -> Vec<Group> {
                 let inside = told.as_deref().map(normalize_title).unwrap_or_default();
                 (
                     format!(
-                        "1{} {season} {} {anilist} {} {inside}",
-                        item.mode.as_str(),
+                        "1{:?} {season} {} {anilist} {} {inside}",
+                        item.form(),
                         called.key,
                         info.as_ref().map(|info| info.anilist).unwrap_or_default()
                     ),
@@ -1226,7 +1247,7 @@ fn told(items: Vec<Item>) -> (Vec<Told>, Vec<Item>) {
             releases.entry(key).or_default().push(inside.clone());
         }
     }
-    let mut told: BTreeMap<(String, bool), Told> = BTreeMap::new();
+    let mut told: BTreeMap<(String, Form), Told> = BTreeMap::new();
     let mut rest = Vec::new();
     for item in items {
         let series = match release_of(&item) {
@@ -1237,7 +1258,7 @@ fn told(items: Vec<Item>) -> (Vec<Told>, Vec<Item>) {
             rest.push(item);
             continue;
         };
-        told.entry((normalize_title(&series), item.mode == Mode::Manga))
+        told.entry((normalize_title(&series), item.form()))
             .or_insert_with(|| Told {
                 series,
                 mode: item.mode,
@@ -1251,13 +1272,13 @@ fn told(items: Vec<Item>) -> (Vec<Told>, Vec<Item>) {
 
 /// By the folder that names a series.
 fn shelves(items: Vec<Item>) -> Vec<Shelf> {
-    let mut shelves: BTreeMap<(String, u32), Shelf> = BTreeMap::new();
+    let mut shelves: BTreeMap<(String, u32, Form), Shelf> = BTreeMap::new();
     for item in items {
         let Some((above, folder)) = item.above() else {
             continue;
         };
         shelves
-            .entry((folder.clone(), above.season.unwrap_or(1)))
+            .entry((folder.clone(), above.season.unwrap_or(1), item.form()))
             .or_insert_with(|| Shelf {
                 above,
                 folder,
@@ -1278,10 +1299,10 @@ fn offers(
     mut own: Vec<SeriesCandidate>,
 ) -> Vec<SeriesCandidate> {
     let told = item.inside.as_ref().and_then(|i| i.series.as_deref());
-    let told = told.map(|series| matcher.guesses(item.mode, series, None));
+    let told = told.map(|series| matcher.guesses(item.form(), series, None));
     let folder = item
         .above()
-        .map(|(above, _)| matcher.guesses(item.mode, &above.title, above.season));
+        .map(|(above, _)| matcher.guesses(item.form(), &above.title, above.season));
     let others: Vec<Vec<SeriesCandidate>> = [told, folder].into_iter().flatten().collect();
     let sure = others
         .iter()
@@ -1352,8 +1373,8 @@ fn stem_of(item: &Item) -> String {
 }
 
 /// The names to remember a pick for: those of the files, and those of the releases they came with.
-fn names_of(items: &[Item]) -> Vec<(String, Option<u32>)> {
-    let mut names: BTreeMap<(String, u32), (String, Option<u32>)> = BTreeMap::new();
+fn names_of(items: &[Item]) -> Vec<(String, Option<u32>, Form)> {
+    let mut names = BTreeMap::new();
     for item in items
         .iter()
         .filter(|item| is_main(item.mode, &item.path) || item.page())
@@ -1369,9 +1390,10 @@ fn names_of(items: &[Item]) -> Vec<(String, Option<u32>)> {
         let own = (told.is_none() || !called.borrowed).then_some((called.title, called.season));
         for (title, season) in [own, release, told].into_iter().flatten() {
             let key = normalize_title(&title);
+            let form = item.form();
             names
-                .entry((key, season.unwrap_or(1)))
-                .or_insert((title, season));
+                .entry((key, season.unwrap_or(1), form))
+                .or_insert((title, season, form));
         }
     }
     names.into_values().collect()
@@ -1381,8 +1403,14 @@ fn names_of(items: &[Item]) -> Vec<(String, Option<u32>)> {
 fn keys_of(items: &[Item]) -> Vec<String> {
     let names = names_of(items).into_iter();
     names
-        .map(|(title, season)| season_key(&normalize_title(&title), season.unwrap_or(1)))
-        .filter(|key| !key.is_empty())
+        .map(|(title, season, form)| {
+            (
+                season_key(&normalize_title(&title), season.unwrap_or(1)),
+                form,
+            )
+        })
+        .filter(|(key, _)| !key.is_empty())
+        .map(|(key, form)| form.key(key))
         .collect()
 }
 
@@ -1431,7 +1459,7 @@ pub(super) async fn unsorted(
             parsed.season = season;
         }
         lines.push(UnsortedFile {
-            candidates: offers(matcher, &item, matcher.guesses(mode, &title, season)),
+            candidates: offers(matcher, &item, matcher.guesses(item.form(), &title, season)),
             file: LibraryFile {
                 id: item.id,
                 name,
@@ -1515,6 +1543,13 @@ mod tests {
         /// A CBZ with this in its `ComicInfo.xml`.
         pub fn comic(&self, path: &str, info: &str) {
             cbz(&self.dir.path().join(path), info);
+        }
+
+        /// An EPUB with text.
+        pub fn novel(&self, path: &str) {
+            let path = self.dir.path().join(path);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            crate::reader::epub(&path, &[("1.xhtml", "<p>Once upon a time.</p>")], &[]);
         }
 
         /// The titles of the chapters, by file name.
@@ -1895,6 +1930,64 @@ mod tests {
         rig.scan().await;
         rig.sort().await;
         assert_eq!(rig.files().await[1], at("Manga/x/Odd c002.cbz", 1, 2.0));
+    }
+
+    #[tokio::test]
+    async fn a_novel_goes_to_the_novel_and_its_manga_to_the_manga() {
+        let rig = Rig::new().await;
+        let of = |id, title, format: &str| AniMedia {
+            format: Some(format.into()),
+            popularity: Some(id),
+            ..media(id, title)
+        };
+        let both = [of(26, "Apothecary", "NOVEL"), of(99, "Apothecary", "MANGA")];
+        rig.answer(Mode::Manga, "apothecary", &both);
+        rig.answer(Mode::Manga, "apothecary +novel", &both);
+        // Only as one of the two.
+        rig.answer(Mode::Manga, "pluto +novel", &[of(3, "Pluto", "MANGA")]);
+        rig.answer(Mode::Manga, "overlord", &[of(4, "Overlord", "NOVEL")]);
+        rig.novel("Manga/x/Apothecary v01.epub");
+        rig.put("Manga/x/Apothecary v01.cbz");
+        rig.novel("Manga/x/Pluto v01.epub");
+        rig.put("Manga/x/Overlord v01.cbz");
+        rig.scan().await;
+        rig.sort().await;
+        let none = |path: &str| (path.to_string(), None, None);
+        assert_eq!(
+            rig.files().await,
+            [
+                at("Manga/x/Apothecary v01.cbz", 99, 1.0),
+                at("Manga/x/Apothecary v01.epub", 26, 1.0),
+                none("Manga/x/Overlord v01.cbz"),
+                none("Manga/x/Pluto v01.epub"),
+            ]
+        );
+        let waiting = unsorted(&rig.db, &rig.roots, Mode::Manga, &rig.matcher)
+            .await
+            .unwrap();
+        let first: Vec<i64> = waiting
+            .iter()
+            .map(|one| one.candidates[0].series.anilist_id)
+            .collect();
+        assert_eq!(first, [4, 3]);
+
+        // What the user says counts for the next ones of the same kind, and for no others.
+        let ids = rig.ids("%Pluto%").await;
+        rig.desk().pick(Mode::Manga, &ids, 3).await.unwrap();
+        rig.answer(Mode::Manga, "pluto", &[of(5, "Pluto", "MANGA")]);
+        rig.novel("Manga/x/Pluto v02.epub");
+        rig.put("Manga/x/Pluto v03.cbz");
+        rig.scan().await;
+        rig.sort().await;
+        let files = rig.files().await;
+        assert!(
+            files.contains(&at("Manga/x/Pluto v02.epub", 3, 2.0)),
+            "{files:?}"
+        );
+        assert!(
+            files.contains(&at("Manga/x/Pluto v03.cbz", 5, 3.0)),
+            "{files:?}"
+        );
     }
 
     #[tokio::test]

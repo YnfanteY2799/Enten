@@ -31,7 +31,7 @@ use sqlx::{Row, SqliteConnection};
 
 pub use self::anilist::AniSeason;
 use self::anilist::{AniDate, AniList, AniMedia, PER_PAGE};
-use self::matching::{AUTO_LINK, OFFER, rank};
+use self::matching::{AUTO_LINK, OFFER, rank, rank_as, sure};
 use crate::clock::now_ms;
 use crate::db::{Db, Priority, json_ids};
 use crate::error::IpcError;
@@ -207,6 +207,53 @@ pub(crate) fn title_key(title: &str, mode: Mode) -> Option<(String, u32)> {
     Some((title_of(title, mode)?.1, season_of(title).unwrap_or(1)))
 }
 
+/// What the files are whose name is asked about. A novel and its manga often have the same one, and for AniList both are manga.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Form {
+    Anime,
+    Manga,
+    Novel,
+}
+
+impl From<Mode> for Form {
+    fn from(mode: Mode) -> Self {
+        match mode {
+            Mode::Anime => Self::Anime,
+            Mode::Manga => Self::Manga,
+        }
+    }
+}
+
+impl Form {
+    /// What a normalized title never has in it.
+    const NOVEL: &str = " +novel";
+
+    pub fn mode(self) -> Mode {
+        match self {
+            Self::Anime => Mode::Anime,
+            Self::Manga | Self::Novel => Mode::Manga,
+        }
+    }
+
+    /// The words of a novel are searched and remembered apart from those of a manga.
+    pub(crate) fn key(self, key: String) -> String {
+        match self {
+            Self::Novel => key + Self::NOVEL,
+            Self::Anime | Self::Manga => key,
+        }
+    }
+
+    /// The words alone.
+    pub(crate) fn words(key: &str) -> &str {
+        key.strip_suffix(Self::NOVEL).unwrap_or(key)
+    }
+
+    fn fits(self, media: &AniMedia) -> bool {
+        let novel = media.format.as_deref() == Some("NOVEL");
+        self == Self::Anime || novel == (self == Self::Novel)
+    }
+}
+
 #[derive(Default)]
 pub struct SeriesMatcher {
     anilist: AniList,
@@ -342,15 +389,17 @@ impl SeriesMatcher {
         &self,
         db: &Db,
         client: &reqwest::Client,
-        mode: Mode,
+        form: impl Into<Form>,
         release: &str,
     ) -> Result<Option<i64>, IpcError> {
+        let form = form.into();
+        let mode = form.mode();
         let Some((title, _)) = title_of(release, mode) else {
             return Ok(None);
         };
         let season = parse::parse(release, mode).season;
         match self
-            .resolve_title(db, Some(client), mode, &title, season)
+            .resolve_title(db, Some(client), form, &title, season)
             .await
         {
             Err(e) if is_anilist(&e) => {
@@ -367,10 +416,12 @@ impl SeriesMatcher {
         &self,
         db: &Db,
         client: Option<&reqwest::Client>,
-        mode: Mode,
+        form: impl Into<Form>,
         title: &str,
         season: Option<u32>,
     ) -> Result<Option<i64>, IpcError> {
+        let form = form.into();
+        let mode = form.mode();
         let key = normalize_title(title);
         if key.is_empty() {
             return Ok(None);
@@ -378,8 +429,8 @@ impl SeriesMatcher {
         // AniList has an entry per season, and the key has no season in it. A season that finds no entry of its own
         // is not sure: episode 12 of season 3 must not become episode 12 of season 1.
         let season = season.unwrap_or(1);
-        let search_key = season_key(&key, season);
-        if let Some(id) = self.picked(db, mode, title, Some(season)).await? {
+        let search_key = form.key(season_key(&key, season));
+        if let Some(id) = self.picked(db, form, title, Some(season)).await? {
             return Ok(Some(id));
         }
         let found = match client {
@@ -390,21 +441,16 @@ impl SeriesMatcher {
                     title.to_string()
                 };
                 self.anilist
-                    .search(client, mode, &search_key, &search_title)
+                    .search(client, form, &search_key, &search_title)
                     .await?
             }
             None => self.anilist.cached(mode, &search_key).unwrap_or_default(),
         };
-        let Some((media, confidence)) = rank(&key, &found)
-            .into_iter()
-            .find(|(media, _)| names_season(&mut media.titles(), season))
-        else {
-            return Ok(None);
-        };
-        if confidence < AUTO_LINK {
-            return Ok(None);
+        let of_season = |media: &AniMedia| names_season(&mut media.titles(), season);
+        match sure(form, &key, &found, of_season) {
+            Some(media) => self.store(db, mode, media).await.map(Some),
+            None => Ok(None),
         }
-        self.store(db, mode, media).await.map(Some)
     }
 
     async fn store(&self, db: &Db, mode: Mode, media: AniMedia) -> Result<i64, IpcError> {
@@ -439,28 +485,46 @@ impl SeriesMatcher {
     pub async fn picked(
         &self,
         db: &Db,
-        mode: Mode,
+        form: impl Into<Form>,
         title: &str,
         season: Option<u32>,
     ) -> Result<Option<i64>, IpcError> {
+        let form = form.into();
+        let own = self.picked_as(db, form, title, season).await?;
+        if form != Form::Novel || own.is_some() {
+            return Ok(own.and_then(|card| card.series_id));
+        }
+        // Picked on Search, or before novels were told apart.
+        let card = self.picked_as(db, Form::Manga, title, season).await?;
+        let card = card.filter(|card| card.format.as_deref() == Some("NOVEL"));
+        Ok(card.and_then(|card| card.series_id))
+    }
+
+    async fn picked_as(
+        &self,
+        db: &Db,
+        form: Form,
+        title: &str,
+        season: Option<u32>,
+    ) -> Result<Option<SeriesCard>, IpcError> {
+        let mode = form.mode();
         let key = normalize_title(title);
         let season = season.unwrap_or(1);
-        if season > 1
-            && let Some(id) = picked_series(db, mode, &season_key(&key, season))
-                .await?
-                .and_then(|card| card.series_id)
-        {
-            return Ok(Some(id));
+        if season > 1 {
+            let own = picked_series(db, mode, &form.key(season_key(&key, season))).await?;
+            if own.as_ref().is_some_and(|card| card.series_id.is_some()) {
+                return Ok(own);
+            }
         }
-        let Some(card) = picked_series(db, mode, &key).await? else {
+        let Some(card) = picked_series(db, mode, &form.key(key)).await? else {
             return Ok(None);
         };
-        let mut titles = [Some(card.title.as_str()), card.title_romaji.as_deref()]
-            .into_iter()
-            .flatten();
         // Someone who picked a series for a name without a season meant that series.
-        let meant = season == 1 || names_season(&mut titles, season);
-        Ok(card.series_id.filter(|_| meant))
+        let meant = season == 1 || {
+            let titles = [Some(card.title.as_str()), card.title_romaji.as_deref()];
+            names_season(&mut titles.into_iter().flatten(), season)
+        };
+        Ok(meant.then_some(card))
     }
 
     /// The local id of an entry that an info file names. One Enten does not know yet is stored with what the file says,
@@ -530,9 +594,10 @@ impl SeriesMatcher {
     }
 
     /// AniList answered today about this title, whatever it said.
-    pub fn was_asked(&self, mode: Mode, title: &str, season: Option<u32>) -> bool {
+    pub fn was_asked(&self, form: impl Into<Form>, title: &str, season: Option<u32>) -> bool {
+        let form = form.into();
         let key = season_key(&normalize_title(title), season.unwrap_or(1));
-        self.anilist.cached(mode, &key).is_some()
+        self.anilist.cached(form.mode(), &form.key(key)).is_some()
     }
 
     /// `title` is one of the series' own, or one the user picked it for. A guess can be sure with less.
@@ -545,11 +610,13 @@ impl SeriesMatcher {
     ) -> Result<bool, IpcError> {
         let key = normalize_title(title);
         let picked: bool = sqlx::query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM series_aliases WHERE series_id = ?1 AND source = 'user' AND normalized IN (?2, ?3))",
+            "SELECT EXISTS (SELECT 1 FROM series_aliases WHERE series_id = ?1 AND source = 'user' AND normalized IN (?2, ?3, ?4, ?5))",
         )
         .bind(series_id)
         .bind(&key)
         .bind(season_key(&key, season.unwrap_or(1)))
+        .bind(Form::Novel.key(key.clone()))
+        .bind(Form::Novel.key(season_key(&key, season.unwrap_or(1))))
         .fetch_one(&db.reader)
         .await?;
         if picked {
@@ -575,13 +642,17 @@ impl SeriesMatcher {
     }
 
     /// What AniList said today about a title, best first. Empty when it was not asked: this never waits for it.
-    pub fn guesses(&self, mode: Mode, title: &str, season: Option<u32>) -> Vec<SeriesCandidate> {
+    pub fn guesses(
+        &self,
+        form: impl Into<Form>,
+        title: &str,
+        season: Option<u32>,
+    ) -> Vec<SeriesCandidate> {
+        let form = form.into();
         let key = normalize_title(title);
-        let found = self
-            .anilist
-            .cached(mode, &season_key(&key, season.unwrap_or(1)))
-            .unwrap_or_default();
-        candidates(&key, &found)
+        let asked = form.key(season_key(&key, season.unwrap_or(1)));
+        let found = self.anilist.cached(form.mode(), &asked).unwrap_or_default();
+        offered(rank_as(form, &key, &found))
     }
 
     /// The local id of an AniList entry. One Enten does not know yet is asked for and stored.
@@ -622,20 +693,22 @@ impl SeriesMatcher {
         self.store(db, mode, media).await
     }
 
-    /// Points the words of a file name at a series the user chose. A season above 1 is remembered apart.
+    /// Points the words of a file name at a series the user chose. A season above 1 is remembered apart, and so is a novel.
     pub async fn remember_pick(
         &self,
         db: &Db,
-        mode: Mode,
+        form: impl Into<Form>,
         title: &str,
         season: Option<u32>,
         series_id: i64,
     ) -> Result<(), IpcError> {
+        let form = form.into();
+        let mode = form.mode();
         let key = normalize_title(title);
         if key.is_empty() {
             return Ok(());
         }
-        let key = season_key(&key, season.unwrap_or(1));
+        let key = form.key(season_key(&key, season.unwrap_or(1)));
         db.write(Priority::User, move |conn| {
             Box::pin(async move { point_at(conn, mode, &key, series_id).await })
         })
@@ -760,7 +833,11 @@ fn cards(key: &str, found: &[AniMedia]) -> Vec<SeriesCard> {
 }
 
 fn candidates(key: &str, found: &[AniMedia]) -> Vec<SeriesCandidate> {
-    rank(key, found)
+    offered(rank(key, found))
+}
+
+fn offered(ranked: Vec<(AniMedia, f64)>) -> Vec<SeriesCandidate> {
+    ranked
         .into_iter()
         .map(|(media, confidence)| SeriesCandidate {
             series: SeriesCard::from_media(&media, None),

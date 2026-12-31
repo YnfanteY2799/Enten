@@ -98,7 +98,11 @@ impl TorrentEngine {
         if !torrent.files.iter().any(|file| plays(&file.path)) {
             return Ok(());
         }
-        let Some(series) = library::guess(app, db, mode, &torrent.name).await? else {
+        let files = torrent.files.iter().filter(|file| file.selected);
+        let files: Vec<&str> = files.map(|file| file.path.as_str()).collect();
+        let folder = Path::new(&torrent.save_path);
+        let guess = library::guess(app, db, mode, &torrent.name, folder, &files);
+        let Some(series) = guess.await? else {
             return Ok(());
         };
         persist::set_series(db, id, series).await?;

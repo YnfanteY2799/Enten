@@ -11,6 +11,7 @@ use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use super::Form;
 use crate::error::IpcError;
 use crate::parse::without_marks;
 use crate::settings::Mode;
@@ -41,6 +42,23 @@ const QUERY: &str = "query ($search: String, $type: MediaType, $perPage: Int) {
       genres popularity
     }
   }
+}";
+
+/// The same, and the novels with that name: the manga of a story often has so many others that they push it out.
+const NOVELS: &str = "query ($search: String, $type: MediaType, $perPage: Int) {
+  Page(perPage: $perPage) { media(search: $search, type: $type, sort: SEARCH_MATCH, isAdult: false) { ...one } }
+  novels: Page(perPage: $perPage) { media(search: $search, type: $type, format: NOVEL, sort: SEARCH_MATCH, isAdult: false) { ...one } }
+}
+fragment one on Media {
+  id idMal format status episodes chapters volumes season seasonYear countryOfOrigin
+  title { romaji english native }
+  synonyms
+  coverImage { large color }
+  bannerImage
+  studios(isMain: true) { nodes { name } }
+  nextAiringEpisode { airingAt episode }
+  startDate { year month day }
+  genres popularity
 }";
 
 /// A genre shelf's length: enough covers to pick from, few enough for one request.
@@ -392,6 +410,8 @@ struct Envelope {
 #[serde(rename_all = "PascalCase")]
 struct PageData {
     page: Option<Page>,
+    #[serde(rename = "novels")]
+    novels: Option<Page>,
 }
 
 #[derive(Deserialize)]
@@ -405,14 +425,19 @@ fn name_key(key: &str) -> String {
     format!("\u{0}name:{key}")
 }
 
-/// The entries in an answer with one page.
+/// The entries in an answer with one page, and after them the novels that were asked for apart.
 fn page_of(text: &str) -> Result<Vec<AniMedia>, IpcError> {
     let envelope: Envelope = serde_json::from_str(text).map_err(unexpected)?;
-    Ok(envelope
-        .data
-        .and_then(|data| data.page)
-        .map(|page| page.media)
-        .unwrap_or_default())
+    let Some(PageData { page, novels }) = envelope.data else {
+        return Ok(Vec::new());
+    };
+    let mut media = page.map(|page| page.media).unwrap_or_default();
+    for novel in novels.into_iter().flat_map(|page| page.media) {
+        if !media.iter().any(|one| one.id == novel.id) {
+            media.push(novel);
+        }
+    }
+    Ok(media)
 }
 
 struct Cached {
@@ -507,18 +532,19 @@ impl AniList {
             .map_err(|e| IpcError::new("anilist_unreachable", e.to_string()))
     }
 
-    /// Searches AniList for `title` in `mode` (ANIME or MANGA), best match first. `key` is the cache key: the normalized title.
+    /// Searches AniList for `title`, best match first. `key` is the cache key: the normalized title, as [`Form::key`] has it.
     pub async fn search(
         &self,
         client: &reqwest::Client,
-        mode: Mode,
+        form: Form,
         key: &str,
         title: &str,
     ) -> Result<Vec<AniMedia>, IpcError> {
+        let mode = form.mode();
         if let Some(hit) = self.cached(mode, key) {
             return Ok(hit);
         }
-        let media = self.ask(client, mode, title, PER_PAGE).await?;
+        let media = self.ask(client, form, title, PER_PAGE).await?;
         self.remember(mode, key, media.clone());
         Ok(media)
     }
@@ -528,26 +554,27 @@ impl AniList {
     async fn ask(
         &self,
         client: &reqwest::Client,
-        mode: Mode,
+        form: Form,
         title: &str,
         per_page: usize,
     ) -> Result<Vec<AniMedia>, IpcError> {
-        let found = self.ask_as(client, mode, title, per_page).await?;
+        let found = self.ask_as(client, form, title, per_page).await?;
         let plain = without_marks(title);
         if !found.is_empty() || plain == title {
             return Ok(found);
         }
-        self.ask_as(client, mode, &plain, per_page).await
+        self.ask_as(client, form, &plain, per_page).await
     }
 
     async fn ask_as(
         &self,
         client: &reqwest::Client,
-        mode: Mode,
+        form: Form,
         title: &str,
         per_page: usize,
     ) -> Result<Vec<AniMedia>, IpcError> {
-        let body = json!({ "query": QUERY, "variables": { "search": title, "type": media_type(mode), "perPage": per_page } });
+        let query = if form == Form::Novel { NOVELS } else { QUERY };
+        let body = json!({ "query": query, "variables": { "search": title, "type": media_type(form.mode()), "perPage": per_page } });
         page_of(&self.post(client, body).await?)
     }
 
@@ -563,7 +590,7 @@ impl AniList {
         if let Some(hit) = self.cached(mode, &name_key(key)) {
             return Ok(hit);
         }
-        match self.ask(client, mode, title, PER_NAME).await {
+        match self.ask(client, mode.into(), title, PER_NAME).await {
             Ok(media) => {
                 self.remember_named(mode, key, media.clone());
                 Ok(media)
@@ -823,6 +850,14 @@ mod tests {
         assert_eq!(media[0].id, 154587);
         assert_eq!(media[0].studios.as_ref().unwrap().nodes[0].name, "MADHOUSE");
         assert_eq!(media[0].titles().count(), 4);
+    }
+
+    #[test]
+    fn the_novels_come_after_the_page_and_none_twice() {
+        let text = r#"{"data":{"Page":{"media":[{"id":1,"format":"MANGA"},{"id":2,"format":"NOVEL"}]},"novels":{"media":[{"id":2,"format":"NOVEL"},{"id":3,"format":"NOVEL"}]}}}"#;
+        let ids: Vec<i64> = page_of(text).unwrap().iter().map(|one| one.id).collect();
+        assert_eq!(ids, [1, 2, 3]);
+        assert_eq!(page_of(r#"{"data":null}"#).unwrap().len(), 0);
     }
 
     #[test]
