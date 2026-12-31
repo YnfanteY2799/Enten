@@ -7,6 +7,7 @@ import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import SettingSection from "../parts/SettingSection.tsx";
 import { useReaderStore } from "@/stores/readerStore.ts";
+import { NOVEL_CHOICES } from "@/components/pages/Read/novel/utils/look.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import Select from "@/components/ui/Select.tsx";
 
@@ -132,6 +133,18 @@ export default function ReaderSection({ title, mark }: { title: string; mark: st
 						hint={t("settings.reader.stream.hint")}
 						onChange={(readWhileDownloading): void => patch({ readWhileDownloading })}
 					/>
+					<SettingGroupTitle>{t("settings.reader.novel")}</SettingGroupTitle>
+					{NOVEL_CHOICES.map(([key, values]) => (
+						<SegmentedRow<string>
+							key={key}
+							disabled={!ready}
+							value={reader.novel[key]}
+							title={t(`reader.novel.${key}`)}
+							hint={key === "theme" || key === "flow" ? t(`settings.reader.novel.${key}.hint`) : undefined}
+							onChange={(value): void => patch({ novel: { ...reader.novel, [key]: value } })}
+							options={values.map((value) => ({ value, label: t(`reader.novel.${key}.${value}`) }))}
+						/>
+					))}
 					<SettingGroupTitle>{t("settings.reader.auto")}</SettingGroupTitle>
 					<StepperRow
 						unit="%"
