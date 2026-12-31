@@ -173,6 +173,7 @@ pub(super) async fn list(
                     marks: Vec::new(),
                     problem: None,
                     still: None,
+                    added_at: None,
                 },
             },
             rows: vec![id],

@@ -504,6 +504,7 @@ pub(super) async fn list(
                 marks: media.marks(),
                 problem: Some(first.kind),
                 still: None,
+                added_at: None,
             },
             problems,
             duration_s: media.duration_s,

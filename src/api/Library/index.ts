@@ -155,6 +155,8 @@ export type LibraryFile = {
 	problem: "broken" | "cut" | "holes" | null;
 	/** The address of a picture out of the video (D-93). Only on the page of a series. */
 	still: string | null;
+	/** When it came to this computer, in Unix ms. Only on the page of a series, and `null` for one that was here before Enten kept it. */
+	addedAt: number | null;
 };
 
 /** What the check of the files can say of one (D-93). */

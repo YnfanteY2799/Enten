@@ -61,6 +61,8 @@ pub struct LibraryFile {
     pub problem: Option<&'static str>,
     /// The address of a picture out of it (D-93). Only on the page of a series.
     pub still: Option<String>,
+    /// When it came to this computer, in Unix ms. Only on the page of a series, and `None` for one that was here before Enten kept it.
+    pub added_at: Option<i64>,
 }
 
 /// One line of *files need a series*. A chapter that is a folder of images is one line, with the id of its first page.
@@ -1530,6 +1532,7 @@ pub(super) async fn unsorted(
                 marks: Vec::new(),
                 problem: None,
                 still: None,
+                added_at: None,
             },
             parsed,
         });

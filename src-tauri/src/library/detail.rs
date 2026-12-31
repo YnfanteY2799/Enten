@@ -376,7 +376,7 @@ async fn files(
 ) -> Result<(HashMap<i64, LibraryFile>, Vec<LibraryFile>, i64), IpcError> {
     // What is there comes first, and what was replaced last.
     let rows = sqlx::query(concat!(
-        "SELECT f.id, f.path, f.size_bytes, f.missing_at IS NOT NULL AS missing, f.origin, f.unit_id, f.unit_to, t.infohash, \
+        "SELECT f.id, f.path, f.size_bytes, f.added_at, f.missing_at IS NOT NULL AS missing, f.origin, f.unit_id, f.unit_to, t.infohash, \
                 json_extract(f.quality, '$.res') AS res, json_extract(f.quality, '$.group') AS grp, ",
         media_columns!(),
         ", f.mtime, EXISTS (SELECT 1 FROM file_frames p WHERE p.file_id = f.id AND p.size_bytes = f.size_bytes AND p.mtime = f.mtime AND p.found = 1) AS still \
@@ -436,6 +436,7 @@ async fn files(
                 marks,
                 problem,
                 still,
+                added_at: row.try_get("added_at")?,
             },
         ));
     }
@@ -758,13 +759,20 @@ mod tests {
             "INSERT INTO torrents (id, infohash, name, save_path, state, size_bytes, done_bytes, added_at, mode) VALUES \
              (1, 'x', '[Group] Frieren - 05 (1080p).mkv', 'p', 'downloading', 100, 25, 0, 'anime'), \
              (2, 'y', '[Group] Other - 07 (1080p).mkv', 'p', 'downloading', 100, 25, 0, 'anime')",
-            "UPDATE files SET torrent_id = 2 WHERE id = 1",
+            "UPDATE files SET torrent_id = 2, added_at = 70 WHERE id = 1",
+            // One that was here before Enten kept it.
+            "UPDATE files SET added_at = NULL WHERE id = 2",
         ])
         .await;
         let found = get(&db, &roots(), &Naming::default(), 1, true)
             .await
             .unwrap()
             .page;
+        let came = |at: usize| found.units[at].file.as_ref().map(|file| file.added_at);
+        assert_eq!(
+            (came(0), came(2), came(4)),
+            (Some(Some(70)), Some(None), None)
+        );
         let states: Vec<UnitState> = found.units.iter().map(|unit| unit.state).collect();
         assert_eq!(
             states,
