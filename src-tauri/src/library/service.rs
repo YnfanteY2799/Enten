@@ -44,7 +44,7 @@ use super::prefs;
 use super::progress::{self, Progress, Step};
 use super::queue;
 use super::removed;
-use super::scan::{Report, Root, is_hidden, scan};
+use super::scan::{Report, Root, is_hidden, scan_in};
 use super::sorting::{Desk, Matched, TidyFile, UnsortedFile, leave_out, tidy, unsorted};
 use super::tidying::{Log, Renamer, TidyUndo, Untidied};
 use super::volumes;
@@ -1654,9 +1654,21 @@ impl Library {
         mode: Option<Mode>,
         full: bool,
     ) -> Result<Report, IpcError> {
+        self.look_in(app, db, mode, full, None).await
+    }
+
+    /// [`Self::look`] at the places where the watchers saw a change. `None` is everywhere.
+    async fn look_in(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        mode: Option<Mode>,
+        full: bool,
+        within: Option<Vec<PathBuf>>,
+    ) -> Result<Report, IpcError> {
         // A job reads the same folders, and moves what is in them.
         drop(self.0.working.lock().await);
-        self.look_now(app, db, mode, full).await
+        self.looked(app, db, mode, full, within).await
     }
 
     /// [`Self::look`] for the job itself.
@@ -1667,11 +1679,22 @@ impl Library {
         mode: Option<Mode>,
         full: bool,
     ) -> Result<Report, IpcError> {
+        self.looked(app, db, mode, full, None).await
+    }
+
+    async fn looked(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        mode: Option<Mode>,
+        full: bool,
+        within: Option<Vec<PathBuf>>,
+    ) -> Result<Report, IpcError> {
         let _scanning = self.0.scanning.lock().await;
         let (folders, _) = places(Some(app), Path::new("")).await?;
         let roots = roots(&folders);
         let back = folders::bring_back(db, &roots).await?;
-        let report = scan(db, &roots, mode, full).await?;
+        let report = scan_in(db, &roots, mode, full, within).await?;
         if report.changed() || back {
             app.state::<TorrentEngine>()
                 .library_changed(Some(app), db, &report.lost)
@@ -1725,8 +1748,15 @@ impl Library {
         });
     }
 
-    async fn scan_and_sort(&self, app: &AppHandle, db: &Db, full: bool) -> Result<bool, IpcError> {
-        let report = self.look(app, db, None, full).await?;
+    /// `within` are the places to look at, `None` for everywhere.
+    async fn scan_and_sort(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        full: bool,
+        within: Option<Vec<PathBuf>>,
+    ) -> Result<bool, IpcError> {
+        let report = self.look_in(app, db, None, full, within).await?;
         if full {
             self.infos_due();
         }
@@ -1750,9 +1780,15 @@ impl Library {
         let (tx, mut changes) = mpsc::channel(1);
         let mut eyes = Eyes::new(tx);
         let mut full = true;
+        // Where to look. The first time, and whenever the watchers cannot say, everywhere.
+        let mut within: Option<Vec<PathBuf>> = None;
         eyes.update(app).await;
         loop {
-            let again = match self.scan_and_sort(app, db, full).await {
+            if within.is_none() {
+                // What they saw until now is seen by this look at everything.
+                eyes.changed.lock().take();
+            }
+            let again = match self.scan_and_sort(app, db, full, within.take()).await {
                 Ok(again) => again,
                 Err(e) => {
                     tracing::warn!(error = %e.message, "scanning the library failed");
@@ -1764,6 +1800,13 @@ impl Library {
                 tokio::select! {
                     Some(()) = changes.recv() => {
                         wait_for_quiet(&mut changes, QUIET, LONGEST_WAIT).await;
+                        let seen = eyes.changed.lock().take();
+                        match seen {
+                            // A look at everything has seen it since.
+                            Where::Nowhere => continue,
+                            Where::In(places) => within = Some(places),
+                            Where::Anywhere => {}
+                        }
                         full = false;
                         break;
                     }
@@ -1919,10 +1962,98 @@ enum News {
     Folder,
 }
 
+/// The most places kept one by one. A season that is copied in has more files than this, in a few folders.
+const MOST_PLACES: usize = 512;
+
+/// Where the watchers saw a change since the last look.
+#[derive(Default)]
+struct Changed {
+    /// Somewhere they cannot name, or in too many places.
+    anywhere: bool,
+    /// The files and folders that changed. Once there are too many, the folders they are in.
+    places: HashSet<PathBuf>,
+    folders: bool,
+}
+
+/// Where a look has to go.
+#[derive(Debug, PartialEq)]
+enum Where {
+    Nowhere,
+    In(Vec<PathBuf>),
+    Anywhere,
+}
+
+impl Changed {
+    fn note(&mut self, event: &notify::Event, root: &Path) {
+        if self.anywhere {
+            return;
+        }
+        if event.need_rescan() || event.paths.is_empty() {
+            return self.everywhere();
+        }
+        for path in &event.paths {
+            let below = match path.strip_prefix(root) {
+                Ok(below) if !below.as_os_str().is_empty() => below,
+                // The folder itself, or a path the watcher does not build on it.
+                _ => return self.everywhere(),
+            };
+            let mut names = below.iter().map(|part| part.to_string_lossy());
+            if names.clone().any(|name| is_short_name(&name)) {
+                return self.everywhere();
+            }
+            if names.any(|name| is_hidden(&name)) {
+                continue;
+            }
+            let place = match self.folders {
+                true => path.parent().unwrap_or(root),
+                false => path,
+            };
+            self.places.insert(place.to_path_buf());
+        }
+        if self.places.len() > MOST_PLACES && !self.folders {
+            self.folders = true;
+            let folder = |place: PathBuf| place.parent().map(Path::to_path_buf).unwrap_or(place);
+            self.places = std::mem::take(&mut self.places)
+                .into_iter()
+                .map(folder)
+                .collect();
+        }
+        if self.places.len() > MOST_PLACES {
+            self.everywhere();
+        }
+    }
+
+    fn everywhere(&mut self) {
+        self.anywhere = true;
+        self.places.clear();
+    }
+
+    /// What was seen, which is forgotten with this.
+    fn take(&mut self) -> Where {
+        let seen = std::mem::take(self);
+        match seen.anywhere {
+            true => Where::Anywhere,
+            false if seen.places.is_empty() => Where::Nowhere,
+            false => Where::In(seen.places.into_iter().collect()),
+        }
+    }
+}
+
+/// Windows can name a file by its short name (`FRIERE~1.MKV`), and its row has the long one. A real name that looks
+/// like one only costs a look at everything.
+fn is_short_name(name: &str) -> bool {
+    let cut = |(_, tail): (&str, &str)| tail.starts_with(|c: char| c.is_ascii_digit());
+    cfg!(windows)
+        && name.len() <= 12
+        && !name.chars().any(|c| c.is_whitespace() || c.is_lowercase())
+        && name.split_once('~').is_some_and(cut)
+}
+
 /// The watchers on the folders, one for each mode.
 struct Eyes {
     tx: mpsc::Sender<()>,
     on: Vec<Eye>,
+    changed: Arc<parking_lot::Mutex<Changed>>,
 }
 
 struct Eye {
@@ -1937,7 +2068,11 @@ struct Eye {
 
 impl Eyes {
     fn new(tx: mpsc::Sender<()>) -> Self {
-        Self { tx, on: Vec::new() }
+        Self {
+            tx,
+            on: Vec::new(),
+            changed: Arc::default(),
+        }
     }
 
     async fn update(&mut self, app: &AppHandle) -> Option<News> {
@@ -1995,12 +2130,15 @@ impl Eyes {
         let broken = Arc::new(AtomicBool::new(false));
         let watcher = there.then(|| {
             let (tx, broke, root) = (self.tx.clone(), broken.clone(), path.to_path_buf());
+            let changed = Arc::clone(&self.changed);
             let mut watcher = notify::recommended_watcher(move |event| match event {
                 Ok(event) if matters(&event, &root) => {
                     // A new folder with that name is not the one being watched.
                     if matches!(event.kind, EventKind::Remove(_)) && event.paths.contains(&root) {
                         broke.store(true, Ordering::Relaxed);
                     }
+                    // Before the word that something changed: who hears it finds the place.
+                    changed.lock().note(&event, &root);
                     let _ = tx.try_send(());
                 }
                 Ok(_) => {}
@@ -2070,11 +2208,63 @@ mod tests {
             .unwrap();
         let quiet = Duration::from_millis(300);
         wait_for_quiet(&mut changes, quiet, wait).await;
+        // They say where it was. On some systems the folder itself changes too, which is everywhere.
+        match eyes.changed.lock().take() {
+            Where::In(places) => assert_eq!(places, [root.join("01.mkv")]),
+            other if cfg!(windows) => panic!("{other:?}"),
+            _ => {}
+        }
         std::fs::write(root.join(".enten-1.part"), b"half").unwrap();
         // The folder itself changes too on some systems, so only the name is checked there.
         if cfg!(windows) {
             assert!(tokio::time::timeout(quiet, changes.recv()).await.is_err());
+            assert_eq!(eyes.changed.lock().take(), Where::Nowhere);
         }
+    }
+
+    #[test]
+    fn the_watchers_say_where_to_look() {
+        let root = Path::new("lib");
+        let made = |path: &Path| {
+            let kind = EventKind::Create(notify::event::CreateKind::Any);
+            notify::Event::new(kind).add_path(path.to_path_buf())
+        };
+        let mut changed = Changed::default();
+        assert_eq!(changed.take(), Where::Nowhere);
+        changed.note(&made(&root.join("a").join("1.mkv")), root);
+        changed.note(&made(&root.join("a").join("1.mkv")), root);
+        changed.note(&made(&root.join(".enten-1.part")), root);
+        let file = root.join("a").join("1.mkv");
+        assert_eq!(changed.take(), Where::In(vec![file]));
+        assert_eq!(changed.take(), Where::Nowhere);
+
+        // The folder itself, and what the system cannot name.
+        changed.note(&made(root), root);
+        changed.note(&made(&root.join("a").join("2.mkv")), root);
+        assert_eq!(changed.take(), Where::Anywhere);
+        let lost = notify::Event::new(EventKind::Other).set_flag(notify::event::Flag::Rescan);
+        changed.note(&lost, root);
+        assert_eq!(changed.take(), Where::Anywhere);
+
+        // Too many files are kept as their folders, and too many folders are not kept.
+        for page in 0..=MOST_PLACES {
+            changed.note(&made(&root.join("a").join(format!("{page}.jpg"))), root);
+        }
+        changed.note(&made(&root.join("a").join("last.jpg")), root);
+        assert_eq!(changed.take(), Where::In(vec![root.join("a")]));
+        for folder in 0..=MOST_PLACES {
+            changed.note(&made(&root.join(folder.to_string()).join("1.jpg")), root);
+        }
+        assert_eq!(changed.take(), Where::Anywhere);
+
+        assert_eq!(is_short_name("FRIERE~1.MKV"), cfg!(windows));
+        assert!(!is_short_name("Kaguya ~Love~") && !is_short_name("a~1 b"));
+        changed.note(&made(&root.join("FRIERE~1").join("1.mkv")), root);
+        let whole = match cfg!(windows) {
+            true => Where::Anywhere,
+            false => Where::In(vec![root.join("FRIERE~1").join("1.mkv")]),
+        };
+        assert_eq!(changed.take(), whole);
     }
 
     #[test]

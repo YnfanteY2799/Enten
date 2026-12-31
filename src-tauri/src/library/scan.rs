@@ -100,12 +100,27 @@ struct Found {
     away: bool,
 }
 
-/// One pass over `roots`. With `only`, just that mode's folder. `full` also notes which files were seen.
+/// One pass over all of `roots`.
+#[cfg(test)]
 pub(super) async fn scan(
     db: &Db,
     roots: &[Root],
     only: Option<Mode>,
     full: bool,
+) -> Result<Report, IpcError> {
+    scan_in(db, roots, only, full, None).await
+}
+
+/// One pass over `roots`. With `only`, just that mode's folder. `full` also notes which files were seen.
+///
+/// With `within`, only those places are looked at, where something is known to have changed: a file, a folder, or one
+/// that is not there any more. Whatever else the library holds is not read and stays as it is. `None` is everywhere.
+pub(super) async fn scan_in(
+    db: &Db,
+    roots: &[Root],
+    only: Option<Mode>,
+    full: bool,
+    within: Option<Vec<PathBuf>>,
 ) -> Result<Report, IpcError> {
     // Before the walk: a file that arrives in between is then new, and its insert finds the row filing wrote.
     let rows = rows(db).await?;
@@ -116,7 +131,7 @@ pub(super) async fn scan(
         fresh,
         seen,
         offline,
-    } = blocking(move || Ok(look(&all, rows, only))).await?;
+    } = blocking(move || Ok(look(&all, rows, only, within.as_deref()))).await?;
     let mut report = Report {
         offline,
         ..Report::default()
@@ -258,15 +273,30 @@ struct Looked {
     offline: Vec<Mode>,
 }
 
-fn look(roots: &[Root], rows: Vec<Row>, only: Option<Mode>) -> Looked {
+fn look(roots: &[Root], rows: Vec<Row>, only: Option<Mode>, within: Option<&[PathBuf]>) -> Looked {
     let mut files: BTreeMap<String, Found> = BTreeMap::new();
     let mut blind: Vec<String> = Vec::new();
     let mut offline = Vec::new();
     let mut away: Vec<&Path> = Vec::new();
+    // The folders that are walked, when they are not all of them. A row outside them is not asked about.
+    let mut walked_only: Option<Vec<String>> = within.map(|_| Vec::new());
     let skipped = |root: &Root| only.is_some_and(|mode| mode != root.mode);
     for root in roots.iter().filter(|root| !skipped(root)) {
+        let from = match within {
+            Some(changed) => starts(root, changed),
+            None => vec![root.path.clone()],
+        };
+        if from.is_empty() {
+            continue;
+        }
+        if let Some(keys) = &mut walked_only {
+            keys.extend(
+                from.iter()
+                    .map(|folder| path_key(&folder.to_string_lossy())),
+            );
+        }
         let known = rows.iter().any(|row| !row.missing && root.holds(&row.key));
-        match walk(root, known) {
+        match walk(root, known, from) {
             Some(walked) => {
                 blind.extend(walked.blind);
                 for found in walked.files {
@@ -294,6 +324,10 @@ fn look(roots: &[Root], rows: Vec<Row>, only: Option<Mode>) -> Looked {
         offline,
     };
     for row in rows {
+        let outside = |keys: &Vec<String>| !keys.iter().any(|folder| inside(&row.key, folder));
+        if walked_only.as_ref().is_some_and(outside) {
+            continue;
+        }
         let holders: Vec<&Root> = roots.iter().filter(|root| root.holds(&row.key)).collect();
         let found = match files.remove(&row.key) {
             Some(found) => Some(found),
@@ -379,8 +413,46 @@ pub(super) fn is_there(folder: &Path, known: bool) -> bool {
     }
 }
 
-/// `None` when the folder cannot be reached. `known` says that files were there before.
-fn walk(root: &Root, known: bool) -> Option<Walked> {
+/// Where to walk in `root` for what changed at `changed`: a folder itself, and for anything else the nearest folder
+/// above it that is there. One inside another is walked with it.
+fn starts(root: &Root, changed: &[PathBuf]) -> Vec<PathBuf> {
+    let mut found: BTreeMap<String, PathBuf> = BTreeMap::new();
+    for path in changed {
+        let path: PathBuf = path.components().collect();
+        if !root.is(&path) && !root.holds(&path_key(&path.to_string_lossy())) {
+            continue;
+        }
+        // Every path below the folder is built on the way the folder is spelled. One that is spelled another way
+        // stands for all of it.
+        let mut at = match path.starts_with(&root.path) {
+            true => path.as_path(),
+            false => root.path.as_path(),
+        };
+        while at != root.path && !at.is_dir() {
+            at = at.parent().unwrap_or(&root.path);
+        }
+        if through_a_link(&root.path, at) {
+            at = &root.path;
+        }
+        found.insert(path_key(&at.to_string_lossy()), at.to_path_buf());
+    }
+    let keys: Vec<String> = found.keys().cloned().collect();
+    found.retain(|key, _| !keys.iter().any(|other| other != key && inside(key, other)));
+    found.into_values().collect()
+}
+
+/// True when `folder` is reached through a link below `root`. Only the walk from the top knows which links it follows.
+fn through_a_link(root: &Path, folder: &Path) -> bool {
+    let is_link = |at: &Path| {
+        at.symlink_metadata()
+            .is_ok_and(|meta| meta.file_type().is_symlink())
+    };
+    folder.ancestors().take_while(|at| *at != root).any(is_link)
+}
+
+/// Walks `root` from the folders in `from` down: the folder itself for all of it. `None` when the folder cannot be
+/// reached. `known` says that files were there before.
+fn walk(root: &Root, known: bool, from: Vec<PathBuf>) -> Option<Walked> {
     if !is_there(&root.path, known) {
         return None;
     }
@@ -389,7 +461,7 @@ fn walk(root: &Root, known: bool) -> Option<Walked> {
         return Some(walked);
     }
     let mut linked: Vec<PathBuf> = std::fs::canonicalize(&root.path).into_iter().collect();
-    let mut folders = vec![root.path.clone()];
+    let mut folders = from;
     while let Some(folder) = folders.pop() {
         let Ok(entries) = std::fs::read_dir(&folder) else {
             walked.blind.push(path_key(&folder.to_string_lossy()));
@@ -672,6 +744,143 @@ mod tests {
         async fn paths(&self) -> Vec<String> {
             self.rows().await.into_iter().map(|row| row.1).collect()
         }
+
+        /// A look at these places only, the way the watchers ask for it.
+        async fn scan_in(&self, within: &[&str]) -> Report {
+            let within = within.iter().map(|one| self.dir.path().join(one)).collect();
+            scan_in(&self.db, &self.roots, None, false, Some(within))
+                .await
+                .unwrap()
+        }
+    }
+
+    #[tokio::test]
+    async fn a_look_at_one_place_leaves_the_rest_as_it_is() {
+        let rig = Rig::new().await;
+        rig.put("Anime/a/01.mkv", b"one");
+        let far = rig.put("Anime/b/01.mkv", b"far");
+        rig.put("Manga/S/c001/1.jpg", b"page");
+        rig.scan().await;
+
+        // Something changes in two places, and only one of them is named.
+        rig.put("Anime/a/02.mkv", b"two");
+        rig.put("Anime/b/02.mkv", b"new and far");
+        std::fs::remove_file(&far).unwrap();
+        let report = rig.scan_in(&["Anime/a/02.mkv"]).await;
+        assert_eq!((report.added.len(), report.missing), (1, 0));
+        assert_eq!(
+            rig.rows()
+                .await
+                .into_iter()
+                .map(|row| (row.1, row.2))
+                .collect::<Vec<_>>(),
+            [
+                ("Anime/a/01.mkv".to_string(), false),
+                ("Anime/a/02.mkv".to_string(), false),
+                ("Anime/b/01.mkv".to_string(), false),
+                ("Manga/S/c001/1.jpg".to_string(), false),
+            ]
+        );
+        assert!(!rig.scan_in(&["Anime/a"]).await.changed());
+        // A place outside the library says nothing.
+        assert!(!rig.scan_in(&["Elsewhere/x.mkv"]).await.changed());
+
+        // The other place, by its folder. The same answer as a look at everything.
+        let report = rig.scan_in(&["Anime/b"]).await;
+        assert_eq!((report.added.len(), report.missing), (1, 1));
+        assert!(!rig.scan().await.changed());
+    }
+
+    #[tokio::test]
+    async fn a_look_at_two_places_finds_what_moved_between_them() {
+        let rig = Rig::new().await;
+        let one = rig.put("Anime/a/s1/01.mkv", b"one");
+        rig.put("Anime/a/s1/02.mkv", b"two");
+        rig.put("Manga/S/c001/1.jpg", b"page");
+        rig.put("Manga/S/c001/2.jpg", b"page two");
+        rig.put("Manga/S/c001/3.jpg", b"page three");
+        rig.scan().await;
+        let before = rig.rows().await;
+
+        // A file goes to a new folder, and a folder gets another name: what is gone is named with what is new.
+        std::fs::create_dir_all(rig.dir.path().join("Anime/b")).unwrap();
+        std::fs::rename(&one, rig.dir.path().join("Anime/b/01.mkv")).unwrap();
+        std::fs::rename(
+            rig.dir.path().join("Manga/S/c001"),
+            rig.dir.path().join("Manga/S/c002"),
+        )
+        .unwrap();
+        let report = rig
+            .scan_in(&[
+                "Anime/a/s1/01.mkv",
+                "Anime/b/01.mkv",
+                "Manga/S/c001",
+                "Manga/S/c002",
+            ])
+            .await;
+        assert_eq!(
+            (report.moved.len(), report.missing, report.added.len()),
+            (4, 0, 0)
+        );
+        let mut ids: Vec<i64> = rig.rows().await.into_iter().map(|row| row.0).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, before.iter().map(|row| row.0).collect::<Vec<_>>());
+        assert_eq!(
+            rig.paths().await,
+            [
+                "Anime/a/s1/02.mkv",
+                "Anime/b/01.mkv",
+                "Manga/S/c002/1.jpg",
+                "Manga/S/c002/2.jpg",
+                "Manga/S/c002/3.jpg"
+            ]
+        );
+        assert!(!rig.scan().await.changed());
+
+        // A whole folder goes, with the folder it was in: the nearest one that is left is looked at.
+        std::fs::remove_dir_all(rig.dir.path().join("Manga/S")).unwrap();
+        let report = rig.scan_in(&["Manga/S/c002/1.jpg", "Manga/S/c002"]).await;
+        assert_eq!(report.missing, 3);
+        assert!(!rig.scan().await.changed());
+    }
+
+    #[tokio::test]
+    async fn new_pages_are_a_chapter_in_a_look_at_their_folder_too() {
+        let rig = Rig::new().await;
+        rig.put("Manga/S/v01.cbz", b"book");
+        rig.scan().await;
+        for page in ["1.jpg", "2.jpg", "3.jpg"] {
+            rig.put(&format!("Manga/S/Extra/{page}"), page.as_bytes());
+        }
+        // Beside a book they are its covers, here as everywhere.
+        rig.put("Manga/S/cover.jpg", b"cover");
+        let report = rig.scan_in(&["Manga/S/Extra", "Manga/S/cover.jpg"]).await;
+        assert_eq!(report.added.len(), 3);
+        assert!(!rig.scan().await.changed());
+    }
+
+    #[test]
+    fn a_look_starts_at_the_folders_that_are_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let top = dir.path().join("Anime");
+        std::fs::create_dir_all(top.join("a").join("s1")).unwrap();
+        std::fs::create_dir_all(top.join("b")).unwrap();
+        std::fs::write(top.join("b").join("1.mkv"), b"x").unwrap();
+        let root = Root::new(Mode::Anime, &top.to_string_lossy());
+        let at = |changed: &[PathBuf]| starts(&root, changed);
+        // A folder itself, the folder of a file, and the nearest one that is left of what is gone.
+        assert_eq!(at(&[top.join("a").join("s1")]), [top.join("a").join("s1")]);
+        assert_eq!(at(&[top.join("b").join("1.mkv")]), [top.join("b")]);
+        assert_eq!(
+            at(&[top.join("a").join("gone").join("1.mkv")]),
+            [top.join("a")]
+        );
+        // One inside another is walked with it, and the same one once.
+        let both = [top.join("a").join("s1"), top.join("a"), top.join("a")];
+        assert_eq!(at(&both), [top.join("a")]);
+        let whole = std::slice::from_ref(&top);
+        assert_eq!(at(&[top.join("gone.mkv"), top.join("b")]), whole);
+        assert!(at(&[dir.path().join("Manga").join("x")]).is_empty());
     }
 
     #[tokio::test]
