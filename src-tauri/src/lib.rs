@@ -75,6 +75,17 @@ pub fn run() {
         },
     );
 
+    // F8: the pages of the chapter that is open in the reader.
+    builder = builder.register_asynchronous_uri_scheme_protocol(
+        reader::sitting::SCHEME,
+        |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn(async move {
+                responder.respond(reader::sitting::answer(&app, request.uri().path()).await);
+            });
+        },
+    );
+
     builder
         .invoke_handler(tauri::generate_handler![
             commands::settings_get,
@@ -256,6 +267,10 @@ pub fn run() {
             commands::player_detect,
             commands::reader_detect,
             commands::reader_open,
+            commands::reader_start,
+            commands::reader_at,
+            commands::reader_stop,
+            commands::reader_set,
             commands::player_open,
             commands::player_start,
             commands::player_state,
@@ -394,6 +409,7 @@ pub fn run() {
                 drop_paths::listen(&window);
             }
             app.manage(player::Players::default());
+            app.manage(reader::sitting::Reading::default());
             app.manage(backup::auto::Troubles::default());
             let watching = player::watch::Watching::default();
             app.manage(watching.clone());

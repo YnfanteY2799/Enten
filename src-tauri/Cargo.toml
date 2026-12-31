@@ -63,6 +63,7 @@ flate2 = "1"
 tauri-plugin-dialog = "2.9"
 # ponytail: 0.6 dropped `std`; defaults cover alloc + password-hash + getrandom (OsRng).
 argon2 = "0.6"
+imagesize = "0.15.0"
 
 
 # Read the optimization guideline for more details: https://tauri.app/concept/size/#cargo-configuration

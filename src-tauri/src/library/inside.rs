@@ -198,6 +198,17 @@ fn text_of(bytes: &[u8]) -> Option<String> {
     }
 }
 
+/// `Manga` in a `ComicInfo.xml`: which way it is read (`docs/reference/reader.md` §2).
+pub(crate) fn manga_of(bytes: &[u8]) -> Option<String> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "PascalCase")]
+    struct Said {
+        manga: Option<String>,
+    }
+    let said: Said = quick_xml::de::from_str(&text_of(bytes)?).ok()?;
+    line(said.manga)
+}
+
 /// `None` for one that is broken. `pages`: how many images there are beside it.
 fn parse(bytes: &[u8], pages: usize) -> Option<Inside> {
     let info: ComicInfo = quick_xml::de::from_str(&text_of(bytes)?).ok()?;

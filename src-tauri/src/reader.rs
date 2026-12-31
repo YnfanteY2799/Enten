@@ -1,5 +1,9 @@
-//! A chapter or a volume in the manga program the user picked (`reader.external`, `docs/reference/library.md` §6.16), until Enten has a reader of its
-//! own (M10). Such a program does not say how far one got, so nothing is marked as read here.
+//! Reading. Enten's own reader is in `book` and `sitting` (`docs/reference/reader.md`). This file opens a chapter or a volume in the manga program
+//! the user picked (`reader.external`, `docs/reference/library.md` §6.16). Such a program does not say how far one got, so nothing is marked as
+//! read here.
+
+mod book;
+pub mod sitting;
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -151,8 +155,8 @@ fn choose(settings: &Settings) -> Result<Way, IpcError> {
 /// Where the file is, when it is a book of the library that may be shown.
 async fn book(db: &Db, file_id: i64, hide18: bool) -> Result<PathBuf, IpcError> {
     let unknown = || IpcError::new("not_found", "that file is not in the library");
-    let (path, missing, adult): (String, bool, bool) = sqlx::query_as(
-        "SELECT f.path, f.missing_at IS NOT NULL, COALESCE(json_extract(s.metadata_json, '$.adult'), 0) \
+    let (path, adult): (String, bool) = sqlx::query_as(
+        "SELECT f.path, COALESCE(json_extract(s.metadata_json, '$.adult'), 0) \
          FROM files f LEFT JOIN series s ON s.id = f.series_id WHERE f.id = ?1",
     )
     .bind(file_id)
@@ -167,8 +171,9 @@ async fn book(db: &Db, file_id: i64, hide18: bool) -> Result<PathBuf, IpcError> 
     }
     let path = PathBuf::from(path);
     let there = path.clone();
+    // Not `missing_at`: a drive that is back is seen here before the library noticed.
     let there = tokio::task::spawn_blocking(move || there.is_file()).await;
-    if missing || !there.unwrap_or(false) {
+    if !there.unwrap_or(false) {
         return Err(IpcError::new(
             "file_missing",
             "the file is not where it was. It may be on a drive that is not connected.",
@@ -181,6 +186,12 @@ async fn book(db: &Db, file_id: i64, hide18: bool) -> Result<PathBuf, IpcError> 
 pub async fn open(app: &AppHandle, db: &Db, file_id: i64) -> Result<ReaderOpened, IpcError> {
     let settings = app.state::<SettingsStore>().get().await?;
     let path = book(db, file_id, settings.hide18()).await?;
+    if crate::library::is_page(&path.to_string_lossy()) {
+        return Err(IpcError::new(
+            "reader_loose",
+            "a folder of pictures only opens in Enten",
+        ));
+    }
     let way = choose(&settings)?;
     player::check(&path).await?;
     let failed = |e: String| IpcError::new("reader_failed", e);
@@ -285,6 +296,9 @@ mod tests {
             db.execute(Priority::User, row).await.unwrap();
         }
         assert_eq!(book(&db, 1, false).await.unwrap(), chapter);
+        let row = sqlx::query("UPDATE files SET missing_at = 1 WHERE id = 1");
+        db.execute(Priority::User, row).await.unwrap();
+        assert!(book(&db, 1, false).await.is_ok(), "it is back already");
         for (id, code) in [(2, "file_missing"), (3, "invalid_args"), (4, "not_found")] {
             assert_eq!(book(&db, id, false).await.unwrap_err().code, code);
         }

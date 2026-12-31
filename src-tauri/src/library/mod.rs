@@ -82,10 +82,12 @@ pub use self::hidden::{
 };
 pub use self::info::Cleared;
 use self::inside::Inside;
+pub(crate) use self::inside::manga_of;
 pub(crate) use self::items::passed;
 pub use self::items::{LibraryItem, ListStatus, NextUnit};
 pub use self::job::LibraryJob;
 pub(crate) use self::layout::clean as plain_name;
+pub(crate) use self::layout::is_page;
 use self::layout::{SeriesName, UnitKind};
 pub use self::lists::{ListExported, ListFormat, ListImported, ListLook};
 pub use self::lost::{LostFile, Restored};

@@ -45,6 +45,8 @@ impl Progress {
 pub struct Step {
     pub position_s: Option<f64>,
     pub page: Option<i64>,
+    /// How many pages there are. `None` keeps what was known.
+    pub pages: Option<i64>,
     pub fraction: f64,
     /// `None` keeps what it was. `Some(false)` with a fraction of 0 marks it unwatched.
     pub completed: Option<bool>,
@@ -160,11 +162,11 @@ async fn write(
     }
 
     let row = sqlx::query(
-        "INSERT INTO progress (unit_id, position_s, page, fraction, completed, completed_at, updated_at) \
-         VALUES (?1, ?2, ?3, ?4, ?5, CASE WHEN ?5 THEN ?6 END, ?6) \
+        "INSERT INTO progress (unit_id, position_s, page, fraction, completed, completed_at, updated_at, pages) \
+         VALUES (?1, ?2, ?3, ?4, ?5, CASE WHEN ?5 THEN ?6 END, ?6, ?7) \
          ON CONFLICT (unit_id) DO UPDATE SET position_s = excluded.position_s, page = excluded.page, fraction = excluded.fraction, \
            completed = excluded.completed, completed_at = CASE WHEN excluded.completed THEN COALESCE(completed_at, ?6) END, \
-           updated_at = ?6 \
+           updated_at = ?6, pages = COALESCE(excluded.pages, pages) \
          RETURNING position_s, page, pages, fraction, completed, completed_at, updated_at",
     )
     .bind(unit_id)
@@ -173,6 +175,7 @@ async fn write(
     .bind(step.fraction)
     .bind(done)
     .bind(now)
+    .bind(step.pages)
     .fetch_one(&mut *conn)
     .await?;
     let progress = Progress::of(unit_id, &row)?;

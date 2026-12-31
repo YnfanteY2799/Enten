@@ -845,8 +845,62 @@
   },
   "reader": {
    "type": "object",
-   "description": "SPEC §11 (existing keys), F8 auto-detect, F49 image tools.",
+   "description": "SPEC §11 (existing keys), F8 (reader.md §7), F49 image tools. What is picked for one series is in series_prefs.",
    "properties": {
+    "builtin": {
+     "type": "boolean",
+     "default": true,
+     "description": "F8. Read opens Enten's own reader. Off: the program of reader.external."
+    },
+    "readAt": {
+     "type": "integer",
+     "minimum": 50,
+     "maximum": 100,
+     "default": 95,
+     "description": "F8. Percent of the pages from which on a chapter is read. The last page always counts."
+    },
+    "fit": {
+     "enum": [
+      "page",
+      "width",
+      "original",
+      "smart"
+     ],
+     "default": "smart",
+     "description": "F8. smart: the whole page, and a wide one by its width."
+    },
+    "gap": {
+     "enum": [
+      "none",
+      "small",
+      "large"
+     ],
+     "default": "none",
+     "description": "F8. Between the pages of a webtoon."
+    },
+    "stripWidth": {
+     "type": "integer",
+     "minimum": 40,
+     "maximum": 100,
+     "default": 60,
+     "description": "F8. Width of a webtoon, in percent of the window."
+    },
+    "background": {
+     "enum": [
+      "black",
+      "ink",
+      "paper",
+      "white",
+      "theme"
+     ],
+     "default": "black",
+     "description": "F8. theme: the ground of the app."
+    },
+    "edges": {
+     "type": "boolean",
+     "default": true,
+     "description": "F8. A click at the side turns the page."
+    },
     "direction": {
      "enum": [
       "auto",
@@ -859,7 +913,7 @@
     "external": {
      "type": "object",
      "additionalProperties": false,
-     "description": "D-96. What opens a chapter until Enten has its own reader (M10). path is for program; system: what this computer uses for such files.",
+     "description": "D-96. The program for what Enten's own reader does not open, and for everything when builtin is off. path is for program; system: what this computer uses for such files.",
      "properties": {
       "kind": {
        "enum": [

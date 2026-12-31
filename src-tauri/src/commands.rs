@@ -25,6 +25,7 @@ use crate::parse::{self, ParsedRelease};
 use crate::platform::{self, PlatformInfo};
 use crate::player::watch::{self, PlayerAction, WatchState, Watching};
 use crate::player::{self, Capture, CaptureKind, Launched, PlayerFound, PlayerKind, Players};
+use crate::reader::sitting::{Look, LookChange, ReaderSession, Reading, set_look};
 use crate::reader::{self, ReaderFound, ReaderOpened};
 use crate::safety::{self, ReleaseHints, SafetyEvent, SafetyReport};
 use crate::saved_searches::{self, SavedSearch};
@@ -1899,6 +1900,60 @@ pub async fn reader_open(
 ) -> Result<ReaderOpened, IpcError> {
     lock.require_unlocked()?;
     reader::open(&app, &db, file_id).await
+}
+
+/// Opens a chapter or a volume of the library in Enten's own reader (F8).
+#[tauri::command]
+pub async fn reader_start(
+    app: AppHandle,
+    db: State<'_, Db>,
+    reading: State<'_, Reading>,
+    lock: State<'_, LockService>,
+    file_id: i64,
+) -> Result<ReaderSession, IpcError> {
+    lock.require_unlocked()?;
+    reading.start(&app, &db, file_id).await
+}
+
+/// The last page that is on the screen. It is also kept while Enten locks: the page is told late.
+#[tauri::command]
+pub async fn reader_at(
+    app: AppHandle,
+    db: State<'_, Db>,
+    reading: State<'_, Reading>,
+    lock: State<'_, LockService>,
+    session: String,
+    page: usize,
+) -> Result<Option<Progress>, IpcError> {
+    let progress = reading.at(&app, &db, &session, page).await?;
+    Ok(progress.filter(|_| lock.require_unlocked().is_ok()))
+}
+
+#[tauri::command]
+pub async fn reader_stop(
+    app: AppHandle,
+    reading: State<'_, Reading>,
+    session: String,
+) -> Result<(), IpcError> {
+    reading.close(&app, Some(&session));
+    Ok(())
+}
+
+/// How one series is read. What is left out stays, and `null` gives it back to Enten.
+#[tauri::command]
+pub async fn reader_set(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    request: tauri::ipc::Request<'_>,
+    series_id: i64,
+) -> Result<Look, IpcError> {
+    lock.require_unlocked()?;
+    let change = LookChange {
+        mode: nullable(&request, "mode")?,
+        direction: nullable(&request, "direction")?,
+        first_alone: nullable(&request, "firstAlone")?,
+    };
+    set_look(&db, series_id, change).await
 }
 
 /// Plays a file of the library in the user's player, from where it was left.
