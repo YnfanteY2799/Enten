@@ -902,7 +902,7 @@ impl Settings {
         let defaults = BandwidthRules::default();
         BandwidthRules {
             gaming_mode: get("gamingMode")
-                .and_then(Value::as_bool)
+                .and_then(|v| serde_json::from_value(v.clone()).ok())
                 .unwrap_or(defaults.gaming_mode),
             gaming_action: get("gamingAction")
                 .and_then(|v| serde_json::from_value(v.clone()).ok())
@@ -920,6 +920,17 @@ impl Settings {
                 .unwrap_or(defaults.idle_after_min),
         }
     }
+
+    /// `bandwidth.notGames`: the programs that Gaming mode on *Auto* took for a game and the user said are none.
+    pub fn not_games(&self) -> Vec<String> {
+        self.bandwidth
+            .get("notGames")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|name| name.as_str().map(str::to_owned))
+            .collect()
+    }
 }
 
 /// Range of `bandwidth.gamingLimitKbps`, as in `settings.schema.json`.
@@ -931,8 +942,7 @@ const GAMING_LIMIT_KBPS: (u64, u64) = (32, 100_000);
 /// there too), so these are read from it rather than deserialized with the rest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BandwidthRules {
-    /// The plain Gaming mode switch (not the automatic `onGame` of F29).
-    pub gaming_mode: bool,
+    pub gaming_mode: GamingMode,
     pub gaming_action: GamingAction,
     /// KiB/s for downloads and uploads while Gaming mode slows them.
     pub gaming_limit_kbps: u64,
@@ -944,13 +954,22 @@ pub struct BandwidthRules {
 impl Default for BandwidthRules {
     fn default() -> Self {
         Self {
-            gaming_mode: false,
+            gaming_mode: GamingMode::Off,
             gaming_action: GamingAction::Limit,
             gaming_limit_kbps: 1024,
             idle_only: false,
             idle_after_min: 5,
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum GamingMode {
+    Off,
+    On,
+    /// On while a game runs (`engine/games.rs`).
+    Auto,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1466,7 +1485,7 @@ fn defaults(folders: &Folders) -> Value {
 
 /// Validates by deserialising into `Settings`, then checks the schema version.
 fn parse(value: Value) -> Result<Settings, IpcError> {
-    let value = drop_retired(migrate_power_from_bandwidth(value));
+    let value = name_gaming_mode(drop_retired(migrate_power_from_bandwidth(value)));
     let mut settings: Settings =
         serde_json::from_value(value).map_err(|e| invalid(e.to_string()))?;
     if settings.schema != 1 {
@@ -1508,6 +1527,16 @@ fn drop_retired(mut value: Value) -> Value {
             };
             *card = json!(now);
         }
+    }
+    value
+}
+
+/// F82: `bandwidth.gamingMode` was a plain switch before it had *Auto*.
+fn name_gaming_mode(mut value: Value) -> Value {
+    if let Some(mode) = value.pointer_mut("/bandwidth/gamingMode")
+        && let Some(on) = mode.as_bool()
+    {
+        *mode = json!(if on { "on" } else { "off" });
     }
     value
 }
@@ -1667,8 +1696,9 @@ mod tests {
         let mut settings: Settings = serde_json::from_value(defaults(&folders)).unwrap();
         assert_eq!(settings.bandwidth_rules(), BandwidthRules::default());
         settings.bandwidth = serde_json::json!({
-            "gamingMode": true,
+            "gamingMode": "auto",
             "gamingAction": "nonsense",
+            "notGames": ["studio.exe", 7],
             "gamingLimitKbps": 5,
             "idleOnly": true,
             "idleAfterMin": 500,
@@ -1678,10 +1708,33 @@ mod tests {
         .unwrap()
         .clone();
         let rules = settings.bandwidth_rules();
-        assert!(rules.gaming_mode && rules.idle_only);
+        assert_eq!(rules.gaming_mode, GamingMode::Auto);
+        assert!(rules.idle_only);
+        assert_eq!(settings.not_games(), ["studio.exe"]);
         assert_eq!(rules.gaming_action, GamingAction::Limit);
         assert_eq!(rules.gaming_limit_kbps, 32);
         assert_eq!(rules.idle_after_min, 60);
+    }
+
+    #[test]
+    fn the_old_gaming_switch_gets_a_name() {
+        let folders = Folders {
+            anime: "a".into(),
+            manga: "m".into(),
+            more: Default::default(),
+        };
+        for (saved, mode, name) in [
+            (json!(true), GamingMode::On, "on"),
+            (json!(false), GamingMode::Off, "off"),
+            (json!("auto"), GamingMode::Auto, "auto"),
+        ] {
+            let mut value = defaults(&folders);
+            value["bandwidth"] = json!({ "gamingMode": saved });
+            let settings = parse(value).unwrap();
+            assert_eq!(settings.bandwidth_rules().gaming_mode, mode);
+            // The page reads the map as it is.
+            assert_eq!(settings.bandwidth["gamingMode"], name);
+        }
     }
 
     #[test]

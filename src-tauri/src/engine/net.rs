@@ -14,16 +14,6 @@ use tauri::{AppHandle, Emitter, Manager};
 use super::blocklist::{BlocklistStats, BlocklistStore};
 use super::power::{AppliedPower, PowerReason};
 
-/// What the power loop compares to decide whether the page needs a new `enten:power` event.
-type PowerKey = (
-    bool,
-    Option<u8>,
-    bool,
-    AppliedPower,
-    Option<PowerReason>,
-    Option<u64>,
-    bool,
-);
 use super::persist::ActiveRef;
 use super::types::{SeedGoal, Torrent, TorrentState};
 use super::{
@@ -32,6 +22,7 @@ use super::{
 };
 use crate::db::Db;
 use crate::error::IpcError;
+use crate::quiet;
 use crate::settings::{Downloads, SeedAction, Settings, SettingsStore, Storage};
 
 const GUARD_POLL: Duration = Duration::from_secs(1);
@@ -240,25 +231,16 @@ impl TorrentEngine {
         tauri::async_runtime::spawn(async move {
             let mut interval = tokio::time::interval(POWER_POLL);
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-            let mut last: Option<PowerKey> = None;
+            let mut last: Option<PowerStatus> = None;
             loop {
                 interval.tick().await;
                 let Some(settings) = load_settings(&app).await else {
                     continue;
                 };
                 let status = engine.power_step(Some(&app), &db, &settings).await;
-                let key = (
-                    status.on_battery,
-                    status.battery_pct,
-                    status.metered,
-                    status.applied,
-                    status.reason,
-                    status.cap_kbps,
-                    status.away,
-                );
-                if last != Some(key) {
-                    last = Some(key);
+                if last.as_ref() != Some(&status) {
                     let _ = app.emit("enten:power", &status);
+                    last = Some(status);
                 }
             }
         });
@@ -339,6 +321,9 @@ impl TorrentEngine {
         settings: &Settings,
     ) -> PowerStatus {
         let status = power::status(settings);
+        if let Some(app) = app {
+            quiet::settle(app, status.gaming);
+        }
         // Set before the work so `promote_locked` and `add` already see the new decision.
         let before = {
             let mut runtime = self.power.lock();
@@ -364,6 +349,12 @@ impl TorrentEngine {
             tracing::warn!(error = %e.message, "power transition failed");
         }
         status
+    }
+
+    /// The rules changed: the next look of the loop is now, and the page is told.
+    pub async fn power_now(&self, app: &AppHandle, db: &Db, settings: &Settings) {
+        let status = self.power_step(Some(app), db, settings).await;
+        let _ = app.emit("enten:power", &status);
     }
 
     async fn power_hold(&self, db: &Db) -> Result<(), IpcError> {

@@ -13,6 +13,7 @@ mod direct;
 pub(crate) mod disk;
 pub mod early;
 mod filed;
+mod games;
 mod guard;
 mod intake;
 mod live;
@@ -45,6 +46,7 @@ use crate::db::Db;
 use crate::error::IpcError;
 use crate::library::{self, Filed};
 use crate::lock::library_events_allowed;
+use crate::quiet;
 use crate::safety::{self, ReleaseHints, SafetyReport};
 use crate::settings::{
     Downloads, Mode, QueueOrders, Safety, SafetyLevel, Settings, SettingsStore, Storage,
@@ -61,6 +63,7 @@ pub use self::blocklist::{Blocklist, BlocklistStats, BlocklistStore};
 pub use self::direct::{DirectEngine, DirectList, DirectTransfer};
 pub use self::disk::DiskStatus;
 pub use self::filed::ShareLink;
+pub use self::games::SUPPORTED as GAMES_SUPPORTED;
 pub use self::guard::{GuardStatus, NetInterface};
 pub use self::intake::IntakeItem;
 pub use self::power::{PowerStatus, on_battery};
@@ -1363,8 +1366,12 @@ impl TorrentEngine {
             let mut interval = tokio::time::interval(Duration::from_secs(1));
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             let mut written = Instant::now();
+            let mut seconds = 0;
             loop {
                 interval.tick().await;
+                if quiet::leaves_out(&mut seconds) {
+                    continue;
+                }
                 engine.sample_inbound();
                 if written.elapsed() >= WRITE_SENT {
                     written = Instant::now();

@@ -6,7 +6,8 @@ use std::collections::HashSet;
 
 use serde::Serialize;
 
-use crate::settings::{BandwidthRules, GamingAction, Power, PowerAction, Settings};
+use super::games;
+use crate::settings::{BandwidthRules, GamingAction, GamingMode, Power, PowerAction, Settings};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -53,7 +54,7 @@ impl Default for PowerRuntime {
     }
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PowerStatus {
     pub on_battery: bool,
@@ -65,6 +66,12 @@ pub struct PowerStatus {
     pub applied: AppliedPower,
     pub reason: Option<PowerReason>,
     pub cap_kbps: Option<u64>,
+    /// Gaming mode is on now, by hand or because a game runs, whatever `reason` names first.
+    pub gaming: bool,
+    /// The file name of the game that *Auto* found.
+    pub game: Option<String>,
+    /// This system can tell when a game runs.
+    pub games_supported: bool,
     /// This system can tell how long the keyboard and mouse have been still.
     pub idle_supported: bool,
     /// *Only download while idle* is on and nobody has touched the computer for long enough.
@@ -78,6 +85,8 @@ pub struct PowerStatus {
 pub struct Signals {
     pub on_battery: bool,
     pub metered: bool,
+    /// A game runs. Only looked at while Gaming mode is on *Auto*.
+    pub game: bool,
     /// Seconds since the last keyboard or mouse input; `None` where the OS cannot say.
     pub idle_secs: Option<u64>,
 }
@@ -85,6 +94,7 @@ pub struct Signals {
 /// What the engine should do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Decision {
+    pub gaming: bool,
     pub applied: AppliedPower,
     pub reason: Option<PowerReason>,
     pub cap_kbps: Option<u64>,
@@ -107,9 +117,14 @@ pub fn decide(power: &Power, rules: &BandwidthRules, signals: Signals) -> Decisi
     } else {
         PowerAction::None
     };
-    let gaming_pause = rules.gaming_mode && rules.gaming_action == GamingAction::Pause;
-    let cap_kbps = (rules.gaming_mode && rules.gaming_action == GamingAction::Limit)
-        .then_some(rules.gaming_limit_kbps);
+    let gaming = match rules.gaming_mode {
+        GamingMode::Off => false,
+        GamingMode::On => true,
+        GamingMode::Auto => signals.game,
+    };
+    let gaming_pause = gaming && rules.gaming_action == GamingAction::Pause;
+    let cap_kbps =
+        (gaming && rules.gaming_action == GamingAction::Limit).then_some(rules.gaming_limit_kbps);
     let busy = rules.idle_only
         && signals
             .idle_secs
@@ -142,6 +157,7 @@ pub fn decide(power: &Power, rules: &BandwidthRules, signals: Signals) -> Decisi
         (applied, reason)
     };
     Decision {
+        gaming,
         applied,
         reason,
         cap_kbps,
@@ -161,9 +177,15 @@ pub fn status(settings: &Settings) -> PowerStatus {
         pct: battery_pct,
         saver: battery_saver,
     } = battery_state();
+    let game = if rules.gaming_mode == GamingMode::Auto {
+        games::running(&settings.not_games())
+    } else {
+        None
+    };
     let signals = Signals {
         on_battery,
         metered: is_metered(),
+        game: game.is_some(),
         idle_secs: if rules.idle_only {
             idle_seconds()
         } else {
@@ -179,6 +201,9 @@ pub fn status(settings: &Settings) -> PowerStatus {
         applied: decision.applied,
         reason: decision.reason,
         cap_kbps: decision.cap_kbps,
+        gaming: decision.gaming,
+        game,
+        games_supported: games::SUPPORTED,
         idle_supported: IDLE_SUPPORTED,
         away: rules.idle_only
             && signals
@@ -328,6 +353,7 @@ mod tests {
         Signals {
             on_battery,
             metered,
+            game: false,
             idle_secs,
         }
     }
@@ -372,7 +398,7 @@ mod tests {
     fn gaming_mode_slows_by_default_and_can_pause() {
         let power = Power::default();
         let mut rules = BandwidthRules {
-            gaming_mode: true,
+            gaming_mode: GamingMode::On,
             ..BandwidthRules::default()
         };
         let slow = decide(&power, &rules, signals(false, false, None));
@@ -386,16 +412,35 @@ mod tests {
         assert_eq!(paused.cap_kbps, None);
         assert!(paused.resume, "gaming mode resumes when it ends");
 
-        rules.gaming_mode = false;
+        rules.gaming_mode = GamingMode::Off;
         assert_eq!(
             decide(&power, &rules, signals(false, false, None)),
             Decision {
+                gaming: false,
                 applied: AppliedPower::None,
                 reason: None,
                 cap_kbps: None,
                 resume: true
             }
         );
+    }
+
+    #[test]
+    fn auto_follows_the_game() {
+        let rules = BandwidthRules {
+            gaming_mode: GamingMode::Auto,
+            ..BandwidthRules::default()
+        };
+        let at = |game| {
+            let signals = Signals {
+                game,
+                ..Signals::default()
+            };
+            decide(&Power::default(), &rules, signals)
+        };
+        assert_eq!((at(false).gaming, at(false).cap_kbps), (false, None));
+        assert_eq!((at(true).gaming, at(true).cap_kbps), (true, Some(1024)));
+        assert_eq!(at(true).reason, Some(PowerReason::Gaming));
     }
 
     #[test]
@@ -425,13 +470,14 @@ mod tests {
             ..Power::default()
         };
         let rules = BandwidthRules {
-            gaming_mode: true,
+            gaming_mode: GamingMode::On,
             ..BandwidthRules::default()
         };
         let decision = decide(&power, &rules, signals(false, true, None));
         assert_eq!(decision.applied, AppliedPower::Pause);
         assert_eq!(decision.reason, Some(PowerReason::Metered));
         assert!(!decision.resume);
+        assert!(decision.gaming, "on, though the network is named");
 
         let paused_gaming = BandwidthRules {
             gaming_action: GamingAction::Pause,

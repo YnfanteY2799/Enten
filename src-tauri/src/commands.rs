@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::Value;
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Manager, State};
 
 use crate::backup::auto::{Backup, Trouble, Troubles};
 use crate::backup::{self, ExportResult, ImportResult};
@@ -117,8 +117,7 @@ pub async fn settings_set(
         main_changed(&app);
     }
     if touches_power {
-        let status = engine.power_step(Some(&app), &db, &settings).await;
-        let _ = app.emit("enten:power", &status);
+        engine.power_now(&app, &db, &settings).await;
     }
     if touches_desktop || touches_intake || touches_player {
         crate::desktop::apply_settings_side_effects(&app, &settings);
