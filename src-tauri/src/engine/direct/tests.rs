@@ -435,10 +435,21 @@ async fn a_program_with_the_name_of_a_video_stays_in_quarantine() {
     let server = serve(body, Manners::default()).await;
     let row = rig.add(&format!("{}/a.mkv", server.url)).await.unwrap();
     let held = rig.until_state(row.id, TorrentState::Error).await;
-    assert_eq!(held.error.as_deref(), Some("safety: type_mismatch"));
+    assert_eq!(held.error.as_deref(), Some("safety: program: a.mkv"));
     assert_eq!(held.folder, None);
     assert!(disk::quarantine_dir(rig.dir.path(), &row.key).exists());
     assert_eq!(rig.resume(row.id).await.unwrap_err().code, "safety_blocked");
+
+    // Another look finds the same, on the list or taken off it, and puts it there again.
+    for _ in 0..2 {
+        rig.engine.check_again(None, &rig.db, row.id).await.unwrap();
+        let held = rig.until_state(row.id, TorrentState::Error).await;
+        assert_eq!(held.error.as_deref(), Some("safety: program: a.mkv"));
+        let known = crate::safety::list_known(&rig.db).await.unwrap();
+        assert!(!known.is_empty());
+        let ids: Vec<i64> = known.iter().map(|one| one.id).collect();
+        crate::safety::forget_known(&rig.db, &ids).await.unwrap();
+    }
 
     rig.engine
         .remove(None, &rig.db, &rig.settings, row.id, false)

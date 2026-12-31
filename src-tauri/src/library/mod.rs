@@ -105,7 +105,7 @@ pub use self::queue::{Queued, list as queue_list};
 pub use self::removed::{RemovedSeries, list as removed_series};
 use self::scan::Root;
 pub use self::seen::{SeenFiles, space};
-pub use self::service::{Library, OldFolder, Range, ScanSummary, TidyList};
+pub use self::service::{Bad, Library, OldFolder, Range, ScanSummary, TidyList};
 pub use self::sorting::{LibraryFile, Matched, TidyFile, UnsortedFile};
 pub use self::subtitles::{AddedSubtitles, NewSubtitle};
 pub(crate) use self::subtitles::{

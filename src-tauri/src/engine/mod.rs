@@ -751,7 +751,7 @@ impl TorrentEngine {
         file_indexes: Option<Vec<usize>>,
         purpose: Purpose,
     ) -> Result<Torrent, IpcError> {
-        let (mode, level, storage, block_start) = match app {
+        let (mode, safety_cfg, storage, block_start) = match app {
             Some(app) => {
                 let store = app
                     .try_state::<SettingsStore>()
@@ -759,7 +759,7 @@ impl TorrentEngine {
                 let settings = store.get().await?;
                 (
                     settings.mode,
-                    settings.safety.level,
+                    settings.safety.clone(),
                     settings.storage.clone(),
                     settings.downloads.guard_block_start,
                 )
@@ -771,7 +771,7 @@ impl TorrentEngine {
                     Some(series) => persist::mode_of_series(db, series).await?,
                     None => Mode::Anime,
                 },
-                SafetyLevel::Balanced,
+                default_safety(),
                 Storage {
                     reserve_gb: 5,
                     ..Storage::default()
@@ -793,12 +793,16 @@ impl TorrentEngine {
         // covers the slot count and the insert, so a metadata fetch or a scan
         // event cannot stall pause and promotion.
         let trust = self.hints.get(&meta.infohash);
-        let report = safety::evaluate(&meta, mode, level, trust);
+        let mut report = safety::evaluate(&meta, mode, safety_cfg.level, trust);
+        // By hand it can be fetched again. The confirm dialog said that it was held back before.
+        safety::recall(db, &safety_cfg, &mut report, false).await?;
         if let Some(app) = app {
             let _ = app.emit("enten:safety-status", &report);
         }
-        // A file list narrows the policy selection. It does not waive a strict block.
-        if report.blocked {
+        // A file list narrows the policy selection. It does not waive a strict block. With every file kept out there is
+        // nothing left to fetch.
+        let has_none = !report.files.is_empty() && report.files.iter().all(|file| !file.selected);
+        if report.blocked || has_none {
             let _ = safety::record_decisions(db, &meta.infohash, None, &report.files, |decision| {
                 decision == safety::PreDecision::Block
             })
@@ -1449,7 +1453,7 @@ impl TorrentEngine {
     /// Runs post-download Safety Check (magic bytes + OS scan) on a torrent's
     /// quarantined files. On pass, files them in the library, emits `enten:download-completed` and
     /// the row becomes `seeding` when it is shared, else `completed`. On fail the row goes to `error` as
-    /// `safety: <reason>`, and as `filing: <reason>` when the files could not be moved.
+    /// `safety: <reason>` or `safety: <reason>: <file>`, and as `filing: <reason>` when the files could not be moved.
     pub async fn scan_torrent(
         &self,
         app: Option<&AppHandle>,
@@ -1496,8 +1500,11 @@ impl TorrentEngine {
         } else {
             let target = safety::ScanTarget {
                 infohash: &torrent.infohash,
+                name: &torrent.name,
                 torrent_id: Some(torrent.id),
                 files: &to_check,
+                // An import from qBittorrent stays where it is.
+                is_fetched: root.starts_with(&self.app_data),
             };
             safety::scan_files(db, &target, &root, mode, safety_cfg).await?
         };
@@ -1919,6 +1926,8 @@ fn default_safety() -> Safety {
         level: SafetyLevel::Balanced,
         scan_enabled: true,
         blocklist_urls: Vec::new(),
+        mark_of_the_web: true,
+        hash_list: true,
     }
 }
 

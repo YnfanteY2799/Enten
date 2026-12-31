@@ -46,6 +46,8 @@ impl Rig {
                 level: SafetyLevel::Balanced,
                 scan_enabled: false,
                 blocklist_urls: Vec::new(),
+                mark_of_the_web: true,
+                hash_list: true,
             },
             names: Names::default(),
             filing: Mutex::new(()),

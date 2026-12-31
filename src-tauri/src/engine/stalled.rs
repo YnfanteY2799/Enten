@@ -397,6 +397,7 @@ impl TorrentEngine {
             return Lookup::Offer(None);
         };
         let (level, hide18) = safety_policy(app).await;
+        let checks = super::safety_settings(app).await;
         let hits = match sources
             .search_collect(
                 db,
@@ -440,8 +441,13 @@ impl TorrentEngine {
                 continue;
             }
             self.hints.record(&meta.infohash, hit.trusted, hit.remake);
-            let report = safety::evaluate(&meta, mode, level, self.hints.get(&meta.infohash));
-            if report.blocked {
+            let mut report = safety::evaluate(&meta, mode, level, self.hints.get(&meta.infohash));
+            // Nobody picked this one, so one that failed before does not come.
+            if safety::recall(db, &checks, &mut report, true)
+                .await
+                .is_err()
+                || report.blocked
+            {
                 continue;
             }
             return Lookup::Offer(Some(StalledCandidate {

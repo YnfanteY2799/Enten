@@ -320,6 +320,8 @@ mod tests {
             level: SafetyLevel::Balanced,
             scan_enabled: false,
             blocklist_urls: Vec::new(),
+            mark_of_the_web: true,
+            hash_list: true,
         };
         let file = |name: &str, body: &[u8]| {
             let path = picked.join(name);

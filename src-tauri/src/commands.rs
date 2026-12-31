@@ -17,7 +17,7 @@ use crate::engine::{
 use crate::error::IpcError;
 use crate::home::{self, Allowed, HomeBlock, HomeBlockPayload, HomeBuilder, TonightPick};
 use crate::library::{
-    self, Library, LibraryItem, ListExported, ListFormat, ListImported, ListLook, ListStatus,
+    self, Bad, Library, LibraryItem, ListExported, ListFormat, ListImported, ListLook, ListStatus,
     Matched, NamePreview, Parted, Progress, Range, ScanSummary, SeriesDetail, Step, UnsortedFile,
 };
 use crate::lock::LockService;
@@ -1631,6 +1631,7 @@ pub async fn intake_confirm(
 
 #[tauri::command]
 pub async fn safety_evaluate(
+    db: State<'_, Db>,
     hints: State<'_, ReleaseHints>,
     settings: State<'_, SettingsStore>,
     lock: State<'_, LockService>,
@@ -1638,25 +1639,95 @@ pub async fn safety_evaluate(
     mode: Mode,
 ) -> Result<SafetyReport, IpcError> {
     lock.require_unlocked()?;
-    let level = settings.get().await?.safety.level;
+    let checks = &settings.get().await?.safety;
     let trust = hints.get(&metadata.infohash);
-    Ok(safety::evaluate(&metadata, mode, level, trust))
+    let mut report = safety::evaluate(&metadata, mode, checks.level, trust);
+    safety::recall(&db, checks, &mut report, false).await?;
+    Ok(report)
 }
 
+/// Of a torrent the report. A file straight from a host is checked in the background, and its row says how it went.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn safety_scan(
     app: AppHandle,
     db: State<'_, Db>,
     engine: State<'_, TorrentEngine>,
     settings: State<'_, SettingsStore>,
     lock: State<'_, LockService>,
-    torrent_id: i64,
-) -> Result<SafetyReport, IpcError> {
+    direct: State<'_, DirectEngine>,
+    torrent_id: Option<i64>,
+    direct_id: Option<i64>,
+) -> Result<Option<SafetyReport>, IpcError> {
     lock.require_unlocked()?;
-    let loaded = settings.get().await?;
-    engine
-        .scan_torrent(Some(&app), &db, torrent_id, &loaded.safety)
-        .await
+    match (torrent_id, direct_id) {
+        (Some(id), None) => {
+            let checks = settings.get().await?.safety.clone();
+            let report = engine.scan_torrent(Some(&app), &db, id, &checks).await?;
+            Ok(Some(report))
+        }
+        (None, Some(id)) => {
+            direct.check_again(Some(&app), &db, id).await?;
+            Ok(None)
+        }
+        _ => Err(IpcError::new("invalid_args", "one download is checked")),
+    }
+}
+
+/// What failed before, and what the user called bad. Newest first.
+#[tauri::command]
+pub async fn safety_known_list(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+) -> Result<Vec<safety::Known>, IpcError> {
+    lock.require_unlocked()?;
+    safety::list_known(&db).await
+}
+
+#[tauri::command]
+pub async fn safety_known_remove(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    ids: Vec<i64>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    safety::forget_known(&db, &ids).await
+}
+
+/// *This file is bad*: to the recycle bin, and held back from now on.
+#[tauri::command]
+pub async fn safety_mark_bad(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    torrent_id: Option<i64>,
+    direct_id: Option<i64>,
+    file_id: Option<i64>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    let bad = match (torrent_id, direct_id, file_id) {
+        (Some(id), None, None) => Bad::Torrent(id),
+        (None, Some(id), None) => Bad::Direct(id),
+        (None, None, Some(id)) => Bad::File(id),
+        _ => return Err(IpcError::new("invalid_args", "one thing is bad at a time")),
+    };
+    library.mark_bad(&app, &db, bad).await
+}
+
+/// The antivirus that would be asked on this computer.
+#[tauri::command]
+pub async fn safety_scanner(lock: State<'_, LockService>) -> Result<Scanner, IpcError> {
+    lock.require_unlocked()?;
+    let name = tokio::task::spawn_blocking(safety::scanner_name).await;
+    Ok(Scanner {
+        name: name.unwrap_or_default(),
+    })
+}
+
+#[derive(serde::Serialize)]
+pub struct Scanner {
+    name: Option<&'static str>,
 }
 
 /// D-78: a magnet for one library file, shared from now on.

@@ -264,7 +264,8 @@ impl DirectEngine {
         mode: Mode,
         meta: &TorrentMetadata,
     ) -> Result<(), IpcError> {
-        let report = safety::evaluate(meta, mode, settings.safety.level, TrustFlags::default());
+        let mut report = safety::evaluate(meta, mode, settings.safety.level, TrustFlags::default());
+        safety::recall(db, &settings.safety, &mut report, false).await?;
         let Some(file) = report.files.first() else {
             return Ok(());
         };
@@ -378,6 +379,28 @@ impl DirectEngine {
         }
         store::remove(db, id).await?;
         self.fill(&mut queue, app, db, settings).await?;
+        self.emit_changed(app, id);
+        Ok(())
+    }
+
+    pub async fn get(&self, db: &Db, id: i64) -> Result<DirectTransfer, IpcError> {
+        store::get(db, id).await
+    }
+
+    /// *Check again*, for one the Safety Check holds.
+    pub async fn check_again(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        id: i64,
+    ) -> Result<(), IpcError> {
+        let _queue = self.queue.lock().await;
+        let row = store::get(db, id).await?;
+        if row.state != TorrentState::Error || !is_held(&row) {
+            return Err(IpcError::new("safety_busy", "nothing holds this download"));
+        }
+        store::set_state(db, id, TorrentState::Scanning, None).await?;
+        self.spawn_scan(app, db, id);
         self.emit_changed(app, id);
         Ok(())
     }
@@ -701,8 +724,10 @@ impl DirectEngine {
         let meta = metadata(row.key.clone(), row.name.clone(), size);
         let target = ScanTarget {
             infohash: &row.key,
+            name: &row.name,
             torrent_id: None,
             files: &meta.files,
+            is_fetched: true,
         };
         let root = disk::quarantine_dir(&self.app_data, &row.key);
         // Enten closed while it was moving: it passed the check before that.

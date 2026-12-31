@@ -166,6 +166,16 @@
       "type": "string"
      },
      "default": []
+    },
+    "markOfTheWeb": {
+     "type": "boolean",
+     "default": true,
+     "description": "F121: finished downloads get the mark that Windows gives to files from the internet. Windows only."
+    },
+    "hashList": {
+     "type": "boolean",
+     "default": true,
+     "description": "F121: remember what failed the Safety Check and hold it back the next time. Off: nothing is compared, nothing new is added."
     }
    }
   },

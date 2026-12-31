@@ -7,6 +7,7 @@ mod health;
 mod lists;
 mod merging;
 
+pub use self::health::Bad;
 pub use self::merging::Range;
 
 use std::collections::{BTreeSet, HashSet};

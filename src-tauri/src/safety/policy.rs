@@ -4,7 +4,7 @@ use crate::engine::TorrentMetadata;
 use crate::settings::{Mode, SafetyLevel};
 
 /// Versioned policy table so M13+ can tighten lists without a schema change.
-pub const POLICY_VERSION: u32 = 1;
+pub const POLICY_VERSION: u32 = 2;
 
 /// Size heuristics (v1 defaults from `docs/reference/safety.md`).
 pub const MIN_1080P_EPISODE_BYTES: i64 = 50 * 1024 * 1024;
@@ -12,9 +12,65 @@ pub const MAX_1080P_EPISODE_BYTES: i64 = 30 * 1024 * 1024 * 1024;
 pub const MAX_SINGLE_CHAPTER_BYTES: i64 = 400 * 1024 * 1024;
 const MAX_SMALL_TEXT_BYTES: i64 = 1024 * 1024;
 
-pub(super) const DANGEROUS_EXTS: &[&str] = &[
-    "exe", "scr", "bat", "cmd", "com", "msi", "lnk", "ps1", "vbs", "js", "jse", "wsf", "jar",
-    "apk", "dmg", "app", "sh", "deb", "rpm",
+/// Programs, scripts, shortcuts, installers and disk images. Not `.url`: groups add links as adverts.
+const DANGEROUS_EXTS: &[&str] = &[
+    "exe",
+    "scr",
+    "bat",
+    "cmd",
+    "com",
+    "msi",
+    "lnk",
+    "ps1",
+    "vbs",
+    "js",
+    "jse",
+    "wsf",
+    "jar",
+    "apk",
+    "dmg",
+    "app",
+    "sh",
+    "deb",
+    "rpm",
+    "msix",
+    "msixbundle",
+    "appx",
+    "appxbundle",
+    "msp",
+    "mst",
+    "cab",
+    "hta",
+    "cpl",
+    "pif",
+    "reg",
+    "vb",
+    "vbe",
+    "wsh",
+    "wsc",
+    "sct",
+    "msc",
+    "scf",
+    "chm",
+    "dll",
+    "ocx",
+    "sys",
+    "psm1",
+    "psd1",
+    "jnlp",
+    "gadget",
+    "application",
+    "appimage",
+    "run",
+    "bash",
+    "command",
+    "desktop",
+    "pkg",
+    "ipa",
+    "iso",
+    "img",
+    "vhd",
+    "vhdx",
 ];
 
 const ARCHIVE_EXTS: &[&str] = &["zip", "rar", "7z", "iso"];
@@ -85,6 +141,9 @@ pub struct SafetyReport {
     pub blocked: bool,
     pub files: Vec<FileReport>,
     pub warnings: Vec<String>,
+    /// It failed before, or the user called it bad (F121).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub held_before: Option<super::known::HeldBefore>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scan: Option<Vec<super::scan::FileScanReport>>,
 }
@@ -112,14 +171,16 @@ pub fn evaluate(
     for f in &meta.files {
         let ext = file_ext(&f.path);
         let ext_str = ext.as_deref().unwrap_or("");
-        let is_dangerous = DANGEROUS_EXTS.contains(&ext_str);
+        let is_dangerous = is_program_name(&f.path);
+        let hides_name = hides_its_name(&f.path);
         let is_double = is_dangerous && has_hidden_inner_ext(&f.path);
         let is_archive = ARCHIVE_EXTS.contains(&ext_str);
         let is_allowed_media = is_mode_media(mode, ext_str, f.size_bytes);
         let is_suspicious_name = has_suspicious_token(&f.path);
 
         // Even when level is `Off`, never mark a dangerous or non-media file as library-ready.
-        let library_ready = !is_dangerous && is_allowed_media;
+        let is_unkeepable = cfg!(windows) && windows_cannot_keep(&f.path);
+        let library_ready = !is_dangerous && !hides_name && !is_unkeepable && is_allowed_media;
 
         let report = |decision, selected, reason: Option<&str>, library_ready| FileReport {
             index: f.index,
@@ -138,6 +199,13 @@ pub fn evaluate(
             // not downloaded, so one exe cannot fail the episode beside it.
             let selected = f.selected && library_ready;
             files.push(report(PreDecision::Allow, selected, None, library_ready));
+            continue;
+        }
+
+        // 0. A name made to be misread. It says more than the ending behind it.
+        if hides_name {
+            let decision = skip_or_block(level, &mut blocked);
+            files.push(refused(decision, "hidden_signs"));
             continue;
         }
 
@@ -179,6 +247,12 @@ pub fn evaluate(
         if !is_allowed_media {
             let decision = skip_or_block(level, &mut blocked);
             files.push(refused(decision, "type_mismatch"));
+            continue;
+        }
+
+        // No danger, so Strict lets the rest of the release come. Windows would make an empty file of it.
+        if is_unkeepable {
+            files.push(refused(PreDecision::Deselect, "windows_name"));
             continue;
         }
 
@@ -224,6 +298,7 @@ pub fn evaluate(
         blocked,
         files,
         warnings,
+        held_before: None,
         scan: None,
     }
 }
@@ -250,13 +325,42 @@ fn warn_or_block(level: SafetyLevel, blocked: &mut bool) -> PreDecision {
     }
 }
 
-fn file_ext(path: &str) -> Option<String> {
+pub(super) fn file_ext(path: &str) -> Option<String> {
     let name = path.rsplit(['/', '\\']).next().unwrap_or(path);
     let (_, ext) = name.rsplit_once('.')?;
     if ext.is_empty() {
         return None;
     }
     Some(ext.to_ascii_lowercase())
+}
+
+/// Signs that turn the direction of the letters around, and signs nobody can see. `U+202E` makes `gpj.exe` look like
+/// `exe.jpg`. Not in here: what Persian, Hebrew, Arabic and emoji need (`U+200C` to `U+200F`).
+pub(super) fn hides_its_name(path: &str) -> bool {
+    path.chars().any(|sign| {
+        matches!(
+            sign,
+            '\u{202A}'..='\u{202E}'
+                | '\u{2066}'..='\u{2069}'
+                | '\u{2060}'..='\u{2064}'
+                | '\u{200B}'
+                | '\u{FEFF}'
+                | '\u{00AD}'
+                | '\u{0000}'..='\u{001F}'
+                | '\u{007F}'
+        )
+    })
+}
+
+/// After a colon Windows hides the file behind an empty one. With the others it makes none at all.
+fn windows_cannot_keep(path: &str) -> bool {
+    path.contains([':', '<', '>', '"', '|', '?', '*'])
+}
+
+/// Whether the name says that it is something to run. Windows leaves dots and spaces at the end out.
+pub(super) fn is_program_name(path: &str) -> bool {
+    file_ext(path.trim_end_matches(['.', ' ']))
+        .is_some_and(|ext| DANGEROUS_EXTS.contains(&ext.as_str()))
 }
 
 fn has_hidden_inner_ext(path: &str) -> bool {

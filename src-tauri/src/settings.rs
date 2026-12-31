@@ -251,6 +251,12 @@ pub struct Safety {
     pub level: SafetyLevel,
     pub scan_enabled: bool,
     pub blocklist_urls: Vec<String>,
+    /// Finished downloads get the mark of Windows for what comes from the internet (F121).
+    #[serde(default = "default_true")]
+    pub mark_of_the_web: bool,
+    /// What failed is remembered, and compared with what is new (F121).
+    #[serde(default = "default_true")]
+    pub hash_list: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -1399,7 +1405,7 @@ fn defaults(folders: &Folders) -> Value {
         "sidebar": "expanded",
         "locale": "en",
         "folders": folders,
-        "safety": { "level": "balanced", "scanEnabled": true, "blocklistUrls": [] },
+        "safety": { "level": "balanced", "scanEnabled": true, "blocklistUrls": [], "markOfTheWeb": true, "hashList": true },
         "downloads": {
             "maxActive": 3,
             "seedRatio": 1.0,

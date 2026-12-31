@@ -6,7 +6,8 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 
-use super::policy::DANGEROUS_EXTS;
+use super::clam;
+use super::policy::is_program_name;
 
 /// Recognized file kinds from leading magic bytes (`docs/reference/safety.md`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -14,10 +15,13 @@ use super::policy::DANGEROUS_EXTS;
 pub enum MediaKind {
     Matroska,
     Mp4,
+    Avi,
     Zip,
     Rar,
+    SevenZip,
     Pdf,
-    WindowsPe,
+    /// Something to run, of any computer: a program, a script, a shortcut or an installer.
+    Program,
 }
 
 /// Target OS selector for `scan_file` so tests can exercise every platform path.
@@ -96,7 +100,22 @@ pub struct FileScanReport {
     pub path: String,
     pub type_check: ScanDecision,
     pub type_reason: Option<String>,
+    /// The file in the archive that the reason is about.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inner: Option<String>,
+    /// `None` when it is no archive.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inside: Option<Inside>,
     pub os_scan: Option<ScanResult>,
+}
+
+/// Whether somebody looked into an archive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Inside {
+    Looked,
+    /// It is one that Enten has no reader for, or it is broken.
+    Unread,
 }
 
 /// Joins `relative` onto `root` only when the result cannot leave `root`.
@@ -123,16 +142,43 @@ pub fn contained_path(root: &Path, relative: &str) -> Option<PathBuf> {
     Some(root.join(safe))
 }
 
+/// How everything begins that a computer would run.
+const PROGRAMS: &[&[u8]] = &[
+    // Windows, and its installers, shortcuts and cabinets.
+    b"MZ",
+    &[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1],
+    &[0x4C, 0x00, 0x00, 0x00, 0x01, 0x14, 0x02, 0x00],
+    b"MSCF",
+    // Linux, and scripts.
+    b"\x7FELF",
+    b"#!",
+    // macOS: one kind of processor, either way around, and several in one.
+    &[0xFE, 0xED, 0xFA, 0xCE],
+    &[0xFE, 0xED, 0xFA, 0xCF],
+    &[0xCE, 0xFA, 0xED, 0xFE],
+    &[0xCF, 0xFA, 0xED, 0xFE],
+    &[0xCA, 0xFE, 0xBA, 0xBE],
+];
+
+/// As much of a file as [`magic_kind`] looks at.
+pub(super) const HEAD: usize = 16;
+
 /// Inspects the leading bytes of a file and returns its `MediaKind`, if known.
 pub fn magic_kind(head: &[u8]) -> Option<MediaKind> {
-    if head.len() >= 2 && head[0] == 0x4D && head[1] == 0x5A {
-        return Some(MediaKind::WindowsPe);
+    if PROGRAMS.iter().any(|start| head.starts_with(start)) {
+        return Some(MediaKind::Program);
     }
     if head.len() >= 4 && head[0..4] == [0x1A, 0x45, 0xDF, 0xA3] {
         return Some(MediaKind::Matroska);
     }
     if head.len() >= 8 && &head[4..8] == b"ftyp" {
         return Some(MediaKind::Mp4);
+    }
+    if head.len() >= 12 && head.starts_with(b"RIFF") && &head[8..12] == b"AVI " {
+        return Some(MediaKind::Avi);
+    }
+    if head.starts_with(&[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]) {
+        return Some(MediaKind::SevenZip);
     }
     if head.len() >= 4 && head[0..4] == [0x50, 0x4B, 0x03, 0x04] {
         return Some(MediaKind::Zip);
@@ -147,22 +193,21 @@ pub fn magic_kind(head: &[u8]) -> Option<MediaKind> {
 }
 
 /// Runs the magic-byte type check on a file on disk.
-/// `MZ` (Windows PE) is always `Fail` with reason `"type_mismatch"`.
+/// What begins like a program is always `Fail` with the reason `"program"`.
 pub fn check_file_type(path: &Path) -> (ScanDecision, Option<String>) {
     let mut file = match File::open(path) {
         Ok(f) => f,
         Err(_) => return (ScanDecision::Fail, Some("file_missing".into())),
     };
-    let mut head = [0u8; 16];
+    let mut head = [0u8; HEAD];
     let n = match file.read(&mut head) {
         Ok(n) => n,
         Err(_) => return (ScanDecision::Fail, Some("read_error".into())),
     };
     let kind = magic_kind(&head[..n]);
 
-    // Windows PE (`MZ`) is always a failure in the media library.
-    if kind == Some(MediaKind::WindowsPe) {
-        return (ScanDecision::Fail, Some("type_mismatch".into()));
+    if kind == Some(MediaKind::Program) {
+        return (ScanDecision::Fail, Some("program".into()));
     }
 
     let ext = path
@@ -171,30 +216,38 @@ pub fn check_file_type(path: &Path) -> (ScanDecision, Option<String>) {
         .map(str::to_ascii_lowercase)
         .unwrap_or_default();
 
-    // Scripts and installers have no magic check, so reject them by extension.
-    if DANGEROUS_EXTS.contains(&ext.as_str()) {
+    // Most scripts begin with anything, so they are rejected by extension.
+    if is_program_name(&path.to_string_lossy()) {
         return (ScanDecision::Fail, Some("dangerous_extension".into()));
     }
 
-    let expected = match ext.as_str() {
-        "mkv" | "webm" => Some(MediaKind::Matroska),
-        "mp4" | "m4v" | "mov" => Some(MediaKind::Mp4),
-        "cbz" | "zip" | "epub" => Some(MediaKind::Zip),
-        "cbr" | "rar" => Some(MediaKind::Rar),
-        "pdf" => Some(MediaKind::Pdf),
-        _ => None,
+    // A picture that is none is only a broken page.
+    let expected: &[MediaKind] = match ext.as_str() {
+        "mkv" | "webm" => &[MediaKind::Matroska],
+        "mp4" | "m4v" | "mov" => &[MediaKind::Mp4],
+        "avi" => &[MediaKind::Avi],
+        // Groups often name a comic after another kind of archive.
+        "cbz" | "cbr" | "cb7" => &[MediaKind::Zip, MediaKind::Rar, MediaKind::SevenZip],
+        "zip" | "epub" => &[MediaKind::Zip],
+        "rar" => &[MediaKind::Rar],
+        "pdf" => &[MediaKind::Pdf],
+        _ => &[],
     };
-
-    if let Some(expected_kind) = expected {
-        if kind != Some(expected_kind) {
-            return (ScanDecision::Fail, Some("type_mismatch".into()));
-        }
-        if ext == "epub" && !epub_has_mimetype(path) {
-            return (ScanDecision::Fail, Some("type_mismatch".into()));
-        }
+    let is_other = !expected.is_empty() && !kind.is_some_and(|kind| expected.contains(&kind));
+    if is_other || (ext == "epub" && !epub_has_mimetype(path)) {
+        return (ScanDecision::Fail, Some("type_mismatch".into()));
     }
 
     (ScanDecision::Pass, None)
+}
+
+/// The kind of a file that is an archive.
+pub(super) fn archive_kind(path: &Path) -> Option<MediaKind> {
+    let mut head = Vec::with_capacity(HEAD);
+    let file = File::open(path).ok()?;
+    file.take(HEAD as u64).read_to_end(&mut head).ok()?;
+    magic_kind(&head)
+        .filter(|kind| matches!(kind, MediaKind::Zip | MediaKind::Rar | MediaKind::SevenZip))
 }
 
 fn epub_has_mimetype(path: &Path) -> bool {
@@ -212,12 +265,31 @@ fn epub_has_mimetype(path: &Path) -> bool {
 pub async fn scan_file(path: &Path, os: Os) -> ScanResult {
     match os {
         Os::Windows => scan_windows_defender(path, resolve_mpcmdrun()).await,
-        Os::MacOs => scan_macos_quarantine(path).await,
-        Os::Linux | Os::Mobile => ScanResult {
-            decision: ScanDecision::ScanUnavailable,
-            scanner: "none".into(),
-            reason: Some("no_os_scanner".into()),
-        },
+        Os::MacOs => {
+            let marked = scan_macos_quarantine(path).await;
+            clam::scan(path, &clam::installed()).await.unwrap_or(marked)
+        }
+        Os::Linux => clam::scan(path, &clam::installed())
+            .await
+            .unwrap_or_else(no_scanner),
+        Os::Mobile => no_scanner(),
+    }
+}
+
+fn no_scanner() -> ScanResult {
+    ScanResult {
+        decision: ScanDecision::ScanUnavailable,
+        scanner: "none".into(),
+        reason: Some("no_os_scanner".into()),
+    }
+}
+
+/// The antivirus that would be asked on this computer.
+pub fn scanner_name() -> Option<&'static str> {
+    match Os::current() {
+        Os::Windows => resolve_mpcmdrun().map(|_| "Microsoft Defender"),
+        Os::MacOs | Os::Linux => (!clam::installed().is_empty()).then_some("ClamAV"),
+        Os::Mobile => None,
     }
 }
 

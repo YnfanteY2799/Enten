@@ -1,7 +1,7 @@
 //! Looks at the files of the library, one at a time and only while nothing plays.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
@@ -9,7 +9,7 @@ use tauri::{AppHandle, Manager};
 
 use super::Library;
 use crate::db::Db;
-use crate::engine::TorrentEngine;
+use crate::engine::{DirectEngine, TorrentEngine};
 use crate::error::IpcError;
 use crate::library::duplicates::Cleaned;
 use crate::library::edit::{self, Files};
@@ -20,6 +20,7 @@ use crate::library::scan::is_away;
 use crate::library::subtitles::{self, AddedSubtitles, NewSubtitle};
 use crate::library::{emit_changed, modes_of, paths_of, places};
 use crate::player::watch::{Watching, probe};
+use crate::safety;
 use crate::settings::{Mode, SettingsStore};
 
 /// After the last change in the library.
@@ -30,6 +31,74 @@ const REST: Duration = Duration::from_millis(300);
 const WAIT: Duration = Duration::from_secs(15);
 /// The page hears of what was found this often.
 const TELL_EVERY: Duration = Duration::from_secs(12);
+
+/// What the user calls bad.
+#[derive(Debug, Clone, Copy)]
+pub enum Bad {
+    Torrent(i64),
+    Direct(i64),
+    File(i64),
+}
+
+struct Found {
+    /// Its hash and its name. `None` for one file out of several.
+    download: Option<(String, String)>,
+    /// When there is one. In a pack nobody knows which of them is meant.
+    only_file: Option<PathBuf>,
+    /// The ones in the library.
+    files: Vec<i64>,
+}
+
+impl Bad {
+    async fn find(self, app: &AppHandle, db: &Db) -> Result<Found, IpcError> {
+        let brought: Vec<(i64, String)> = match self {
+            Bad::File(id) => {
+                sqlx::query_as("SELECT id, path FROM files WHERE id = ?1").bind(id)
+            }
+            Bad::Torrent(id) => {
+                sqlx::query_as("SELECT id, path FROM files WHERE torrent_id = ?1").bind(id)
+            }
+            Bad::Direct(id) => sqlx::query_as(
+                "SELECT f.id, f.path FROM files f JOIN http_transfers h ON h.file_id = f.id WHERE h.id = ?1",
+            )
+            .bind(id),
+        }
+        .fetch_all(&db.reader)
+        .await?;
+        let gone = || IpcError::new("not_found", "it is not there any more");
+        let download = match self {
+            Bad::File(id) => {
+                brought.first().ok_or_else(gone)?;
+                sqlx::query_as(
+                    "SELECT t.infohash, t.name FROM files f JOIN torrents t ON t.id = f.torrent_id \
+                     WHERE f.id = ?1 AND (SELECT COUNT(*) FROM torrent_files WHERE torrent_id = t.id AND selected) = 1",
+                )
+                .bind(id)
+                .fetch_optional(&db.reader)
+                .await?
+            }
+            Bad::Torrent(id) => {
+                let engine = app.state::<TorrentEngine>();
+                let (torrent, _) = engine.torrent(db, id).await?.ok_or_else(gone)?;
+                Some((torrent.infohash, torrent.name))
+            }
+            Bad::Direct(id) => {
+                let row = app.state::<DirectEngine>().get(db, id).await?;
+                Some((row.key, row.name))
+            }
+        };
+        let only_file = match &brought[..] {
+            [(_, path)] => Some(PathBuf::from(path)),
+            _ => None,
+        };
+        let files = brought.into_iter().map(|(id, _)| id).collect();
+        Ok(Found {
+            download,
+            only_file,
+            files,
+        })
+    }
+}
 
 impl Library {
     pub(super) async fn keep_media(&self, app: &AppHandle, db: &Db) {
@@ -160,7 +229,8 @@ impl Library {
     ) -> Result<(), IpcError> {
         media::fine(db, file_ids, fine).await?;
         let going = media::along(db, file_ids).await?;
-        self.tell_of(app, db, going.iter().filter_map(|one| one.2)).await
+        self.tell_of(app, db, going.iter().filter_map(|one| one.2))
+            .await
     }
 
     /// `files_bin`: files to the recycle bin, with their subtitles. What was watched of them stays.
@@ -195,6 +265,41 @@ impl Library {
         self.look_again(db, &videos).await?;
         self.tell_of(app, db, series.into_iter()).await?;
         binned.map(|()| cleaned)
+    }
+
+    /// `safety_mark_bad`: it is not what it says. It goes to the recycle bin, and is held back from now on.
+    pub async fn mark_bad(&self, app: &AppHandle, db: &Db, bad: Bad) -> Result<(), IpcError> {
+        let settings = app.state::<SettingsStore>().get().await?;
+        let found = bad.find(app, db).await?;
+        if settings.safety.hash_list {
+            if let Some((infohash, name)) = &found.download {
+                safety::remember_torrent(db, infohash, name, safety::BY_USER).await?;
+            }
+            if let Some(path) = found.only_file.clone() {
+                let name = path.file_name().unwrap_or_default().to_string_lossy();
+                let name = name.into_owned();
+                let hash = tokio::task::spawn_blocking(move || safety::fingerprint(&path)).await;
+                // Gone, or in use. Its download is remembered still.
+                if let Ok(Ok(hash)) = hash {
+                    safety::remember_file(db, hash, &name, safety::BY_USER).await?;
+                }
+            }
+        }
+        if !found.files.is_empty() {
+            self.bin_files(app, db, &found.files).await?;
+        }
+        match bad {
+            Bad::File(_) => Ok(()),
+            Bad::Torrent(id) => {
+                let most = settings.downloads.max_active.get();
+                let engine = app.state::<TorrentEngine>();
+                engine.remove(Some(app), db, most, id, true).await
+            }
+            Bad::Direct(id) => {
+                let engine = app.state::<DirectEngine>();
+                engine.remove(Some(app), db, &settings, id, true).await
+            }
+        }
     }
 
     /// `subtitle_add`: subtitles from anywhere go beside this video. Those that did not are named.

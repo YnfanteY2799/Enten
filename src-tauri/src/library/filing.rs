@@ -704,6 +704,7 @@ pub(super) fn copy_checked(
     }
     out.sync_all()?;
     drop(out);
+    crate::safety::carry_mark(from, part);
     let mut copy = File::open(part)?;
     let mut kept = Sha256::new();
     loop {
