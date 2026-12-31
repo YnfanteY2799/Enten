@@ -37,6 +37,9 @@ export default function TracksPanel({ state: { tracks, fileId, seriesId, delays 
 	const { t } = words;
 	const { value: prefs } = useSettingsSlice("player.subtitles");
 
+	// Constants
+	const kept = seriesId === null ? "video" : delays.onlyHere ? "episode" : "series";
+
 	// Functions
 	function part(kind: WatchTrack["kind"]): ReactNode {
 		const here = tracks.filter((track) => track.kind === kind);
@@ -62,7 +65,7 @@ export default function TracksPanel({ state: { tracks, fileId, seriesId, delays 
 			<p className="mt-2 mb-0 text-[12.5px] text-pretty text-white/70">{t(fileId === null ? "watch.subs.add.video" : "watch.subs.add.library")}</p>
 			{tracks.some(({ kind }) => kind === "subs") && (
 				<>
-					<DelayRow of="subs" stepMs={prefs.stepMs} ms={delays.subs} onlyHere={delays.onlyHere} act={act} />
+					<DelayRow of="subs" stepMs={prefs.stepMs} ms={delays.subs} kept={kept} act={act} />
 					{seriesId !== null && <PanelSwitch label={t("watch.delay.only")} checked={delays.onlyHere} onChange={(on): void => act({ do: "onlyhere", on })} />}
 					<SubtitleLook act={act} />
 				</>

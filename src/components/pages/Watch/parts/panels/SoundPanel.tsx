@@ -87,7 +87,7 @@ export default function SoundPanel({ state, act, onVolume, onDialogue }: SoundPa
 				))}
 			</fieldset>
 			<p className="mt-2 mb-0 text-[12.5px] text-pretty text-white/70">{t("watch.dialogue.hint")}</p>
-			<DelayRow of="audio" stepMs={50} ms={state.delays.audio} act={act} />
+			<DelayRow of="audio" stepMs={50} ms={state.delays.audio} kept={state.seriesId === null ? "video" : "series"} act={act} />
 			<PanelTitle>{t("watch.device")}</PanelTitle>
 			<PanelChoices
 				value={sound.device}

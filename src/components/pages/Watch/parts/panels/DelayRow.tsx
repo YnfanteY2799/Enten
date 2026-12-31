@@ -12,8 +12,8 @@ type DelayRowProps = {
 	/** More: later than the picture. */
 	ms: number;
 	stepMs: number;
-	/** It is only for this episode. */
-	onlyHere?: boolean;
+	/** Who gets it the next time. */
+	kept: "series" | "episode" | "video";
 	act: (action: PlayerAction) => void;
 };
 
@@ -22,10 +22,10 @@ type DelayRowProps = {
  *
  * @example
  * ```tsx
- * <DelayRow of="subs" ms={state.delays.subs} stepMs={100} act={act} />
+ * <DelayRow of="subs" ms={state.delays.subs} stepMs={100} kept="series" act={act} />
  * ```
  */
-export default function DelayRow({ of, ms, stepMs, onlyHere = false, act }: DelayRowProps): ReactNode {
+export default function DelayRow({ of, ms, stepMs, kept, act }: DelayRowProps): ReactNode {
 	// Hooks
 	const { t, locale } = useIntl();
 
@@ -48,7 +48,7 @@ export default function DelayRow({ of, ms, stepMs, onlyHere = false, act }: Dela
 					</button>
 				)}
 			</div>
-			<p className="mt-2 mb-0 text-[12.5px] text-pretty text-white/70">{t(onlyHere ? "watch.delay.only.hint" : `watch.delay.${of}.hint`)}</p>
+			<p className="mt-2 mb-0 text-[12.5px] text-pretty text-white/70">{`${t(`watch.delay.${of}.hint`)} ${t(`watch.delay.kept.${kept}`)}`}</p>
 		</>
 	);
 }
