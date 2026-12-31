@@ -1,6 +1,7 @@
 import {
 	ArrowLineDownIcon,
 	ArrowLineUpIcon,
+	BookOpenIcon,
 	CopyIcon,
 	FolderOpenIcon,
 	InfoIcon,
@@ -38,13 +39,14 @@ function MenuItems({ torrent, state, ahead, commands }: Omit<RowMenuProps, "name
 
 	// Constants
 	const { id, options } = torrent;
+	const opens = canWatch(torrent, state);
 	const waits = state === "queued" || (canResume(torrent, state) && torrent.completedAt === null);
 
 	return (
 		<>
-			{canWatch(torrent, state) && (
-				<MenuItem icon={PlayIcon} onClick={(): void => commands.watch(id)}>
-					{t("downloads.menu.watch")}
+			{opens && (
+				<MenuItem icon={opens === "read" ? BookOpenIcon : PlayIcon} onClick={(): void => commands.watch(id, opens)}>
+					{t(`downloads.menu.${opens}`)}
 				</MenuItem>
 			)}
 			<MenuItem icon={InfoIcon} onClick={(): void => commands.open(id)}>

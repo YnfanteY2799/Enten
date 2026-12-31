@@ -1,6 +1,6 @@
 import { Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
 import { canPause, canResume, errorText, isHeld, liveState, progressOf } from "../utils/index.ts";
-import { FolderOpenIcon, PauseIcon, PlayIcon } from "@phosphor-icons/react";
+import { BookOpenIcon, FolderOpenIcon, PauseIcon, PlayIcon } from "@phosphor-icons/react";
 import { cn, formatSizeBytes, formatSpeed } from "@/utils/functions/helpers.ts";
 import Tabs from "@/components/ui/animated/layout/tabs/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
@@ -73,7 +73,7 @@ function DetailHead({ torrent, title, badge, ahead }: DetailHeadProps): ReactNod
 				<Title className="font-heading text-[25px] leading-tight font-bold tracking-tight text-balance">{title}</Title>
 				<Description className="mt-1.5 font-mono text-[12px] leading-snug break-all text-muted-foreground">{torrent.name}</Description>
 				<div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-					<RowChips torrent={torrent} badge={badge} upNext={ahead === 0} onWatch={null} />
+					<RowChips torrent={torrent} badge={badge} upNext={ahead === 0} opens={null} onWatch={(): undefined => undefined} />
 				</div>
 			</div>
 		</Header>
@@ -157,6 +157,7 @@ export default function DownloadDetailSheet(props: DownloadDetailSheetProps): Re
 	// Constants
 	const open = torrent !== null;
 	const state = torrent ? liveState(torrent, stats) : "queued";
+	const opens = torrent && canWatch(torrent, state);
 	const title = fullTitle(name, torrent?.name ?? "");
 	const onOpenChange = (next: boolean): void => {
 		if (!next) onClose();
@@ -174,7 +175,7 @@ export default function DownloadDetailSheet(props: DownloadDetailSheetProps): Re
 						report={report}
 						details={details}
 						onSelect={(indexes): void => onFiles(row.id, indexes)}
-						onWatch={(index): void => commands.watch(row.id, index)}
+						onWatch={(as, index): void => commands.watch(row.id, as, index)}
 					/>
 				);
 			case "options":
@@ -247,10 +248,10 @@ export default function DownloadDetailSheet(props: DownloadDetailSheetProps): Re
 										{t("downloads.menu.folder")}
 									</Button>
 								)}
-								{canWatch(torrent, state) && (
-									<Button type="button" variant="outline" className={BUTTON} onClick={(): void => commands.watch(torrent.id)}>
-										<PlayIcon weight="fill" />
-										{t("downloads.menu.watch")}
+								{opens && (
+									<Button type="button" variant="outline" className={BUTTON} onClick={(): void => commands.watch(torrent.id, opens)}>
+										{opens === "read" ? <BookOpenIcon weight="fill" /> : <PlayIcon weight="fill" />}
+										{t(`downloads.menu.${opens}`)}
 									</Button>
 								)}
 								{canPause(state) && (

@@ -125,7 +125,7 @@ export default function DownloadsRow(props: DownloadsRowProps): ReactNode {
 	const state = liveState(torrent, stats);
 	const fullName = fullTitle(name, torrent.name);
 	const { sentence, figure, status } = rowCopy({ torrent, stats, ahead, locale, t });
-	const watchable = stats?.watchable === true && canWatch(torrent, state);
+	const opens = stats?.watchable === true ? canWatch(torrent, state) : null;
 	// In a series the waiting rows are one line of text and nothing else, so twelve episodes still fit on the screen.
 	const isShared = state === "seeding" || (state === "paused" && torrent.completedAt !== null);
 	const hasStats = !inSeries || INK_MOTION[state] !== undefined || isShared || state === "error";
@@ -164,7 +164,7 @@ export default function DownloadsRow(props: DownloadsRowProps): ReactNode {
 					>
 						{inSeries ? (name?.unit ?? torrent.name) : fullName}
 					</button>
-					<RowChips torrent={torrent} badge={badge} upNext={ahead === 0} onWatch={watchable ? (): void => commands.watch(id) : null} />
+					<RowChips torrent={torrent} badge={badge} upNext={ahead === 0} opens={opens} onWatch={(as): void => commands.watch(id, as)} />
 					{inSeries && <p className="min-w-0 truncate text-[13px] text-foreground/75">{sentence}</p>}
 				</div>
 				{!inSeries && <p className="text-[13.5px] leading-snug text-foreground/85">{sentence}</p>}

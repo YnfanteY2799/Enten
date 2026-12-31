@@ -1,11 +1,13 @@
 import { torrentDetails, type TransferPriority } from "@/api/Torrents/index.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { usePlayerStore, watchRoute } from "@/stores/playerStore.ts";
+import { arrivingRoute } from "@/stores/readerStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useNavigate } from "react-router";
 import { revealDownload } from "./revealFiles.ts";
 
 import type { DownloadsQueue } from "./useDownloadsQueue.ts";
+import type { OpensAs } from "./useCanWatch.ts";
 import type { TorrentActions } from "./useTorrentActions.ts";
 
 /** Everything a row can do, by torrent id. */
@@ -16,8 +18,8 @@ export type RowCommands = {
 	pause: (id: number) => void;
 	resume: (id: number) => void;
 	startNow: (id: number) => void;
-	/** Before all of it is here (F120). Without `index` its first episode. */
-	watch: (id: number, index?: number) => void;
+	/** Before all of it is here (F120), in the player or the reader. Without `index` its first episode or chapter. */
+	watch: (id: number, as: OpensAs, index?: number) => void;
 	/** Some queued torrents in their new order. */
 	move: (ids: ReadonlyArray<number>) => void;
 	moveToEnd: (id: number, end: "front" | "back") => void;
@@ -64,10 +66,14 @@ export default function useRowCommands({ queue, actions, onOpen, onSelect, onRem
 		void actions.setOptions(id, options);
 	}
 
-	function watch(id: number, index?: number): void {
+	function watch(id: number, as: OpensAs, index?: number): void {
 		const row = queue.torrents.find((torrent) => torrent.id === id);
 		if (!row) return;
 		const name = queue.names[row.name];
+		if (as === "read") {
+			void navigate(arrivingRoute(id, index), { state: name?.series ?? row.name });
+			return;
+		}
 		// The unit is that of the whole download, so not of one file in a pack.
 		usePlayerStore.setState({ arriving: { torrentId: id, title: name?.series ?? row.name, unit: index === undefined ? (name?.unit ?? null) : null } });
 		void navigate(watchRoute({ torrentId: id, index }));

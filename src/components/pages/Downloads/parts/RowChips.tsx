@@ -1,10 +1,11 @@
-import { ArrowDownIcon, ArrowUpIcon, GaugeIcon, LightningIcon, PlayIcon, type Icon } from "@phosphor-icons/react";
+import { ArrowDownIcon, ArrowUpIcon, BookOpenIcon, GaugeIcon, LightningIcon, PlayIcon, type Icon } from "@phosphor-icons/react";
 import SafetyBadgeChip from "@/components/ui/safety/SafetyBadgeChip.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { limitLabel } from "../utils/limits.ts";
 import Chip from "@/components/ui/Chip.tsx";
 
+import type { OpensAs } from "../utils/useCanWatch.ts";
 import type { SafetyBadge } from "@/types/common.ts";
 import type { Torrent } from "@/api/Torrents/index.ts";
 import type { ReactNode } from "react";
@@ -14,8 +15,9 @@ type RowChipsProps = {
 	badge: SafetyBadge;
 	/** First of the line. */
 	upNext: boolean;
-	/** Its video can begin now (F166). `null`: it cannot. */
-	onWatch: (() => void) | null;
+	/** It can be watched or read now (F166). `null`: it cannot. */
+	opens: OpensAs | null;
+	onWatch: (as: OpensAs) => void;
 };
 
 function IconChip({ icon: Glyph, className, children }: { icon: Icon; className?: string; children: ReactNode }): ReactNode {
@@ -28,31 +30,32 @@ function IconChip({ icon: Glyph, className, children }: { icon: Icon; className?
 }
 
 /**
- * What is special about one download: that it can be watched already, boosted, its priority, its own speed limit, and what the Safety Check said.
+ * What is special about one download: that it can be watched or read already, boosted, its priority, its own speed limit, and what the Safety Check said.
  *
  * @example
  * ```tsx
- * <RowChips torrent={row} badge="clean" upNext={false} onWatch={null} />
+ * <RowChips torrent={row} badge="clean" upNext={false} opens="read" onWatch={watch} />
  * ```
  */
-export default function RowChips({ torrent, badge, upNext, onWatch }: RowChipsProps): ReactNode {
+export default function RowChips({ torrent, badge, upNext, opens, onWatch }: RowChipsProps): ReactNode {
 	// Hooks
 	const t = useT();
 
 	// Constants
 	const { priority, limitKbps } = torrent.options;
+	const Opens = opens === "read" ? BookOpenIcon : PlayIcon;
 
 	return (
 		<>
-			{onWatch && (
+			{opens && (
 				<button
 					type="button"
-					data-watchable
-					onClick={onWatch}
+					data-watchable={opens}
+					onClick={(): void => onWatch(opens)}
 					className="relative z-10 inline-flex min-h-6 items-center gap-1 rounded-full bg-emerald-600/14 px-2.5 text-[12px] font-semibold whitespace-nowrap text-emerald-800 transition-colors hover:bg-emerald-600/24 dark:text-emerald-300"
 				>
-					<PlayIcon aria-hidden weight="fill" className="size-3" />
-					{t("downloads.row.watchable")}
+					<Opens aria-hidden weight="fill" className="size-3" />
+					{t(opens === "read" ? "downloads.row.readable" : "downloads.row.watchable")}
 				</button>
 			)}
 			{torrent.boosted && (

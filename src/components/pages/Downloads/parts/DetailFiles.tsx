@@ -3,7 +3,7 @@ import DownloadDetailFile from "./DownloadDetailFile.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { fileBadge, isHeld, isUnfiled, liveState, progressOf } from "../utils/index.ts";
 import { formatSizeBytes } from "@/utils/functions/helpers.ts";
-import useCanWatch from "../utils/useCanWatch.ts";
+import useCanWatch, { type OpensAs } from "../utils/useCanWatch.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 import type { MetaFile, Torrent, TorrentStats } from "@/api/Torrents/index.ts";
@@ -20,7 +20,7 @@ type DetailFilesProps = {
 	busy: boolean;
 	/** Indexes of every file it should have. */
 	onSelect: (indexes: Array<number>) => void;
-	onWatch: (index: number) => void;
+	onWatch: (as: OpensAs, index: number) => void;
 };
 
 /** Bytes of one file that are here, or `null` when only the engine could say and it is not running. */
@@ -62,7 +62,7 @@ export default function DetailFiles({ torrent, stats, report, details, busy, onS
 	const hasSome = files.some(isHere);
 	const main = files.reduce<MetaFile | undefined>((best, file) => (best && best.sizeBytes >= file.sizeBytes ? best : file), undefined);
 	const state = liveState(torrent, stats);
-	const videos = files.filter((file) => canWatch(torrent, state, file)).length;
+	const several = files.filter((file) => canWatch(torrent, state, file)).length > 1;
 	const checking = state === "scanning" || state === "metadata" || (state === "downloading" && progressOf(torrent, stats).fraction >= 1);
 	const settled = checking || isHeld(torrent, state) || isUnfiled(torrent, state) || (done && !details);
 
@@ -109,8 +109,9 @@ export default function DetailFiles({ torrent, stats, report, details, busy, onS
 								doneBytes={doneBytes(file, torrent, stats, isHere(file))}
 								moving={stats?.state === "downloading"}
 								locked={isLocked(file)}
-								// With one video the button under the list does the same.
-								onWatch={videos > 1 && canWatch(torrent, state, file) ? (): void => onWatch(file.index) : null}
+								// With only one the button under the list does the same.
+								opens={several ? canWatch(torrent, state, file) : null}
+								onWatch={(as): void => onWatch(as, file.index)}
 								onToggle={(on): void => pick(file, on)}
 							/>
 						);
