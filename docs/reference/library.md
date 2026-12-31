@@ -368,13 +368,14 @@ Within a drawer, choices of the same kind add up (*TV or film*); genres and tags
 | **Print** 版 | the cover in two inks; its colour spreads from where you point |
 | **Depth** 奥 | art, cover and title at three distances, which shift as you move |
 | **Foil** 箔 | a trading card that tilts, with waves of foil in the light; a gold edge when finished |
-| **Waterline** 水 | what you watched is above the water, the rest is under it. The water always moves: waves, light and bubbles, more when you point at it |
+| **Waterline** 水 | the water rises as you watch: a series you have not started is dry, a finished one is under it whole (until 31 Dec 2026 it was the other way round). The water always moves: the cover bends in it, with caustics, rays and bubbles, more when you point at it |
+| **Tide** 潮 | the same water in ordered dither, and the cover printed in it in three tones of the sea (since 31 Dec 2026) |
 | **Book** 本 | in **3D**: as thick as the series is long; it turns and opens on a page with the next episode |
 
 - *Banner*, *Info*, *Minimal* and the old *Book* go. Saved choices become *Ticket*, *Catalogue*, *Upright* and *Book*. Home keeps its own card styles.
-- The 3D is the browser's own, so there is no new library and nothing for the graphics card at rest. Only the card you point at moves, except *Waterline*, whose water moves on every card in view by transform and opacity alone. *Print* and *Waterline* draw a cover once and keep it. Goal: 500 series scroll without dropped frames.
+- The 3D is the browser's own, so there is no new library and nothing for the graphics card at rest. Only the card you point at moves, except *Waterline* and *Tide*, whose water moves on every card in view: *Waterline* with one WebGL painter for all cards, 30 times a second, *Tide* 12 times a second. *Print* draws a cover once and keeps it. Goal: 500 series scroll without dropped frames.
 
-**Settings** (`library.*`): `cardStyle` is one of `poster`, `obi`, `spine`, `ticket`, `catalogue`, `upright`, `print`, `depth`, `foil`, `waterline`, `book`; old values are changed when the file is read. `sort` gains `year`, `nearest`, `short`, `anilist`. New: `group.anime` and `.manga` (`none` · `genre` · `decade` · `maker` · `stage`, default `none`), and `shelves`, a list of `{ id, mode, name, filter, sort, group }` in your order, where `filter` is the text of the address.
+**Settings** (`library.*`): `cardStyle` is one of `poster`, `obi`, `spine`, `ticket`, `catalogue`, `upright`, `print`, `depth`, `foil`, `waterline`, `tide`, `book`; old values are changed when the file is read. `sort` gains `year`, `nearest`, `short`, `anilist`. New: `group.anime` and `.manga` (`none` · `genre` · `decade` · `maker` · `stage`, default `none`), and `shelves`, a list of `{ id, mode, name, filter, sort, group }` in your order, where `filter` is the text of the address.
 
 **Types:** `LibraryItem` gains `studio: string | null` (the author for manga), `season: string | null`, `averageScore: number | null`, `minutes: number | null`. No new command and no migration: they are in `series` and its `metadata_json`. AniList's score and minutes are only known today for a series whose page was opened, so the Library asks for the missing ones in the background, many in one request, and keeps them. Until then a series counts as *not known* and is not left out in silence: the filter says how many.
 
@@ -419,7 +420,7 @@ No setting, command or address changes.
 2. **The panel of a card** (quick edit, F167) starts with what you most likely want: *Watch* or *Find*, or *A look inside* when nothing is next, with the heart beside it. Under it the shelf the series is on, as one strip with a drawing and a word for each, and a line with your stars, *A look inside*, the pencil, *Share* and the bin. It has the colours of the theme. It says the name only where the card does not (*Spine* and *Compact*). It moves up when there is no room under the card. On a *Poster* of medium or large size the same stands at the foot of the cover, white on dark, with drawings alone.
 3. **The line** has *Order*, *Pick for me* and a gear.
 4. **The gear** opens *Library settings* (`?settings=1`), a sheet as on Downloads and Sources. *The shelf*: Layout, *Shelves*, and whether the hero follows the card. *Cards*: the eleven styles drawn with one of your own series, the size, what cards show, the badge, and *Reset*. It takes the place of the *Cards* menu and of *Edit cards* (`?cards=1`). The shelf behind it is not blurred, because it changes as you choose. Each change has an undo toast; *Shelves* is a step in the address, so Back undoes it.
-5. *Waterline* is a little clearer under water, so the cover of a series you have not started can be made out.
+5. *Waterline* is a little clearer under water, so the cover can still be made out there.
 
 No setting or command changes.
 

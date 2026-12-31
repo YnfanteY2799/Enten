@@ -411,7 +411,7 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 | F169 | **In-app inbox**: per mode, unread state, ready / new work / party / sync / safety items behind the bell, 30-day retention | per mode | MVP (Phase 1 (M06)) | S |
 | F170 | **Undo toast**: after every delete or remove: 5 / 8 / 15 s | both | MVP (Phase 1 (M06)) | XS |
 | F171 | **Drop anywhere**: .torrent or magnet dropped anywhere on the window opens the add sheet | both | MVP (Phase 1 (M07)) | XS |
-| F172 | **Library card styles**: Poster, Obi, Spine, Ticket, Catalogue, Upright, Enso, Print, Depth, Foil, Waterline, Book; each works with Grid / List / Compact; size and what a card shows (D-79, D-80, D-85); per mode; live preview on Library | per mode | MVP (Phase 1 (M08)) | S |
+| F172 | **Library card styles**: Poster, Obi, Spine, Ticket, Catalogue, Upright, Enso, Print, Depth, Foil, Waterline, Tide, Book; each works with Grid / List / Compact; size and what a card shows (D-79, D-80, D-85); per mode; live preview on Library | per mode | MVP (Phase 1 (M08)) | S |
 | F173 | **Settings search**: names, descriptions and synonyms (dark → OLED, sleep → When downloads finish), keyboard, jumps to the group and highlights the row | both | MVP (Phase 1 (M06)) | S |
 | F174 | **Settings for every RC-18 and RC-19 feature**: new groups: Library & Following, Streaming & player, Watch Party, People & favourites, Everyday; all indexed by search | both | MVP (Phase 1 (M06)) | S |
 

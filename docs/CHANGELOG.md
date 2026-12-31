@@ -17,6 +17,20 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.43 · 31 Dec 2026 — The water rises as you watch, and *Tide*
+
+**Why:** Yassett saw that the water of *Waterline* did not show how far a series is: what was left was under it, so 1 of 12 looked almost full. They also asked for more realistic water, and for a dithered one.
+
+### What changed
+
+- **`reference/library.md` §6.6:** the water rises from the foot of the cover. Not started is dry, half way is half, finished is under water whole. The same in *List*. *Enso*, the *How far* filter and *Tide* on Home already filled this way.
+- **The water is painted in WebGL2:** the cover bends in it and loses its red with the depth, and there are caustics, rays, bubbles and a surface that mirrors what stands over it. One painter for all cards. Without WebGL2 it is plain water at the same height.
+- ***Tide* 潮**, a thirteenth card style: the same water in ordered dither. New value `tide` of `library.cardStyle`; no new command. An older Enten does not know it.
+
+**Checked 31 Dec 2026** in the mocked preview: both cards at 0, 1, 6, 11 and 12 of 12 and 3 of 1100, in Grid and *List*, dark and light, English and Spanish, the pointer, an episode more, and reduced motion. With 52 cards in sight on Windows no frame was dropped. Not looked at: the built app, macOS and Linux.
+
+---
+
 ## v1.42 · 31 Dec 2026 — Reading while it downloads, and names AniList did not find
 
 **Why:** the second step of M10. And Yassett had 63 volumes of one manga that asked for a series one by one.
