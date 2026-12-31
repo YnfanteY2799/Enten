@@ -31,7 +31,7 @@ export default function usePowerRule(): PowerRule {
 	const { value: downloads } = useSettingsSlice("downloads");
 
 	// Constants
-	const gaming = bandwidth.gamingMode;
+	const gaming = bandwidth.gamingMode === "on";
 	const reason: PowerReason | null = power ? power.reason : gaming ? "gaming" : null;
 	const paused = power ? power.applied === "pause" : gaming && bandwidth.gamingAction === "pause";
 	const ownLimit = downloads.limitDownKbps ?? 0;

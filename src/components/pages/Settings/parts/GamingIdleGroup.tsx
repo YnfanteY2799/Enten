@@ -1,16 +1,21 @@
 import usePowerStatus from "@/components/pages/Downloads/utils/usePowerStatus.ts";
-import { useSettingsSlice, type GamingAction } from "@/stores/settingsStore.ts";
+import { useSettingsSlice, type GamingAction, type GamingMode } from "@/stores/settingsStore.ts";
 import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
-import { GAMING_SPEEDS, limitLabel } from "@/components/pages/Downloads/utils/limits.ts";
+import { GAMING_SPEEDS, gameName, limitLabel } from "@/components/pages/Downloads/utils/limits.ts";
 import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
 import StepperRow from "@/components/ui/settings/StepperRow.tsx";
 import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
+import SettingRow from "@/components/ui/settings/SettingRow.tsx";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
+import { XIcon } from "@phosphor-icons/react";
 
 import type { ReactNode } from "react";
 
 /**
- * Gaming mode and *Only download while idle*: the two switches under the river on the Downloads page, with what they do.
+ * Gaming mode and *Only download while idle*: the two choices under the river on the Downloads page, with what they do, and the
+ * programs that are no games although *Auto* took them for one.
  *
  * Trap: where the system cannot tell idle time (everything but Windows for now), the idle switch is shown off and disabled with a sentence,
  * never silently ignored (`download-controls.md` §6).
@@ -27,19 +32,51 @@ export default function GamingIdleGroup(): ReactNode {
 	const { value: bandwidth, ready, patch } = useSettingsSlice("bandwidth");
 
 	// Constants
+	const noGames = power !== null && !power.gamesSupported;
 	const idleUnknown = power !== null && !power.idleSupported;
 
 	return (
 		<>
 			<SettingGroupTitle>{t("settings.downloads.group.gaming")}</SettingGroupTitle>
 
-			<SwitchRow
+			<SegmentedRow<GamingMode>
 				title={t("downloads.controls.gaming")}
-				hint={t("settings.downloads.gamingHint")}
-				checked={bandwidth.gamingMode}
+				hint={
+					<>
+						{t("settings.downloads.gamingHint")} {noGames && t("downloads.gaming.autoUnsupported")}
+						{power?.game && <span className="text-foreground">{t("settings.downloads.gamingNow", { game: gameName(power.game) })}</span>}
+					</>
+				}
+				value={bandwidth.gamingMode}
 				disabled={!ready}
 				onChange={(gamingMode): void => patch({ gamingMode })}
+				options={[
+					{ value: "off", label: t("downloads.gaming.mode.off") },
+					{ value: "on", label: t("downloads.gaming.mode.on") },
+					{ value: "auto", label: t("downloads.gaming.mode.auto"), disabled: noGames },
+				]}
 			/>
+
+			{bandwidth.notGames.length > 0 && (
+				<SettingRow title={t("settings.downloads.notGames")} hint={t("settings.downloads.notGamesHint")}>
+					<ul className="flex max-w-80 flex-wrap justify-end gap-1.5">
+						{bandwidth.notGames.map((file) => (
+							<li key={file} className="inline-flex h-7 items-center gap-1 rounded-full border border-border pr-1 pl-3 text-[12.5px] font-medium">
+								{gameName(file)}
+								<button
+									type="button"
+									disabled={!ready}
+									aria-label={t("settings.downloads.notGamesRemove", { game: gameName(file) })}
+									onClick={(): void => patch({ notGames: bandwidth.notGames.filter((other) => other !== file) })}
+									className={cn(FOCUS_RING, "grid size-5 place-items-center rounded-full text-muted-foreground hover:bg-foreground/8 hover:text-foreground")}
+								>
+									<XIcon aria-hidden weight="bold" className="size-3" />
+								</button>
+							</li>
+						))}
+					</ul>
+				</SettingRow>
+			)}
 
 			<SegmentedRow<GamingAction>
 				title={t("downloads.gaming.title")}

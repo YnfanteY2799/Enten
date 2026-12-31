@@ -223,18 +223,23 @@ export type ExternalReaderPrefs = { kind: "none" | "system" | "program"; path: s
 
 export type MediaControlsPrefs = { enabled: boolean; showTitles: boolean };
 
-/** F82 / F29 bandwidth door. Stored as an untyped Map on the Rust side until the weekly grid lands. */
+/** When Gaming mode is on (F82). `auto`: while a game runs. */
+export type GamingMode = "off" | "on" | "auto";
+
 /** What Gaming mode does while it is on (F82): slow transfers to `gamingLimitKbps`, or pause them. */
 export type GamingAction = "limit" | "pause";
 
+/** F82 / F29 bandwidth door. Stored as an untyped Map on the Rust side until the weekly grid lands. */
 export type BandwidthPrefs = {
 	override: { kind: "hour" | "tomorrow"; until: number } | null;
 	scheduleEnabled: boolean;
 	idleAfterMin: number;
 	idleOnly: boolean;
-	gamingMode: boolean;
+	gamingMode: GamingMode;
 	gamingAction: GamingAction;
 	gamingLimitKbps: number;
+	/** File names that `auto` took for a game and the user said are none. */
+	notGames: Array<string>;
 };
 
 export type FoldersPrefs = {
@@ -512,7 +517,16 @@ const SLICE_DEFAULTS: SliceMap = {
 	},
 	"reader.external": { kind: "none", path: "" },
 	"network.blocklists": { enabled: true },
-	bandwidth: { scheduleEnabled: true, idleOnly: false, idleAfterMin: 5, override: null, gamingMode: false, gamingAction: "limit", gamingLimitKbps: 1024 },
+	bandwidth: {
+		scheduleEnabled: true,
+		idleOnly: false,
+		idleAfterMin: 5,
+		override: null,
+		gamingMode: "off",
+		gamingAction: "limit",
+		gamingLimitKbps: 1024,
+		notGames: [],
+	},
 	folders: { anime: "", manga: "" },
 	notifications: { onDownloadFinished: true },
 	trackers: { main: "anilist" },

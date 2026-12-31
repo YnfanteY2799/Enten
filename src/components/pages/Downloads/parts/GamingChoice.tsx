@@ -1,9 +1,9 @@
-import { MENU_ITEM, MENU_POPUP } from "./RowMenuKit.tsx";
+import { MENU_ITEM, MENU_POPUP, MenuItem, MenuRule } from "./RowMenuKit.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
-import { CaretDownIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, ProhibitIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
-import { GAMING_SPEEDS, limitLabel } from "../utils/limits.ts";
+import { GAMING_SPEEDS, gameName, limitLabel } from "../utils/limits.ts";
 import { Menu } from "@base-ui/react/menu";
 
 import type { GamingAction } from "@/stores/settingsStore.ts";
@@ -14,6 +14,10 @@ type GamingChoiceProps = {
 	limitKbps: number;
 	/** Gaming mode is on, so the choice is in force. */
 	active: boolean;
+	/** The file of the game that turned it on by itself. */
+	game: string | null;
+	/** `game` is no game after all. */
+	onNotGame: (game: string) => void;
 	disabled: boolean;
 	/** Always both keys, so the menu is one setting with one undo toast. */
 	onChange: (next: { gamingAction: GamingAction; gamingLimitKbps: number }, shown: string) => void;
@@ -22,14 +26,15 @@ type GamingChoiceProps = {
 const PAUSE = "pause";
 
 /**
- * What Gaming mode does, beside its switch: slow everything to one of a few speeds, or pause.
+ * What Gaming mode does, beside its switch: slow everything to one of a few speeds, or pause. While a game turned it on by itself, the menu
+ * also names it, so one that is no game can be taken out.
  *
  * @example
  * ```tsx
- * <GamingChoice action="limit" limitKbps={1024} active disabled={false} onChange={patchBandwidth} />
+ * <GamingChoice action="limit" limitKbps={1024} active game={null} disabled={false} onNotGame={takeOut} onChange={patchBandwidth} />
  * ```
  */
-export default function GamingChoice({ action, limitKbps, active, disabled, onChange }: GamingChoiceProps): ReactNode {
+export default function GamingChoice({ action, limitKbps, active, game, disabled, onNotGame, onChange }: GamingChoiceProps): ReactNode {
 	// Hooks
 	const t = useT();
 
@@ -80,6 +85,14 @@ export default function GamingChoice({ action, limitKbps, active, disabled, onCh
 								</Menu.RadioItem>
 							</Menu.Group>
 						</Menu.RadioGroup>
+						{game !== null && (
+							<>
+								<MenuRule />
+								<MenuItem icon={ProhibitIcon} onClick={(): void => onNotGame(game)}>
+									{t("downloads.gaming.notGame", { game: gameName(game) })}
+								</MenuItem>
+							</>
+						)}
 					</Menu.Popup>
 				</Menu.Positioner>
 			</Menu.Portal>

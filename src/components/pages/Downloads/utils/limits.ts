@@ -3,6 +3,11 @@ import type { Mode } from "@/types/common.ts";
 /** What one thing weighs, in MB: a usual 1080p episode, and a manga volume. The sentences in `locales` name the same sizes. */
 const ITEM_MB: Record<Mode, number> = { anime: 1024, manga: 200 };
 
+/** The name of a game as people say it: without the `.exe`. */
+export function gameName(file: string): string {
+	return file.replace(/\.exe$/i, "");
+}
+
 /** What Gaming mode can slow everything to, in KiB/s. One second of a 1080p episode is about 1 MB, so these still let something through. */
 export const GAMING_SPEEDS: ReadonlyArray<number> = [512, 1024, 2048, 5120];
 
