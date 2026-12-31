@@ -237,6 +237,8 @@ Contract, `PlayerAction`, `SkipMark` and `WatchState`: `player.md` §4. Windows 
 | `player_stop` | none | `null`, once the position is written | 18 |
 | `player_add_subtitles` | `{ files: { path: string; lang: string \| null }[] }` | `AddedSubtitles & { paths: string[] }`. Subtitles for what plays, from anywhere on this computer: copies for an episode of the Library, and only their places for another video. Errors: `not_playing`, `invalid_args`, `file_missing` | 18 (F44) |
 | `player_drop_subtitles` | `{ paths: string[] }` | `null`. Takes them out of what plays. No file is deleted. Error: `not_playing` | 18 (F44) |
+| `player_lines` | none | `{ lines: { startS: number; endS: number; text: string }[]; whole: boolean }`. Every line of the subtitles that are shown. Errors: `not_playing`, `no_subtitles`, `subtitle_pictures`, `lines_failed` | 18 (F44) |
+| `player_fit_subtitles` | none | `{ ms: number; stretch: number }`. The subtitles that are shown go to the voices they belong to. Errors: those of `player_lines`, `fit_arriving`, `fit_unsure`, `fit_other_cut` | 18 (F44) |
 | `player_pip` | `{ on: boolean }` | `null`. Enten's window becomes small, without a frame and over the others, and is put back. `player_stop` and the lock put it back too. Error: `not_playing` | 18 (F123) |
 | `player_place` | `{ part: { x: number; y: number; width: number; height: number } \| null }` | `null`. The video is drawn in a part of the window (the mini-player), or in all of it. Error: `invalid_args` | 18 (F165) |
 | `capture_still` | none | `Capture` (`player.md` §4). Errors: `not_playing`, `capture_failed` | 18 (F45) |

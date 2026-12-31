@@ -62,7 +62,7 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - **Two ways in, one player.** A file of the Library plays with everything below. Any other video plays too: it does not join the Library, is not looked up on AniList, and is in no list, history or statistic of either mode. A path that belongs to a file of the Library plays as that file.
 - **How it is opened:** *Open a video…* in the Library and in ⌘K; dropping it on the window (*Only play it* in the dialog of *Drop to add*, D-88; on the Watch page it plays at once); and *Open with Enten* in Windows. The last one is a switch in Settings → Playback, off by default. It adds Enten to the *Open with* list for this user and never makes it the default program.
 - **Dropping:** *Drop to add* (D-88) gives the real path of a dropped file, so a whole film plays from where it is.
-- **What it remembers:** where it was left, and its audio and subtitles, for the 200 opened last. *Forget opened videos* in Settings → Playback deletes that.
+- **What it remembers:** where it was left, its audio and subtitles, their delays, its speed and how its picture is shown, for the 200 opened last. *Forget opened videos* in Settings → Playback deletes that.
 - **Kinds:** `mkv mp4 m4v mov webm avi m2ts mts ts wmv flv mpg mpeg vob ogv ogm 3gp`, also on a network share. The Safety Check of the file type runs first. While Enten is locked nothing opens; it waits for the unlock.
 - **What plays:** H.264, HEVC and AV1, also in 10 bits and HDR10, VP8, VP9, VVC, MPEG-1, 2 and 4, Xvid and DivX 3, WMV, H.263, Theora, ProRes, MJPEG and FFV1, with AAC, AC-3, E-AC-3, DTS, TrueHD, FLAC, ALAC, Opus, Vorbis, MP3, MP2, WMA and PCM.
 - **Jumps in a recording** (`.ts`, `.mts`, `.m2ts`): mpv can come out at the next whole picture, seconds too late. Enten looks where it came out and goes again from further back (`Aim`).
@@ -80,11 +80,11 @@ The library also says that it plays H.264, HEVC, AV1, VP9, VC-1 and MPEG-2, and 
 - **When it is used for the Library:** `player.builtin` on, or *Open with → Enten* for one series. It stays off by default. When no player is picked yet, the dialog offers Enten first.
 - **Before it plays:** the same Safety Check, *Hide 18+* and lock rules as `player_open`.
 - **Progress:** the code that follows VLC and mpv now (`player/session.rs`) gets its readings from libmpv. Resume, *watched*, history, *Continue* pictures and `enten:player` stay the same. A video outside the Library sends no `enten:player`.
-- **Tracks:** the audio and subtitles picked are remembered for the series by language and name, and *no subtitles* too. The first episode follows `player.subtitles.preferAudio` / `preferSubs`.
+- **Tracks:** the audio and subtitles picked are remembered for the series by language and name, and *no subtitles* too. A video of the Library that belongs to no series keeps its own, with its speed, its delays and how its picture is shown. The first episode follows `player.subtitles.preferAudio` / `preferSubs`.
 - **Skip intro and ending:** `player.skip.mode` and `types` decide between a button, automatic with Undo, and off. It never goes past the end. Where they are is under *Openings and endings*.
 - **Anime4K:** Off, Fast, Balanced, Quality; `Ctrl+4`. Off on battery and for HDR or 4K. When frames keep dropping it goes one preset down, then off, and says so; the first 2 s after a switch do not count. Integrated graphics get Fast at most. Off when Enten starts with reduced motion.
 - **Media keys (F99):** play, pause, next, previous and stop work, and the system panel shows the episode.
-- **Keys:** Space, ← → 10 s, ↑ ↓ volume, F, M, C, N next, Esc, and those under *Extras*. `?` opens the list of all of them, also from the panel *Playback*. The mouse wheel over the video changes the volume, 5 % a notch; one turn stops at 100 %, the next goes on. Every control has a name and a focus ring.
+- **Keys:** Space, ← → 10 s, ↑ ↓ volume, F, M, C, T, N next, Esc, and those under *Extras*. `?` opens the list of all of them, also from the panel *Playback*. The mouse wheel over the video changes the volume, 5 % a notch; one turn stops at 100 %, the next goes on. Every control has a name and a focus ring.
 - **Lock:** playback pauses and the video is hidden. While a video plays, the idle time of `security.autoLock` does not run: nobody touches anything during an episode. It starts once the video is paused or over.
 - **When libmpv hangs,** as when the graphics driver goes away: nothing asks it from the main thread or holds up a shared one, so Enten goes on. After about 15 s without an answer the video is closed without it, and the page says *The video stopped* with *Try again*, which goes on from the last place written down (every 5 s). What it was in the middle of stays in memory until Enten closes. Locking hides the video before it pauses it.
 - **Secure screen:** with `security.secureScreen` on, the curtain also covers a playing video when the window loses focus. That is what the setting is for; whoever watches beside other work turns it off.
@@ -147,6 +147,14 @@ In the panel *Picture & Anime4K*. It only changes what is on the screen, never t
 - **Two kinds in one language:** all the dialogue comes first, or only signs and songs (`preferFull`), for who understands what is said. It only decides the first episode; after that the series goes by what was picked.
 - **Timing** is under *Extras*. It is kept for the series, or for one episode.
 - Subtitle files beside the video with its name play too.
+- **Fit to the sound,** in the same panel, for subtitles made for another release: too early, too late, or drifting away. Enten goes through the whole file once, 2 to 20 s for an episode, while the video goes on. It hears how loud the voices are, lays the lines over them at every distance up to two minutes and at the speeds of cinema and television (23.976, 24 and 25 pictures a second), and takes the place where they fit.
+  - **It is all on this computer.** No words are understood, and the sound is a file of its own only until that is done.
+  - **It says no** when no place is clearly the right one, as for the subtitles of another episode, and when the beginning and the end want different places, as for another cut. Then nothing changes.
+  - It is kept for these subtitles of this video: the others, and the next episode, stay as they were. The delay still moves them a little. *Undo* and *Undo the fit* bring back what was there.
+  - It needs text and the whole video, so not picture subtitles (PGS, VobSub) and not a download that still arrives.
+- **All the lines** (`T`, or from the same panel): the whole dialogue with its times. A press goes there, a search looks without accents and capitals, and the list follows the video until it is scrolled by hand.
+  - With the spoiler shield (F46) the lines past the furthest point that was played are not on the page, also not for the search. A button shows them.
+  - Of a download that still arrives there are the lines it came past, and more as it plays. Picture subtitles have none, and it says so.
 - **Added while it plays:** *Add subtitles…* in the panel, or drop the files on the video. The first one is shown at once, and *Undo* takes them out again. The file check, and the antivirus when it is on, look at them first. The language comes from the name of the file.
   - An episode of the Library gets a copy beside its video, as with *Add a subtitle…* on the Series page (`library.md` §6.15).
   - For a video outside the Library nothing is written to its folder. The file stays where it is, and Enten finds it again the next time that video is opened, until *Forget opened videos*. One that is gone is left out.
@@ -210,6 +218,8 @@ Watch party and casting.
 | `player_stop` | none | `null`, once the position is written |
 | `player_add_subtitles` | `{ files: { path: string; lang: string \| null }[] }` | `AddedSubtitles & { paths: string[] }` (`subtitle_add` in `ipc.md`, with the same reasons in `left`). At most 20. The first one that goes in is shown. `fileIds` has the copies of an episode of the Library, and is empty for another video. Errors: `not_playing`, `invalid_args`, `file_missing` |
 | `player_drop_subtitles` | `{ paths: string[] }` | `null`. For *Undo*, with the `paths` from before: they leave the player and are not remembered. No file is deleted: the copies go with `files_bin`. `not_playing` |
+| `player_lines` | none | `{ lines: { startS: number; endS: number; text: string }[]; whole: boolean }`: the subtitles that are shown, each line at its own time. On the screen it comes at `startS * delays.stretch + delays.subs / 1000`. The first time, the file is read from its beginning to its end. `whole: false`: only those that are known so far. Errors: `not_playing`, `no_subtitles`, `subtitle_pictures`, `lines_failed` |
+| `player_fit_subtitles` | none | `{ ms: number; stretch: number }`, once the subtitles that are shown are where they belong. Errors: those of `player_lines`, `fit_arriving` (the video is still downloading), `fit_unsure`, `fit_other_cut` |
 | `player_pip` | `{ on: boolean }` | `null`. `not_playing` |
 | `player_place` | `{ part: { x: number; y: number; width: number; height: number } \| null }` | `null`. In pixels of the window; `invalid_args` for a side under 16. `null` is the whole window. It holds for the next video too, until `player_stop` |
 | `capture_still` | none | `Capture`. Saved, and copied when `copyToClipboard` is on. Errors: `not_playing`, `capture_failed` |
@@ -237,6 +247,7 @@ type PlayerAction =
   | { do: "speed"; rate: number; once?: boolean }                     // 0.25–4. once: the series does not keep it
   | { do: "delay"; of: "audio" | "subs"; ms: number }                 // more: later than the picture; at most a minute
   | { do: "onlyhere"; on: boolean }                                   // the delay of the subtitles is for this file
+  | { do: "unfit" }                                                   // the subtitles that are shown go back to before player_fit_subtitles
   | { do: "frame"; forward: boolean }
   | { do: "loop"; fromS: number | null; toS: number | null }          // both null: off. invalid_args under 0.2 s
   | { do: "audio" | "subs"; track: number | null }
@@ -269,7 +280,11 @@ type WatchState = {
   paused: boolean; ended: boolean; positionS: number; durationS: number | null;   // ended: its last picture stands still
   volume: number; loudest: number; muted: boolean; speed: number;
   tracks: { id: number; kind: "audio" | "subs"; lang: string | null; title: string | null; selected: boolean }[];
-  delays: { audio: number; subs: number; onlyHere: boolean };       // onlyHere: that of the subtitles is for this file
+  delays: {
+    audio: number; subs: number;
+    onlyHere: boolean;                       // that of the subtitles is for this file
+    fitted: boolean; stretch: number;        // the subtitles that are shown were fitted; their times are multiplied by stretch
+  };
   loop: { fromS: number | null; toS: number | null };
   marks: SkipMark[];
   chapters: { title: string; startS: number }[];   // title is empty when it has none
@@ -331,6 +346,10 @@ CREATE TABLE opened_videos (  -- videos outside the Library; only the 200 opened
 
 **Migration 0040** (F37): `series_prefs` and `opened_videos` gain `picture`, the `Picture` of §4. `NULL` is as in the file. In the same draft.
 
+**Migration 0044**: `file_prefs`, what was picked for a video of the Library that belongs to no series: tracks, speed, delays and picture, as in `series_prefs`. When it gets a series, that one goes by its own.
+
+**Migration 0045** (F44): `file_prefs` and `opened_videos` gain `sub_fits`, the subtitles that were fitted to the sound, as `[{ lang, title, beside, ms, stretch }]`. An episode of a series has its fits in `file_prefs` too: they belong to one file. Both are in `schema-v20-player-lines.sql`.
+
 **New settings**
 
 | Key | Values | Default |
@@ -358,4 +377,5 @@ The others exist in `settings.schema.json`: `player.builtin`, `skip.mode`, `skip
 - One made-up video for each kind in §3 and each codec there, 42 in all, on 29 Dec 2026: each one opened on the page, jumped to a moment and went on, had its sound, and the window was measured to show its picture. VC-1 and RealVideo could not be made here and were not tried.
 - Openings and endings by their sound: in tests with made-up music, on 12 real episodes, and in the real app with six made-up ones, from the question to skipping by itself. AniSkip was asked for real for one episode.
 - Watching while it downloads: made-up videos from a second torrent client on the same computer that was kept slow. In the test and in the real app: the start, jumps to missing parts, a paused download, a pack, an MP4 with its index at the end, the move to the Library while it plays (also in the mini-player), a program that calls itself a video, the lock at several moments, and Enten closed and started again. At 1 MB/s a jump to a missing part took under 3 s. Not tried: a real swarm with many peers.
+- *Fit to the sound*: with the first sketch of it on 26 real episodes in Japanese with their own subtitles, moved by up to a minute and made for six other speeds, all came back to within 0.2 s; the lines of 208 wrong episodes were all refused. The finished code was within 0.1 s on four of them, for two also with the English dub as the sound. Of short clips (5 to 12 minutes) 17 of 78 were refused although they fit. A place that was cut in the middle was seen in about 9 of 10. In the real app: subtitles 12.5 s late and ones for another speed, in the Library and outside it; a sound that begins 2.5 s after the picture; the wrong episode and picture subtitles, which are refused; all of it again after a restart. Not tried: a film of two hours, and the lines of a download that still arrives.
 - By people, not by a test: a receiver.

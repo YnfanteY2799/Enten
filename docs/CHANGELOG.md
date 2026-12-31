@@ -4,6 +4,22 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.49 · 31 Dec 2026 — Subtitles that fit the sound, and all their lines
+
+**Why:** Yassett picked them from what was left for M18.
+
+### What changed
+
+- **`reference/player.md` §3:** *Fit to the sound* moves subtitles that were made for another release to the voices, and *All the lines* (`T`) lists the dialogue to read, search and jump from. Two commands in `ipc.md`, `player_lines` and `player_fit_subtitles`.
+- **Corrected:** a video of the Library that belongs to no series forgot its audio, subtitles, speed, delays and picture when it was closed. It remembers them now.
+- The delay in the panels says who keeps it: the series, this episode, this video, or only these subtitles.
+- **Migrations 0044 and 0045**, in `schema-v20-player-lines.sql`.
+- **Decision:** D-102.
+
+**Checked 31 Dec 2026:** the fitting on 26 real episodes before it was built and on four again with the finished code. In the built app with real episodes: fitting, refusing, *Undo*, every line, the search, the spoiler shield, English and Spanish, 900 px. Not tried: *All the lines* with a download that still arrives, a film of two hours, macOS and Linux.
+
+---
+
 ## v1.48 · 31 Dec 2026 — Stronger safety checks
 
 **Why:** the next milestone lets Enten download by itself, and nobody looks at the files first (D-101).

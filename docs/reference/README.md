@@ -49,6 +49,7 @@ These files are normative for a coding agent. The friendly docs in `docs/human/`
 | [schema-v17-player-more.sql](schema-v17-player-more.sql) | Built as migrations `0034` and `0035` (F42, F123): what was heard and what the user said of it, and a subtitle delay for one file |
 | [schema-v18-library-four.sql](schema-v18-library-four.sql) | Built as migrations `0036`, `0037` and `0038` (F46, F27, F53): the spoiler shield of one series, filler that is skipped, and where an anime ends in its manga |
 | [schema-v19-player-picture.sql](schema-v19-player-picture.sql) | Built as migrations `0039` and `0040` (F44, F37): the subtitles that were added to a video outside the Library, and how the picture is shown |
+| [schema-v20-player-lines.sql](schema-v20-player-lines.sql) | Built as migrations `0044` and `0045` (F123, F44): what was picked for a video of the Library without a series, and subtitles that were fitted to the sound |
 | `0024_player_extras.sql` | No draft here: three columns each for `series_prefs` and `opened_videos` (F123, `player.md` §5) |
 | `0025_captures.sql` | No draft here: the table `captures` (F45, `player.md` §5) |
 | [schema-v1.sql](schema-v1.sql) | Built as migration `0001_init.sql` (small differences: sqlx owns the migrations table, some tables are `STRICT`; **the migration in `src-tauri/migrations/` is the source of truth**) |
