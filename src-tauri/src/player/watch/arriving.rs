@@ -430,6 +430,7 @@ pub(super) async fn keep_places(
         let Some(id) = filed_as(db, torrent.id, file.index).await? else {
             continue;
         };
+        opened::hand_over(db, id, &taken.picks).await?;
         if let Some(app) = app {
             added::take_along(app, db, id, taken.subtitles);
         }

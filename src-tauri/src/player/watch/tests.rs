@@ -2,6 +2,7 @@
 //! `ENTEN_TEST_LIBMPV` is its folder (with `mpv/libmpv-2.dll` in it), `ENTEN_TEST_EPISODE` a one minute video with
 //! Japanese and English sound, English and Spanish subtitles, and the chapters *Opening* (5 to 15) and *Ending* (50 on).
 
+use super::opened::Picks;
 use super::*;
 use crate::db::{self, Priority};
 use crate::player::{PlayState, start_of};
@@ -327,7 +328,7 @@ async fn the_next_episode_gets_the_same_tracks_and_marks() {
         .iter()
         .find(|track| track.kind == TrackKind::Subs && track.lang.as_deref() == Some("spa"));
     let pick = Pick::of(spanish).unwrap();
-    opened::picked_for_series(&rig.db, 1, TrackKind::Subs, &pick)
+    opened::picked_of(&rig.db, Owner::Series(1), TrackKind::Subs, &pick)
         .await
         .unwrap();
     let marks = marks::from_chapters(&marks::chapters(&mpv.get("chapter-list").unwrap()), 60.0);
@@ -343,7 +344,7 @@ async fn the_next_episode_gets_the_same_tracks_and_marks() {
 
     let next = item(&rig.db, 2, true).await.unwrap().path;
     let (mpv, _signals) = opened(&next, 0.0).await;
-    let Picks { audio, subs, .. } = opened::of_series(&rig.db, 1).await.unwrap();
+    let Picks { audio, subs, .. } = opened::of(&rig.db, Owner::Series(1)).await.unwrap();
     let tracks = tracks::read(&mpv.get("track-list").unwrap());
     let prefer = ["ja".to_owned()];
     assert_eq!(audio, None);

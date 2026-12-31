@@ -14,7 +14,7 @@ use crate::error::IpcError;
 
 const KEPT: i64 = 200;
 
-/// What was picked for a series, or for a video outside the Library. `None`: as usual.
+/// What was picked for a series, or for a video without one. `None`: as usual.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(super) struct Picks {
     pub audio: Option<Pick>,
@@ -209,26 +209,27 @@ fn elsewhere(text: Option<String>) -> Vec<Elsewhere> {
 pub(super) struct Taken {
     pub position_s: f64,
     pub duration_s: f64,
+    pub picks: Picks,
     pub subtitles: Vec<Elsewhere>,
 }
 
 /// It is forgotten here.
 pub(super) async fn take(db: &Db, path: &Path) -> Result<Option<Taken>, IpcError> {
     let key = key(path);
-    let left: Option<(f64, Option<f64>, Option<String>)> = sqlx::query_as(
-        "SELECT position_s, duration_s, sub_files FROM opened_videos WHERE path_key = ?1",
-    )
+    let row = sqlx::query(AssertSqlSafe(format!(
+        "SELECT position_s, duration_s, sub_files, {PICKS} FROM opened_videos WHERE path_key = ?1"
+    )))
     .bind(key.clone())
     .fetch_optional(&db.reader)
     .await?;
-    if left.is_some() {
-        let query = sqlx::query("DELETE FROM opened_videos WHERE path_key = ?1").bind(key);
-        db.execute(Priority::User, query).await?;
-    }
-    Ok(left.map(|(position_s, duration_s, subtitles)| Taken {
-        position_s,
-        duration_s: duration_s.unwrap_or(0.0),
-        subtitles: elsewhere(subtitles),
+    let Some(row) = row else { return Ok(None) };
+    let query = sqlx::query("DELETE FROM opened_videos WHERE path_key = ?1").bind(key);
+    db.execute(Priority::User, query).await?;
+    Ok(Some(Taken {
+        position_s: row.try_get("position_s")?,
+        duration_s: row.try_get::<Option<f64>, _>("duration_s")?.unwrap_or(0.0),
+        picks: picks(&row)?,
+        subtitles: elsewhere(row.try_get("sub_files")?),
     }))
 }
 
@@ -238,12 +239,41 @@ pub(super) async fn forget(db: &Db) -> Result<(), IpcError> {
     Ok(())
 }
 
-/// What was picked for a series.
-pub(super) async fn of_series(db: &Db, series_id: i64) -> Result<Picks, IpcError> {
+/// Whose way of watching it is, in the Library.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Owner {
+    Series(i64),
+    /// A file that belongs to no series.
+    File(i64),
+}
+
+impl Owner {
+    /// Its table, the column that names it, and its number.
+    fn place(self) -> (&'static str, &'static str, i64) {
+        match self {
+            Self::Series(id) => ("series_prefs", "series_id", id),
+            Self::File(id) => ("file_prefs", "file_id", id),
+        }
+    }
+
+    /// Changes one column. Its value is `?2`.
+    fn upsert(self, column: &str) -> Bound {
+        let (table, key, id) = self.place();
+        let sql = format!(
+            "INSERT INTO {table} ({key}, {column}, updated_at) VALUES (?1, ?2, ?3) \
+             ON CONFLICT ({key}) DO UPDATE SET {column} = excluded.{column}, updated_at = excluded.updated_at"
+        );
+        sqlx::query(AssertSqlSafe(sql)).bind(id)
+    }
+}
+
+/// What was picked for it.
+pub(super) async fn of(db: &Db, owner: Owner) -> Result<Picks, IpcError> {
+    let (table, key, id) = owner.place();
     let row = sqlx::query(AssertSqlSafe(format!(
-        "SELECT {PICKS} FROM series_prefs WHERE series_id = ?1"
+        "SELECT {PICKS} FROM {table} WHERE {key} = ?1"
     )))
-    .bind(series_id)
+    .bind(id)
     .fetch_optional(&db.reader)
     .await?;
     Ok(row.as_ref().map(picks).transpose()?.unwrap_or_default())
@@ -259,14 +289,9 @@ pub(super) async fn habit(db: &Db, path: &Path, habit: Habit) -> Result<(), IpcE
     Ok(())
 }
 
-pub(super) async fn habit_of_series(db: &Db, series_id: i64, habit: Habit) -> Result<(), IpcError> {
-    let column = habit.column();
-    let sql = format!(
-        "INSERT INTO series_prefs (series_id, {column}, updated_at) VALUES (?1, ?2, ?3) \
-         ON CONFLICT (series_id) DO UPDATE SET {column} = excluded.{column}, updated_at = excluded.updated_at"
-    );
+pub(super) async fn habit_of(db: &Db, owner: Owner, habit: Habit) -> Result<(), IpcError> {
     let query = habit
-        .bind(sqlx::query(AssertSqlSafe(sql)).bind(series_id))
+        .bind(owner.upsert(habit.column()))
         .bind(crate::clock::now_ms());
     db.execute(Priority::User, query).await?;
     Ok(())
@@ -296,26 +321,42 @@ pub(super) async fn delay_file(db: &Db, file_id: i64, ms: Option<i64>) -> Result
     Ok(())
 }
 
-pub(super) async fn picked_for_series(
+pub(super) async fn picked_of(
     db: &Db,
-    series_id: i64,
+    owner: Owner,
     kind: TrackKind,
     pick: &Pick,
 ) -> Result<(), IpcError> {
-    let sql = match kind {
-        TrackKind::Audio => {
-            "INSERT INTO series_prefs (series_id, audio_track, updated_at) VALUES (?1, ?2, ?3) \
-             ON CONFLICT (series_id) DO UPDATE SET audio_track = excluded.audio_track, updated_at = excluded.updated_at"
-        }
-        TrackKind::Subs => {
-            "INSERT INTO series_prefs (series_id, sub_track, updated_at) VALUES (?1, ?2, ?3) \
-             ON CONFLICT (series_id) DO UPDATE SET sub_track = excluded.sub_track, updated_at = excluded.updated_at"
-        }
+    let column = match kind {
+        TrackKind::Audio => "audio_track",
+        TrackKind::Subs => "sub_track",
     };
-    let query = sqlx::query(sql)
-        .bind(series_id)
+    let query = owner
+        .upsert(column)
         .bind(written(pick))
         .bind(crate::clock::now_ms());
+    db.execute(Priority::User, query).await?;
+    Ok(())
+}
+
+/// A download that is in the Library now is watched as it was before. With a series it goes by that.
+pub(super) async fn hand_over(db: &Db, file_id: i64, picks: &Picks) -> Result<(), IpcError> {
+    if *picks == Picks::default() {
+        return Ok(());
+    }
+    let query = sqlx::query(
+        "INSERT INTO file_prefs (file_id, audio_track, sub_track, speed, audio_delay_ms, sub_delay_ms, picture, updated_at) \
+         SELECT id, ?2, ?3, ?4, ?5, ?6, ?7, ?8 FROM files WHERE id = ?1 AND series_id IS NULL \
+         ON CONFLICT (file_id) DO NOTHING",
+    )
+    .bind(file_id)
+    .bind(picks.audio.as_ref().map(written))
+    .bind(picks.subs.as_ref().map(written))
+    .bind(picks.speed)
+    .bind(picks.audio_delay_ms)
+    .bind(picks.sub_delay_ms)
+    .bind(picks.picture.and_then(Picture::kept))
+    .bind(crate::clock::now_ms());
     db.execute(Priority::User, query).await?;
     Ok(())
 }
@@ -364,6 +405,49 @@ mod tests {
         assert_eq!(kept, 0);
     }
 
+    async fn a_file(db: &Db, series: Option<i64>) {
+        let sql = "INSERT INTO files (id, path, size_bytes, mtime, seen_at, series_id) VALUES (1, 'C:/a.mkv', 1, 1, 0, ?1) \
+                   ON CONFLICT DO UPDATE SET series_id = excluded.series_id";
+        db.execute(Priority::User, sqlx::query(sql).bind(series))
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_download_without_a_series_is_watched_as_before_once_it_is_filed() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::open(&dir.path().join("enten.db")).await.unwrap();
+        db.execute(
+            Priority::User,
+            sqlx::query("INSERT INTO series (id, mode, title_romaji, created_at, updated_at) VALUES (1, 'anime', 'A', 0, 0)"),
+        )
+        .await
+        .unwrap();
+        let film = dir.path().join("Film.mkv");
+        let spanish = Pick {
+            lang: Some("es".into()),
+            title: Some("Film.es.srt".into()),
+            off: false,
+        };
+        open(&db, &film).await.unwrap();
+        picked(&db, &film, TrackKind::Subs, &spanish).await.unwrap();
+        habit(&db, &film, Habit::Speed(1.5)).await.unwrap();
+        let taken = take(&db, &film).await.unwrap().unwrap();
+        // An episode goes by its series, which knows it already.
+        a_file(&db, Some(1)).await;
+        hand_over(&db, 1, &taken.picks).await.unwrap();
+        assert_eq!(of(&db, Owner::File(1)).await.unwrap(), Picks::default());
+        a_file(&db, None).await;
+        hand_over(&db, 1, &taken.picks).await.unwrap();
+        let picks = of(&db, Owner::File(1)).await.unwrap();
+        assert_eq!((picks.subs, picks.speed), (Some(spanish), Some(1.5)));
+        // It goes with its file.
+        db.execute(Priority::User, sqlx::query("DELETE FROM files"))
+            .await
+            .unwrap();
+        assert_eq!(of(&db, Owner::File(1)).await.unwrap(), Picks::default());
+    }
+
     #[tokio::test]
     async fn how_it_is_watched_is_kept_until_it_is_as_usual() {
         let dir = tempfile::tempdir().unwrap();
@@ -376,20 +460,28 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(of_series(&db, 1).await.unwrap(), Picks::default());
+        a_file(&db, None).await;
+        let owners = [Owner::Series(1), Owner::File(1)];
+        for owner in owners {
+            assert_eq!(of(&db, owner).await.unwrap(), Picks::default());
+        }
         for (rate, kept) in [(1.25, Some(1.25)), (1.0, None)] {
             habit(&db, &film, Habit::Speed(rate)).await.unwrap();
-            habit_of_series(&db, 1, Habit::Speed(rate)).await.unwrap();
             assert_eq!(open(&db, &film).await.unwrap().picks.speed, kept);
-            assert_eq!(of_series(&db, 1).await.unwrap().speed, kept);
+            for owner in owners {
+                habit_of(&db, owner, Habit::Speed(rate)).await.unwrap();
+                assert_eq!(of(&db, owner).await.unwrap().speed, kept);
+            }
         }
         for (ms, kept) in [(-250, Some(-250)), (0, None)] {
             let late = Habit::Delay(TrackKind::Subs, ms);
             habit(&db, &film, late).await.unwrap();
-            habit_of_series(&db, 1, late).await.unwrap();
             let left = open(&db, &film).await.unwrap().picks;
             assert_eq!((left.sub_delay_ms, left.audio_delay_ms), (kept, None));
-            assert_eq!(of_series(&db, 1).await.unwrap().sub_delay_ms, kept);
+            for owner in owners {
+                habit_of(&db, owner, late).await.unwrap();
+                assert_eq!(of(&db, owner).await.unwrap().sub_delay_ms, kept);
+            }
         }
         let filled = Picture {
             fill: true,
@@ -397,11 +489,11 @@ mod tests {
         };
         for (picture, kept) in [(filled, Some(filled)), (Picture::default(), None)] {
             habit(&db, &film, Habit::Picture(picture)).await.unwrap();
-            habit_of_series(&db, 1, Habit::Picture(picture))
-                .await
-                .unwrap();
             assert_eq!(open(&db, &film).await.unwrap().picks.picture, kept);
-            assert_eq!(of_series(&db, 1).await.unwrap().picture, kept);
+            for owner in owners {
+                habit_of(&db, owner, Habit::Picture(picture)).await.unwrap();
+                assert_eq!(of(&db, owner).await.unwrap().picture, kept);
+            }
         }
     }
 
@@ -409,12 +501,7 @@ mod tests {
     async fn one_file_can_have_a_delay_of_its_own() {
         let dir = tempfile::tempdir().unwrap();
         let db = db::open(&dir.path().join("enten.db")).await.unwrap();
-        db.execute(
-            Priority::User,
-            sqlx::query("INSERT INTO files (id, path, size_bytes, mtime, seen_at) VALUES (1, 'C:/a.mkv', 1, 1, 0)"),
-        )
-        .await
-        .unwrap();
+        a_file(&db, None).await;
         // 0 is an answer too: the others are late, this one is not.
         for ms in [Some(400), Some(0), None] {
             delay_file(&db, 1, ms).await.unwrap();

@@ -46,7 +46,7 @@ pub use self::capture::{remove as remove_capture, small_of};
 pub use self::kinds::{KINDS as VIDEO_KINDS, is_video_name};
 pub use self::marks::{Chapter, MarkType, SkipMark};
 use self::mpv::{Mpv, Signal};
-use self::opened::{Habit, Picks};
+use self::opened::{Habit, Owner};
 pub use self::picture::Picture;
 pub use self::sound::Dialogue;
 pub use self::style::Style;
@@ -690,10 +690,7 @@ impl Watching {
         let mark = watched_at(&settings);
         let (left_at, picks) = match &item {
             Some(item) => {
-                let picks = match item.series_id {
-                    Some(series) => opened::of_series(db, series).await?,
-                    None => Picks::default(),
-                };
+                let picks = opened::of(db, owner_of(item)).await?;
                 (start_of(item, mark), picks)
             }
             None => {
@@ -702,7 +699,10 @@ impl Watching {
                     .as_ref()
                     .and_then(|running| running.arrival.series_id);
                 match series {
-                    Some(series) => (left.position_s, opened::of_series(db, series).await?),
+                    Some(series) => {
+                        let picks = opened::of(db, Owner::Series(series)).await?;
+                        (left.position_s, picks)
+                    }
                     None => (left.position_s, left.picks),
                 }
             }
@@ -1293,6 +1293,12 @@ async fn loaded(
     Err(IpcError::new("player_failed", "libmpv closed"))
 }
 
+/// An episode goes by its series, any other file of the Library by itself.
+fn owner_of(item: &Item) -> Owner {
+    let own = Owner::File(item.file_id);
+    item.series_id.map_or(own, Owner::Series)
+}
+
 /// Where mpv is, for [`Sitting`].
 pub(super) struct Inside {
     mpv: Arc<Mpv>,
@@ -1344,6 +1350,14 @@ impl Session {
         match self.item.get() {
             Some(item) => item.series_id,
             None => self.running.as_ref()?.arrival.series_id,
+        }
+    }
+
+    /// Whose way of watching it is. `None`: a video outside the Library, which has its own.
+    fn owner(&self) -> Option<Owner> {
+        match self.item.get() {
+            Some(item) => Some(owner_of(item)),
+            None => self.series().map(Owner::Series),
         }
     }
 
@@ -1498,9 +1512,8 @@ impl Session {
         let Some(pick) = Pick::of(found) else {
             return Ok(());
         };
-        match self.series() {
-            Some(series) => opened::picked_for_series(&self.db, series, kind, &pick).await,
-            None if self.item.get().is_some() => Ok(()),
+        match self.owner() {
+            Some(owner) => opened::picked_of(&self.db, owner, kind, &pick).await,
             None => opened::picked(&self.db, &self.file(), kind, &pick).await,
         }
     }
@@ -1535,11 +1548,10 @@ impl Session {
         Ok(())
     }
 
-    /// The next episode is watched the same way.
+    /// The next episode is watched the same way, or this file the next time.
     async fn habit(&self, habit: Habit) -> Result<(), IpcError> {
-        match self.series() {
-            Some(series) => opened::habit_of_series(&self.db, series, habit).await,
-            None if self.item.get().is_some() => Ok(()),
+        match self.owner() {
+            Some(owner) => opened::habit_of(&self.db, owner, habit).await,
             None => opened::habit(&self.db, &self.file(), habit).await,
         }
     }
