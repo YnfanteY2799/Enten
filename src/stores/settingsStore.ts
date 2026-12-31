@@ -175,7 +175,26 @@ export type ExternalPlayerPrefs = {
 	options: Partial<Record<PlayerKind, string>>;
 };
 
-/** What opens a chapter until Enten has its own reader. `path` is for `program`; `system`: the one this computer uses for such files. */
+/** How Enten's own reader shows a book (F8, F153). What is picked for one series is with the series (`ReaderLook`). */
+export type ReaderPrefs = {
+	/** *Read* opens it. Off: the program of `reader.external`. */
+	builtin: boolean;
+	/** Percent of the pages from which on a chapter is read. */
+	readAt: number;
+	/** For a series that nothing else says it of. */
+	direction: "auto" | "rtl" | "ltr";
+	spreads: "auto" | "single" | "double";
+	fit: "page" | "width" | "original" | "smart";
+	/** Between the pages of a webtoon. */
+	gap: "none" | "small" | "large";
+	/** Percent of the window. */
+	stripWidth: number;
+	background: "black" | "ink" | "paper" | "white" | "theme";
+	/** A click at the side turns the page. */
+	edges: boolean;
+};
+
+/** The user's own program for manga, for what Enten does not read and for who prefers it. `path` is for `program`; `system`: the one this computer uses for such files. */
 export type ExternalReaderPrefs = { kind: "none" | "system" | "program"; path: string };
 
 export type MediaControlsPrefs = { enabled: boolean; showTitles: boolean };
@@ -358,6 +377,7 @@ export type SliceMap = {
 	"player.anime4k": Anime4kPrefs;
 	"player.external": ExternalPlayerPrefs;
 	"player.mediaControls": MediaControlsPrefs;
+	reader: ReaderPrefs;
 	"reader.external": ExternalReaderPrefs;
 	"network.proxy": ProxyPrefs;
 	"network.blocklists": BlocklistsPrefs;
@@ -446,6 +466,17 @@ const SLICE_DEFAULTS: SliceMap = {
 	"player.anime4k": { preset: "off", offOnBattery: true, offOnDrops: true, toggleKey: true },
 	"player.external": { kind: "none", path: "", args: "{file}", paths: {}, options: {} },
 	"player.mediaControls": { enabled: true, showTitles: true },
+	reader: {
+		builtin: true,
+		readAt: 95,
+		direction: "auto",
+		spreads: "auto",
+		fit: "smart",
+		gap: "none",
+		stripWidth: 60,
+		background: "black",
+		edges: true,
+	},
 	"reader.external": { kind: "none", path: "" },
 	"network.blocklists": { enabled: true },
 	bandwidth: { scheduleEnabled: true, idleOnly: false, idleAfterMin: 5, override: null, gamingMode: false, gamingAction: "limit", gamingLimitKbps: 1024 },

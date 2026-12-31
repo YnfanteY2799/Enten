@@ -44,6 +44,7 @@ const SplashPage = lazy(() => import("./Splash/index.tsx"));
 const PeoplePage = lazy(() => import("./People/index.tsx"));
 const SearchPage = lazy(() => import("./Search/index.tsx"));
 const SetupPage = lazy(() => import("./Setup/index.tsx"));
+const ReadPage = lazy(() => import("./Read/index.tsx"));
 const WatchPage = lazy(() => import("./Watch/index.tsx"));
 const SoonPage = lazy(() => import("./Soon/index.tsx"));
 
@@ -139,6 +140,7 @@ export const TOTAL_APP_ROUTES: Array<RouteObject> = [
 			{ path: "/Watch/:fileId", element: <WatchPage /> },
 			{ path: "/Watch/Arriving/:torrentId", element: <WatchPage /> },
 			{ path: "/Watch/Arriving/:torrentId/:index", element: <WatchPage /> },
+			{ path: "/Read/:fileId", element: <ReadPage /> },
 			{ path: "/History", element: <HistoryPage /> },
 			{ path: "/Stats", element: <StadisticsPage /> },
 			{ path: "/Settings", element: <SettingsPage /> },

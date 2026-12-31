@@ -3,8 +3,11 @@ import { PanelTitle } from "../WatchPanel.tsx";
 
 import type { ReactNode } from "react";
 
-/** What `useWatchKeys` does. Each key is one chip. A name in small letters is a word that is translated. */
-const GROUPS: ReadonlyArray<[string, ReadonlyArray<[string, ReadonlyArray<string>]>]> = [
+/** Each with what it does and its keys. A name in small letters is a word that is translated. */
+export type KeyGroups = ReadonlyArray<[string, ReadonlyArray<[string, ReadonlyArray<string>]>]>;
+
+/** What `useWatchKeys` does. */
+const GROUPS: KeyGroups = [
 	[
 		"watch.keys.play",
 		[
@@ -54,21 +57,26 @@ const WORDS: Partial<Record<string, string>> = {
 	wheel: "watch.keys.name.wheel",
 	pageUp: "watch.keys.name.pageUp",
 	pageDown: "watch.keys.name.pageDown",
+	shiftSpace: "watch.keys.name.shiftSpace",
+	ctrlWheel: "watch.keys.name.ctrlWheel",
+	doubleClick: "watch.keys.name.doubleClick",
+	home: "watch.keys.name.home",
+	end: "watch.keys.name.end",
 };
 
 /**
- * *Keys*: everything the keyboard and the mouse do in the player. It opens with `?`.
+ * *Keys*: everything the keyboard and the mouse do in the player, or what `groups` says. It opens with `?`.
  *
  * @example
  * ```tsx
  * <KeysPanel />
  * ```
  */
-export default function KeysPanel(): ReactNode {
+export default function KeysPanel({ groups = GROUPS }: { groups?: KeyGroups }): ReactNode {
 	// Hooks
 	const t = useT();
 
-	return GROUPS.map(([title, rows]) => (
+	return groups.map(([title, rows]) => (
 		<section key={title} className="mt-5 first:mt-0">
 			<PanelTitle>{t(title)}</PanelTitle>
 			<dl className="m-0">

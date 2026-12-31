@@ -37,7 +37,7 @@ export type WatchKeys = {
 };
 
 /** What a key on a control of its own already does. */
-function isTaken(event: KeyboardEvent): boolean {
+export function isTaken(event: KeyboardEvent): boolean {
 	const { target, key } = event;
 	if (!(target instanceof HTMLElement)) return false;
 	if (target.isContentEditable || target.tagName === "TEXTAREA" || target.tagName === "SELECT") return true;

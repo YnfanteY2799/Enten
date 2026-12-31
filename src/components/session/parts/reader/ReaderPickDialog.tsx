@@ -49,7 +49,7 @@ export default function ReaderPickDialog(): ReactNode {
 			return;
 		}
 		onOpenChange(false);
-		if (target) read(target);
+		if (target) read(target, true);
 	}
 
 	async function choose(): Promise<void> {

@@ -48,6 +48,11 @@ const PAGE_REDUCED: Variants = {
 	exit: { opacity: 0, transition: REDUCED_FADE_EXIT },
 };
 
+/** The next chapter takes the place of the one before it: the reader stays, and nothing goes out and comes in. */
+function stageOf(path: string): string {
+	return path.startsWith("/Read/") ? "/Read" : path;
+}
+
 function routeDirection(fromPath: string, toPath: string): 1 | -1 {
 	const from = ROUTE_RANK[idFromPath(fromPath).toLowerCase()] ?? 0;
 	const to = ROUTE_RANK[idFromPath(toPath).toLowerCase()] ?? 0;
@@ -105,7 +110,7 @@ export default function PageTransition(): ReactNode {
 		<div className="min-h-full overflow-clip">
 			<AnimatePresence mode="wait" initial={false} custom={direction}>
 				<m.div
-					key={location.pathname}
+					key={stageOf(location.pathname)}
 					custom={direction}
 					initial="initial"
 					animate="animate"

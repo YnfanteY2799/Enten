@@ -6,6 +6,7 @@ import { resolveEntrancePreset } from "@/components/ui/sidebar/utils/entrance.ts
 import { isTypingTarget } from "@/utils/functions/helpers.ts";
 import { readMode, writeMode, fetchSettings } from "@/utils/uiPrefs.ts";
 import { useSidebarStore } from "@/stores/sidebarStore.ts";
+import { onRead, useReaderStore } from "@/stores/readerStore.ts";
 import ClipboardMagnetOffer from "@/components/session/parts/ClipboardMagnetOffer.tsx";
 import BackupTroubleToast from "@/components/session/parts/BackupTroubleToast.tsx";
 import WhenDoneBanner from "@/components/session/parts/WhenDoneBanner.tsx";
@@ -143,17 +144,19 @@ export default function MainAppProvider({ children, forceCollapsed = false, nav 
 	const setCollapsed = useCallback(
 		(next: boolean): void => {
 			setMotionMode("animate");
-			storeSetCollapsed(next);
+			// While reading it is only for now: the setting is not the reader's.
+			if (onRead()) useReaderStore.setState({ sidebar: !next });
+			else storeSetCollapsed(next);
 		},
 		[storeSetCollapsed],
 	);
 
 	const toggleCollapsed = useCallback(
 		(_source: "pointer" | "keyboard" = "pointer"): void => {
-			setMotionMode("animate");
-			storeSetCollapsed(!(forceCollapsed || useSidebarStore.getState().collapsed));
+			const collapsed = onRead() ? !useReaderStore.getState().sidebar : useSidebarStore.getState().collapsed;
+			setCollapsed(!(forceCollapsed || collapsed));
 		},
-		[forceCollapsed, storeSetCollapsed],
+		[forceCollapsed, setCollapsed],
 	);
 
 	const value = useMemo<LayoutState>(
