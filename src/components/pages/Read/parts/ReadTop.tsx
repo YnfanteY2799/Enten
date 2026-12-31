@@ -19,6 +19,8 @@ type ReadTopProps = {
 	stripWidth: number;
 	/** `null`: a book without a series has no heart. */
 	favorite: boolean | null;
+	/** How far the download is that is read. */
+	chip?: ReactNode;
 	onMode: (mode: ReaderMode) => void;
 	onSpreads: (spreads: ReaderPrefs["spreads"]) => void;
 	onWider: (yes: boolean) => void;
@@ -37,7 +39,7 @@ type ReadTopProps = {
  */
 export default function ReadTop(props: ReadTopProps): ReactNode {
 	// Props
-	const { title, subtitle, bare, mode, spreads, stripWidth, favorite, onMode, onSpreads, onWider, onFavorite, onBack } = props;
+	const { title, subtitle, bare, mode, spreads, stripWidth, favorite, chip, onMode, onSpreads, onWider, onFavorite, onBack } = props;
 
 	// Hooks
 	const t = useT();
@@ -52,6 +54,7 @@ export default function ReadTop(props: ReadTopProps): ReactNode {
 					</h1>
 					<p className="m-0 truncate text-[12.5px] text-white/70 tabular-nums">{subtitle}</p>
 				</div>
+				{!bare && chip}
 				{!bare && (
 					<Segmented
 						size="sm"

@@ -10,6 +10,7 @@ import KeysPanel, { type KeyGroups } from "@/components/pages/Watch/parts/panels
 import { outsideText } from "@/components/session/utils/readers.ts";
 import { unitName } from "@/components/pages/Library/utils/words.ts";
 import { seriesPath } from "@/components/pages/Series/utils/paths.ts";
+import { arrivingRoute, useReaderStore } from "@/stores/readerStore.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -18,25 +19,29 @@ import { useSessionStore } from "@/stores/sessionStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { showToast } from "@/stores/undoStore.ts";
 
-import { fitsTwo, spreadsOf } from "./utils/spreads.ts";
+import { fitsTwo, spreadsOf, type Size } from "./utils/spreads.ts";
 import { bookLabel, pagesText } from "./utils/words.ts";
 import useReadWindow from "./utils/useReadWindow.ts";
 import useReadKeys from "./utils/useReadKeys.ts";
+import useAutoRun from "./utils/useAutoRun.ts";
 import useSitting from "./utils/useSitting.ts";
 import useStage from "./utils/useStage.ts";
 import useBars from "./utils/useBars.ts";
+import usePace from "./utils/usePace.ts";
 
 import ReadTools, { type ReadPanelId } from "./parts/ReadTools.tsx";
 import ChaptersPanel from "./parts/panels/ChaptersPanel.tsx";
 import ModePanel from "./parts/panels/ModePanel.tsx";
+import ComingChip from "./parts/ComingChip.tsx";
 import ReadBottom from "./parts/ReadBottom.tsx";
 import PagedView from "./parts/PagedView.tsx";
 import StripView from "./parts/StripView.tsx";
+import ReadWait from "./parts/ReadWait.tsx";
 import EndCard from "./parts/EndCard.tsx";
 import ReadTop from "./parts/ReadTop.tsx";
 
+import { readerSet, type ReaderCopy, type ReaderNext, type ReaderTarget } from "@/api/Reader/index.ts";
 import type { ReaderPrefs } from "@/stores/settingsStore.ts";
-import type { ReaderNext } from "@/api/Reader/index.ts";
 import type { View } from "./utils/view.ts";
 
 const FACES = ["(・_・?)", "(｡•́︿•̀｡)", "┐(￣ヘ￣)┌"];
@@ -68,6 +73,7 @@ const KEYS: KeyGroups = [
 	[
 		"reader.keys.look",
 		[
+			["reader.keys.auto", ["A"]],
 			["reader.keys.mode", ["W"]],
 			["reader.keys.spreads", ["D"]],
 			["reader.keys.zoom", ["ctrlWheel"]],
@@ -84,7 +90,7 @@ const KEYS: KeyGroups = [
 ];
 
 /** One chapter or volume. The next one is another of these. */
-function Reader({ fileId }: { fileId: number }): ReactNode {
+function Reader({ target, place }: { target: ReaderTarget; place: string }): ReactNode {
 	// Refs
 	const root = useRef<HTMLDivElement>(null);
 	const room = useRef<HTMLDivElement>(null);
@@ -97,6 +103,8 @@ function Reader({ fileId }: { fileId: number }): ReactNode {
 	const [page, setPage] = useState<number | null>(null);
 	const [ended, setEnded] = useState<boolean>(false);
 	const [panel, setPanel] = useState<ReadPanelId | null>(null);
+	/** How large the pages are that Rust could not look at before they were here. */
+	const [sizes, setSizes] = useState<ReadonlyMap<number, Size>>(new Map());
 
 	// Hooks
 	const t = useT();
@@ -109,15 +117,25 @@ function Reader({ fileId }: { fileId: number }): ReactNode {
 	const locked = useSessionStore((state) => state.locked);
 	const { value: prefs, patch } = useSettingsSlice("reader");
 	const { value: external } = useSettingsSlice("reader.external");
-	const { session, look, problem, again, saw, setLook, check } = useSitting(fileId);
+	const { session, waits, arriving, look, problem, again, saw, setLook, check } = useSitting(target);
 	const { fullscreen, setFull } = useReadWindow();
 	const stage = useStage(room);
 	const bars = useBars(root);
 	const series = session?.series ?? null;
 	const { data: detail } = useQuery({ ...seriesDetailOptions("manga", series?.id ?? 0), enabled: series !== null && isTauriRuntime() });
 
+	// Memoized Constants
+	const pages = useMemo(
+		() =>
+			session?.pages.map((page, at) => {
+				const size = page.width === null ? sizes.get(at) : undefined;
+				return size ? { ...page, ...size } : page;
+			}),
+		[session?.pages, sizes],
+	);
+
 	// Constants
-	const pages = session?.pages;
+	const coming = arriving !== null;
 	const count = pages?.length ?? 0;
 	const asked = params.get("page");
 	const at = Math.min(Math.max(0, page ?? (asked === null ? (session?.at ?? 0) : Number(asked) - 1 || 0)), Math.max(0, count - 1));
@@ -142,12 +160,47 @@ function Reader({ fileId }: { fileId: number }): ReactNode {
 	);
 	const shown = paged ? (spreads[index] ?? [at]) : [at];
 	const seen = shown[shown.length - 1] ?? 0;
-	const title = series?.title ?? session?.file.name ?? "";
+	/** Who sent here knew what it is called. */
+	const told: unknown = location.state;
+	const called = typeof told === "string" ? told : "";
+	const title = series?.title ?? session?.file.name ?? called;
+	const fileId = session ? session.file.id : "fileId" in target ? target.fileId : null;
 	const subtitle = [session?.unit && bookLabel(session.unit, t), count > 0 && t("reader.pages", { count })].filter(Boolean).join(" · ");
 	const outside = outsideText(external, t);
-	const visible = bars.shown || panel !== null || problem !== null;
+	const visible = bars.shown || panel !== null || problem !== null || session === null;
+	/** What is on the screen is here. */
+	const shows = !coming || shown.every((one) => pages?.[one]?.width !== null || sizes.has(one));
+
+	// Dependant Hooks
+	const auto = useAutoRun({
+		waits: panel !== null || !shows,
+		over: locked || session === null || problem !== null,
+		speed: paged ? null : ((look.scrollSpeed ?? prefs.autoScrollSpeed) / 100) * stage.height,
+		seconds: look.turnSeconds ?? prefs.autoTurnSeconds,
+		page: `${String(index)} ${String(ended)}`,
+		glide: (by) => {
+			turned.current = true;
+			return view.current?.glide(by) ?? false;
+		},
+		turn: () => {
+			if (ended) return false;
+			turn(true);
+			return true;
+		},
+	});
+	const minutes = usePace({
+		on: prefs.timeEstimate,
+		reads: session !== null && !locked && panel === null && !ended && !auto.running && shows,
+		webtoon: !paged,
+		pages: pages ?? [],
+		seen,
+	});
 
 	// Functions
+	function learnSize(page: number, size: Size): void {
+		if (pages?.[page]?.width === null && size.width > 0) setSizes((prev) => new Map(prev).set(page, size));
+	}
+
 	function goTo(to: number): void {
 		turned.current = true;
 		setEnded(false);
@@ -155,8 +208,27 @@ function Reader({ fileId }: { fileId: number }): ReactNode {
 		if (!paged) view.current?.goTo(to);
 	}
 
+	async function openComing(index: number | null): Promise<void> {
+		if (!("torrentId" in target)) return;
+		await useReaderStore.getState().settle?.();
+		void navigate(arrivingRoute(target.torrentId, index), { replace: true, state: series?.title ?? "" });
+	}
+
 	function openNext(next: ReaderNext): void {
-		read({ fileId: next.fileId, name: `${title} ${unitName(next, t)}` });
+		if (next.fileId === null) void openComing(next.index);
+		else read({ fileId: next.fileId, name: `${title} ${unitName(next, t)}` });
+	}
+
+	/** This group is read from now on. One that nobody signed is only this one. */
+	async function openCopy({ fileId: id, group }: ReaderCopy): Promise<void> {
+		setPanel(null);
+		try {
+			// First: what comes after it is the copy of this group, too.
+			if (series) await readerSet(series.id, { group });
+			read({ fileId: id, name: title, exact: true });
+		} catch (cause) {
+			showToast({ key: "reader", tone: "error", text: ipcMessage(cause, t("undo.failed")) });
+		}
 	}
 
 	function turn(forward: boolean, held = false): void {
@@ -208,7 +280,7 @@ function Reader({ fileId }: { fileId: number }): ReactNode {
 	}
 
 	function openOutside(): void {
-		read({ fileId, name: session?.unit ? `${title} ${unitName(session.unit, t)}` : title }, true);
+		if (fileId !== null) read({ fileId, name: session?.unit ? `${title} ${unitName(session.unit, t)}` : title }, true);
 	}
 
 	async function setFavorite(on: boolean): Promise<void> {
@@ -237,6 +309,7 @@ function Reader({ fileId }: { fileId: number }): ReactNode {
 		chapter,
 		spreads: () => paged && patch({ spreads: double ? "single" : "double" }),
 		mode: () => setLook({ mode: paged ? "webtoon" : "paged" }),
+		auto: () => session !== null && auto.toggle(),
 		fullscreen: () => setFull(!fullscreen),
 		help: () => setPanel((now) => (now === "keys" ? null : "keys")),
 		escape: leave,
@@ -258,7 +331,9 @@ function Reader({ fileId }: { fileId: number }): ReactNode {
 			pages,
 			stage,
 			ref: view,
+			coming,
 			onTrouble: check,
+			onReady: learnSize,
 			onMiddle: bars.toggle,
 			address: session.address,
 			end: <EndCard session={session} onNext={openNext} onBack={back} />,
@@ -269,7 +344,7 @@ function Reader({ fileId }: { fileId: number }): ReactNode {
 			<StripView
 				{...common}
 				page={at}
-				fileId={fileId}
+				place={place}
 				onWider={widen}
 				gap={GAPS[prefs.gap]}
 				wide={prefs.stripWidth}
@@ -284,7 +359,7 @@ function Reader({ fileId }: { fileId: number }): ReactNode {
 
 	function renderProblem(): ReactNode {
 		if (problem === null) return null;
-		const foreign = problem.code === "reader_kind";
+		const foreign = problem.code === "reader_kind" && fileId !== null;
 		const first = `${RING} h-10 rounded-full bg-white px-5 text-[14px] font-semibold text-black`;
 		return (
 			<div role="alert" className="absolute inset-0 grid place-items-center bg-black px-6">
@@ -330,16 +405,15 @@ function Reader({ fileId }: { fileId: number }): ReactNode {
 			</div>
 			{session === null && !problem && (
 				<div role="status" className="absolute inset-0 grid place-items-center text-[14px] text-white/75">
-					<m.span
+					<m.div
 						initial={{ opacity: 0 }}
 						animate={{ opacity: 1 }}
 						// Most are open before this is seen.
 						transition={{ delay: 0.4, duration: 0.2 }}
 						className="flex items-center gap-3"
 					>
-						<span aria-hidden className="size-4 shrink-0 rounded-full border-2 border-white/25 border-t-white motion-safe:animate-spin" />
-						{t("watch.opening")}
-					</m.span>
+						<ReadWait waits={waits} />
+					</m.div>
 				</div>
 			)}
 			{renderProblem()}
@@ -358,7 +432,8 @@ function Reader({ fileId }: { fileId: number }): ReactNode {
 						title={title}
 						onWider={widen}
 						subtitle={subtitle}
-						bare={problem !== null}
+						bare={problem !== null || waits !== null}
+						chip={arriving && <ComingChip arriving={arriving} />}
 						spreads={prefs.spreads}
 						stripWidth={prefs.stripWidth}
 						onMode={(next): void => setLook({ mode: next })}
@@ -390,7 +465,9 @@ function Reader({ fileId }: { fileId: number }): ReactNode {
 						<div className="pointer-events-auto absolute top-1/2 right-3 -translate-y-1/2">
 							<ReadTools
 								panel={panel}
-								outside={outside}
+								onRun={auto.toggle}
+								running={auto.running}
+								outside={fileId === null ? null : outside}
 								fullscreen={fullscreen}
 								onOutside={openOutside}
 								chapters={series !== null}
@@ -399,7 +476,7 @@ function Reader({ fileId }: { fileId: number }): ReactNode {
 							/>
 						</div>
 						<div className="pointer-events-auto absolute inset-x-0 bottom-0">
-							<ReadBottom rtl={rtl} shown={shown} count={count} onSeek={goTo} webtoon={!paged} address={session.address} />
+							<ReadBottom rtl={rtl} shown={shown} count={count} onSeek={goTo} webtoon={!paged} minutes={minutes} address={coming ? null : session.address} />
 						</div>
 					</>
 				)}
@@ -418,11 +495,12 @@ function Reader({ fileId }: { fileId: number }): ReactNode {
 						{panel === "chapters" && series && detail && (
 							<ChaptersPanel
 								detail={detail}
-								fileId={fileId}
+								session={session}
+								onCopy={(copy): void => void openCopy(copy)}
 								seriesId={series.id}
 								onOpen={(id, unit): void => {
 									setPanel(null);
-									if (id !== fileId) read({ fileId: id, name: `${title} ${unitName(unit, t)}` });
+									if (id !== fileId && unit.id !== session.unit?.id) read({ fileId: id, name: `${title} ${unitName(unit, t)}` });
 								}}
 							/>
 						)}
@@ -438,7 +516,8 @@ function Reader({ fileId }: { fileId: number }): ReactNode {
  * Enten's own reader (F8, `docs/reference/reader.md`), laid out like RC-19's: the pages have the whole room beside the collapsed sidebar, and the
  * bars lie over them and go away.
  *
- * `/Read/:fileId` reads a chapter or a volume of the Library. `?page=` begins at that page, from 1.
+ * `/Read/:fileId` reads a chapter or a volume of the Library. `?page=` begins at that page, from 1. `/Read/Arriving/:torrentId/:index` reads one of
+ * a download that still arrives (F120), and goes on when it becomes a file of the Library.
  *
  * Trap: it lies in the page and not in the body, so that the sidebar, its cards and the lock stay over it.
  *
@@ -448,11 +527,18 @@ function Reader({ fileId }: { fileId: number }): ReactNode {
  * ```
  */
 export default function ReadPage(): ReactNode {
-	const { fileId } = useParams();
+	const { fileId, torrentId, index } = useParams();
+
+	// Constants
+	const place = torrentId === undefined ? (fileId ?? "") : `${torrentId}/${index ?? ""}`;
+	const target: ReaderTarget =
+		torrentId === undefined
+			? { fileId: Number(fileId), exact: true }
+			: { torrentId: Number(torrentId), index: index === undefined ? undefined : Number(index) };
 
 	return (
 		<div className="relative h-svh">
-			<Reader key={fileId} fileId={Number(fileId)} />
+			<Reader key={place} place={place} target={target} />
 		</div>
 	);
 }

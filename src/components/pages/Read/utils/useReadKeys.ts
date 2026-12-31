@@ -13,6 +13,8 @@ export type ReadKeys = {
 	chapter: (next: boolean) => void;
 	spreads: () => void;
 	mode: () => void;
+	/** Goes on by itself, or stops that. */
+	auto: () => void;
 	fullscreen: () => void;
 	/** What all of them do. */
 	help: () => void;
@@ -23,13 +25,13 @@ export type ReadKeys = {
 
 /**
  * The keys of the reader: ← → turn the page as it looks on the screen, J and Space forward, K and Shift+Space back, ↑ ↓ a little, Home and End,
- * N and P the chapter after and before, D one or two pages, W paged or webtoon, F, ? the list of them and Esc.
+ * N and P the chapter after and before, D one or two pages, W paged or webtoon, A by itself, F, ? the list of them and Esc.
  *
  * They rest while a dialog is open or Enten is locked. A slider that has the focus keeps its arrows.
  *
  * @example
  * ```ts
- * useReadKeys({ side, step, nudge, end, chapter, spreads, mode, fullscreen, help, escape, wake });
+ * useReadKeys({ side, step, nudge, end, chapter, spreads, mode, auto, fullscreen, help, escape, wake });
  * ```
  */
 export default function useReadKeys(keys: ReadKeys): void {
@@ -86,6 +88,8 @@ export default function useReadKeys(keys: ReadKeys): void {
 				return keys.spreads;
 			case "w":
 				return keys.mode;
+			case "a":
+				return keys.auto;
 			case "f":
 				return keys.fullscreen;
 			default:

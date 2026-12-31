@@ -192,6 +192,14 @@ export type ReaderPrefs = {
 	background: "black" | "ink" | "paper" | "white" | "theme";
 	/** A click at the side turns the page. */
 	edges: boolean;
+	/** F120. */
+	readWhileDownloading: boolean;
+	/** F125. How fast a webtoon moves by itself: percent of the height of the window, in a second. */
+	autoScrollSpeed: number;
+	/** F125. How long a page stands when they turn by themselves. */
+	autoTurnSeconds: number;
+	/** F153. How long the rest of a chapter takes, from how fast one reads. */
+	timeEstimate: boolean;
 };
 
 /** The user's own program for manga, for what Enten does not read and for who prefers it. `path` is for `program`; `system`: the one this computer uses for such files. */
@@ -476,6 +484,10 @@ const SLICE_DEFAULTS: SliceMap = {
 		stripWidth: 60,
 		background: "black",
 		edges: true,
+		readWhileDownloading: true,
+		autoScrollSpeed: 8,
+		autoTurnSeconds: 15,
+		timeEstimate: true,
 	},
 	"reader.external": { kind: "none", path: "" },
 	"network.blocklists": { enabled: true },

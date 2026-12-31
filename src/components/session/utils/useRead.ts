@@ -16,6 +16,12 @@ const KNOWN: ReadonlySet<string> = new Set([
 	"reader_empty",
 	"reader_broken",
 	"reader_loose",
+	"reader_not_yet",
+	"stream_off",
+	"file_threat",
+	"scan_missing",
+	"download_gone",
+	"download_failed",
 ]);
 
 /** The error in the app's own words, or in those it came with. */
@@ -47,13 +53,14 @@ export default function useRead(): (target: ReadTarget, outside?: boolean) => vo
 	}
 
 	/** Answers false when it is no book for Enten. */
-	async function here({ fileId }: ReadTarget): Promise<boolean> {
+	async function here({ fileId, exact = false }: ReadTarget): Promise<boolean> {
 		try {
 			// How far the one before it is, while it is still open.
 			await useReaderStore.getState().settle?.();
-			useReaderStore.setState({ ready: await readerStart(fileId) });
-			// Back leads to where reading began, not through every chapter.
-			void navigate(`/Read/${String(fileId)}`, { replace: onRead() });
+			const ready = await readerStart({ fileId, exact });
+			useReaderStore.setState({ ready });
+			// It can be another copy of the same chapter. Back leads to where reading began, not through every chapter.
+			void navigate(`/Read/${String(ready.file.id ?? fileId)}`, { replace: onRead() });
 		} catch (cause) {
 			if (ipcCode(cause) === "reader_kind") return false;
 			failed(cause);

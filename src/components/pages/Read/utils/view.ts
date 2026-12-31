@@ -10,6 +10,8 @@ export type View = {
 	nudge: (down: boolean) => void;
 	/** Goes to a page. `null`: to what comes after the last one. Only for a strip. */
 	goTo: (page: number | null) => void;
+	/** Moves a strip on by this many points, or parts of one. False: it is at its end. */
+	glide: (by: number) => boolean;
 };
 
 /** What is pressed is a button of its own, and not the page. */
@@ -29,4 +31,8 @@ export type ViewProps = {
 	/** Shows or hides the bars. */
 	onMiddle: () => void;
 	onTrouble: () => void;
+	/** The pages still arrive (F120). */
+	coming: boolean;
+	/** A page is here, and this large. */
+	onReady: (page: number, size: Size) => void;
 };

@@ -69,7 +69,8 @@ export function MineButton({ page, name, file }: { page: SeriesPageModel; name: 
 	// Functions
 	function open(): void {
 		if (target) play(target);
-		else if (book) read(book);
+		// This release, whoever's chapters are usually read.
+		else if (book) read({ ...book, exact: true });
 		else void revealFiles(file.path, t("series.file.gone"));
 	}
 

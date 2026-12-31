@@ -94,6 +94,24 @@ export default function ModePanel({ mode, direction, look, found, prefs, onLook,
 					</div>
 				</>
 			)}
+			<PanelTitle>{t("reader.auto")}</PanelTitle>
+			{paged ? (
+				<PanelSlider
+					name={t("reader.auto.turn")}
+					range={{ min: 3, max: 120, step: 1 }}
+					text={(seconds): string => t("reader.auto.seconds", { seconds })}
+					value={look.turnSeconds ?? prefs.autoTurnSeconds}
+					onChange={(turnSeconds): void => onLook({ turnSeconds })}
+				/>
+			) : (
+				<PanelSlider
+					name={t("reader.auto.speed")}
+					range={{ min: 1, max: 40, step: 1 }}
+					value={look.scrollSpeed ?? prefs.autoScrollSpeed}
+					onChange={(scrollSpeed): void => onLook({ scrollSpeed })}
+				/>
+			)}
+			<p className="mt-1 mb-0 text-[12.5px] text-pretty text-white/70">{t("reader.auto.hint")}</p>
 			<PanelTitle>{t("reader.background")}</PanelTitle>
 			<PanelChoices
 				value={prefs.background}

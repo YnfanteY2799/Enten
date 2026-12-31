@@ -8,7 +8,8 @@ import PageImage from "./PageImage.tsx";
 import type { ViewProps } from "../utils/view.ts";
 
 type StripViewProps = ViewProps & {
-	fileId: number;
+	/** What its place is remembered by. */
+	place: string;
 	/** Where it begins. After that it goes by itself, and `goTo` moves it. */
 	page: number;
 	/** Percent of the window. */
@@ -33,12 +34,12 @@ const LEAST_WIDTH = 360;
  *
  * @example
  * ```tsx
- * <StripView ref={view} fileId={5} page={0} wide={60} gap={0} address={address} pages={pages} stage={stage} end={card} onPage={setPage} onWider={widen} onMiddle={toggle} onTrouble={check} />
+ * <StripView ref={view} place="5" page={0} wide={60} gap={0} address={address} pages={pages} stage={stage} end={card} coming={false} onReady={keep} onPage={setPage} onWider={widen} onMiddle={toggle} onTrouble={check} />
  * ```
  */
 export default function StripView(props: StripViewProps): ReactNode {
 	// Props
-	const { ref, fileId, address, pages, page, stage, wide, gap, end, onPage, onWider, onMiddle, onTrouble } = props;
+	const { ref, place: name, address, pages, page, stage, wide, gap, end, coming, onReady, onPage, onWider, onMiddle, onTrouble } = props;
 
 	// Refs
 	const scroller = useRef<HTMLDivElement>(null);
@@ -46,6 +47,8 @@ export default function StripView(props: StripViewProps): ReactNode {
 	const place = useRef<{ page: number; into: number } | null>(null);
 	const begin = useRef<number>(page);
 	const told = useRef<number>(page);
+	/** Less than a point that was not moved yet. */
+	const rest = useRef<number>(0);
 
 	// State
 	const [top, setTop] = useState<number>(0);
@@ -76,7 +79,7 @@ export default function StripView(props: StripViewProps): ReactNode {
 		const index = pageAt(strip, middle);
 		place.current = { page: index, into: (middle - (strip.tops[index] ?? 0)) / (strip.heights[index] ?? 1) };
 		const now = scrollTop + stage.height >= strip.bottom - 2 ? count - 1 : index;
-		stripPlaces.set(fileId, { ...place.current, told: now });
+		stripPlaces.set(name, { ...place.current, told: now });
 		if (now === told.current) return;
 		told.current = now;
 		onPage(now, moved);
@@ -94,7 +97,7 @@ export default function StripView(props: StripViewProps): ReactNode {
 	const settle = useEffectEvent((): void => {
 		const element = scroller.current;
 		if (!element) return;
-		const left = stripPlaces.get(fileId);
+		const left = stripPlaces.get(name);
 		// Read on in the other way since, or begun again: then the place it was left at is an old one.
 		const kept = place.current ?? (left?.told === begin.current ? left : null);
 		element.scrollTop = kept ? (strip.tops[kept.page] ?? 0) + kept.into * (strip.heights[kept.page] ?? 0) - stage.height / 2 : heightOf(begin.current);
@@ -133,6 +136,18 @@ export default function StripView(props: StripViewProps): ReactNode {
 		},
 		nudge: (down) => scroller.current?.scrollBy({ top: down ? 90 : -90 }),
 		goTo: (to) => scroller.current?.scrollTo({ top: to === null ? strip.bottom : heightOf(to), behavior: "instant" }),
+		glide: (by) => {
+			const element = scroller.current;
+			if (!element) return false;
+			if (element.scrollHeight - element.clientHeight - element.scrollTop < 1) return false;
+			// It only stands at whole points of the screen, so what is less is kept for the next time.
+			const least = 1 / window.devicePixelRatio;
+			rest.current += by;
+			const now = Math.floor(rest.current / least) * least;
+			rest.current -= now;
+			if (now > 0) element.scrollTop += now;
+			return true;
+		},
 	}));
 
 	return (
@@ -150,7 +165,15 @@ export default function StripView(props: StripViewProps): ReactNode {
 					const index = first + offset;
 					return (
 						<div key={index} className="absolute left-0" style={{ top: strip.tops[index] }}>
-							<PageImage page={index} address={address} broken={one.broken} onTrouble={onTrouble} size={{ width, height: strip.heights[index] ?? 1 }} />
+							<PageImage
+								page={index}
+								coming={coming}
+								address={address}
+								onReady={onReady}
+								broken={one.broken}
+								onTrouble={onTrouble}
+								size={{ width, height: strip.heights[index] ?? 1 }}
+							/>
 						</div>
 					);
 				})}

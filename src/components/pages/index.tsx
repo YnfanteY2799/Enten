@@ -141,6 +141,8 @@ export const TOTAL_APP_ROUTES: Array<RouteObject> = [
 			{ path: "/Watch/Arriving/:torrentId", element: <WatchPage /> },
 			{ path: "/Watch/Arriving/:torrentId/:index", element: <WatchPage /> },
 			{ path: "/Read/:fileId", element: <ReadPage /> },
+			{ path: "/Read/Arriving/:torrentId", element: <ReadPage /> },
+			{ path: "/Read/Arriving/:torrentId/:index", element: <ReadPage /> },
 			{ path: "/History", element: <HistoryPage /> },
 			{ path: "/Stats", element: <StadisticsPage /> },
 			{ path: "/Settings", element: <SettingsPage /> },

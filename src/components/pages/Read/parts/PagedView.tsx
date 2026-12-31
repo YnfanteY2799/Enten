@@ -26,12 +26,12 @@ const SLIDE_PX = 28;
  *
  * @example
  * ```tsx
- * <PagedView ref={view} address={address} pages={pages} spreads={spreads} index={0} rtl fit="smart" edges stage={stage} end={card} onSide={turn} onMiddle={toggle} onTrouble={check} />
+ * <PagedView ref={view} address={address} pages={pages} spreads={spreads} index={0} rtl fit="smart" edges stage={stage} end={card} coming={false} onReady={keep} onSide={turn} onMiddle={toggle} onTrouble={check} />
  * ```
  */
 export default function PagedView(props: PagedViewProps): ReactNode {
 	// Props
-	const { ref, address, pages, spreads, index, rtl, fit, edges, stage, end, onSide, onMiddle, onTrouble } = props;
+	const { ref, address, pages, spreads, index, rtl, fit, edges, stage, end, coming, onReady, onSide, onMiddle, onTrouble } = props;
 
 	// Refs
 	const root = useRef<HTMLDivElement>(null);
@@ -59,6 +59,7 @@ export default function PagedView(props: PagedViewProps): ReactNode {
 		},
 		nudge: (down) => scroller.current?.scrollBy({ top: down ? 90 : -90 }),
 		goTo: () => undefined,
+		glide: () => false,
 	}));
 
 	useLayoutEffect(() => {
@@ -103,7 +104,9 @@ export default function PagedView(props: PagedViewProps): ReactNode {
 								<PageImage
 									key={page}
 									page={page}
+									coming={coming}
 									address={address}
+									onReady={onReady}
 									onTrouble={onTrouble}
 									broken={pages[page]?.broken ?? false}
 									size={sizes[place] ?? { width: 1, height: 1 }}

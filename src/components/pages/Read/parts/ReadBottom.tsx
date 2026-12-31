@@ -4,26 +4,30 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 
 type ReadBottomProps = {
-	address: string;
+	/** `null`: the pages still arrive, and a look at one would hold up the one that is read. */
+	address: string | null;
 	/** The pages on the screen, from 0. */
 	shown: ReadonlyArray<number>;
 	count: number;
 	rtl: boolean;
 	webtoon: boolean;
+	/** For the rest of the chapter. `null`: nobody knows. */
+	minutes: number | null;
 	onSeek: (page: number) => void;
 };
 
 const WAYS = { rtl: "右 → 左", ltr: "左 → 右", down: "上 → 下" };
 
 /**
- * The bottom of the reader: which pages these are, and a bar to go to another one, with a small picture of it. The bar runs as the pages do.
+ * The bottom of the reader: which pages these are, how long the rest takes, and a bar to go to another page, with a small picture of it. The bar
+ * runs as the pages do.
  *
  * @example
  * ```tsx
- * <ReadBottom address={session.address} shown={[5, 6]} count={21} rtl webtoon={false} onSeek={goTo} />
+ * <ReadBottom address={session.address} shown={[5, 6]} count={21} rtl webtoon={false} minutes={6} onSeek={goTo} />
  * ```
  */
-export default function ReadBottom({ address, shown, count, rtl, webtoon, onSeek }: ReadBottomProps): ReactNode {
+export default function ReadBottom({ address, shown, count, rtl, webtoon, minutes, onSeek }: ReadBottomProps): ReactNode {
 	// Refs
 	const held = useRef<boolean>(false);
 
@@ -66,7 +70,7 @@ export default function ReadBottom({ address, shown, count, rtl, webtoon, onSeek
 						className="pointer-events-none absolute bottom-10 w-24 overflow-hidden rounded-lg border border-white/20 bg-neutral-900 shadow-xl"
 						style={{ [from]: `clamp(0px, calc(${String(part)} * 100% - 48px), calc(100% - 96px))` }}
 					>
-						<img alt="" src={`${address}${String(aim)}`} className="h-36 w-full object-contain" />
+						{address !== null && <img alt="" src={`${address}${String(aim)}`} className="h-36 w-full object-contain" />}
 						<span className="block py-1 text-center text-[12px] font-medium text-white tabular-nums">{aim + 1}</span>
 					</div>
 				)}
@@ -95,6 +99,11 @@ export default function ReadBottom({ address, shown, count, rtl, webtoon, onSeek
 				/>
 				<div aria-hidden className="pointer-events-none absolute -inset-x-2 inset-y-0 rounded-full peer-focus-visible:ring-2 peer-focus-visible:ring-white" />
 			</div>
+			{minutes !== null && (
+				<p data-read-left className="m-0 shrink-0 tabular-nums max-sm:hidden">
+					{t("reader.left", { minutes })}
+				</p>
+			)}
 			<p className="m-0 shrink-0 max-lg:hidden">
 				<span aria-hidden>{WAYS[way]} · </span>
 				{t(`reader.way.${way}`)}
