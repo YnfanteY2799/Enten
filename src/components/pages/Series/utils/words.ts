@@ -1,5 +1,5 @@
 import type { Unit, UnitKind } from "@/api/Library/index.ts";
-import type { SeriesCard } from "@/api/Search/index.ts";
+import type { NextAiring, SeriesCard } from "@/api/Search/index.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
 import type { Mode } from "@/types/common.ts";
 import type { Fresh } from "./unitFresh.ts";
@@ -38,6 +38,12 @@ export function usualMinutes(units: ReadonlyArray<Unit>): number | null {
 export function whenText(at: number, { intl }: Words): string {
 	const near = Math.abs(at - Date.now()) < 6 * DAY_MS && at > Date.now();
 	return intl.formatDate(at, near ? { weekday: "short", hour: "2-digit", minute: "2-digit" } : dateParts(at));
+}
+
+/** [`whenText`] of what is still to come: "about Fri 23:00" when nobody said it. */
+export function nextWhen({ at, about }: Pick<NextAiring, "at" | "about">, words: Words): string {
+	const when = whenText(at, words);
+	return about ? words.t("time.about", { when }) : when;
 }
 
 /** The year only when it is not this one. */

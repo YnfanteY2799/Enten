@@ -430,6 +430,28 @@ fn some_of(from: impl Read, most: u64) -> std::io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
+/// The first page of a book, or the first picture in a novel, without looking at the others.
+pub(crate) fn first_page(path: &Path) -> Option<Vec<u8>> {
+    let name = path.to_string_lossy();
+    if is_page(&name) {
+        return some_of(File::open(path).ok()?, MOST_BYTES + 1).ok();
+    }
+    if !is_archive(&name) && !is_epub(&name) {
+        return None;
+    }
+    let mut archive = ZipArchive::new(BufReader::new(File::open(path).ok()?)).ok()?;
+    let first = if is_epub(&name) {
+        *novel::read(&mut archive, true)
+            .ok()?
+            .novel
+            .pictures
+            .first()?
+    } else {
+        *listed(&archive).pages.first()?
+    };
+    inside(&mut archive, first, MOST_BYTES + 1).ok()
+}
+
 pub(super) fn inside<R: Read + Seek>(
     archive: &mut ZipArchive<R>,
     at: usize,

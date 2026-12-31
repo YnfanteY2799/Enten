@@ -1,4 +1,4 @@
-import { anilistIdOf, seriesKey } from "@/utils/functions/seriesRef.ts";
+import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import { ListNumbersIcon } from "@phosphor-icons/react";
 import useShelfKeys from "@/components/pages/Library/utils/useShelfKeys.ts";
 import SortLines from "@/components/pages/Library/parts/SortLines.tsx";
@@ -144,7 +144,7 @@ export default function WatchOrder({ page }: { page: SeriesPageModel }): ReactNo
 						label={t("series.story.title", { mode })}
 						onReorder={(ids): void => void arrange(ids)}
 						lines={line.map((part) => ({
-							id: anilistIdOf(part.series),
+							id: part.anilistId,
 							title: part.series.title,
 							facts: facts(part),
 							picture: <SeriesCover series={part.series} className="h-14 w-10 rounded-[7px] shadow-none" />,

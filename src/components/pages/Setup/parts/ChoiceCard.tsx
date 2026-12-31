@@ -15,6 +15,8 @@ type ChoiceCardProps = {
 	value: string;
 	selected: boolean;
 	size: keyof typeof SIZES;
+	/** It cannot be picked. The body says why. */
+	disabled?: boolean;
 	onPick: () => void;
 };
 
@@ -50,23 +52,24 @@ const SIZES = {
  * <ChoiceCard size="lg" name="setup-lock-method" value="pin" mark="鍵" icon={LockKeyIcon} title="PIN" body="Four digits." selected={pin} onPick={pickPin} />
  * ```
  */
-export default function ChoiceCard({ name, mark, body, icon: CardIcon, title, value, selected, size, onPick }: ChoiceCardProps): ReactNode {
+export default function ChoiceCard({ name, mark, body, icon: CardIcon, title, value, selected, size, disabled = false, onPick }: ChoiceCardProps): ReactNode {
 	// Constants
 	const look = SIZES[size];
 
 	return (
 		<label
 			className={cn(
-				"relative flex cursor-pointer flex-col items-start overflow-hidden rounded-2xl border text-left",
+				"relative flex flex-col items-start overflow-hidden rounded-2xl border text-left",
 				"transition-colors duration-200 ease-out",
 				"has-focus-visible:ring-2 has-focus-visible:ring-ring has-focus-visible:ring-offset-2 has-focus-visible:ring-offset-card has-focus-visible:outline-none",
 				look.card,
+				disabled ? "cursor-not-allowed" : "cursor-pointer",
 				selected
 					? "border-primary/40 bg-primary/8 shadow-[0_0_0_1px_color-mix(in_oklab,var(--primary)_35%,transparent)]"
-					: "border-border/70 bg-foreground/2.5 hover:border-border hover:bg-foreground/4",
+					: cn("border-border/70 bg-foreground/2.5", !disabled && "hover:border-border hover:bg-foreground/4"),
 			)}
 		>
-			<input type="radio" checked={selected} className="sr-only" value={value} name={name} onChange={onPick} />
+			<input type="radio" checked={selected} disabled={disabled} className="sr-only" value={value} name={name} onChange={onPick} />
 			<span
 				aria-hidden
 				className={cn(look.mark, "pointer-events-none absolute -right-1 -bottom-3 font-heading leading-none font-bold text-foreground/6 select-none")}
@@ -83,7 +86,7 @@ export default function ChoiceCard({ name, mark, body, icon: CardIcon, title, va
 			>
 				<CardIcon size={look.icon} weight={selected ? "fill" : "duotone"} aria-hidden />
 			</span>
-			<span className={cn("relative mt-auto", look.text)}>
+			<span className={cn("relative mt-auto", look.text, disabled && "text-muted-foreground")}>
 				<span className={cn(look.title, "block leading-none")}>{title}</span>
 				<span className={cn(look.body, "block leading-snug text-pretty text-muted-foreground")}>{body}</span>
 			</span>

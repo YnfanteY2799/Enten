@@ -13,9 +13,10 @@ use crate::clock::now_ms;
 use crate::db::{Db, Priority, json_ids};
 use crate::error::IpcError;
 use crate::settings::Mode;
-use crate::trackers::anilist::{AniEdges, AniRelation, AniStory};
+use crate::trackers::SeriesRef;
+use crate::trackers::anilist::AniStory;
 use crate::trackers::ids::anilist_id_sql;
-use crate::trackers::media::Media;
+use crate::trackers::media::{Edges, Media, MediaRelation};
 
 const FRESH_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 /// How far from a series AniList is asked. Each step is one more round of requests.
@@ -303,7 +304,7 @@ pub(super) async fn keep(
     conn: &mut SqliteConnection,
     mode: Mode,
     media: &Media,
-    relations: Option<&AniEdges<AniRelation>>,
+    relations: Option<&Edges<MediaRelation>>,
     now: i64,
 ) -> Result<(), sqlx::Error> {
     node(conn, mode, media, Some(now)).await?;
@@ -375,9 +376,12 @@ pub(crate) async fn media_of(db: &Db, ids: &[i64]) -> Result<HashMap<i64, Media>
 pub(super) async fn seen(
     db: &Db,
     mode: Mode,
-    id: i64,
+    series: &SeriesRef,
     old: bool,
 ) -> Result<Option<Media>, IpcError> {
+    let Some(id) = series.anilist_id() else {
+        return Ok(None);
+    };
     let media: Option<String> = sqlx::query_scalar(
         "SELECT n.media FROM relation_nodes n WHERE n.anilist_id = ?1 AND n.mode = ?2 AND json_extract(n.media, '$.title.romaji') <> '' \
            AND MAX(COALESCE(n.asked_at, 0), COALESCE((SELECT MAX(f.asked_at) FROM relation_edges e JOIN relation_nodes f \
@@ -402,6 +406,9 @@ impl SeriesMatcher {
         mode: Mode,
         each: impl Fn(),
     ) -> Result<(), IpcError> {
+        if self.trackers.anilist(db.main()).is_none() {
+            return Ok(());
+        }
         let Some(mut asking) = self.stories.turn(mode) else {
             return Ok(());
         };
@@ -429,6 +436,9 @@ impl SeriesMatcher {
         (series_id, anilist_id): (i64, i64),
         ask: impl FnOnce(),
     ) -> Result<(), IpcError> {
+        if self.trackers.anilist(db.main()).is_none() {
+            return Ok(());
+        }
         let known = Graph::load(db, mode).await?;
         if known.is_due(&[anilist_id], now_ms()) && self.story_asked.begin(series_id).is_ok() {
             ask();
@@ -461,9 +471,13 @@ impl SeriesMatcher {
         each: impl Fn(),
     ) -> Result<(), IpcError> {
         for step in 0..STEPS {
+            // Asked each time: the main tracker can change in between.
+            let Some(anilist) = self.trackers.anilist(db.main()) else {
+                return Ok(());
+            };
             let due = Graph::load(db, mode).await?.due(from, step, now_ms());
             for some in due.chunks(PER_REQUEST) {
-                let found = self.anilist.relations(client, mode, some).await?;
+                let found = anilist.relations(client, mode, some).await?;
                 answered(db, mode, some.to_vec(), found).await?;
             }
             if !due.is_empty() {
@@ -511,9 +525,7 @@ async fn answered(
 mod tests {
     use super::*;
     use crate::db;
-    use crate::trackers::SeriesRef;
-    use crate::trackers::anilist::AniRelated;
-    use crate::trackers::media::{MediaTitle, PartialDate};
+    use crate::trackers::media::{MediaRelated, MediaTitle, PartialDate};
 
     fn entry(id: i64, year: i32) -> Media {
         Media {
@@ -533,9 +545,9 @@ mod tests {
 
     fn says(id: i64, year: i32, next: &[(&str, i64, i32)]) -> AniStory {
         let edges = next.iter().map(|&(relation, id, year)| {
-            Some(AniRelation {
+            Some(MediaRelation {
                 relation_type: Some(relation.into()),
-                node: Some(AniRelated {
+                node: Some(MediaRelated {
                     kind: Some(if id >= 900 { "MANGA" } else { "ANIME" }.into()),
                     media: entry(id, year),
                 }),
@@ -543,7 +555,7 @@ mod tests {
         });
         AniStory {
             media: entry(id, year),
-            relations: Some(AniEdges {
+            relations: Some(Edges {
                 edges: Some(edges.collect()),
             }),
         }
@@ -631,15 +643,15 @@ mod tests {
         let book = |id: i64| {
             let mut book = says(id, 2021, &[]);
             let story = |id: i64| {
-                Some(AniRelation {
+                Some(MediaRelation {
                     relation_type: Some("CONTAINS".into()),
-                    node: Some(AniRelated {
+                    node: Some(MediaRelated {
                         kind: Some("MANGA".into()),
                         media: entry(id, 2014),
                     }),
                 })
             };
-            book.relations = Some(AniEdges {
+            book.relations = Some(Edges {
                 edges: Some(vec![story(951), None, story(952)]),
             });
             book
@@ -673,11 +685,24 @@ mod tests {
             .unwrap();
         let graph = Graph::load(&db, Mode::Anime).await.unwrap();
         assert!(!graph.is_due(&[77], now));
-        assert!(seen(&db, Mode::Anime, 77, true).await.unwrap().is_none());
+        assert!(
+            seen(&db, Mode::Anime, &SeriesRef::anilist(77), true)
+                .await
+                .unwrap()
+                .is_none()
+        );
         // One that was seen beside another does not have to be asked for to be planned.
-        let beside = seen(&db, Mode::Anime, 4, false).await.unwrap().unwrap();
+        let beside = seen(&db, Mode::Anime, &SeriesRef::anilist(4), false)
+            .await
+            .unwrap()
+            .unwrap();
         assert_eq!(beside.title.romaji.as_deref(), Some("Part 4"));
-        assert!(seen(&db, Mode::Manga, 4, true).await.unwrap().is_none());
+        assert!(
+            seen(&db, Mode::Manga, &SeriesRef::anilist(4), true)
+                .await
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[tokio::test]
@@ -699,7 +724,12 @@ mod tests {
         })
         .await
         .unwrap();
-        assert!(seen(&db, Mode::Anime, 2, false).await.unwrap().is_none());
+        assert!(
+            seen(&db, Mode::Anime, &SeriesRef::anilist(2), false)
+                .await
+                .unwrap()
+                .is_none()
+        );
         let dead = reqwest::Client::builder()
             .proxy(reqwest::Proxy::all("http://127.0.0.1:9").unwrap())
             .build()

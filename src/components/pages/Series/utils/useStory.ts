@@ -1,5 +1,5 @@
 import { franchiseSet, LIBRARY_KEY, libraryListOptions, seriesDetailOptions, type LibraryItem, type StoryPart } from "@/api/Library/index.ts";
-import { anilistIdOf, seriesKey } from "@/utils/functions/seriesRef.ts";
+import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import { readFlag, writeFlag } from "@/utils/functions/flags.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -65,7 +65,7 @@ export default function useStory({ mode, series, story }: SeriesPageModel["detai
 	// Functions
 	async function arrange(order: ReadonlyArray<number> | null): Promise<void> {
 		if (order) {
-			const place = (part: StoryPart): number => (part.apart ? order.length : order.indexOf(anilistIdOf(part.series)));
+			const place = (part: StoryPart): number => (part.apart ? order.length : order.indexOf(part.anilistId));
 			client.setQueryData(queryKey, (prev) => prev && { ...prev, story: [...prev.story].sort((a, b) => place(a) - place(b)) });
 		}
 		try {

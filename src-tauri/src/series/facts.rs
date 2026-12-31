@@ -6,7 +6,6 @@ use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use serde::Serialize;
-use sqlx::Row;
 
 use super::SeriesMatcher;
 use super::detail::author_of;
@@ -14,8 +13,8 @@ use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
 use crate::settings::Mode;
-use crate::trackers::anilist::AniFacts;
-use crate::trackers::ids::anilist_id_sql;
+use crate::trackers::ids::id_at_sql;
+use crate::trackers::media::MediaFacts;
 
 /// AniList gives a page of this many at most.
 pub(super) const PER_REQUEST: usize = 50;
@@ -103,8 +102,8 @@ impl SeriesMatcher {
             return Ok(());
         };
         for some in missing(db, mode, now_ms()).await?.chunks(PER_REQUEST) {
-            let ids: Vec<i64> = some.iter().map(|&(_, anilist_id)| anilist_id).collect();
-            let found = self.anilist.facts(client, mode, &ids).await?;
+            let ids: Vec<i64> = some.iter().map(|&(_, there)| there).collect();
+            let found = self.main(db).facts(client, mode, &ids).await?;
             keep(db, some.to_vec(), found).await?;
             let changed: Vec<i64> = some.iter().map(|&(id, _)| id).collect();
             each(&changed);
@@ -114,36 +113,30 @@ impl SeriesMatcher {
     }
 }
 
-/// The series of the library, and their AniList ids, that neither the Series page nor this knows about.
+/// The series of the library, and their ids at the main tracker, that neither the Series page nor this knows about.
 async fn missing(db: &Db, mode: Mode, now: i64) -> Result<Vec<(i64, i64)>, IpcError> {
-    let rows = sqlx::query(
-        concat!(
-            "SELECT s.id, ",
-            anilist_id_sql!("s"),
-            " AS anilist_id FROM library_items li JOIN series s ON s.id = li.series_id \
-         WHERE li.deleted_at IS NULL AND s.mode = ?1 AND ",
-            anilist_id_sql!("s"),
-            " IS NOT NULL \
+    sqlx::query_as(concat!(
+        "SELECT s.id, ",
+        id_at_sql!("s", "?3"),
+        " AS there FROM library_items li JOIN series s ON s.id = li.series_id \
+         WHERE li.deleted_at IS NULL AND s.mode = ?1 AND there IS NOT NULL \
            AND MAX(COALESCE(json_extract(s.metadata_json, '$.detail.at'), 0), COALESCE(json_extract(s.metadata_json, '$.facts.at'), 0)) < ?2 \
          ORDER BY s.id",
-        ),
-    )
+    ))
     .bind(mode.as_str())
     .bind(now - FRESH_MS)
+    .bind(db.main().as_str())
     .fetch_all(&db.reader)
-    .await?;
-    rows.iter()
-        .map(|row| Ok((row.try_get("id")?, row.try_get("anilist_id")?)))
-        .collect::<Result<_, sqlx::Error>>()
-        .map_err(IpcError::from)
+    .await
+    .map_err(IpcError::from)
 }
 
-async fn keep(db: &Db, asked: Vec<(i64, i64)>, found: Vec<AniFacts>) -> Result<(), IpcError> {
+async fn keep(db: &Db, asked: Vec<(i64, i64)>, found: Vec<MediaFacts>) -> Result<(), IpcError> {
     db.write(Priority::Background, move |conn| {
         Box::pin(async move {
             let at = now_ms();
-            for (id, anilist_id) in asked {
-                let one = found.iter().find(|one| one.id == anilist_id);
+            for (id, there) in asked {
+                let one = found.iter().find(|one| one.id == there);
                 let facts = Facts {
                     at,
                     score: one.and_then(|one| one.average_score),
@@ -209,7 +202,7 @@ mod tests {
 
         let asked = missing(&db, Mode::Anime, now).await.unwrap();
         assert_eq!(asked, [(1, 11), (5, 15)]);
-        let answer = AniFacts {
+        let answer = MediaFacts {
             id: 11,
             average_score: Some(84),
             duration: Some(24),

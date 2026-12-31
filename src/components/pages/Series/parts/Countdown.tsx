@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
-import { whenText } from "../utils/words.ts";
+import { nextWhen } from "../utils/words.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { CARD, EYEBROW } from "./card.ts";
 
+import type { NextAiring } from "@/api/Search/index.ts";
 import type { Mode } from "@/types/common.ts";
 
-type CountdownProps = { mode: Mode; at: number; unit: number; className?: string };
+type CountdownProps = { mode: Mode; next: NextAiring; className?: string };
 
 /** How long is left, as days, hours, minutes and seconds. */
 function split(ms: number): Array<{ unit: "d" | "h" | "m" | "s"; value: number }> {
@@ -19,8 +20,10 @@ function split(ms: number): Array<{ unit: "d" | "h" | "m" | "s"; value: number }
 	];
 }
 
-/** The unit, its date and the digits, without a card around them. */
-export function CountdownBody({ mode, at, unit }: Omit<CountdownProps, "className">): ReactNode {
+/** The unit, its date and the digits, without a card around them. What is only about right has no minutes and seconds. */
+export function CountdownBody({ mode, next }: Omit<CountdownProps, "className">): ReactNode {
+	const { at, unit, about } = next;
+
 	// State
 	const [now, setNow] = useState<number>(() => Date.now());
 
@@ -29,6 +32,8 @@ export function CountdownBody({ mode, at, unit }: Omit<CountdownProps, "classNam
 
 	// Constants
 	const { t } = words;
+	const left = split(at - now);
+	const shown = about ? left.slice(0, 2) : left;
 
 	// Effects
 	useEffect(() => {
@@ -43,11 +48,11 @@ export function CountdownBody({ mode, at, unit }: Omit<CountdownProps, "classNam
 					{t(`library.unit.${mode === "anime" ? "episode" : "chapter"}`, { n: unit })}
 				</span>
 				{" · "}
-				{whenText(at, words)}
+				{nextWhen(next, words)}
 			</p>
 			{at > now ? (
 				<p aria-hidden className="mt-2.5 flex items-baseline gap-2.5 font-heading tabular-nums">
-					{split(at - now).map((part) => (
+					{shown.map((part) => (
 						<span key={part.unit} className="flex items-baseline gap-1">
 							<span className="text-[32px] leading-none font-semibold">{part.unit === "d" ? part.value : String(part.value).padStart(2, "0")}</span>
 							<span className="font-sans text-[11.5px] font-medium text-muted-foreground uppercase">{t(`series.next.${part.unit}`)}</span>
@@ -55,7 +60,7 @@ export function CountdownBody({ mode, at, unit }: Omit<CountdownProps, "classNam
 					))}
 				</p>
 			) : (
-				<p className="mt-2.5 text-[14px]">{t("series.next.now")}</p>
+				<p className="mt-2.5 text-[14px]">{t(about ? "series.next.nowAbout" : "series.next.now")}</p>
 			)}
 		</>
 	);
@@ -68,7 +73,7 @@ export function CountdownBody({ mode, at, unit }: Omit<CountdownProps, "classNam
  *
  * @example
  * ```tsx
- * <Countdown mode="anime" at={nextAiring.at} unit={nextAiring.unit} />
+ * <Countdown mode="anime" next={nextAiring} />
  * ```
  */
 export default function Countdown({ className, ...rest }: CountdownProps): ReactNode {

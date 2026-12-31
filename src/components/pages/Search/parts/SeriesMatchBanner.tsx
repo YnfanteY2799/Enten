@@ -107,7 +107,7 @@ export default function SeriesMatchBanner({ mode, query, match, releases, owned,
 		if (units !== null) parts.push(t(mode === "anime" ? "search.match.episodes" : "search.match.chapters", { count: units }));
 		if (series.nextAiring) {
 			const when = intl.formatDate(series.nextAiring.at, { weekday: "short", hour: "2-digit", minute: "2-digit" });
-			parts.push(t("search.match.next", { when }));
+			parts.push(t("search.match.next", { when: series.nextAiring.about ? t("time.about", { when }) : when }));
 		}
 		return parts.length > 0 ? parts.join(" · ") : null;
 	}

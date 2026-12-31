@@ -61,7 +61,7 @@ use crate::series::detail::Freshness;
 use crate::series::{SeriesMatcher, covers};
 use crate::settings::{Mode, SettingsStore, Storage};
 use crate::sources::SourceEngine;
-use crate::trackers::SeriesRef;
+use crate::trackers::{Provider, SeriesRef};
 
 /// A scan waits until the folders have been quiet for this long.
 const QUIET: Duration = Duration::from_secs(2);
@@ -1545,7 +1545,7 @@ impl Library {
             .await
     }
 
-    /// `series_get`. What AniList says is asked for again when it is a day old, without waiting for it.
+    /// `series_get`. What the main tracker says is asked for again when it is a day old, without waiting for it.
     pub async fn detail(
         &self,
         app: &AppHandle,
@@ -1558,9 +1558,17 @@ impl Library {
         let naming = naming(Some(app), db).await?;
         let found = detail::get(db, &roots, &naming, id, hide18).await?;
         let mut page = found.page;
-        let Some(anilist_id) = found.anilist_id else {
+        // In Local nobody is asked, so what there is is all there is.
+        let Some(main) = db.main().provider() else {
             return Ok(page);
         };
+        if let Some(unknown) = found.unknown.filter(|one| one.holds(main, now_ms())) {
+            // Who said that it is none of them knows it, and is not asked again.
+            if !unknown.user {
+                page.freshness = Freshness::Unknown;
+            }
+            return Ok(page);
+        }
         let mode = found.mode;
         let ask = || {
             let (app, db) = (app.clone(), db.clone());
@@ -1568,16 +1576,21 @@ impl Library {
                 let client = app.state::<SourceEngine>().http().client();
                 let matcher = app.state::<SeriesMatcher>();
                 // It says what is next to the series too. The page asks for the rest of the story when this is there.
-                if let Err(e) = matcher.refresh(&db, &client, mode, id, anilist_id).await {
-                    tracing::warn!(error = %e.message, "asking AniList about a series failed");
+                if let Err(e) = matcher.refresh(&db, &client, mode, id).await {
+                    tracing::warn!(error = %e.message, "asking about a series failed");
                 }
                 // Also when it did not answer: the page says so.
                 emit_changed(&app, mode, &[id]);
             });
         };
         let matcher = app.state::<SeriesMatcher>();
-        page.anilist = matcher.freshness(id, found.detail.as_ref(), found.next_airing_at, ask);
-        if page.anilist != Freshness::Asking {
+        page.freshness =
+            matcher.freshness(id, found.detail.as_ref(), found.next_airing_at, main, ask);
+        // Only AniList says what belongs together.
+        if let Some(anilist_id) = found.anilist_id
+            && main == Provider::Anilist
+            && page.freshness != Freshness::Asking
+        {
             let ask = || {
                 let (app, db) = (app.clone(), db.clone());
                 tauri::async_runtime::spawn(async move {

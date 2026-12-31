@@ -2,6 +2,7 @@ import HeartButton from "@/components/pages/Library/parts/HeartButton.tsx";
 import { lengthText, usualMinutes } from "../utils/words.ts";
 import { genreName } from "@/utils/i18n/genre.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
+import { TRACKER_NAMES } from "@/utils/consts/trackers.ts";
 import { StarIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
 
@@ -25,16 +26,17 @@ export default function HeroFacts({ page }: { page: SeriesPageModel }): ReactNod
 
 	// Constants
 	const { detail, edits, units } = page;
-	const { series, mode, averageScore, favorite } = detail;
+	const { series, mode, averageScore, favorite, factsFrom } = detail;
 	const { seriesId, title, status, genres } = series;
+	const average = t("series.score.average", factsFrom ? { tracker: TRACKER_NAMES[factsFrom] } : undefined);
 	const length = lengthText(series, mode, usualMinutes(units), t);
 
 	return (
 		<div className="flex flex-wrap items-center gap-x-3.5 gap-y-2 text-[14px]">
 			{averageScore !== null && (
-				<span className="inline-flex items-center gap-1.5 font-semibold tabular-nums" title={t("series.score.average")}>
+				<span className="inline-flex items-center gap-1.5 font-semibold tabular-nums" title={average}>
 					<StarIcon aria-hidden weight="fill" className="size-4 text-primary" />
-					<span className="sr-only">{t("series.score.average")}:</span>
+					<span className="sr-only">{average}:</span>
 					{intl.formatNumber(averageScore / 10, { minimumFractionDigits: 1 })}
 				</span>
 			)}

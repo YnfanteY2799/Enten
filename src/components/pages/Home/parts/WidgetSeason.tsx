@@ -2,10 +2,11 @@ import { barsOf, placeIn, seasonAt, weekIn, type SeasonBar, type SeasonSpan } fr
 import { CaretLeftIcon, CaretRightIcon, HeartIcon } from "@phosphor-icons/react";
 import { seriesKey, standInId } from "@/utils/functions/seriesRef.ts";
 import RefreshIcon from "@/components/ui/dither/RefreshIcon.tsx";
-import { itemPath, relative, unitTag, upcoming } from "../utils/words.ts";
+import { itemPath, relative, soon, unitTag } from "../utils/words.ts";
 import { isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
 import { EMPTY_ACTION, STEP_BUTTON } from "../utils/looks.ts";
 import { seriesSeasonOptions } from "@/api/Search/index.ts";
+import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
@@ -66,7 +67,7 @@ function Bar({
 	const late = width < SHORT && from > 1 - SHORT;
 	const color = coverColor ?? "var(--primary)";
 	const day = (at: number): string => intl.formatDate(at, { day: "numeric", month: "long" });
-	const next = nextAiring && nextAiring.at > now ? `${unitTag(nextAiring.unit, mode)} · ${upcoming(nextAiring.at, intl, now)}` : null;
+	const next = nextAiring && nextAiring.at > now ? `${unitTag(nextAiring.unit, mode)} · ${soon(nextAiring, { t, intl }, now)}` : null;
 	const name = (
 		<span className="flex min-w-0 items-center gap-1.5">
 			{mine && <HeartIcon weight="fill" aria-label={t("home.widget.season.yours")} className="size-3 shrink-0 text-primary" />}
@@ -140,7 +141,13 @@ export default function WidgetSeason({ block }: { block: HomeBlock }): ReactNode
 	const { t, intl } = useIntl();
 	const now = useNow(MINUTE);
 	const span = seasonAt(now, shift);
-	const { data, isError, isFetching, refetch } = useQuery({ ...seriesSeasonOptions(mode, span.season, span.year), enabled: isTauriRuntime() });
+	const { main } = useSettingsSlice("trackers").value;
+	/** Only AniList has seasons for manga, and in Local nobody is asked. */
+	const told = main === "anilist" || (main !== "local" && mode === "anime");
+	const { data, isError, isFetching, refetch } = useQuery({
+		...seriesSeasonOptions(mode, span.season, span.year),
+		enabled: told && isTauriRuntime(),
+	});
 
 	// Constants
 	const bars = barsOf(data ?? [], ROWS);
@@ -188,7 +195,9 @@ export default function WidgetSeason({ block }: { block: HomeBlock }): ReactNode
 					<CaretRightIcon aria-hidden weight="bold" className="size-3.5" />
 				</button>
 			</div>
-			{isError && !data ? (
+			{!told ? (
+				<p className="my-auto text-[13.5px] text-pretty text-muted-foreground">{t("home.widget.season.untold")}</p>
+			) : isError && !data ? (
 				<div className="my-auto flex flex-wrap items-center gap-3 text-[13.5px] text-muted-foreground">
 					<p>{t("home.widget.season.failed")}</p>
 					<button data-looks type="button" disabled={isFetching} onClick={(): void => void refetch()} className={cn(EMPTY_ACTION, "h-8 px-3 text-[12.5px]")}>

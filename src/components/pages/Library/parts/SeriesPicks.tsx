@@ -13,7 +13,7 @@ type SeriesPicksProps = {
 	mode: Mode;
 	/** What the files call their series. */
 	title: string;
-	/** What AniList said about that name, before anything else is searched. */
+	/** What the main tracker said about that name, before anything else is searched. */
 	candidates: ReadonlyArray<SeriesCandidate>;
 	/** Asked right away, and left in the field to be corrected. Nothing by default. */
 	start?: string;

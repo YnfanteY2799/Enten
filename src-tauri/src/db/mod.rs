@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex as StdMutex};
 use std::task::Poll;
 use std::time::Duration;
 
+use parking_lot::RwLock;
 use sqlx::query::Query;
 use sqlx::sqlite::{
     SqliteArguments, SqliteConnectOptions, SqliteConnection, SqliteJournalMode, SqlitePoolOptions,
@@ -18,6 +19,8 @@ use sqlx::sqlite::{
 use sqlx::{ConnectOptions, Connection, Row, Sqlite, SqlitePool};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::Id;
+
+use crate::trackers::Main;
 
 /// Queue depth per lane. A full lane makes the caller wait instead of growing memory.
 const QUEUE_DEPTH: usize = 64;
@@ -40,9 +43,20 @@ pub struct Db {
     user: mpsc::Sender<Job>,
     background: mpsc::Sender<Job>,
     writer: Arc<StdMutex<Option<Id>>>,
+    main: Arc<RwLock<Main>>,
 }
 
 impl Db {
+    /// The main tracker. It is here because every read has to know which of its IDs a series is named by, and whose pictures
+    /// and dates may be shown. It is set from `trackers.main` when Enten starts, and when that changes.
+    pub fn main(&self) -> Main {
+        *self.main.read()
+    }
+
+    pub fn set_main(&self, main: Main) {
+        *self.main.write() = main;
+    }
+
     /// Runs `work` on the writer task inside one transaction and returns its result.
     /// An error or a panic in `work` undoes every statement it ran.
     ///
@@ -222,6 +236,7 @@ pub async fn open(path: &Path) -> Result<Db, sqlx::Error> {
         user,
         background,
         writer,
+        main: Arc::default(),
     })
 }
 

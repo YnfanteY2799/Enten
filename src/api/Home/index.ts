@@ -100,7 +100,7 @@ export type HomeNote =
 	| { kind: "finale"; count: number }
 	| { kind: "on_disk"; count: number }
 	| { kind: "unread"; count: number; volumes: number | null }
-	| { kind: "airs"; unit: number | null; at: number }
+	| { kind: "airs"; unit: number | null; at: number; about: boolean }
 	| { kind: "released"; unit: number; at: number }
 	| { kind: "added"; at: number }
 	| { kind: "downloaded"; at: number }

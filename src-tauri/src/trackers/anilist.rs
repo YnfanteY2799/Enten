@@ -1,19 +1,18 @@
 //! A thin anonymous AniList client for series matching (F2) and Search's genre shelves: GraphQL, throttled, cached for a day.
-//!
-//! It takes the sources' HTTP client on every call, so the F100 proxy applies here too.
 
 pub mod people;
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use parking_lot::Mutex;
 use regex::Regex;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::media::{Media, MediaAiring, Season};
+use super::line::Line;
+use super::media::{Edges, Media, MediaDetail, MediaFacts, MediaRelation, Season};
+use super::{Answers, MetadataProvider, Provider, SeriesRef, Told};
 use crate::error::IpcError;
 use crate::parse::without_marks;
 use crate::series::Form;
@@ -42,14 +41,6 @@ pub fn manga_in(web: &str) -> Option<i64> {
 }
 /// AniList allows 90 requests a minute and drops to 30 when it is under load. One every two seconds stays under both.
 const SPACING: Duration = Duration::from_secs(2);
-const TIMEOUT: Duration = Duration::from_secs(8);
-/// The build doc's 24 h cache for anonymous lookups.
-const CACHE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
-const CACHE_MAX: usize = 256;
-/// F2 shows the top five candidates.
-pub const PER_PAGE: usize = 5;
-/// Everything with a name on Search. AniList gives fifty at most, and "gintama" has 27.
-const PER_NAME: usize = 50;
 
 const QUERY: &str = "query ($search: String, $type: MediaType, $perPage: Int) {
   Page(perPage: $perPage) {
@@ -175,102 +166,12 @@ fn season_body(mode: Mode, season: Season, year: i32) -> serde_json::Value {
     })
 }
 
-fn genre_key(genre: &str) -> String {
-    format!("\u{0}genre:{genre}")
-}
-
-/// What the Series page asks for: the entry, and what [`DETAIL_FIELDS`] adds to it.
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AniDetail {
-    #[serde(flatten)]
-    pub media: Media,
-    pub description: Option<String>,
-    pub average_score: Option<i64>,
-    /// Minutes of one episode.
-    pub duration: Option<i64>,
-    pub streaming_episodes: Option<Vec<AniStreaming>>,
-    pub airing_schedule: Option<AniNodes<MediaAiring>>,
-    pub staff: Option<AniEdges<AniStaff>>,
-    pub relations: Option<AniEdges<AniRelation>>,
-    pub recommendations: Option<AniNodes<AniRecommendation>>,
-}
-
 /// An entry and the ones next to it.
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct AniStory {
     #[serde(flatten)]
     pub media: Media,
-    pub relations: Option<AniEdges<AniRelation>>,
-}
-
-/// What [`FACT_FIELDS`] brings of one entry.
-#[derive(Debug, Clone, Default, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AniFacts {
-    pub id: i64,
-    pub average_score: Option<i64>,
-    /// Minutes of one episode.
-    pub duration: Option<i64>,
-    pub staff: Option<AniEdges<AniStaff>>,
-}
-
-#[derive(Debug, Clone, Default, Deserialize)]
-pub struct AniStreaming {
-    /// "Episode 12 - A Real Hero".
-    pub title: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct AniNodes<T> {
-    pub nodes: Option<Vec<Option<T>>>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct AniEdges<T> {
-    pub edges: Option<Vec<Option<T>>>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct AniStaff {
-    pub role: Option<String>,
-    pub node: Option<AniPerson>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct AniPerson {
-    pub name: Option<AniPersonName>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct AniPersonName {
-    pub full: Option<String>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AniRelation {
-    pub relation_type: Option<String>,
-    pub node: Option<AniRelated>,
-}
-
-/// What people who liked an entry say to try next.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct AniRecommendation {
-    /// Votes for it, less the ones against.
-    pub rating: Option<i64>,
-    /// `None` when AniList took the entry away.
-    pub media_recommendation: Option<AniRelated>,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-pub struct AniRelated {
-    /// ANIME or MANGA.
-    #[serde(rename = "type")]
-    pub kind: Option<String>,
-    #[serde(flatten)]
-    pub media: Media,
+    pub relations: Option<Edges<MediaRelation>>,
 }
 
 #[derive(Deserialize)]
@@ -299,7 +200,7 @@ fn entries<T: serde::de::DeserializeOwned>(text: &str) -> Result<Vec<T>, IpcErro
         .unwrap_or_default())
 }
 
-fn detail_of(text: &str) -> Result<Option<AniDetail>, IpcError> {
+fn detail_of(text: &str) -> Result<Option<MediaDetail>, IpcError> {
     Ok(entries(text)?.into_iter().next())
 }
 
@@ -329,11 +230,6 @@ struct Page {
     media: Vec<Media>,
 }
 
-/// The cache key of everything with a name. A NUL never appears in a normalized title, so it cannot meet a search.
-fn name_key(key: &str) -> String {
-    format!("\u{0}name:{key}")
-}
-
 /// The entries in an answer with one page, and after them the novels that were asked for apart.
 fn page_of(text: &str) -> Result<Vec<Media>, IpcError> {
     let envelope: Envelope = serde_json::from_str(text).map_err(unexpected)?;
@@ -349,62 +245,23 @@ fn page_of(text: &str) -> Result<Vec<Media>, IpcError> {
     Ok(media)
 }
 
-struct Cached {
-    at: Instant,
-    media: Vec<Media>,
+pub struct AniList {
+    line: Line,
+    answers: Answers,
 }
 
-#[derive(Default)]
-pub struct AniList {
-    next_ok: tokio::sync::Mutex<Option<Instant>>,
-    /// Keyed by (is manga, normalized title): the two modes never share an answer.
-    cache: Mutex<HashMap<(bool, String), Cached>>,
+impl Default for AniList {
+    fn default() -> Self {
+        Self {
+            line: Line::new(Provider::Anilist, SPACING),
+            answers: Answers::default(),
+        }
+    }
 }
 
 impl AniList {
-    /// Cached results for a normalized title, if they are still fresh.
-    pub fn cached(&self, mode: Mode, key: &str) -> Option<Vec<Media>> {
-        let cache = self.cache.lock();
-        cache
-            .get(&(mode == Mode::Manga, key.to_string()))
-            .filter(|hit| hit.at.elapsed() < CACHE_TTL)
-            .map(|hit| hit.media.clone())
-    }
-
-    /// Stores results under a normalized title. Also how tests stand in for the network.
-    pub fn remember(&self, mode: Mode, key: &str, media: Vec<Media>) {
-        let mut cache = self.cache.lock();
-        if cache.len() >= CACHE_MAX {
-            cache.retain(|_, hit| hit.at.elapsed() < CACHE_TTL);
-            if cache.len() >= CACHE_MAX
-                && let Some(oldest) = cache
-                    .iter()
-                    .min_by_key(|(_, hit)| hit.at)
-                    .map(|(k, _)| k.clone())
-            {
-                cache.remove(&oldest);
-            }
-        }
-        cache.insert(
-            (mode == Mode::Manga, key.to_string()),
-            Cached {
-                at: Instant::now(),
-                media,
-            },
-        );
-    }
-
-    /// Waits for this client's turn: one request every `SPACING`.
-    async fn wait_turn(&self) {
-        // Held across the wait, so two lookups queue instead of both firing.
-        let mut next = self.next_ok.lock().await;
-        if let Some(at) = *next {
-            let now = Instant::now();
-            if at > now {
-                tokio::time::sleep(at - now).await;
-            }
-        }
-        *next = Some(Instant::now() + SPACING);
+    pub(super) fn line(&self) -> &Line {
+        &self.line
     }
 
     /// Posts one GraphQL body in turn and returns the answer's text.
@@ -413,49 +270,11 @@ impl AniList {
         client: &reqwest::Client,
         body: serde_json::Value,
     ) -> Result<String, IpcError> {
-        self.wait_turn().await;
-        let response = client
+        let request = client
             .post(ENDPOINT)
-            .timeout(TIMEOUT)
             .header(reqwest::header::ACCEPT, "application/json")
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| IpcError::new("anilist_unreachable", e.to_string()))?;
-        let status = response.status();
-        if status == reqwest::StatusCode::TOO_MANY_REQUESTS {
-            return Err(IpcError::new(
-                "anilist_busy",
-                "AniList asked Enten to slow down",
-            ));
-        }
-        if !status.is_success() {
-            return Err(IpcError::new(
-                "anilist_error",
-                format!("AniList answered {status}"),
-            ));
-        }
-        response
-            .text()
-            .await
-            .map_err(|e| IpcError::new("anilist_unreachable", e.to_string()))
-    }
-
-    /// Searches AniList for `title`, best match first. `key` is the cache key: the normalized title, as [`Form::key`] has it.
-    pub async fn search(
-        &self,
-        client: &reqwest::Client,
-        form: Form,
-        key: &str,
-        title: &str,
-    ) -> Result<Vec<Media>, IpcError> {
-        let mode = form.mode();
-        if let Some(hit) = self.cached(mode, key) {
-            return Ok(hit);
-        }
-        let media = self.ask(client, form, title, PER_PAGE).await?;
-        self.remember(mode, key, media.clone());
-        Ok(media)
+            .json(&body);
+        self.line.text(request).await
     }
 
     /// The search of AniList finds nothing for a name with marks on its letters, not even its own `Pokémon Adventures`.
@@ -487,70 +306,13 @@ impl AniList {
         page_of(&self.post(client, body).await?)
     }
 
-    /// Everything AniList has with a name, best match first: the seasons, the films and the specials too. When it does not
-    /// answer, what [`Self::search`] was told today will do.
-    pub async fn named(
-        &self,
-        client: &reqwest::Client,
-        mode: Mode,
-        key: &str,
-        title: &str,
-    ) -> Result<Vec<Media>, IpcError> {
-        if let Some(hit) = self.cached(mode, &name_key(key)) {
-            return Ok(hit);
-        }
-        match self.ask(client, mode.into(), title, PER_NAME).await {
-            Ok(media) => {
-                self.remember_named(mode, key, media.clone());
-                Ok(media)
-            }
-            Err(e) => self.cached(mode, key).ok_or(e),
-        }
-    }
-
-    /// Stores everything with a name. Its first ones answer [`Self::search`] too, so a release got from there is not asked about again.
-    pub fn remember_named(&self, mode: Mode, key: &str, media: Vec<Media>) {
-        let first = media.iter().take(PER_PAGE).cloned().collect();
-        self.remember(mode, key, first);
-        self.remember(mode, &name_key(key), media);
-    }
-
-    /// One entry, when today's answers have it.
-    pub fn cached_id(&self, mode: Mode, id: i64) -> Option<Media> {
-        let cache = self.cache.lock();
-        cache
-            .iter()
-            .filter(|((manga, _), hit)| {
-                *manga == (mode == Mode::Manga) && hit.at.elapsed() < CACHE_TTL
-            })
-            .flat_map(|(_, hit)| &hit.media)
-            .find(|media| media.id == id)
-            .cloned()
-    }
-
-    /// Asks AniList for one entry of `mode`. `None` when it has none with that id.
-    pub async fn by_id(
-        &self,
-        client: &reqwest::Client,
-        mode: Mode,
-        id: i64,
-    ) -> Result<Option<Media>, IpcError> {
-        // A page of one: asking for the entry itself answers 404 when there is none.
-        let query = format!(
-            "query ($id: Int, $type: MediaType) {{ Page(perPage: 1) {{ media(id: $id, type: $type) {{ {MEDIA_FIELDS} }} }} }}"
-        );
-        let body = json!({ "query": query, "variables": { "id": id, "type": media_type(mode) } });
-        let found = page_of(&self.post(client, body).await?)?;
-        Ok(found.into_iter().next())
-    }
-
     /// Everything the Series page shows of one entry. `None` when AniList has none with that id.
-    pub async fn detail(
+    async fn whole(
         &self,
         client: &reqwest::Client,
         mode: Mode,
         id: i64,
-    ) -> Result<Option<AniDetail>, IpcError> {
+    ) -> Result<Option<MediaDetail>, IpcError> {
         let query = format!(
             "query ($id: Int, $type: MediaType) {{ Page(perPage: 1) {{ media(id: $id, type: $type) {{ {MEDIA_FIELDS} {START_FIELD} {DETAIL_FIELDS} \
              relations {{ edges {{ relationType(version: 2) node {{ type {MEDIA_FIELDS} {START_FIELD} }} }} }} \
@@ -561,12 +323,12 @@ impl AniList {
     }
 
     /// The score, the minutes and the staff of up to fifty entries, in one request. The ones AniList does not have are not in it.
-    pub async fn facts(
+    async fn facts_of(
         &self,
         client: &reqwest::Client,
         mode: Mode,
         ids: &[i64],
-    ) -> Result<Vec<AniFacts>, IpcError> {
+    ) -> Result<Vec<MediaFacts>, IpcError> {
         let query = format!(
             "query ($ids: [Int], $type: MediaType) {{ Page(perPage: 50) {{ media(id_in: $ids, type: $type) {{ {FACT_FIELDS} }} }} }}"
         );
@@ -589,77 +351,119 @@ impl AniList {
         entries(&self.post(client, body).await?)
     }
 
-    /// Up to 50 entries at once. The ones AniList does not have are left out.
-    pub async fn by_ids(
+    /// Up to 50 entries at once, by what `which` names: AniList's IDs or those of MyAnimeList. The ones it does not have are left out.
+    async fn those(
         &self,
         client: &reqwest::Client,
         mode: Mode,
-        ids: &[i64],
+        (which, ids): (&str, &[i64]),
     ) -> Result<Vec<Media>, IpcError> {
         let query = format!(
-            "query ($ids: [Int], $type: MediaType) {{ Page(perPage: 50) {{ media(id_in: $ids, type: $type) {{ {MEDIA_FIELDS} }} }} }}"
+            "query ($ids: [Int], $type: MediaType) {{ Page(perPage: 50) {{ media({which}: $ids, type: $type) {{ {MEDIA_FIELDS} }} }} }}"
         );
         let body = json!({ "query": query, "variables": { "ids": ids, "type": media_type(mode) } });
         page_of(&self.post(client, body).await?)
     }
 
-    /// [`Self::by_ids`] for the ids of MyAnimeList.
-    pub async fn by_mal_ids(
-        &self,
-        client: &reqwest::Client,
-        mode: Mode,
-        ids: &[i64],
-    ) -> Result<Vec<Media>, IpcError> {
-        let query = format!(
-            "query ($ids: [Int], $type: MediaType) {{ Page(perPage: 50) {{ media(idMal_in: $ids, type: $type) {{ {MEDIA_FIELDS} }} }} }}"
-        );
-        let body = json!({ "query": query, "variables": { "ids": ids, "type": media_type(mode) } });
-        page_of(&self.post(client, body).await?)
-    }
-
-    /// The most popular series of each genre in `mode`, in the order given. Asked in one request when any genre is not cached; each
-    /// genre is then cached on its own, like a title.
-    pub async fn by_genre(
+    /// The most popular series of each genre, in one request.
+    async fn by_genre(
         &self,
         client: &reqwest::Client,
         mode: Mode,
         genres: &[&str],
     ) -> Result<Vec<(String, Vec<Media>)>, IpcError> {
-        let cached: Option<Vec<(String, Vec<Media>)>> = genres
-            .iter()
-            .map(|genre| {
-                self.cached(mode, &genre_key(genre))
-                    .map(|media| ((*genre).to_string(), media))
-            })
-            .collect();
-        if let Some(hit) = cached {
-            return Ok(hit);
-        }
         let body =
             json!({ "query": genre_query(genres), "variables": { "type": media_type(mode) } });
-        let text = self.post(client, body).await?;
-        let shelves = parse_genres(&text, genres)?;
-        for (genre, media) in &shelves {
-            self.remember(mode, &genre_key(genre), media.clone());
-        }
-        Ok(shelves)
+        parse_genres(&self.post(client, body).await?, genres)
+    }
+}
+
+impl MetadataProvider for AniList {
+    fn answers(&self) -> &Answers {
+        &self.answers
     }
 
-    /// The chart of one season (`season_body`), cached like a title.
-    pub async fn season(
-        &self,
-        client: &reqwest::Client,
+    fn look<'a>(
+        &'a self,
+        client: &'a reqwest::Client,
+        form: Form,
+        title: &'a str,
+        many: usize,
+    ) -> Told<'a, Vec<Media>> {
+        Box::pin(self.ask(client, form, title, many))
+    }
+
+    fn by_ids<'a>(
+        &'a self,
+        client: &'a reqwest::Client,
+        mode: Mode,
+        ids: &'a [i64],
+    ) -> Told<'a, Vec<Media>> {
+        Box::pin(self.those(client, mode, ("id_in", ids)))
+    }
+
+    fn by_mal_ids<'a>(
+        &'a self,
+        client: &'a reqwest::Client,
+        mode: Mode,
+        ids: &'a [i64],
+    ) -> Told<'a, Vec<Media>> {
+        Box::pin(self.those(client, mode, ("idMal_in", ids)))
+    }
+
+    fn id_for<'a>(
+        &'a self,
+        client: &'a reqwest::Client,
+        mode: Mode,
+        other: &'a SeriesRef,
+    ) -> Told<'a, Option<i64>> {
+        Box::pin(async move {
+            let (Provider::Mal, Ok(id)) = (other.provider, other.id.parse()) else {
+                return Ok(None);
+            };
+            let found = self.by_mal_ids(client, mode, &[id]).await?;
+            Ok(match &found[..] {
+                [one] => Some(one.id),
+                _ => None,
+            })
+        })
+    }
+
+    fn detail<'a>(
+        &'a self,
+        client: &'a reqwest::Client,
+        mode: Mode,
+        id: i64,
+    ) -> Told<'a, Option<MediaDetail>> {
+        Box::pin(self.whole(client, mode, id))
+    }
+
+    fn facts<'a>(
+        &'a self,
+        client: &'a reqwest::Client,
+        mode: Mode,
+        ids: &'a [i64],
+    ) -> Told<'a, Vec<MediaFacts>> {
+        Box::pin(self.facts_of(client, mode, ids))
+    }
+
+    fn by_genre<'a>(
+        &'a self,
+        client: &'a reqwest::Client,
+        mode: Mode,
+        genres: &'a [&'a str],
+    ) -> Told<'a, Vec<(String, Vec<Media>)>> {
+        Box::pin(Self::by_genre(self, client, mode, genres))
+    }
+
+    fn season<'a>(
+        &'a self,
+        client: &'a reqwest::Client,
         mode: Mode,
         season: Season,
         year: i32,
-    ) -> Result<Vec<Media>, IpcError> {
-        let key = format!("\u{0}season:{}:{year}", season.as_str());
-        if let Some(hit) = self.cached(mode, &key) {
-            return Ok(hit);
-        }
-        let media = page_of(&self.post(client, season_body(mode, season, year)).await?)?;
-        self.remember(mode, &key, media.clone());
-        Ok(media)
+    ) -> Told<'a, Vec<Media>> {
+        Box::pin(async move { page_of(&self.post(client, season_body(mode, season, year)).await?) })
     }
 }
 
@@ -723,15 +527,13 @@ mod tests {
             id: 7,
             ..Media::default()
         };
-        anilist.remember(Mode::Anime, &genre_key("Fantasy"), vec![media.clone()]);
-        anilist.remember(Mode::Anime, &genre_key("Drama"), vec![]);
-        // No network in tests: a miss would fail to reach the endpoint through this client.
-        let client = reqwest::Client::builder()
-            .proxy(reqwest::Proxy::all("http://127.0.0.1:9").unwrap())
-            .build()
-            .unwrap();
-        let shelves = anilist
-            .by_genre(&client, Mode::Anime, &["Fantasy", "Drama"])
+        let genre_key = |genre: &str| format!("\u{0}genre:{genre}");
+        let answers = &anilist.answers;
+        answers.remember(Mode::Anime, &genre_key("Fantasy"), vec![media.clone()]);
+        answers.remember(Mode::Anime, &genre_key("Drama"), vec![]);
+        let client = reqwest::Client::new();
+        let shelves = (&anilist as &dyn MetadataProvider)
+            .genres(&client, Mode::Anime, &["Fantasy", "Drama"])
             .await
             .unwrap();
         assert_eq!(
@@ -742,9 +544,10 @@ mod tests {
             ]
         );
         assert!(
-            anilist.cached(Mode::Manga, &genre_key("Fantasy")).is_none(),
+            answers.cached(Mode::Manga, &genre_key("Fantasy")).is_none(),
             "the modes never share a shelf"
         );
+        assert!(anilist.line.script.asked().is_empty());
     }
 
     #[test]
@@ -799,16 +602,20 @@ mod tests {
     fn reads_the_facts_of_many() {
         let raw = r##"{"data":{"Page":{"media":[{"id":7,"averageScore":90,"duration":24,"staff":{"edges":[]}},
             {"id":8,"averageScore":null,"duration":null,"staff":null}]}}}"##;
-        let found: Vec<AniFacts> = entries(raw).unwrap();
+        let found: Vec<MediaFacts> = entries(raw).unwrap();
         assert_eq!((found[0].id, found[0].average_score), (7, Some(90)));
         assert_eq!((found[1].id, found[1].average_score), (8, None));
-        assert!(entries::<AniFacts>(r#"{"data":null}"#).unwrap().is_empty());
+        assert!(
+            entries::<MediaFacts>(r#"{"data":null}"#)
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
     fn the_cache_keeps_modes_apart() {
         let anilist = AniList::default();
-        anilist.remember(
+        anilist.answers.remember(
             Mode::Anime,
             "frieren",
             vec![Media {
@@ -816,7 +623,7 @@ mod tests {
                 ..Default::default()
             }],
         );
-        assert!(anilist.cached(Mode::Anime, "frieren").is_some());
-        assert!(anilist.cached(Mode::Manga, "frieren").is_none());
+        assert!(anilist.answers.cached(Mode::Anime, "frieren").is_some());
+        assert!(anilist.answers.cached(Mode::Manga, "frieren").is_none());
     }
 }

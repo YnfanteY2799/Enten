@@ -2,7 +2,7 @@
 //! `<app data>/images/series`.
 //!
 //! The page asks for them under the address of [`covers`](super::covers). One that is not here yet is fetched then, and
-//! the rest come in the background. A file is called after the address AniList has the picture under, which is another
+//! the rest come in the background. A file is called after the address its tracker has the picture under, which is another
 //! one when the picture changes, so a file is never out of date. Its date says when a series last needed it.
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -22,26 +22,24 @@ use super::covers::cover_base;
 use crate::db::Db;
 use crate::error::IpcError;
 use crate::sources::SourceEngine;
-use crate::trackers::anilist::anilist_pictures;
+use crate::trackers::is_picture;
 
-/// The address of a picture of `series s`: the app's own for a series of the library, else AniList's. What comes after
+pub(super) mod beside;
+
+/// The address of a picture of `series s`: the app's own for a series of the library, else the tracker's. What comes after
 /// `v` only makes it another address when the picture is another one.
 macro_rules! kept_sql {
     ($column:literal, $name:literal) => {
         concat!(
-            "CASE WHEN s.",
-            $column,
-            " LIKE '",
-            $crate::trackers::anilist::anilist_pictures!(),
-            "%' AND EXISTS (SELECT 1 FROM library_items kept WHERE kept.series_id = s.id AND kept.deleted_at IS NULL) THEN '",
+            "CASE WHEN ",
+            $crate::trackers::picture_sql!($column),
+            " AND EXISTS (SELECT 1 FROM library_items kept WHERE kept.series_id = s.id AND kept.deleted_at IS NULL) THEN '",
             $crate::series::covers::cover_base!(),
             "' || s.id || '/",
             $name,
             "?v=' || substr(s.",
             $column,
-            ", 1 + length('",
-            $crate::trackers::anilist::anilist_pictures!(),
-            "')) ELSE s.",
+            ", 1 + length('https://')) ELSE s.",
             $column,
             " END"
         )
@@ -49,13 +47,13 @@ macro_rules! kept_sql {
 }
 pub(crate) use kept_sql;
 
-/// AniList's cover of `series s`.
-macro_rules! anilist_cover_sql {
+/// The cover a tracker has for `series s`.
+macro_rules! tracker_cover_sql {
     () => {
         $crate::series::pictures::kept_sql!("cover_url", "cover")
     };
 }
-pub(crate) use anilist_cover_sql;
+pub(crate) use tracker_cover_sql;
 
 /// The wide picture of `series s`.
 macro_rules! banner_sql {
@@ -78,7 +76,7 @@ const ASKED_AT_ONCE: usize = 6;
 const FETCH_TIMEOUT: Duration = Duration::from_secs(30);
 /// Without a connection, a page full of covers does not wait for each of them.
 const AWAY_FOR: Duration = Duration::from_secs(30);
-/// One AniList does not have is not asked for again until then.
+/// One the tracker does not have is not asked for again until then.
 const WRONG_FOR: Duration = LOOK_EVERY;
 const MOST_BYTES: usize = 10 * 1024 * 1024;
 const DAY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -102,9 +100,9 @@ pub(super) enum Kind {
 /// Why a picture did not come.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum Miss {
-    /// AniList cannot be reached now.
+    /// The tracker cannot be reached now.
     Away(String),
-    /// AniList does not have it, or it is no picture.
+    /// The tracker does not have it, or it is no picture.
     Wrong(String),
 }
 
@@ -162,7 +160,7 @@ fn is_own(name: &str) -> bool {
         && name.as_bytes()[32] == b'.'
 }
 
-/// `/12/cover` or `/12/banner`.
+/// `/12/cover` or `/12/banner`. `/12/file` is the one [`beside`] finds.
 pub(super) fn asked_for(path: &str) -> Option<(i64, Kind)> {
     let (series, kind) = path.trim_matches('/').split_once('/')?;
     let kind = match kind {
@@ -173,7 +171,7 @@ pub(super) fn asked_for(path: &str) -> Option<(i64, Kind)> {
     Some((series.parse().ok()?, kind))
 }
 
-/// The address AniList has a picture of a series under.
+/// The address a tracker has a picture of a series under.
 pub(super) async fn url_of(db: &Db, series: i64, kind: Kind) -> Result<Option<String>, IpcError> {
     let url: Option<Option<String>> = sqlx::query_scalar(match kind {
         Kind::Cover => "SELECT cover_url FROM series WHERE id = ?1",
@@ -182,9 +180,7 @@ pub(super) async fn url_of(db: &Db, series: i64, kind: Kind) -> Result<Option<St
     .bind(series)
     .fetch_optional(&db.reader)
     .await?;
-    Ok(url
-        .flatten()
-        .filter(|url| url.starts_with(anilist_pictures!())))
+    Ok(url.flatten().filter(|url| is_picture(url)))
 }
 
 /// Every picture the library needs, those of what was used last first.
@@ -202,7 +198,7 @@ async fn needed(db: &Db) -> Result<Vec<String>, IpcError> {
         .into_iter()
         .chain(banners)
         .flatten()
-        .filter(|url| url.starts_with(anilist_pictures!()) && seen.insert(url.clone()))
+        .filter(|url| is_picture(url) && seen.insert(url.clone()))
         .collect())
 }
 
@@ -327,9 +323,10 @@ impl Pictures {
         self.0.due.notify_one();
     }
 
-    /// False when AniList could not be reached, and some are still missing.
+    /// False when the tracker could not be reached, and some are still missing.
     async fn settle(&self, db: &Db, client: &Client) -> Result<bool, IpcError> {
         let needed = needed(db).await?;
+        let main = db.main();
         let names: HashSet<String> = needed.iter().map(|url| name_of(url)).collect();
         let folder = self.0.folder.clone();
         let (gone, there) = blocking(move || -> std::io::Result<_> {
@@ -344,7 +341,7 @@ impl Pictures {
         .map_err(|e| IpcError::new("disk_io", e.to_string()))?;
         let mut missing: VecDeque<String> = needed
             .into_iter()
-            .filter(|url| !there.contains(&name_of(url)))
+            .filter(|url| main.may_fetch(url) && !there.contains(&name_of(url)))
             .collect();
         let mut coming = JoinSet::new();
         let (mut came, mut reached) = (0, true);
@@ -369,11 +366,14 @@ impl Pictures {
         Ok(reached)
     }
 
-    /// A picture the page asks for: from the disk, or from AniList and kept.
-    pub(super) async fn give(&self, client: &Client, url: &str) -> Result<Vec<u8>, Miss> {
+    /// A picture the page asks for: from the disk, or from the tracker and kept. Without a `client` only from the disk.
+    pub(super) async fn give(&self, client: Option<&Client>, url: &str) -> Result<Vec<u8>, Miss> {
         if let Some(bytes) = self.kept(&name_of(url)).await {
             return Ok(bytes);
         }
+        let Some(client) = client else {
+            return Err(Miss::Wrong("its tracker is not asked".into()));
+        };
         let _turn = self
             .0
             .asked
@@ -418,11 +418,11 @@ impl Pictures {
 
     async fn fetch(&self, client: &Client, url: &str, name: &str) -> Result<Vec<u8>, Miss> {
         if self.0.away.lock().is_some_and(|at| at.elapsed() < AWAY_FOR) {
-            return Err(Miss::Away("AniList did not answer just now".into()));
+            return Err(Miss::Away("the tracker did not answer just now".into()));
         }
         let known = self.0.wrong.lock().get(name).copied();
         if known.is_some_and(|at| at.elapsed() < WRONG_FOR) {
-            return Err(Miss::Wrong("AniList did not have it".into()));
+            return Err(Miss::Wrong("the tracker did not have it".into()));
         }
         let bytes = match download(client, url).await {
             Ok(bytes) => bytes,

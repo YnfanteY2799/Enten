@@ -12,6 +12,7 @@ use crate::clock::now_ms;
 use crate::db::Db;
 use crate::error::IpcError;
 use crate::settings::Mode;
+use crate::trackers::Main;
 
 /// The days the page can be turned, and one more on each side: the UI cuts them by the user's clock.
 const BACK: i64 = 8;
@@ -26,11 +27,12 @@ struct Slot {
     expected: bool,
 }
 
-/// AniList only gives the next date. Before and after it, a series is taken to be weekly, from its first unit to its last.
+/// A tracker only gives the next date. Before and after it, a series is taken to be weekly, from its first unit to its last.
 fn slots(
     next_at: i64,
     next_unit: Option<f64>,
     total: Option<i64>,
+    about: bool,
     (from, to): (i64, i64),
 ) -> Vec<Slot> {
     let Some(unit) = next_unit else {
@@ -38,7 +40,7 @@ fn slots(
             .then_some(Slot {
                 at: next_at,
                 unit: None,
-                expected: false,
+                expected: about,
             })
             .into_iter()
             .collect();
@@ -53,7 +55,7 @@ fn slots(
         .map(|(weeks, at, unit)| Slot {
             at,
             unit: Some(unit),
-            expected: weeks > 0,
+            expected: about || weeks > 0,
         })
         .collect()
 }
@@ -75,11 +77,13 @@ pub(super) async fn days(db: &Db, mode: Mode) -> Result<Vec<HomeBlockItem>, IpcE
         card_columns!(),
         ", s.total_units, s.next_airing_at, s.next_airing_unit \
          FROM series s \
-         WHERE s.mode = ? AND s.next_airing_at IS NOT NULL \
+         WHERE s.mode = ? AND ? AND s.next_airing_at IS NOT NULL \
            AND (EXISTS (SELECT 1 FROM library_items li WHERE li.series_id = s.id AND li.deleted_at IS NULL AND li.list_status <> 'dropped') \
                 OR EXISTS (SELECT 1 FROM follow_rules fr WHERE fr.series_id = s.id AND fr.enabled = 1 AND fr.deleted_at IS NULL))",
     ))
     .bind(mode.as_str())
+    // In Local no date of a tracker counts, also not one from before. What landed does.
+    .bind(db.main() != Main::Local)
     .fetch_all(&mut *tx)
     .await?;
     let on_disk: Vec<(i64, f64, Option<f64>)> = sqlx::query_as(
@@ -124,6 +128,7 @@ pub(super) async fn days(db: &Db, mode: Mode) -> Result<Vec<HomeBlockItem>, IpcE
             row.try_get("next_airing_at")?,
             row.try_get("next_airing_unit")?,
             row.try_get("total_units")?,
+            row.try_get("about")?,
             window,
         ) {
             let here = unit.zip(spans).is_some_and(|(unit, spans)| {
@@ -200,7 +205,7 @@ mod tests {
         let at = 100 * WEEK_MS;
         let window = (at - 8 * DAY_MS, at + 15 * DAY_MS);
         let found = |unit, total| -> Vec<(i64, Option<f64>, bool)> {
-            slots(at, unit, total, window)
+            slots(at, unit, total, false, window)
                 .into_iter()
                 .map(|slot| ((slot.at - at) / WEEK_MS, slot.unit, slot.expected))
                 .collect()
@@ -222,7 +227,7 @@ mod tests {
         assert_eq!(found(None, None), [(0, None, false)]);
         // The known date is past and AniList was not asked since.
         assert_eq!(
-            slots(at - 3 * WEEK_MS, Some(2.0), None, (at, at + DAY_MS)),
+            slots(at - 3 * WEEK_MS, Some(2.0), None, false, (at, at + DAY_MS)),
             [Slot {
                 at,
                 unit: Some(5.0),

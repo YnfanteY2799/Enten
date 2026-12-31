@@ -113,8 +113,8 @@ async fn only_the_library_gets_the_apps_own_addresses() {
     assert_eq!(
         rig.shown(1).await,
         (
-            format!("{base}1/cover?v=c/1.jpg"),
-            format!("{base}1/banner?v=b/1.png")
+            format!("{base}1/cover?v=s4.anilist.co/c/1.jpg"),
+            format!("{base}1/banner?v=s4.anilist.co/b/1.png")
         )
     );
     for away in [3, 4] {
@@ -130,7 +130,7 @@ async fn only_the_library_gets_the_apps_own_addresses() {
     assert_eq!(
         rig.shown(1).await,
         (
-            format!("{base}1/cover?v=c/new.jpg"),
+            format!("{base}1/cover?v=s4.anilist.co/c/new.jpg"),
             "https://x.example/b.png".into()
         )
     );
@@ -147,11 +147,16 @@ async fn a_picture_is_fetched_once() {
     let (rig, host) = (Rig::new().await, host().await);
     let url = format!("{}/ok.jpg", host.at);
     let (one, two, three) = tokio::join!(
-        rig.pictures.give(&rig.client, &url),
-        rig.pictures.give(&rig.client, &url),
+        rig.pictures.give(Some(&rig.client), &url),
+        rig.pictures.give(Some(&rig.client), &url),
         rig.pictures.bring(&rig.client, &url)
     );
-    for given in [one, two, three, rig.pictures.give(&rig.client, &url).await] {
+    for given in [
+        one,
+        two,
+        three,
+        rig.pictures.give(Some(&rig.client), &url).await,
+    ] {
         assert_eq!(given.as_deref(), Ok(JPEG));
     }
     assert_eq!(host.asked.load(Ordering::SeqCst), 1);
@@ -162,7 +167,7 @@ async fn a_picture_is_fetched_once() {
     assert!(rig.pictures.0.coming.lock().is_empty());
     // The file is not whole: it comes again.
     std::fs::write(rig.file(&url), b"").unwrap();
-    assert!(rig.pictures.give(&rig.client, &url).await.is_ok());
+    assert!(rig.pictures.give(Some(&rig.client), &url).await.is_ok());
     assert_eq!(host.asked.load(Ordering::SeqCst), 2);
 }
 
@@ -172,7 +177,7 @@ async fn what_does_not_come_is_not_asked_for_over_and_over() {
     for path in ["/gone.jpg", "/html"] {
         let url = format!("{}{path}", host.at);
         for _ in 0..3 {
-            let given = rig.pictures.give(&rig.client, &url).await;
+            let given = rig.pictures.give(Some(&rig.client), &url).await;
             assert!(matches!(given, Err(Miss::Wrong(_))), "{path}: {given:?}");
         }
     }
@@ -181,7 +186,7 @@ async fn what_does_not_come_is_not_asked_for_over_and_over() {
     for path in ["/busy", "/ok.jpg"] {
         let given = rig
             .pictures
-            .give(&rig.client, &format!("{}{path}", host.at))
+            .give(Some(&rig.client), &format!("{}{path}", host.at))
             .await;
         assert!(matches!(given, Err(Miss::Away(_))), "{path}: {given:?}");
     }
@@ -204,7 +209,7 @@ async fn the_library_is_fetched_two_at_a_time() {
     // Covers first, and the series that was used last before the others.
     let ends: Vec<&str> = list
         .iter()
-        .map(|url| url.trim_start_matches(anilist_pictures!()))
+        .map(|url| url.trim_start_matches("https://s4.anilist.co/"))
         .collect();
     assert_eq!(ends, ["c/2.jpg", "c/1.jpg", "b/2.png", "b/1.png"]);
     // https through a proxy that is none: AniList is away, and only the first two were tried.
@@ -251,7 +256,7 @@ async fn a_picture_nobody_needs_goes_after_thirty_days() {
 #[tokio::test]
 async fn the_media_panel_gets_the_file() {
     let rig = Rig::new().await;
-    let at = concat!(cover_base!(), "1/cover?v=c/1.jpg");
+    let at = concat!(cover_base!(), "1/cover?v=s4.anilist.co/c/1.jpg");
     assert_eq!(rig.pictures.for_system(&rig.db, at).await, None);
     let name = name_of("https://s4.anilist.co/c/1.jpg");
     rig.put(&name, 0);
@@ -272,4 +277,15 @@ fn a_file_is_named_after_its_address() {
     assert_ne!(one, name_of("https://s4.anilist.co/c/1.JPG?x=2"));
     assert!(name_of("https://s4.anilist.co/c/1").ends_with(".img"));
     assert!(!is_own("1.jpg") && !is_own("notes about the covers of my library.txt"));
+}
+
+#[tokio::test]
+async fn in_local_only_what_is_kept_is_given() {
+    let (rig, host) = (Rig::new().await, host().await);
+    let url = format!("{}/ok/1.jpg", host.at);
+    assert!(rig.pictures.give(None, &url).await.is_err());
+    assert_eq!(host.asked.load(Ordering::SeqCst), 0);
+    rig.pictures.give(Some(&rig.client), &url).await.unwrap();
+    assert_eq!(rig.pictures.give(None, &url).await.unwrap(), JPEG);
+    assert_eq!(host.asked.load(Ordering::SeqCst), 1);
 }

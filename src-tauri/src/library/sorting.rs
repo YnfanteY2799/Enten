@@ -35,11 +35,9 @@ use crate::error::IpcError;
 use crate::parse::{ParsedRelease, normalize_title, parse};
 use crate::series::matching::AUTO_LINK;
 use crate::series::parts::Rules;
-use crate::series::{
-    Form, SeriesCandidate, SeriesMatcher, is_anilist, remember_told, season_key, title_of,
-};
+use crate::series::{Form, SeriesCandidate, SeriesMatcher, remember_told, season_key, title_of};
 use crate::settings::{Mode, Storage};
-use crate::trackers::SeriesRef;
+use crate::trackers::{SeriesRef, did_not_answer};
 
 /// `LibraryFile` in `ipc.md`.
 #[derive(Debug, Clone, Serialize)]
@@ -363,7 +361,7 @@ impl Desk<'_> {
             }
             if let Some(series) = told.filter(|_| found.is_none()) {
                 found = self.find(&mut client, form, &series, None).await?;
-                if found.is_none() && !self.matcher.was_asked(form, &series, None) {
+                if found.is_none() && !self.matcher.was_asked(self.db, form, &series, None) {
                     take.unanswered(items);
                     continue;
                 }
@@ -374,7 +372,9 @@ impl Desk<'_> {
             match found {
                 Some(id) => take.take(mode, id, items, by_info).await?,
                 // The file's name goes first, so without an answer for it the folder has to wait too.
-                None if title.is_empty() || self.matcher.was_asked(form, &title, season) => {
+                None if title.is_empty()
+                    || self.matcher.was_asked(self.db, form, &title, season) =>
+                {
                     unknown.extend(items);
                 }
                 None => take.unanswered(items),
@@ -394,7 +394,9 @@ impl Desk<'_> {
             let form = form_of(&items);
             match self.find(&mut client, form, &series, None).await? {
                 Some(id) => take.take(mode, id, items, false).await?,
-                None if self.matcher.was_asked(form, &series, None) => unknown.extend(items),
+                None if self.matcher.was_asked(self.db, form, &series, None) => {
+                    unknown.extend(items)
+                }
                 None => take.unanswered(items),
             }
         }
@@ -419,7 +421,7 @@ impl Desk<'_> {
             let form = form_of(&shelf.items);
             let found = self.find(&mut client, form, title, *season).await?;
             let Some(id) = found else {
-                if !self.matcher.was_asked(form, title, *season) {
+                if !self.matcher.was_asked(self.db, form, title, *season) {
                     take.unanswered(shelf.items);
                 }
                 continue;
@@ -446,8 +448,8 @@ impl Desk<'_> {
                 .await
         };
         match find(*client).await {
-            Err(e) if is_anilist(&e) => {
-                tracing::warn!(error = %e.message, "matching the library needs AniList");
+            Err(e) if did_not_answer(&e) => {
+                tracing::warn!(error = %e.message, "matching the library needs the main tracker");
                 *client = None;
                 find(None).await
             }
@@ -481,12 +483,12 @@ impl Desk<'_> {
         series: &SeriesRef,
     ) -> Result<Option<i64>, IpcError> {
         match self.matcher.adopt(self.db, *client, mode, series).await {
-            Err(e) if is_anilist(&e) => {
-                tracing::warn!(error = %e.message, "matching the library needs AniList");
+            Err(e) if did_not_answer(&e) => {
+                tracing::warn!(error = %e.message, "matching the library needs the main tracker");
                 *client = None;
                 Ok(None)
             }
-            Err(e) if e.code == "not_found" => Ok(None),
+            Err(e) if e.code == "not_found" || e.code == "tracker_unavailable" => Ok(None),
             other => other.map(Some),
         }
     }
@@ -1324,15 +1326,16 @@ fn shelves(items: Vec<Item>) -> Vec<Shelf> {
 /// What AniList said about the name of a file. In front of it the series the file says itself, or that of its folder,
 /// when that one is sure.
 fn offers(
+    db: &Db,
     matcher: &SeriesMatcher,
     item: &Item,
     mut own: Vec<SeriesCandidate>,
 ) -> Vec<SeriesCandidate> {
     let told = item.inside.as_ref().and_then(|i| i.series.as_deref());
-    let told = told.map(|series| matcher.guesses(item.form(), series, None));
+    let told = told.map(|series| matcher.guesses(db, item.form(), series, None));
     let folder = item
         .above()
-        .map(|(above, _)| matcher.guesses(item.form(), &above.title, above.season));
+        .map(|(above, _)| matcher.guesses(db, item.form(), &above.title, above.season));
     let others: Vec<Vec<SeriesCandidate>> = [told, folder].into_iter().flatten().collect();
     let sure = others
         .iter()
@@ -1524,7 +1527,12 @@ pub(super) async fn unsorted(
             parsed.season = season;
         }
         lines.push(UnsortedFile {
-            candidates: offers(matcher, &item, matcher.guesses(item.form(), &title, season)),
+            candidates: offers(
+                db,
+                matcher,
+                &item,
+                matcher.guesses(db, item.form(), &title, season),
+            ),
             file: LibraryFile {
                 id: item.id,
                 name,

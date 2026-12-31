@@ -1,6 +1,6 @@
 //! The user's own covers (F128): kept in the database, and shown wherever the series has a cover.
 //!
-//! The page gets one through an address of the app's own, so the lists stay small. AniList's stays in `series.cover_url`.
+//! The page gets one through an address of the app's own, so the lists stay small. That of the tracker stays in `series.cover_url`.
 
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -11,15 +11,17 @@ use tauri::http::{Response, StatusCode, header};
 use tauri::{AppHandle, Manager};
 
 use super::SeriesCard;
-use super::pictures::{Miss, Pictures, asked_for, kind_of, url_of};
+use super::pictures::{Kind, Miss, Pictures, asked_for, beside, kind_of, url_of};
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
-use crate::library::Frames;
+use crate::library::{Frames, own_folders};
 use crate::lock::LockService;
 use crate::player::{watch::small_of, whole_capture};
+use crate::settings::Mode;
 use crate::sources::SourceEngine;
-use crate::trackers::ids::anilist_id_sql;
+use crate::trackers::ids::{Ids, ids_sql};
+use crate::trackers::{Provider, SeriesRef};
 
 /// The scheme of the addresses. `tauri.conf.json` allows it under `img-src`.
 pub const SCHEME: &str = "enten-cover";
@@ -39,15 +41,19 @@ macro_rules! cover_base {
 }
 pub(crate) use cover_base;
 
-/// The cover to show of `series s`: the user's own, else AniList's, which is kept here for the library.
+/// The cover to show of `series s`: the user's own, else the tracker's, which is kept here for the library, else what lies beside
+/// its files.
 macro_rules! cover_sql {
     () => {
         concat!(
             "COALESCE((SELECT '",
             $crate::series::covers::cover_base!(),
             "' || own.series_id || '?v=' || own.updated_at FROM series_covers own WHERE own.series_id = s.id), ",
-            $crate::series::pictures::anilist_cover_sql!(),
-            ")"
+            $crate::series::pictures::tracker_cover_sql!(),
+            ", (SELECT '",
+            $crate::series::covers::cover_base!(),
+            "' || s.id || '/file?v=' || kept.on_disk_bytes FROM library_items kept \
+               WHERE kept.series_id = s.id AND kept.deleted_at IS NULL AND kept.on_disk_bytes > 0))"
         )
     };
 }
@@ -156,33 +162,38 @@ pub(crate) async fn set(
     .map_err(IpcError::from)
 }
 
-/// Puts the user's own covers on cards that came from AniList.
+/// Puts the user's own covers on cards that came from a tracker, and takes the pictures off them that may not be fetched now.
+/// `mode` is that of the IDs. AniList's count without it.
 pub(crate) async fn dress<'a>(
     db: &Db,
+    mode: Mode,
     cards: impl Iterator<Item = &'a mut SeriesCard>,
 ) -> Result<(), IpcError> {
-    let own: Vec<(i64, String, Option<String>)> = sqlx::query_as(concat!(
-        "SELECT ",
-        anilist_id_sql!("s"),
+    let own: Vec<(bool, Option<String>, String, Option<String>)> = sqlx::query_as(concat!(
+        "SELECT s.mode = ?1, ",
+        ids_sql!("s"),
         ", ",
         cover_sql!(),
         ", ",
         cover_color_sql!(),
-        " FROM series_covers c JOIN series s ON s.id = c.series_id WHERE ",
-        anilist_id_sql!("s"),
-        " IS NOT NULL",
+        " FROM series_covers c JOIN series s ON s.id = c.series_id",
     ))
+    .bind(mode.as_str())
     .fetch_all(&db.reader)
     .await?;
-    if own.is_empty() {
-        return Ok(());
+    let main = db.main();
+    let mut covers: HashMap<SeriesRef, (String, Option<String>)> = HashMap::new();
+    for (same, ids, cover, color) in own {
+        for one in Ids::read(ids.as_deref()).all() {
+            if same || one.provider == Provider::Anilist {
+                covers.insert(one.clone(), (cover.clone(), color.clone()));
+            }
+        }
     }
-    let own: HashMap<i64, (String, Option<String>)> = own
-        .into_iter()
-        .map(|(id, cover, color)| (id, (cover, color)))
-        .collect();
     for card in cards {
-        if let Some((cover, color)) = card.anilist_id().and_then(|id| own.get(&id)) {
+        card.cover = main.shown(card.cover.take());
+        card.banner = main.shown(card.banner.take());
+        if let Some((cover, color)) = card.series_ref.as_ref().and_then(|one| covers.get(one)) {
             card.cover = Some(cover.clone());
             card.cover_color.clone_from(color);
         }
@@ -190,12 +201,14 @@ pub(crate) async fn dress<'a>(
     Ok(())
 }
 
-/// `/12` is the user's own cover, `/12/cover` and `/12/banner` are AniList's. `/capture/12` is the small picture of a capture (F45).
+/// `/12` is the user's own cover, `/12/cover` and `/12/banner` are the tracker's, and `/12/file` is what
+/// lies beside its files. `/capture/12` is the small picture of a capture (F45).
 async fn picture(
     lock: &LockService,
     db: &Db,
     (pictures, client): (&Pictures, &Client),
     captures: impl FnOnce(i64) -> Option<PathBuf>,
+    roots: &[PathBuf],
     path: &str,
 ) -> Result<Vec<u8>, StatusCode> {
     // Nothing of the library is given out while Enten is locked.
@@ -222,16 +235,28 @@ async fn picture(
             .await
             .map_err(|_| StatusCode::NOT_FOUND);
     }
+    let lying = async |series: i64| {
+        beside::of_files(db, series, roots)
+            .await
+            .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+            .ok_or(StatusCode::NOT_FOUND)
+    };
+    if let Some(series) = path.trim_matches('/').strip_suffix("/file") {
+        return lying(series.parse().map_err(|_| StatusCode::NOT_FOUND)?).await;
+    }
     if let Some((series, kind)) = asked_for(path) {
         let url = url_of(db, series, kind)
             .await
             .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
             .ok_or(StatusCode::NOT_FOUND)?;
-        let given = pictures.give(client, &url).await;
-        return given.map_err(|miss| match miss {
-            Miss::Away(_) => StatusCode::BAD_GATEWAY,
-            Miss::Wrong(_) => StatusCode::NOT_FOUND,
-        });
+        let client = db.main().may_fetch(&url).then_some(client);
+        return match pictures.give(client, &url).await {
+            Ok(given) => Ok(given),
+            // It never comes while that is so.
+            Err(_) if client.is_none() && kind == Kind::Cover => lying(series).await,
+            Err(Miss::Away(_)) => Err(StatusCode::BAD_GATEWAY),
+            Err(Miss::Wrong(_)) => Err(StatusCode::NOT_FOUND),
+        };
     }
     let series_id: i64 = path
         .trim_matches('/')
@@ -270,7 +295,8 @@ pub async fn answer(app: &AppHandle, path: &str) -> Response<Vec<u8>> {
         (Some(lock), Some(db), Some(pictures), Some(sources)) => {
             let client = sources.http().client();
             let captures = |id| small_of(app, id);
-            picture(&lock, &db, (&pictures, &client), captures, path).await
+            let roots = own_folders(app).await.unwrap_or_default();
+            picture(&lock, &db, (&pictures, &client), captures, &roots, path).await
         }
         // Still starting.
         _ => Err(StatusCode::SERVICE_UNAVAILABLE),
@@ -391,7 +417,10 @@ mod tests {
             .await
             .unwrap();
         let (open, locked) = (LockService::held(false), LockService::held(true));
-        assert_eq!(picture(&open, &db, from, |_| None, "/1").await, Ok(bytes));
+        assert_eq!(
+            picture(&open, &db, from, |_| None, &[], "/1").await,
+            Ok(bytes)
+        );
         // The covers of these two are not at AniList, so nobody is asked for them.
         for path in [
             "/2",
@@ -407,14 +436,14 @@ mod tests {
             "/capture/../1",
         ] {
             assert_eq!(
-                picture(&open, &db, from, |_| None, path).await,
+                picture(&open, &db, from, |_| None, &[], path).await,
                 Err(StatusCode::NOT_FOUND),
                 "{path}"
             );
         }
         for path in ["/1", "/2", "/1/cover"] {
             assert_eq!(
-                picture(&locked, &db, from, |_| None, path).await,
+                picture(&locked, &db, from, |_| None, &[], path).await,
                 Err(StatusCode::FORBIDDEN)
             );
         }
@@ -468,7 +497,7 @@ mod tests {
             SeriesCard::from_media(&media, None)
         };
         let mut cards = [card(11), card(12), card(13)];
-        dress(&db, cards.iter_mut()).await.unwrap();
+        dress(&db, Mode::Anime, cards.iter_mut()).await.unwrap();
         assert_eq!((&cards[0].cover, &cards[2].cover), (&None, &None));
         assert!(cards[1].cover.as_ref().unwrap().contains("/2?v="));
         assert_eq!(cards[1].cover_color.as_deref(), Some("#222222"));

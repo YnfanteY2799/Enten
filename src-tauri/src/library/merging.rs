@@ -13,7 +13,7 @@ use crate::error::IpcError;
 use crate::series::parts::{Rule, Rules, restore, settle};
 use crate::settings::Mode;
 use crate::trackers::SeriesRef;
-use crate::trackers::ids::anilist_id_sql;
+use crate::trackers::ids::{Ids, ids_sql};
 
 /// `SeriesPart` in `ipc.md`.
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -657,17 +657,17 @@ pub(super) async fn parts(db: &Db, series_id: i64) -> Result<Vec<SeriesPart>, Ip
     for rule in rules.all().filter(mine) {
         let into = rule.into_id == series_id;
         let other = if into { rule.from_id } else { rule.into_id };
-        let known: Option<(String, String, Option<i64>)> = sqlx::query_as(
+        let known: Option<(String, String, Option<String>)> = sqlx::query_as(
             concat!(
                 "SELECT COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji), s.title_romaji, ",
-                anilist_id_sql!("s"),
+                ids_sql!("s"),
                 " FROM series s WHERE s.id = ?1",
             ),
         )
         .bind(other)
         .fetch_optional(&mut *conn)
         .await?;
-        let Some((title, title_romaji, anilist_id)) = known else {
+        let Some((title, title_romaji, ids)) = known else {
             continue;
         };
         let shift = rule.shift as f64;
@@ -688,7 +688,7 @@ pub(super) async fn parts(db: &Db, series_id: i64) -> Result<Vec<SeriesPart>, Ip
             kind: rule.kind.clone(),
             way: if into { "into" } else { "out" },
             series_id: other,
-            series_ref: anilist_id.map(SeriesRef::anilist),
+            series_ref: Ids::read(ids.as_deref()).named(db.main()).cloned(),
             title,
             title_romaji,
             unit: rule.unit.clone(),

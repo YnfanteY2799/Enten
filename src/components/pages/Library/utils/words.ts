@@ -55,7 +55,10 @@ export function nextText(item: LibraryItem, { t, intl }: Words): string {
 	if (nextAiring) {
 		const near = nextAiring.at - Date.now() < 6 * 86_400_000;
 		const when = intl.formatDate(nextAiring.at, near ? { weekday: "long" } : { day: "numeric", month: "short" });
-		return t("library.next.airs", { unit: unitName({ kind: mode === "anime" ? "episode" : "chapter", number: nextAiring.unit }, t), when });
+		return t("library.next.airs", {
+			unit: unitName({ kind: mode === "anime" ? "episode" : "chapter", number: nextAiring.unit }, t),
+			when: nextAiring.about ? t("time.about", { when }) : when,
+		});
 	}
 	if (status === "completed" || (totalUnits !== null && done + skipped >= totalUnits)) return t("library.next.finished");
 	return totalUnits === null ? t("library.next.unknown") : t("library.next.length", { mode, count: totalUnits });

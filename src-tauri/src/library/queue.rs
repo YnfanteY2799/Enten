@@ -32,7 +32,7 @@ pub struct Queued {
 
 /// `queue_list`, in order. Only anime: a chapter has no player.
 pub async fn list(db: &Db, hide18: bool) -> Result<Vec<Queued>, IpcError> {
-    let rows = sqlx::query_as(concat!(
+    let mut rows: Vec<Queued> = sqlx::query_as(concat!(
         "SELECT q.unit_id, u.series_id, COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS series, \
            ",
         cover_sql!(),
@@ -50,6 +50,9 @@ pub async fn list(db: &Db, hide18: bool) -> Result<Vec<Queued>, IpcError> {
     .bind(hide18)
     .fetch_all(&db.reader)
     .await?;
+    for row in &mut rows {
+        row.cover = db.main().shown(row.cover.take());
+    }
     Ok(rows)
 }
 

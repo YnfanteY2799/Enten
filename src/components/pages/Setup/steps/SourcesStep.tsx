@@ -6,6 +6,7 @@ import SourcesChoiceGrid from "@/components/pages/Setup/parts/SourcesChoiceGrid.
 import SourcesRepoPanel from "@/components/pages/Setup/parts/SourcesRepoPanel.tsx";
 import SourcesFeedPanel from "@/components/pages/Setup/parts/SourcesFeedPanel.tsx";
 import SourcesMihonPanel from "@/components/pages/Setup/parts/SourcesMihonPanel.tsx";
+import TrackerChoice from "@/components/pages/Setup/parts/TrackerChoice.tsx";
 import LegalNote from "@/components/ui/LegalNote.tsx";
 import { reposAdd, type RepoAddResult, type SourcesFeedType } from "@/api/Sources/index.ts";
 import { ipcCode, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
@@ -18,7 +19,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 type SourcesStepProps = { initialChoice?: SetupSourcesChoice };
 
 /**
- * Setup step 5 — optional sources (F16): repository, feed (+ Test), Mihon import stub, or skip.
+ * Setup step 5 — optional sources (F16): repository, feed (+ Test), Mihon import stub, or skip. Below them, who tells Enten about series.
  *
  * Trap: Continue always works — sources are optional. Summary lands in the draft for Ready.
  *
@@ -161,6 +162,8 @@ export default function SourcesStep({ initialChoice }: SourcesStepProps): ReactN
 			<FormError>{choice === "feed" ? feed.error : error}</FormError>
 
 			<LegalNote />
+
+			<TrackerChoice />
 		</div>
 	);
 }

@@ -44,7 +44,7 @@ macro_rules! by_the_user {
 
 /// The last one first.
 pub async fn list(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<RemovedSeries>, IpcError> {
-    let rows = sqlx::query_as(concat!(
+    let mut rows: Vec<RemovedSeries> = sqlx::query_as(concat!(
         "SELECT li.series_id, COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, ",
         cover_sql!(),
         " AS cover, ",
@@ -63,6 +63,9 @@ pub async fn list(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<RemovedSeries
     .bind(MOST)
     .fetch_all(&db.reader)
     .await?;
+    for row in &mut rows {
+        row.cover = db.main().shown(row.cover.take());
+    }
     Ok(rows)
 }
 

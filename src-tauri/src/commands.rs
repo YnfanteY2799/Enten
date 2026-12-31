@@ -41,8 +41,10 @@ use crate::sources::{
     SearchFilters, SearchHandle, Source, SourceCheckResult, SourceEngine, SourceHealthSnapshot,
     SourcePermissions, SourcePrefs, TestResult, TrySearchResult,
 };
-use crate::trackers::SeriesRef;
+use crate::trackers::map::{self, MapStatus};
 use crate::trackers::media::Season;
+use crate::trackers::service::{self as trackers, TrackersStatus};
+use crate::trackers::{Main, Provider, SeriesRef};
 
 #[tauri::command]
 pub async fn settings_get(store: State<'_, SettingsStore>) -> Result<Arc<Settings>, IpcError> {
@@ -70,6 +72,7 @@ pub async fn settings_set(
     let touches_folders = patch.get("folders").is_some();
     let touches_library = patch.get("library").is_some();
     let touches_filler = patch.get("filler").is_some();
+    let touches_trackers = patch.get("trackers").is_some();
     // Waits for a running blocklist edit: the session must not load lists older than the saved ones.
     let lists_guard = if touches_downloads || touches_network {
         Some(engine.blocklists().lock_edits().await)
@@ -108,6 +111,10 @@ pub async fn settings_set(
     }
     if touches_filler && library::follow_skip(&db, settings.skips_filler()).await? {
         library::emit_changed(&app, Mode::Anime, &[]);
+    }
+    if touches_trackers && db.main() != settings.trackers.main {
+        db.set_main(settings.trackers.main);
+        main_changed(&app);
     }
     if touches_power {
         let status = engine.power_step(Some(&app), &db, &settings).await;
@@ -1013,7 +1020,7 @@ pub async fn series_match(
     let mut found = matcher
         .find(&db, &engine.http().client(), mode, &query)
         .await?;
-    covers::dress(&db, found.iter_mut().flat_map(SeriesMatch::cards_mut)).await?;
+    covers::dress(&db, mode, found.iter_mut().flat_map(SeriesMatch::cards_mut)).await?;
     Ok(found)
 }
 
@@ -1028,8 +1035,13 @@ pub async fn series_by_genre(
     mode: Mode,
 ) -> Result<Vec<GenreShelf>, IpcError> {
     lock.require_unlocked()?;
-    let mut shelves = matcher.by_genre(&engine.http().client(), mode).await?;
-    covers::dress(&db, shelves.iter_mut().flat_map(|shelf| &mut shelf.series)).await?;
+    let mut shelves = matcher.by_genre(&db, &engine.http().client(), mode).await?;
+    covers::dress(
+        &db,
+        mode,
+        shelves.iter_mut().flat_map(|shelf| &mut shelf.series),
+    )
+    .await?;
     Ok(shelves)
 }
 
@@ -1048,8 +1060,80 @@ pub async fn series_season(
     let mut found = matcher
         .season(&db, &engine.http().client(), mode, season, year)
         .await?;
-    covers::dress(&db, found.iter_mut().map(|one| &mut one.series)).await?;
+    covers::dress(&db, mode, found.iter_mut().map(|one| &mut one.series)).await?;
     Ok(found)
+}
+
+/// Every page of both modes shows the names, pictures and dates of the main tracker.
+fn main_changed(app: &AppHandle) {
+    for mode in [Mode::Anime, Mode::Manga] {
+        library::emit_changed(app, mode, &[]);
+    }
+}
+
+/// `trackers-rules.md` §11: who tells Enten about series, and whether each of them can be asked.
+#[tauri::command]
+pub async fn trackers_status(
+    db: State<'_, Db>,
+    matcher: State<'_, SeriesMatcher>,
+    lock: State<'_, LockService>,
+) -> Result<TrackersStatus, IpcError> {
+    lock.require_unlocked()?;
+    trackers::status(&db, matcher.trackers()).await
+}
+
+#[tauri::command]
+pub async fn trackers_set_main(
+    app: AppHandle,
+    db: State<'_, Db>,
+    store: State<'_, SettingsStore>,
+    matcher: State<'_, SeriesMatcher>,
+    lock: State<'_, LockService>,
+    provider: Main,
+) -> Result<TrackersStatus, IpcError> {
+    lock.require_unlocked()?;
+    let status = trackers::set_main(&db, &store, matcher.trackers(), provider).await?;
+    main_changed(&app);
+    Ok(status)
+}
+
+/// The user's own client ID for MyAnimeList goes to the OS keychain, and no command gives it back.
+#[tauri::command]
+pub async fn trackers_set_client_id(
+    db: State<'_, Db>,
+    matcher: State<'_, SeriesMatcher>,
+    lock: State<'_, LockService>,
+    client_id: Option<String>,
+) -> Result<TrackersStatus, IpcError> {
+    lock.require_unlocked()?;
+    trackers::set_client_id(&db, matcher.trackers(), client_id.as_deref()).await
+}
+
+/// Fetches the list that leads from one tracker to another, about 6 MB from GitHub. Only when the user says so.
+#[tauri::command]
+pub async fn trackers_map_update(
+    db: State<'_, Db>,
+    engine: State<'_, SourceEngine>,
+    lock: State<'_, LockService>,
+) -> Result<MapStatus, IpcError> {
+    lock.require_unlocked()?;
+    map::update(&db, &engine.http().client()).await
+}
+
+/// Which entry of a tracker a series is, said by the user. `None`: none of them.
+#[tauri::command]
+pub async fn series_id_set(
+    app: AppHandle,
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    series_id: i64,
+    provider: Provider,
+    id: Option<String>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    let mode = trackers::set_id(&db, series_id, provider, id.as_deref()).await?;
+    library::emit_changed(&app, mode, &[series_id]);
+    Ok(())
 }
 
 /// F2 Pick series: these words mean this series from now on.
@@ -1067,7 +1151,7 @@ pub async fn series_match_pick(
     let mut picked = matcher
         .pick(&db, &engine.http().client(), mode, &query, &series_ref)
         .await?;
-    covers::dress(&db, picked.cards_mut()).await?;
+    covers::dress(&db, mode, picked.cards_mut()).await?;
     Ok(picked)
 }
 
@@ -1805,7 +1889,7 @@ pub async fn library_unsorted(
         .unsorted(&app, &db, mode, left_out.unwrap_or_default())
         .await?;
     let candidates = files.iter_mut().flat_map(|one| &mut one.candidates);
-    covers::dress(&db, candidates.map(|one| &mut one.series)).await?;
+    covers::dress(&db, mode, candidates.map(|one| &mut one.series)).await?;
     Ok(files)
 }
 

@@ -3,6 +3,7 @@ import {
 	ArrowSquareOutIcon,
 	ArrowCounterClockwiseIcon,
 	ClockCounterClockwiseIcon,
+	CrosshairIcon,
 	CheckIcon,
 	DotsThreeCircleIcon,
 	IntersectIcon,
@@ -24,7 +25,8 @@ import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
 import { playerDetectOptions, seriesSetPlayer } from "@/api/Player/index.ts";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { playerName } from "@/components/session/utils/players.ts";
-import { anilistPage } from "@/utils/functions/seriesRef.ts";
+import { trackerPage } from "@/utils/functions/seriesRef.ts";
+import { TRACKER_NAMES } from "@/utils/consts/trackers.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -43,6 +45,7 @@ import { PILL } from "./card.ts";
 import HistoryDialog from "./HistoryDialog.tsx";
 import ShieldMenu from "./ShieldMenu.tsx";
 import PartDialog, { type PartKind } from "./joining/PartDialog.tsx";
+import EntryDialog from "./joining/EntryDialog.tsx";
 
 /** The choice for "the usual one". */
 const USUAL = "usual";
@@ -52,7 +55,7 @@ import type { ReactNode } from "react";
 
 /**
  * *More*: *Edit*, watching it again and when it was watched; then by kind what is done with its *Files*, what is wrong with the entry itself, and
- * the player this series opens in (F124); then a search of your own and its AniList page.
+ * the player this series opens in (F124); then a search of your own and its page at the tracker.
  *
  * @example
  * ```tsx
@@ -66,6 +69,7 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 	const [looking, setLooking] = useState<boolean>(false);
 	const [cleaning, setCleaning] = useState<boolean>(false);
 	const [parting, setParting] = useState<PartKind | null>(null);
+	const [naming, setNaming] = useState<boolean>(false);
 
 	// Hooks
 	const t = useT();
@@ -74,6 +78,7 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 
 	const { value: external } = useSettingsSlice("player.external");
 	const { value: prefs } = useSettingsSlice("player");
+	const { value: trackers } = useSettingsSlice("trackers");
 	const { data: found } = useQuery({ ...playerDetectOptions, enabled: page.detail.mode === "anime" && isTauriRuntime() });
 	const { data: folders = [] } = useQuery({ ...libraryFoldersOptions(page.detail.mode), enabled: isTauriRuntime() });
 
@@ -81,10 +86,11 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 	const { player } = page.detail;
 	const usual = prefs.builtin ? "enten" : external.kind;
 	const others = (found ?? []).filter(({ kind }) => kind !== usual);
-	const { series, mode, units, extras } = page.detail;
+	const { series, mode, units, extras, ids } = page.detail;
 	const file = [...units.map((unit) => unit.file), ...extras].find((one) => one && !one.missing);
 	const { title, titleRomaji } = series;
-	const anilist = anilistPage(series, mode);
+	const main = trackers.main === "local" ? null : trackers.main;
+	const seen = ids.find(({ provider }) => provider === main) ?? ids[0] ?? series.seriesRef;
 	// A part of another series is changed there.
 	const inside = page.detail.parts.some((part) => part.kind === "merge" && part.way === "out");
 
@@ -158,7 +164,7 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 									)}
 								</SubMenu>
 							)}
-							{((page.item && !inside) || file) && (
+							{((page.item && !inside) || file || (series.seriesId && main)) && (
 								<SubMenu icon={WrenchIcon} label={t("series.more.entry")}>
 									{page.item && !inside && (
 										<MenuItem icon={IntersectIcon} onClick={(): void => setParting("join")}>
@@ -178,6 +184,11 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 									{file && (
 										<MenuItem icon={ArrowsLeftRightIcon} onClick={onWrongSeries}>
 											{t("series.more.wrong")}
+										</MenuItem>
+									)}
+									{series.seriesId && main && (
+										<MenuItem icon={CrosshairIcon} onClick={(): void => setNaming(true)}>
+											{t("series.id.action")}
 										</MenuItem>
 									)}
 								</SubMenu>
@@ -210,9 +221,9 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 							<MenuItem icon={MagnifyingGlassIcon} onClick={(): void => void navigate(`/Search?q=${encodeURIComponent(titleRomaji ?? title)}`)}>
 								{t("series.more.search")}
 							</MenuItem>
-							{anilist && (
-								<MenuItem icon={ArrowSquareOutIcon} onClick={(): void => void openUrl(anilist).catch(() => undefined)}>
-									{t("series.more.anilist")}
+							{seen && (
+								<MenuItem icon={ArrowSquareOutIcon} onClick={(): void => void openUrl(trackerPage(seen, mode)).catch(() => undefined)}>
+									{t("series.more.anilist", { tracker: TRACKER_NAMES[seen.provider] })}
 								</MenuItem>
 							)}
 						</Menu.Popup>
@@ -224,6 +235,7 @@ export default function HeroMenu({ page, compact = false, onWrongSeries }: { pag
 			{series.seriesId && (
 				<CleanupDialog mode={mode} open={cleaning} onOpenChange={setCleaning} only={{ seriesId: series.seriesId, collectionId: null, name: title }} />
 			)}
+			<EntryDialog detail={page.detail} open={naming} onClose={(): void => setNaming(false)} />
 			<PartDialog page={page} kind={parting} onClose={(): void => setParting(null)} />
 			<MoveDialog mode={mode} folder={file?.path ?? null} items={moving && page.item ? [page.item] : null} onClose={(): void => setMoving(false)} />
 		</>

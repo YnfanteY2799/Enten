@@ -1,4 +1,4 @@
-import { dateParts, seasonText, usualMinutes, whenText } from "../utils/words.ts";
+import { dateParts, seasonText, usualMinutes, nextWhen } from "../utils/words.ts";
 import { DownloadSimpleIcon, FolderOpenIcon, InfoIcon } from "@phosphor-icons/react";
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
 import { longText } from "@/components/pages/Library/utils/words.ts";
@@ -14,7 +14,7 @@ import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 import type { SideColumn } from "../utils/useSideColumn.ts";
 import type { ReactNode } from "react";
 
-/** Other names shown. AniList can have twenty, most of them in scripts nobody here reads. */
+/** Other names shown. A tracker can have twenty, most of them in scripts nobody here reads. */
 const MOST_NAMES = 3;
 
 type Row = readonly [name: string, value: ReactNode];
@@ -83,7 +83,7 @@ export default function DetailCard({ page, side, onGetMissing }: DetailCardProps
 		["season", mode === "anime" ? seasonText(series, t) : year],
 		["status", status && t("series.airing", { status, mode })],
 		["aired", mode === "anime" && first !== undefined && last !== undefined && first !== last ? `${day(first) ?? ""} – ${day(last) ?? ""}` : null],
-		["next", nextAiring && whenText(nextAiring.at, words)],
+		["next", nextAiring && nextWhen(nextAiring, words)],
 		["format", format && [t("library.format", { format }), minutes !== null && t("series.each", { n: minutes })].filter(Boolean).join(" · ")],
 		["episodes", episodes],
 		["chapters", chapters],

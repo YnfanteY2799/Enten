@@ -40,7 +40,7 @@ export default function AnimeHero({ page, actions }: { page: SeriesPageModel; ac
 				<HeroFacts page={page} />
 				<div className="mt-1 flex flex-wrap items-center gap-2.5">{actions}</div>
 			</div>
-			{nextAiring && <Countdown mode="anime" at={nextAiring.at} unit={nextAiring.unit} className="w-73 max-lg:w-full" />}
+			{nextAiring && <Countdown mode="anime" next={nextAiring} className="w-73 max-lg:w-full" />}
 		</header>
 	);
 }

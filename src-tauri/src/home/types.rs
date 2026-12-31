@@ -427,12 +427,13 @@ pub enum HomeNote {
         count: u32,
         volumes: Option<u32>,
     },
-    /// Out at `at`.
+    /// Out at `at`. `about`: that is worked out, not said by anyone.
     Airs {
         unit: Option<f64>,
         at: i64,
+        about: bool,
     },
-    /// *Daily calendar*: out at `at`. `expected` when only the weekly rhythm says so, `here` when it is on this computer.
+    /// *Daily calendar*: out at `at`. `expected` when only the rhythm of the series says so, `here` when it is on this computer.
     OnAir {
         unit: Option<f64>,
         at: i64,

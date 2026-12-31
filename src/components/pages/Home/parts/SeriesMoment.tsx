@@ -25,6 +25,7 @@ export default function SeriesMoment({ mode, item, moment }: { mode: Mode; item:
 	// Constants
 	const { note } = item;
 	const unit = note?.kind === "airs" || note?.kind === "released" ? note.unit : null;
+	const facts = [unit !== null && unitTag(unit, mode), note?.kind === "airs" && note.about && t("time.notExact")].filter(Boolean).join(" · ");
 
 	return (
 		<Link
@@ -34,7 +35,7 @@ export default function SeriesMoment({ mode, item, moment }: { mode: Mode; item:
 			<Cover item={item} className="size-11 shrink-0 rounded-(--pic,12px) ring-1 ring-foreground/10" />
 			<span className="min-w-0 flex-1">
 				<span className="block truncate text-[14.5px] font-semibold text-foreground">{item.title}</span>
-				{unit !== null && <span className="block text-[12.5px] text-muted-foreground tabular-nums">{unitTag(unit, mode)}</span>}
+				{facts && <span className="block text-[12.5px] text-muted-foreground tabular-nums">{facts}</span>}
 			</span>
 			{moment.next && moment.at !== null ? (
 				<span className="shrink-0 rounded-full bg-primary/12 px-2.5 py-1 text-[12px] font-semibold text-primary">{relative(moment.at, intl)}</span>

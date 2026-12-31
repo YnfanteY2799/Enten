@@ -104,6 +104,7 @@ pub use self::progress::{Progress, Step, keep_progress, units_in};
 pub use self::queue::{Queued, list as queue_list};
 pub use self::removed::{RemovedSeries, list as removed_series};
 use self::scan::Root;
+pub(crate) use self::scan::is_away;
 pub use self::seen::{SeenFiles, space};
 pub use self::service::{Bad, Library, OldFolder, Range, ScanSummary, TidyList};
 pub use self::sorting::{LibraryFile, Matched, TidyFile, UnsortedFile};
@@ -119,10 +120,10 @@ use crate::error::IpcError;
 use crate::lock::library_events_allowed;
 use crate::parse::parse;
 use crate::series::pictures::Pictures;
-use crate::series::{Form, SeriesMatcher, is_anilist, title_of};
+use crate::series::{Form, SeriesMatcher, title_of};
 use crate::settings::{Folders, LibraryNames, Mode, SettingsStore, Storage};
 use crate::sources::SourceEngine;
-use crate::trackers::SeriesRef;
+use crate::trackers::{SeriesRef, did_not_answer};
 
 /// Files a finished, checked download: finds its series, moves its files, and tells the app.
 ///
@@ -304,6 +305,12 @@ async fn places(app: Option<&AppHandle>, app_data: &Path) -> Result<(Folders, St
     Ok((settings.folders.clone(), settings.storage.clone()))
 }
 
+/// The folders of the library themselves.
+pub(crate) async fn own_folders(app: &AppHandle) -> Result<Vec<PathBuf>, IpcError> {
+    let (folders, _) = places(Some(app), Path::new("")).await?;
+    Ok(paths_of(&folders))
+}
+
 /// How files are named (`library.names`), now and before.
 async fn naming(app: Option<&AppHandle>, db: &Db) -> Result<Naming, IpcError> {
     Naming::load(db, &saved_names(app).await?).await
@@ -377,7 +384,9 @@ async fn find_series(
 /// `None` when AniList does not answer, or has no such entry.
 fn answered(found: Result<Option<i64>, IpcError>) -> Result<Option<i64>, IpcError> {
     match found {
-        Err(e) if is_anilist(&e) || e.code == "not_found" => {
+        Err(e)
+            if did_not_answer(&e) || e.code == "not_found" || e.code == "tracker_unavailable" =>
+        {
             tracing::warn!(error = %e.message, "a file names a series AniList did not answer for");
             Ok(None)
         }

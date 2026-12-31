@@ -54,6 +54,12 @@ export function upcoming(at: number, intl: IntlState["intl"], now = Date.now()):
 	return intl.formatDate(at, { day: "numeric", month: "short" });
 }
 
+/** [`upcoming`] of something still to come: "about Fri 23:00" when nobody said it. */
+export function soon({ at, about }: { at: number; about: boolean }, { t, intl }: Pick<IntlState, "t" | "intl">, now = Date.now()): string {
+	const when = upcoming(at, intl, now);
+	return about ? t("time.about", { when }) : when;
+}
+
 /** "Today", "yesterday", else the weekday and the date. */
 export function dayLabel(at: number, intl: IntlState["intl"], now = Date.now()): string {
 	const days = Math.round((new Date(at).setHours(0, 0, 0, 0) - new Date(now).setHours(0, 0, 0, 0)) / DAY);
@@ -87,8 +93,10 @@ export function noteText(note: HomeNote | undefined, mode: Mode, { t, intl }: Pi
 				? t("home.note.unread", { mode, count: note.count })
 				: t("home.note.unreadVolumes", { count: note.count, volumes: note.volumes });
 		case "airs":
-		case "on_air":
-			return [note.unit === null ? null : unitTag(note.unit, mode), upcoming(note.at, intl)].filter(Boolean).join(" · ");
+		case "on_air": {
+			const about = note.kind === "airs" ? note.about : false;
+			return [note.unit === null ? null : unitTag(note.unit, mode), soon({ at: note.at, about }, { t, intl })].filter(Boolean).join(" · ");
+		}
 		case "released":
 			return `${unitTag(note.unit, mode)} · ${relative(note.at, intl)}`;
 		case "added":

@@ -26,11 +26,14 @@ use crate::clock::now_ms;
 use crate::db::{Db, path_key};
 use crate::error::IpcError;
 use crate::parse::parse;
+use crate::series::Unknown;
 use crate::series::detail::{Detail, Freshness};
 use crate::series::{NextAiring, SeriesCard, card_of, covers, series_columns, title_key};
 use crate::settings::Mode;
+use crate::trackers::ids::Ids;
 use crate::trackers::ids::{anilist_id_sql, series_of_anilist_sql};
 use crate::trackers::media::Media as Entry;
+use crate::trackers::{Main, Provider, SeriesRef};
 
 /// *Previously* shows after this long away.
 const AWAY_MS: i64 = 14 * 24 * 60 * 60 * 1000;
@@ -51,8 +54,12 @@ pub struct SeriesDetail {
     pub author: Option<String>,
     pub synonyms: Vec<String>,
     pub average_score: Option<i64>,
-    /// How new what AniList says is.
-    pub anilist: Freshness,
+    /// How new what the main tracker says is.
+    pub freshness: Freshness,
+    /// Who the facts are from. `None`: from no tracker.
+    pub facts_from: Option<Provider>,
+    /// Every ID the series has at a tracker.
+    pub ids: Vec<SeriesRef>,
     pub folder: Option<String>,
     pub bytes: i64,
     pub player: Option<String>,
@@ -158,6 +165,7 @@ pub(super) struct Found {
     pub anilist_id: Option<i64>,
     pub detail: Option<Detail>,
     pub next_airing_at: Option<i64>,
+    pub unknown: Option<Unknown>,
 }
 
 fn not_found() -> IpcError {
@@ -174,7 +182,7 @@ pub(super) async fn get(
     let row = sqlx::query(concat!(
         "SELECT ",
         series_columns!(),
-        ", s.synonyms, (SELECT player_kind FROM series_prefs WHERE series_id = s.id) AS player_kind, \
+        ", s.metadata_from, s.synonyms, (SELECT player_kind FROM series_prefs WHERE series_id = s.id) AS player_kind, \
            (SELECT canon_only FROM series_prefs WHERE series_id = s.id) AS canon_only, \
            EXISTS (SELECT 1 FROM favorites f WHERE f.mode = s.mode AND f.kind = 'series' AND f.ref = s.id) AS favorite \
          FROM series s WHERE s.id = ?1 AND s.id NOT IN (SELECT series_id FROM veiled)",
@@ -194,11 +202,19 @@ pub(super) async fn get(
     let detail: Option<Detail> = meta
         .get("detail")
         .and_then(|detail| serde_json::from_value(detail.clone()).ok());
-    let card = card_of(&row)?;
+    let card = card_of(&row, db.main())?;
+    let from: Option<String> = row.try_get("metadata_from")?;
     let name = series_name(db, id).await?.ok_or_else(not_found)?;
     let now = now_ms();
 
-    let (mut units, dates) = units(db, id).await?;
+    let (mut units, mut dates) = units(db, id).await?;
+    if db.main() == Main::Local {
+        // No date of a tracker counts there, also not one from before.
+        dates.clear();
+        for unit in &mut units {
+            unit.aired_at = None;
+        }
+    }
     let (files, extras, bytes) = files(db, mode, id).await?;
     place_files(&mut units, files);
     let coming = coming(db, mode, &card, &name).await?;
@@ -282,7 +298,7 @@ pub(super) async fn get(
     let others = related.iter_mut().chain(&mut adaptations);
     let others = others.map(|one| &mut one.series);
     let next = recommended.iter_mut().map(|one| &mut one.series);
-    covers::dress(db, others.chain(next)).await?;
+    covers::dress(db, mode, others.chain(next)).await?;
 
     let first = units
         .iter()
@@ -300,7 +316,11 @@ pub(super) async fn get(
             synonyms: serde_json::from_str(&row.try_get::<String, _>("synonyms")?)
                 .unwrap_or_default(),
             average_score: detail.as_ref().and_then(|detail| detail.score),
-            anilist: Freshness::Fresh,
+            freshness: Freshness::Fresh,
+            facts_from: from.as_deref().and_then(Provider::from_label),
+            ids: Ids::read(row.try_get::<Option<String>, _>("ids")?.as_deref())
+                .all()
+                .to_vec(),
             folder: first.map(|file| folder_of(&file.path, roots, &naming.homes(mode))),
             bytes,
             player: row.try_get("player_kind")?,
@@ -323,6 +343,9 @@ pub(super) async fn get(
         anilist_id,
         detail,
         next_airing_at: next_airing.map(|next: &NextAiring| next.at),
+        unknown: meta
+            .get("unknown")
+            .and_then(|unknown| serde_json::from_value(unknown.clone()).ok()),
     })
 }
 
@@ -510,7 +533,7 @@ async fn coming(
             let Some(name) = series_name(db, id).await? else {
                 continue;
             };
-            downloads(db, mode, &card_of(&row)?, &name).await?
+            downloads(db, mode, &card_of(&row, db.main())?, &name).await?
         };
         out.extend(found.into_iter().filter_map(|(unit, download)| {
             let (series_id, unit) = landed(&rules, id, Some(unit));
@@ -731,7 +754,7 @@ fn folder_of(path: &str, roots: &[PathBuf], homes: &Homes) -> String {
 mod tests {
     use super::*;
     use crate::db::{self, Priority};
-    use crate::trackers::anilist::AniDetail;
+    use crate::trackers::media::MediaDetail;
     use crate::trackers::media::{Media, MediaTitle};
 
     async fn rig(sql: &[&'static str]) -> (tempfile::TempDir, Db) {
@@ -897,7 +920,7 @@ mod tests {
                 liked(5, media(10, "Planned", false)),
             ] },
         });
-        let answer: AniDetail = serde_json::from_value(answer).unwrap();
+        let answer: MediaDetail = serde_json::from_value(answer).unwrap();
         let id = crate::series::detail::keep(&db, Mode::Anime, answer)
             .await
             .unwrap();

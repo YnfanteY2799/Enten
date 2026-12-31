@@ -22,18 +22,18 @@ export function refOf({ seriesRef }: Pick<SeriesCard, "seriesRef">): SeriesRef {
 	return seriesRef;
 }
 
-/** AniList's number, by which the order of a story is kept. 0 when AniList does not have it. */
-export function anilistIdOf({ seriesRef }: Pick<SeriesCard, "seriesRef">): number {
-	return seriesRef?.provider === "anilist" ? Number(seriesRef.id) : 0;
-}
-
 /** A number for a card that is drawn like one of the library and may have no row there. It opens nothing. */
 export function standInId({ seriesRef, seriesId }: Named): number {
 	return seriesRef ? Number(seriesRef.id) : (seriesId ?? 0);
 }
 
-/** The page of a series at AniList, or `null`. */
-export function anilistPage(series: Pick<SeriesCard, "seriesRef">, mode: Mode): string | null {
-	const id = anilistIdOf(series);
-	return id > 0 ? `https://anilist.co/${mode}/${String(id)}` : null;
+const SITES: Readonly<Record<SeriesRef["provider"], string>> = {
+	anilist: "https://anilist.co",
+	mal: "https://myanimelist.net",
+	kitsu: "https://kitsu.app",
+};
+
+/** The page of a series at a tracker. */
+export function trackerPage({ provider, id }: SeriesRef, mode: Mode): string {
+	return `${SITES[provider]}/${mode}/${encodeURIComponent(id)}`;
 }

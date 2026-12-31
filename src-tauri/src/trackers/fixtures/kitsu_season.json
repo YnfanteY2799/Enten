@@ -1,0 +1,649 @@
+{
+	"data": [
+		{
+			"id": "49217",
+			"type": "anime",
+			"attributes": {
+				"canonicalTitle": "Tokidoki Bosotto Russiago de Dereru Tonari no Alya-san Season 2",
+				"titles": {
+					"en": "Alya Sometimes Hides Her Feelings in Russian Season 2",
+					"en_jp": "Tokidoki Bosotto Russiago de Dereru Tonari no Alya-san Season 2",
+					"ja_jp": "時々ボソッとロシア語でデレる隣のアーリャさん Season 2"
+				},
+				"abbreviatedTitles": [
+					"時々ボソッとロシア語でデレる隣のアーリャさん 第2期",
+					"ロシデレ 2",
+					"Roshidere 2"
+				],
+				"synopsis": "The second season of Tokidoki Bosotto Russiago de Dereru Ton",
+				"averageRating": null,
+				"userCount": 1485,
+				"startDate": "2026-12-31",
+				"endDate": null,
+				"nextRelease": null,
+				"ageRating": null,
+				"subtype": "TV",
+				"status": "current",
+				"posterImage": {
+					"tiny": "https://media.kitsu.app/anime/49217/poster_image/tiny-442e125793fcf288ef7cf64cbd975ae7.jpeg",
+					"large": "https://media.kitsu.app/anime/49217/poster_image/large-c1b9f54bb68f6e8e45e4c045f06ac023.jpeg",
+					"small": "https://media.kitsu.app/anime/49217/poster_image/small-82f184d3279f6c1a83b89f10c7eed53c.jpeg",
+					"medium": "https://media.kitsu.app/anime/49217/poster_image/medium-62bf18f07fc252c62927b2e79bcdd2b1.jpeg",
+					"original": "https://media.kitsu.app/anime/49217/poster_image/8957efceb21b2e5b4482b8f1cdffbc5b.png",
+					"meta": {
+						"dimensions": {
+							"tiny": {
+								"width": 110,
+								"height": 156
+							},
+							"large": {
+								"width": 550,
+								"height": 780
+							},
+							"small": {
+								"width": 284,
+								"height": 402
+							},
+							"medium": {
+								"width": 390,
+								"height": 554
+							}
+						}
+					}
+				},
+				"coverImage": {
+					"tiny": "https://media.kitsu.app/anime/49217/cover_image/tiny-625d39512b67188552a39ca591dd0b8f.jpeg",
+					"large": "https://media.kitsu.app/anime/49217/cover_image/large-26e497ec29de3305eada7c21cf1b5cfc.jpeg",
+					"small": "https://media.kitsu.app/anime/49217/cover_image/small-8ecae628fb0bc7fd579c3681589ce4f2.jpeg",
+					"original": "https://media.kitsu.app/anime/49217/cover_image/933abf936ba8e8790cd53337d2883977.png",
+					"meta": {
+						"dimensions": {
+							"tiny": {
+								"width": 840,
+								"height": 200
+							},
+							"large": {
+								"width": 3360,
+								"height": 800
+							},
+							"small": {
+								"width": 1680,
+								"height": 400
+							}
+						}
+					}
+				},
+				"episodeCount": null,
+				"episodeLength": null,
+				"nsfw": false
+			},
+			"relationships": {
+				"categories": {
+					"data": [
+						{
+							"type": "categories",
+							"id": "160"
+						},
+						{
+							"type": "categories",
+							"id": "22"
+						},
+						{
+							"type": "categories",
+							"id": "164"
+						},
+						{
+							"type": "categories",
+							"id": "169"
+						},
+						{
+							"type": "categories",
+							"id": "165"
+						},
+						{
+							"type": "categories",
+							"id": "162"
+						},
+						{
+							"type": "categories",
+							"id": "172"
+						}
+					]
+				},
+				"mappings": {
+					"data": [
+						{
+							"type": "mappings",
+							"id": "342578"
+						},
+						{
+							"type": "mappings",
+							"id": "341520"
+						}
+					]
+				},
+				"productions": {
+					"data": []
+				}
+			}
+		},
+		{
+			"id": "48903",
+			"type": "anime",
+			"attributes": {
+				"canonicalTitle": "MASHLE: Sanma Taisou Shinkakusha Saishuu Shiken-hen",
+				"titles": {
+					"en": "Mashle: Magic and Muscles Season 3",
+					"en_jp": "MASHLE: Sanma Taisou Shinkakusha Saishuu Shiken-hen",
+					"ja_jp": "マッシュル-MASHLE- 三魔対争神覚者最終試験編"
+				},
+				"abbreviatedTitles": [
+					"MASHLE: MAGIC AND MUSCLES Season 3",
+					"MASHLE: MAGIC AND MUSCLES The Tri-Magicathlon Divine Visionary Final Exam Arc",
+					"MASHLE 3rd Season",
+					"マッシュル-MASHLE- 第3期"
+				],
+				"synopsis": "The third season of MASHLE.\n\nThis is a world of magic.\nA wor",
+				"averageRating": null,
+				"userCount": 1159,
+				"startDate": "2027-01-09",
+				"endDate": null,
+				"nextRelease": null,
+				"ageRating": "PG",
+				"subtype": "TV",
+				"status": "upcoming",
+				"posterImage": {
+					"tiny": "https://media.kitsu.app/anime/48903/poster_image/tiny-8bed9eae7051686fde626b5fe2026d77.jpeg",
+					"large": "https://media.kitsu.app/anime/48903/poster_image/large-9fca4fcdbac9df8ebe2f2003c2551997.jpeg",
+					"small": "https://media.kitsu.app/anime/48903/poster_image/small-11aeea66166036c76042cf10dfdbc146.jpeg",
+					"medium": "https://media.kitsu.app/anime/48903/poster_image/medium-1e650e55508741f508f3da1fc04b5901.jpeg",
+					"original": "https://media.kitsu.app/anime/48903/poster_image/bbd070eaf7c92100f26d7efb2ae53ea3.jpg",
+					"meta": {
+						"dimensions": {
+							"tiny": {
+								"width": 110,
+								"height": 156
+							},
+							"large": {
+								"width": 550,
+								"height": 780
+							},
+							"small": {
+								"width": 284,
+								"height": 402
+							},
+							"medium": {
+								"width": 390,
+								"height": 554
+							}
+						}
+					}
+				},
+				"coverImage": null,
+				"episodeCount": null,
+				"episodeLength": null,
+				"nsfw": false
+			},
+			"relationships": {
+				"categories": {
+					"data": [
+						{
+							"type": "categories",
+							"id": "150"
+						},
+						{
+							"type": "categories",
+							"id": "243"
+						},
+						{
+							"type": "categories",
+							"id": "25"
+						},
+						{
+							"type": "categories",
+							"id": "160"
+						},
+						{
+							"type": "categories",
+							"id": "156"
+						},
+						{
+							"type": "categories",
+							"id": "75"
+						}
+					]
+				},
+				"mappings": {
+					"data": [
+						{
+							"type": "mappings",
+							"id": "339265"
+						},
+						{
+							"type": "mappings",
+							"id": "341038"
+						}
+					]
+				},
+				"productions": {
+					"data": []
+				}
+			}
+		},
+		{
+			"id": "47986",
+			"type": "anime",
+			"attributes": {
+				"canonicalTitle": "Sekai Saikou no Ansatsusha, Isekai Kizoku ni Tensei suru 2nd Season",
+				"titles": {
+					"en_jp": "Sekai Saikou no Ansatsusha, Isekai Kizoku ni Tensei suru 2nd Season",
+					"ja_jp": "世界最高の暗殺者、異世界貴族に転生する 2ndシーズン"
+				},
+				"abbreviatedTitles": [
+					"Ansatsu Kizoku"
+				],
+				"synopsis": "The second season of Sekai Saikou no Ansatsusha, Isekai Kizo",
+				"averageRating": null,
+				"userCount": 1157,
+				"startDate": "2027-01-31",
+				"endDate": null,
+				"nextRelease": null,
+				"ageRating": null,
+				"subtype": "TV",
+				"status": "upcoming",
+				"posterImage": {
+					"tiny": "https://media.kitsu.app/anime/47986/poster_image/tiny-4b44c5f311264b045fe8cde1e0a1e244.jpeg",
+					"large": "https://media.kitsu.app/anime/47986/poster_image/large-7a1fb8617d6cf5d11cd6b09e6fc81e5e.jpeg",
+					"small": "https://media.kitsu.app/anime/47986/poster_image/small-6260c31254e0a07220c50ef2f4833344.jpeg",
+					"medium": "https://media.kitsu.app/anime/47986/poster_image/medium-bf2907c06ded7b42dac7c7cbb79715de.jpeg",
+					"original": "https://media.kitsu.app/anime/47986/poster_image/7460062604872f086cc1f3b864b4f086.jpg",
+					"meta": {
+						"dimensions": {
+							"tiny": {
+								"width": 110,
+								"height": 156
+							},
+							"large": {
+								"width": 550,
+								"height": 780
+							},
+							"small": {
+								"width": 284,
+								"height": 402
+							},
+							"medium": {
+								"width": 390,
+								"height": 554
+							}
+						}
+					}
+				},
+				"coverImage": null,
+				"episodeCount": null,
+				"episodeLength": null,
+				"nsfw": false
+			},
+			"relationships": {
+				"categories": {
+					"data": [
+						{
+							"type": "categories",
+							"id": "34"
+						},
+						{
+							"type": "categories",
+							"id": "246"
+						},
+						{
+							"type": "categories",
+							"id": "150"
+						},
+						{
+							"type": "categories",
+							"id": "157"
+						},
+						{
+							"type": "categories",
+							"id": "184"
+						},
+						{
+							"type": "categories",
+							"id": "156"
+						},
+						{
+							"type": "categories",
+							"id": "234"
+						},
+						{
+							"type": "categories",
+							"id": "164"
+						}
+					]
+				},
+				"mappings": {
+					"data": [
+						{
+							"type": "mappings",
+							"id": "331990"
+						},
+						{
+							"type": "mappings",
+							"id": "339289"
+						}
+					]
+				},
+				"productions": {
+					"data": []
+				}
+			}
+		},
+		{
+			"id": "48138",
+			"type": "anime",
+			"attributes": {
+				"canonicalTitle": "Isekai de Cheat Skill wo Te ni Shita Ore wa, Genjitsu Sekai wo mo Musou Suru: Level Up wa Jinsei wo Kaeta 2nd Season",
+				"titles": {
+					"en": "I Got a Cheat Skill in Another World and Became Unrivaled in The Real World, Too Season 2",
+					"en_jp": "Isekai de Cheat Skill wo Te ni Shita Ore wa, Genjitsu Sekai wo mo Musou Suru: Level Up wa Jinsei wo Kaeta 2nd Season",
+					"ja_jp": "異世界でチート能力を手にした俺は、現実世界をも無双する ～レベルアップは人生を変えた～ 第2期"
+				},
+				"abbreviatedTitles": [
+					"Iseleve"
+				],
+				"synopsis": "The second season of Isekai de Cheat Skill wo Te ni Shita Or",
+				"averageRating": "72.98",
+				"userCount": 1058,
+				"startDate": "2027-01-31",
+				"endDate": null,
+				"nextRelease": null,
+				"ageRating": "PG",
+				"subtype": "TV",
+				"status": "upcoming",
+				"posterImage": {
+					"tiny": "https://media.kitsu.app/anime/48138/poster_image/tiny-9afcbdb1137d3e2afca01aeddbff6c51.jpeg",
+					"large": "https://media.kitsu.app/anime/48138/poster_image/large-745eec23e634c2926a6d81a5ea75c9af.jpeg",
+					"small": "https://media.kitsu.app/anime/48138/poster_image/small-b6cf73fde2f55cd82d8711349cc5492b.jpeg",
+					"medium": "https://media.kitsu.app/anime/48138/poster_image/medium-cbcbc19b4dfa94cc0d124f14e64e9804.jpeg",
+					"original": "https://media.kitsu.app/anime/48138/poster_image/59f70baee7b93579fca154860ae0fc5e.jpg",
+					"meta": {
+						"dimensions": {
+							"tiny": {
+								"width": 110,
+								"height": 156
+							},
+							"large": {
+								"width": 550,
+								"height": 780
+							},
+							"small": {
+								"width": 284,
+								"height": 402
+							},
+							"medium": {
+								"width": 390,
+								"height": 554
+							}
+						}
+					}
+				},
+				"coverImage": null,
+				"episodeCount": null,
+				"episodeLength": null,
+				"nsfw": false
+			},
+			"relationships": {
+				"categories": {
+					"data": [
+						{
+							"type": "categories",
+							"id": "150"
+						},
+						{
+							"type": "categories",
+							"id": "157"
+						},
+						{
+							"type": "categories",
+							"id": "156"
+						},
+						{
+							"type": "categories",
+							"id": "164"
+						},
+						{
+							"type": "categories",
+							"id": "246"
+						}
+					]
+				},
+				"mappings": {
+					"data": [
+						{
+							"type": "mappings",
+							"id": "332850"
+						},
+						{
+							"type": "mappings",
+							"id": "332851"
+						}
+					]
+				},
+				"productions": {
+					"data": [
+						{
+							"type": "mediaProductions",
+							"id": "32498"
+						}
+					]
+				}
+			}
+		}
+	],
+	"included": [
+		{
+			"id": "160",
+			"type": "categories",
+			"attributes": {
+				"title": "Comedy"
+			}
+		},
+		{
+			"id": "22",
+			"type": "categories",
+			"attributes": {
+				"title": "High School"
+			}
+		},
+		{
+			"id": "164",
+			"type": "categories",
+			"attributes": {
+				"title": "Romance"
+			}
+		},
+		{
+			"id": "169",
+			"type": "categories",
+			"attributes": {
+				"title": "Slice of Life"
+			}
+		},
+		{
+			"id": "165",
+			"type": "categories",
+			"attributes": {
+				"title": "Harem"
+			}
+		},
+		{
+			"id": "162",
+			"type": "categories",
+			"attributes": {
+				"title": "Ecchi"
+			}
+		},
+		{
+			"id": "172",
+			"type": "categories",
+			"attributes": {
+				"title": "School Life"
+			}
+		},
+		{
+			"id": "150",
+			"type": "categories",
+			"attributes": {
+				"title": "Action"
+			}
+		},
+		{
+			"id": "243",
+			"type": "categories",
+			"attributes": {
+				"title": "Shounen"
+			}
+		},
+		{
+			"id": "25",
+			"type": "categories",
+			"attributes": {
+				"title": "Magic"
+			}
+		},
+		{
+			"id": "156",
+			"type": "categories",
+			"attributes": {
+				"title": "Fantasy"
+			}
+		},
+		{
+			"id": "75",
+			"type": "categories",
+			"attributes": {
+				"title": "Parody"
+			}
+		},
+		{
+			"id": "34",
+			"type": "categories",
+			"attributes": {
+				"title": "Assassin"
+			}
+		},
+		{
+			"id": "246",
+			"type": "categories",
+			"attributes": {
+				"title": "Isekai"
+			}
+		},
+		{
+			"id": "157",
+			"type": "categories",
+			"attributes": {
+				"title": "Adventure"
+			}
+		},
+		{
+			"id": "184",
+			"type": "categories",
+			"attributes": {
+				"title": "Drama"
+			}
+		},
+		{
+			"id": "234",
+			"type": "categories",
+			"attributes": {
+				"title": "Mystery"
+			}
+		},
+		{
+			"id": "342578",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "myanimelist/anime",
+				"externalId": "59873"
+			}
+		},
+		{
+			"id": "341520",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "anilist/anime",
+				"externalId": "181641"
+			}
+		},
+		{
+			"id": "339265",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "anilist/anime",
+				"externalId": "177704"
+			}
+		},
+		{
+			"id": "341038",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "myanimelist/anime",
+				"externalId": "58934"
+			}
+		},
+		{
+			"id": "331990",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "anilist/anime",
+				"externalId": "169579"
+			}
+		},
+		{
+			"id": "339289",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "myanimelist/anime",
+				"externalId": "56732"
+			}
+		},
+		{
+			"id": "332850",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "myanimelist/anime",
+				"externalId": "56906"
+			}
+		},
+		{
+			"id": "332851",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "anilist/anime",
+				"externalId": "170110"
+			}
+		},
+		{
+			"id": "32498",
+			"type": "mediaProductions",
+			"attributes": {
+				"role": "studio"
+			},
+			"relationships": {
+				"company": {
+					"data": {
+						"type": "producers",
+						"id": "707"
+					}
+				}
+			}
+		},
+		{
+			"id": "707",
+			"type": "producers",
+			"attributes": {
+				"name": "Millepensee"
+			}
+		}
+	]
+}

@@ -3,9 +3,11 @@
 //!
 //! `series.anilist_id`, `mal_id` and `kitsu_id` get a copy until a migration after M11 takes them out. Nothing reads them.
 
+use std::collections::BTreeMap;
+
 use sqlx::{SqliteConnection, SqliteExecutor};
 
-use super::{Provider, SeriesRef};
+use super::{Main, Provider, SeriesRef, map};
 use crate::settings::Mode;
 
 /// The ID that a tracker has for `series $series`, as a number, or NULL.
@@ -36,6 +38,73 @@ macro_rules! mal_id_sql {
 }
 pub(crate) use mal_id_sql;
 
+/// The ID that the tracker in the parameter `$provider` has for `series $series`, as a number, or NULL.
+macro_rules! id_at_sql {
+    ($series:literal, $provider:literal) => {
+        concat!(
+            "(SELECT CAST(ids.external_id AS INTEGER) FROM series_external_ids ids WHERE ids.series_id = ",
+            $series,
+            ".id AND ids.provider = ",
+            $provider,
+            ")"
+        )
+    };
+}
+pub(crate) use id_at_sql;
+
+/// Every ID of `series $series`, for [`Ids::read`].
+macro_rules! ids_sql {
+    ($series:literal) => {
+        concat!(
+            "(SELECT json_group_object(ids.provider, ids.external_id) FROM series_external_ids ids WHERE ids.series_id = ",
+            $series,
+            ".id)"
+        )
+    };
+}
+pub(crate) use ids_sql;
+
+/// The IDs of one series, by tracker.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Ids(Vec<SeriesRef>);
+
+impl Ids {
+    /// From [`ids_sql`].
+    pub fn read(json: Option<&str>) -> Self {
+        let found: BTreeMap<String, String> = json
+            .and_then(|json| serde_json::from_str(json).ok())
+            .unwrap_or_default();
+        Self(
+            found
+                .into_iter()
+                .filter_map(|(provider, id)| {
+                    let provider = Provider::from_label(&provider)?;
+                    Some(SeriesRef { provider, id })
+                })
+                .collect(),
+        )
+    }
+
+    pub fn at(&self, provider: Provider) -> Option<&SeriesRef> {
+        self.0.iter().find(|one| one.provider == provider)
+    }
+
+    /// What the series is named by: the ID of the main tracker, else any it has.
+    pub fn named(&self, main: Main) -> Option<&SeriesRef> {
+        main.provider()
+            .and_then(|main| self.at(main))
+            .or_else(|| self.0.first())
+    }
+
+    pub fn anilist(&self) -> Option<i64> {
+        self.at(Provider::Anilist).and_then(SeriesRef::anilist_id)
+    }
+
+    pub fn all(&self) -> &[SeriesRef] {
+        &self.0
+    }
+}
+
 /// The local ids of the series whose AniList IDs are in the JSON array `$list`.
 macro_rules! series_of_anilist_sql {
     ($list:literal) => {
@@ -52,14 +121,23 @@ pub(crate) use series_of_anilist_sql;
 /// Where an ID comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Origin {
+    /// The user picked it. It counts more than all others.
+    User,
     /// A tracker said it: its own, or the one it knows another tracker has.
     Provider,
+    /// The ID map led there.
+    Map,
+    /// The title, the kind and the year are the same.
+    Title,
 }
 
 impl Origin {
     fn as_str(self) -> &'static str {
         match self {
+            Self::User => "user",
             Self::Provider => "provider",
+            Self::Map => "map",
+            Self::Title => "title",
         }
     }
 }
@@ -78,6 +156,93 @@ pub async fn find<'e>(
     .bind(&series.id)
     .fetch_optional(on)
     .await
+}
+
+/// Every ID of a series.
+pub async fn of<'e>(on: impl SqliteExecutor<'e>, series_id: i64) -> Result<Ids, sqlx::Error> {
+    let json: Option<String> = sqlx::query_scalar(concat!(
+        "SELECT ",
+        ids_sql!("s"),
+        " FROM series s WHERE s.id = ?1"
+    ))
+    .bind(series_id)
+    .fetch_optional(on)
+    .await?
+    .flatten();
+    Ok(Ids::read(json.as_deref()))
+}
+
+/// The local series that a new entry is, by what is known of the same series elsewhere: the IDs the entry names itself, then the
+/// ID map. Never one that has an ID of that tracker already, for that is another entry.
+pub async fn known_as(
+    conn: &mut SqliteConnection,
+    mode: Mode,
+    entry: &SeriesRef,
+    named: &[SeriesRef],
+) -> Result<Option<i64>, sqlx::Error> {
+    let mut others = named.to_vec();
+    for to in [Provider::Anilist, Provider::Mal, Provider::Kitsu] {
+        if let Some(id) = map::lead(&mut *conn, mode, entry, to).await? {
+            others.push(SeriesRef::new(to, id));
+        }
+    }
+    for other in others.iter().filter(|one| one.provider != entry.provider) {
+        let Some(id) = find(&mut *conn, mode, other).await? else {
+            continue;
+        };
+        if of(&mut *conn, id).await?.at(entry.provider).is_none() {
+            return Ok(Some(id));
+        }
+    }
+    Ok(None)
+}
+
+/// Puts the ID the user picked in the place of the one a series has, or takes it away. `Err` is the series that has it.
+pub async fn set(
+    conn: &mut SqliteConnection,
+    series_id: i64,
+    mode: Mode,
+    provider: Provider,
+    id: Option<i64>,
+) -> Result<Result<(), i64>, sqlx::Error> {
+    let series = id.map(|id| SeriesRef::new(provider, id));
+    if let Some(series) = &series
+        && let Some(other) = find(&mut *conn, mode, series).await?
+        && other != series_id
+    {
+        return Ok(Err(other));
+    }
+    sqlx::query("DELETE FROM series_external_ids WHERE series_id = ?1 AND provider = ?2")
+        .bind(series_id)
+        .bind(provider.as_str())
+        .execute(&mut *conn)
+        .await?;
+    match &series {
+        Some(series) => {
+            give(conn, series_id, mode, series, Origin::User).await?;
+        }
+        None => copy(conn, series_id, provider, None).await?,
+    }
+    Ok(Ok(()))
+}
+
+/// What `series` keeps of it in its old column.
+async fn copy(
+    conn: &mut SqliteConnection,
+    series_id: i64,
+    provider: Provider,
+    id: Option<&str>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query(match provider {
+        Provider::Anilist => "UPDATE series SET anilist_id = CAST(?2 AS INTEGER) WHERE id = ?1",
+        Provider::Mal => "UPDATE series SET mal_id = CAST(?2 AS INTEGER) WHERE id = ?1",
+        Provider::Kitsu => "UPDATE series SET kitsu_id = CAST(?2 AS INTEGER) WHERE id = ?1",
+    })
+    .bind(series_id)
+    .bind(id)
+    .execute(conn)
+    .await?;
+    Ok(())
 }
 
 /// Gives a series an ID, unless it has one of that tracker already or another series has this one. Says whether it did.
@@ -102,16 +267,7 @@ pub async fn give(
     if done.rows_affected() == 0 {
         return Ok(false);
     }
-    let copy = match series.provider {
-        Provider::Anilist => "UPDATE series SET anilist_id = CAST(?2 AS INTEGER) WHERE id = ?1",
-        Provider::Mal => "UPDATE series SET mal_id = CAST(?2 AS INTEGER) WHERE id = ?1",
-        Provider::Kitsu => "UPDATE series SET kitsu_id = CAST(?2 AS INTEGER) WHERE id = ?1",
-    };
-    sqlx::query(copy)
-        .bind(series_id)
-        .bind(&series.id)
-        .execute(conn)
-        .await?;
+    copy(conn, series_id, series.provider, Some(&series.id)).await?;
     Ok(true)
 }
 
@@ -188,6 +344,45 @@ mod tests {
         .await
         .unwrap();
         assert!(gives(&db, 2, Mode::Anime, SeriesRef::anilist(9)).await);
+    }
+
+    #[test]
+    fn a_series_is_named_by_the_main_tracker() {
+        let ids = Ids::read(Some(r#"{"mal":"5","anilist":"7"}"#));
+        assert_eq!(
+            ids.named(Main::Mal),
+            Some(&SeriesRef::new(Provider::Mal, 5))
+        );
+        assert_eq!(ids.named(Main::Kitsu), Some(&SeriesRef::anilist(7)));
+        assert_eq!(ids.named(Main::Local), Some(&SeriesRef::anilist(7)));
+        assert_eq!(ids.anilist(), Some(7));
+        assert_eq!(Ids::read(None).named(Main::Anilist), None);
+    }
+
+    #[tokio::test]
+    async fn the_user_decides_which_id_it_is() {
+        let (_dir, db) = rig().await;
+        gives(&db, 1, Mode::Anime, SeriesRef::new(Provider::Kitsu, 5)).await;
+        gives(&db, 2, Mode::Anime, SeriesRef::new(Provider::Kitsu, 6)).await;
+        let set = async |id| {
+            db.write(Priority::User, move |conn| {
+                Box::pin(async move { set(conn, 1, Mode::Anime, Provider::Kitsu, id).await })
+            })
+            .await
+            .unwrap()
+        };
+        assert_eq!(set(Some(6)).await, Err(2), "the other one has it");
+        assert_eq!(set(Some(9)).await, Ok(()));
+        let ids = of(&db.reader, 1).await.unwrap();
+        assert_eq!(ids.all(), [SeriesRef::new(Provider::Kitsu, 9)]);
+        let origin: String =
+            sqlx::query_scalar("SELECT origin FROM series_external_ids WHERE series_id = 1")
+                .fetch_one(&db.reader)
+                .await
+                .unwrap();
+        assert_eq!(origin, "user");
+        assert_eq!(set(None).await, Ok(()));
+        assert_eq!(of(&db.reader, 1).await.unwrap(), Ids::default());
     }
 
     fn sources(folder: &Path, into: &mut Vec<PathBuf>) {

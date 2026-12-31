@@ -12,6 +12,7 @@ use crate::clock::now_ms;
 use crate::db::Db;
 use crate::error::IpcError;
 use crate::settings::Mode;
+use crate::trackers::Main;
 
 /// Numbers a card names. The rest are only counted.
 const NAMED: usize = 4;
@@ -60,6 +61,8 @@ fn out_so_far(next: Option<(i64, f64)>, finished: Option<u32>, dated: u32, now: 
 pub(super) async fn missing(db: &Db, mode: Mode) -> Result<Vec<HomeBlockItem>, IpcError> {
     let mut tx = db.reader.begin().await?;
     let now = now_ms();
+    // In Local no date of a tracker counts, also not one from before.
+    let dated = db.main() != Main::Local;
     let series = sqlx::query(concat!(
         "SELECT ",
         card_columns!(),
@@ -73,7 +76,7 @@ pub(super) async fn missing(db: &Db, mode: Mode) -> Result<Vec<HomeBlockItem>, I
     .await?;
     let units = sqlx::query(
         "SELECT u.series_id, u.kind, u.number, COALESCE(p.completed, 0) AS completed, \
-                COALESCE(u.aired_at <= ?2, 0) AS aired, f.unit_id IS NOT NULL AS here, f.unit_to, \
+                COALESCE(?3 AND u.aired_at <= ?2, 0) AS aired, f.unit_id IS NOT NULL AS here, f.unit_to, \
                 u.id IN (SELECT unit_id FROM skipped) AS skipped \
          FROM library_items li JOIN series s ON s.id = li.series_id JOIN units u ON u.series_id = s.id \
          LEFT JOIN progress p ON p.unit_id = u.id \
@@ -83,6 +86,7 @@ pub(super) async fn missing(db: &Db, mode: Mode) -> Result<Vec<HomeBlockItem>, I
     )
     .bind(mode.as_str())
     .bind(now)
+    .bind(dated)
     .fetch_all(&mut *tx)
     .await?;
     let coming: Vec<(String, Option<i64>)> = sqlx::query_as(
@@ -159,7 +163,9 @@ pub(super) async fn missing(db: &Db, mode: Mode) -> Result<Vec<HomeBlockItem>, I
             }
         }
 
-        let next_at: Option<i64> = row.try_get("next_airing_at")?;
+        let next_at: Option<i64> = row
+            .try_get::<Option<i64>, _>("next_airing_at")?
+            .filter(|_| dated);
         let next_unit: Option<f64> = row.try_get("next_airing_unit")?;
         let finished = (row.try_get::<Option<String>, _>("status")?.as_deref() == Some("FINISHED"))
             .then_some(row.try_get::<Option<i64>, _>("total_units")?)

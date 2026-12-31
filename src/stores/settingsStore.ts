@@ -5,6 +5,7 @@ import { create } from "zustand";
 import type { WhenDoneAction } from "@/api/Desktop/index.ts";
 import type { SafetyPrefs } from "@/api/Settings/index.ts";
 import type { Anime4kPreset, Dialogue, PlayerKind, SubtitleStyle } from "@/api/Player/index.ts";
+import type { MainTracker } from "@/utils/consts/trackers.ts";
 import type { Mode } from "@/types/common.ts";
 
 /** Only the keys the Settings panes edit; the backend owns the rest of each object. */
@@ -372,6 +373,9 @@ export type SpoilerPrefs = {
 	revealNext: boolean;
 };
 
+/** Who tells Enten about series. Written with `trackers_set_main`, not with a patch: the backend has to change over too. */
+export type TrackersPrefs = { main: MainTracker };
+
 export type SliceMap = {
 	home: HomePrefs;
 	search: SearchPrefs;
@@ -405,6 +409,7 @@ export type SliceMap = {
 	"network.proxy": ProxyPrefs;
 	"network.blocklists": BlocklistsPrefs;
 	sources: SourcesPrefs;
+	trackers: TrackersPrefs;
 };
 
 export type SliceKey = keyof SliceMap;
@@ -510,6 +515,7 @@ const SLICE_DEFAULTS: SliceMap = {
 	bandwidth: { scheduleEnabled: true, idleOnly: false, idleAfterMin: 5, override: null, gamingMode: false, gamingAction: "limit", gamingLimitKbps: 1024 },
 	folders: { anime: "", manga: "" },
 	notifications: { onDownloadFinished: true },
+	trackers: { main: "anilist" },
 	sources: { searchMode: "all", lang: "any", autoUpdate: true, checkEvery: "1h", timeout: 8, rate: 2 },
 	downloads: {
 		seedRatio: 1,
@@ -624,6 +630,13 @@ export function saveSlice<K extends SliceKey>(path: K, next: Partial<SliceMap[K]
 /** The same, for work that needs the backend to know: it settles once the file is written. */
 export function saveSliceNow<K extends SliceKey>(path: K, next: Partial<SliceMap[K]>): Promise<void> {
 	return patchSlice(path, next);
+}
+
+/** What a command of its own has written already, such as `trackers_set_main`. */
+export function adoptSlice<K extends SliceKey>(path: K, next: Partial<SliceMap[K]>): void {
+	const write: SliceWrite = { path, next };
+	useSettingsStore.setState((state) => ({ values: withWrite(state.values, write) }));
+	overlay?.push(write);
 }
 
 async function patchSlice(path: SliceKey, next: object): Promise<void> {

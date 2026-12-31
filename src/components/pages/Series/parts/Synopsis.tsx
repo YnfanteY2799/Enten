@@ -16,7 +16,7 @@ import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 const FOLDED_PX = 84;
 
 /**
- * *Synopsis*: what the series is about, as wide as the page. A long text shows its first lines, with *Read more*. While AniList is asked for it, its place is kept.
+ * *Synopsis*: what the series is about, as wide as the page. A long text shows its first lines, with *Read more*. While the main tracker is asked for it, its place is kept.
  * With the spoiler shield on it waits behind *Show it* (F46).
  *
  * @example
@@ -26,7 +26,7 @@ const FOLDED_PX = 84;
  */
 export default function Synopsis({ page }: { page: SeriesPageModel }): ReactNode {
 	const { shield, item } = page;
-	const { synopsis, anilist, series } = page.detail;
+	const { synopsis, freshness, series } = page.detail;
 	const seriesId = series.seriesId ?? 0;
 
 	// Refs
@@ -73,7 +73,7 @@ export default function Synopsis({ page }: { page: SeriesPageModel }): ReactNode
 					</p>
 				</m.div>
 			);
-		if (anilist === "failed") return <p className="text-[14.5px] text-muted-foreground">{t("series.anilist.failed")}</p>;
+		if (freshness === "failed") return <p className="text-[14.5px] text-muted-foreground">{t("series.anilist.failed")}</p>;
 		return (
 			<div role="status" aria-label={t("series.asking")}>
 				<DitherCard className="aspect-auto h-21 rounded-2xl" />
@@ -81,7 +81,7 @@ export default function Synopsis({ page }: { page: SeriesPageModel }): ReactNode
 		);
 	}
 
-	if (!synopsis && anilist === "fresh") return null;
+	if (!synopsis && (freshness === "fresh" || freshness === "unknown")) return null;
 	return (
 		<section aria-labelledby="series-synopsis" className={cn(CARD, "px-5 pt-4 pb-5")}>
 			<SectionTitle id="series-synopsis" icon={TextAlignLeftIcon} mark="あらすじ" className="mb-2.5">

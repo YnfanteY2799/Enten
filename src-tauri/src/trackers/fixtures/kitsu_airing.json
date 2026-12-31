@@ -1,0 +1,541 @@
+{
+	"data": [
+		{
+			"id": "12",
+			"type": "anime",
+			"attributes": {
+				"canonicalTitle": "One Piece",
+				"titles": {
+					"en": "One Piece",
+					"en_jp": "One Piece",
+					"ja_jp": "ONE PIECE"
+				},
+				"abbreviatedTitles": [
+					"ワンピース"
+				],
+				"synopsis": "Gol D. Roger was known as the \"Pirate King,\" the strongest a",
+				"averageRating": "84.01",
+				"userCount": 326054,
+				"startDate": "1999-10-20",
+				"endDate": null,
+				"nextRelease": "2027-01-03T09:30:00.000+09:00",
+				"ageRating": "PG",
+				"subtype": "TV",
+				"status": "current",
+				"posterImage": {
+					"tiny": "https://media.kitsu.app/anime/poster_images/12/tiny.jpg",
+					"large": "https://media.kitsu.app/anime/poster_images/12/large.jpg",
+					"small": "https://media.kitsu.app/anime/poster_images/12/small.jpg",
+					"medium": "https://media.kitsu.app/anime/poster_images/12/medium.jpg",
+					"original": "https://media.kitsu.app/anime/poster_images/12/original.png",
+					"meta": {
+						"dimensions": {
+							"tiny": {
+								"width": 110,
+								"height": 156
+							},
+							"large": {
+								"width": 550,
+								"height": 780
+							},
+							"small": {
+								"width": 284,
+								"height": 402
+							},
+							"medium": {
+								"width": 390,
+								"height": 554
+							}
+						}
+					}
+				},
+				"coverImage": {
+					"tiny": "https://media.kitsu.app/anime/12/cover_image/tiny-cd1b0729d5c15400bfa2441ea3751e86.jpeg",
+					"large": "https://media.kitsu.app/anime/12/cover_image/large-3e72f400a87b5241780c5082f0582611.jpeg",
+					"small": "https://media.kitsu.app/anime/12/cover_image/small-8d0cbc39cac65d5d7c4db5f5b3742ae7.jpeg",
+					"original": "https://media.kitsu.app/anime/12/cover_image/21ecb556255bd46b95aea4779d19789f.jpg",
+					"meta": {
+						"dimensions": {
+							"tiny": {
+								"width": 840,
+								"height": 200
+							},
+							"large": {
+								"width": 3360,
+								"height": 800
+							},
+							"small": {
+								"width": 1680,
+								"height": 400
+							}
+						}
+					}
+				},
+				"episodeCount": null,
+				"episodeLength": 24,
+				"nsfw": false
+			},
+			"relationships": {
+				"categories": {
+					"data": [
+						{
+							"type": "categories",
+							"id": "11"
+						},
+						{
+							"type": "categories",
+							"id": "170"
+						},
+						{
+							"type": "categories",
+							"id": "150"
+						},
+						{
+							"type": "categories",
+							"id": "52"
+						},
+						{
+							"type": "categories",
+							"id": "157"
+						},
+						{
+							"type": "categories",
+							"id": "156"
+						},
+						{
+							"type": "categories",
+							"id": "191"
+						},
+						{
+							"type": "categories",
+							"id": "46"
+						},
+						{
+							"type": "categories",
+							"id": "71"
+						},
+						{
+							"type": "categories",
+							"id": "30"
+						},
+						{
+							"type": "categories",
+							"id": "175"
+						},
+						{
+							"type": "categories",
+							"id": "218"
+						},
+						{
+							"type": "categories",
+							"id": "198"
+						},
+						{
+							"type": "categories",
+							"id": "49"
+						},
+						{
+							"type": "categories",
+							"id": "167"
+						},
+						{
+							"type": "categories",
+							"id": "73"
+						},
+						{
+							"type": "categories",
+							"id": "129"
+						},
+						{
+							"type": "categories",
+							"id": "128"
+						},
+						{
+							"type": "categories",
+							"id": "47"
+						},
+						{
+							"type": "categories",
+							"id": "160"
+						},
+						{
+							"type": "categories",
+							"id": "243"
+						}
+					]
+				},
+				"mappings": {
+					"data": [
+						{
+							"type": "mappings",
+							"id": "1175"
+						},
+						{
+							"type": "mappings",
+							"id": "12654"
+						},
+						{
+							"type": "mappings",
+							"id": "59295"
+						},
+						{
+							"type": "mappings",
+							"id": "68371"
+						},
+						{
+							"type": "mappings",
+							"id": "68372"
+						},
+						{
+							"type": "mappings",
+							"id": "66063"
+						},
+						{
+							"type": "mappings",
+							"id": "254544"
+						}
+					]
+				},
+				"productions": {
+					"data": [
+						{
+							"type": "mediaProductions",
+							"id": "2"
+						},
+						{
+							"type": "mediaProductions",
+							"id": "5"
+						},
+						{
+							"type": "mediaProductions",
+							"id": "34"
+						},
+						{
+							"type": "mediaProductions",
+							"id": "35"
+						},
+						{
+							"type": "mediaProductions",
+							"id": "132"
+						}
+					]
+				}
+			}
+		}
+	],
+	"included": [
+		{
+			"id": "11",
+			"type": "categories",
+			"attributes": {
+				"title": "Pirate"
+			}
+		},
+		{
+			"id": "170",
+			"type": "categories",
+			"attributes": {
+				"title": "Slavery"
+			}
+		},
+		{
+			"id": "150",
+			"type": "categories",
+			"attributes": {
+				"title": "Action"
+			}
+		},
+		{
+			"id": "52",
+			"type": "categories",
+			"attributes": {
+				"title": "Fantasy World"
+			}
+		},
+		{
+			"id": "157",
+			"type": "categories",
+			"attributes": {
+				"title": "Adventure"
+			}
+		},
+		{
+			"id": "156",
+			"type": "categories",
+			"attributes": {
+				"title": "Fantasy"
+			}
+		},
+		{
+			"id": "191",
+			"type": "categories",
+			"attributes": {
+				"title": "Special Squads"
+			}
+		},
+		{
+			"id": "46",
+			"type": "categories",
+			"attributes": {
+				"title": "Swordplay"
+			}
+		},
+		{
+			"id": "71",
+			"type": "categories",
+			"attributes": {
+				"title": "Absurdist Humour"
+			}
+		},
+		{
+			"id": "30",
+			"type": "categories",
+			"attributes": {
+				"title": "Martial Arts"
+			}
+		},
+		{
+			"id": "175",
+			"type": "categories",
+			"attributes": {
+				"title": "Crime"
+			}
+		},
+		{
+			"id": "218",
+			"type": "categories",
+			"attributes": {
+				"title": "Navy"
+			}
+		},
+		{
+			"id": "198",
+			"type": "categories",
+			"attributes": {
+				"title": "War"
+			}
+		},
+		{
+			"id": "49",
+			"type": "categories",
+			"attributes": {
+				"title": "Past"
+			}
+		},
+		{
+			"id": "167",
+			"type": "categories",
+			"attributes": {
+				"title": "Friendship"
+			}
+		},
+		{
+			"id": "73",
+			"type": "categories",
+			"attributes": {
+				"title": "Slapstick"
+			}
+		},
+		{
+			"id": "129",
+			"type": "categories",
+			"attributes": {
+				"title": "Stereotypes"
+			}
+		},
+		{
+			"id": "128",
+			"type": "categories",
+			"attributes": {
+				"title": "Plot Continuity"
+			}
+		},
+		{
+			"id": "47",
+			"type": "categories",
+			"attributes": {
+				"title": "Super Power"
+			}
+		},
+		{
+			"id": "160",
+			"type": "categories",
+			"attributes": {
+				"title": "Comedy"
+			}
+		},
+		{
+			"id": "243",
+			"type": "categories",
+			"attributes": {
+				"title": "Shounen"
+			}
+		},
+		{
+			"id": "1175",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "myanimelist/anime",
+				"externalId": "21"
+			}
+		},
+		{
+			"id": "12654",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "thetvdb/series",
+				"externalId": "81797"
+			}
+		},
+		{
+			"id": "59295",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "anidb",
+				"externalId": "69"
+			}
+		},
+		{
+			"id": "68371",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "aozora",
+				"externalId": "UJAusIBpD8"
+			}
+		},
+		{
+			"id": "68372",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "trakt",
+				"externalId": "37696"
+			}
+		},
+		{
+			"id": "66063",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "thetvdb",
+				"externalId": "81797"
+			}
+		},
+		{
+			"id": "254544",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "anilist/anime",
+				"externalId": "21"
+			}
+		},
+		{
+			"id": "2",
+			"type": "mediaProductions",
+			"attributes": {
+				"role": "licensor"
+			},
+			"relationships": {
+				"company": {
+					"data": {
+						"type": "producers",
+						"id": "7"
+					}
+				}
+			}
+		},
+		{
+			"id": "5",
+			"type": "mediaProductions",
+			"attributes": {
+				"role": "licensor"
+			},
+			"relationships": {
+				"company": {
+					"data": {
+						"type": "producers",
+						"id": "29"
+					}
+				}
+			}
+		},
+		{
+			"id": "34",
+			"type": "mediaProductions",
+			"attributes": {
+				"role": "producer"
+			},
+			"relationships": {
+				"company": {
+					"data": {
+						"type": "producers",
+						"id": "28"
+					}
+				}
+			}
+		},
+		{
+			"id": "35",
+			"type": "mediaProductions",
+			"attributes": {
+				"role": "producer"
+			},
+			"relationships": {
+				"company": {
+					"data": {
+						"type": "producers",
+						"id": "30"
+					}
+				}
+			}
+		},
+		{
+			"id": "132",
+			"type": "mediaProductions",
+			"attributes": {
+				"role": "studio"
+			},
+			"relationships": {
+				"company": {
+					"data": {
+						"type": "producers",
+						"id": "8"
+					}
+				}
+			}
+		},
+		{
+			"id": "7",
+			"type": "producers",
+			"attributes": {
+				"name": "Funimation"
+			}
+		},
+		{
+			"id": "29",
+			"type": "producers",
+			"attributes": {
+				"name": "4Kids Entertainment"
+			}
+		},
+		{
+			"id": "28",
+			"type": "producers",
+			"attributes": {
+				"name": "Fuji TV"
+			}
+		},
+		{
+			"id": "30",
+			"type": "producers",
+			"attributes": {
+				"name": "TAP"
+			}
+		},
+		{
+			"id": "8",
+			"type": "producers",
+			"attributes": {
+				"name": "Toei Animation"
+			}
+		}
+	]
+}

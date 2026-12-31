@@ -19,8 +19,8 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self' 'sha256-8o2EreFpOm+kxMylTEoxE1GRnF2EFdBA74zEc8qWSEM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://s4.anilist.co enten-cover: http://enten-cover.localhost enten-page: http://enten-page.localhost; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost",
-      "devCsp": "default-src 'self'; script-src 'self' 'sha256-8o2EreFpOm+kxMylTEoxE1GRnF2EFdBA74zEc8qWSEM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://s4.anilist.co enten-cover: http://enten-cover.localhost enten-page: http://enten-page.localhost; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost ws://localhost:1420 http://localhost:1420"
+      "csp": "default-src 'self'; script-src 'self' 'sha256-8o2EreFpOm+kxMylTEoxE1GRnF2EFdBA74zEc8qWSEM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://s4.anilist.co https://cdn.myanimelist.net https://api-cdn.myanimelist.net https://media.kitsu.app enten-cover: http://enten-cover.localhost enten-page: http://enten-page.localhost; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost",
+      "devCsp": "default-src 'self'; script-src 'self' 'sha256-8o2EreFpOm+kxMylTEoxE1GRnF2EFdBA74zEc8qWSEM='; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://s4.anilist.co https://cdn.myanimelist.net https://api-cdn.myanimelist.net https://media.kitsu.app enten-cover: http://enten-cover.localhost enten-page: http://enten-page.localhost; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost ws://localhost:1420 http://localhost:1420"
     }
   },
   "bundle": {

@@ -1,0 +1,20 @@
+{
+	"id": 126287,
+	"title": "Sousou no Frieren",
+	"main_picture": { "medium": "https://cdn.myanimelist.net/images/manga/3/232121.jpg" },
+	"alternative_titles": { "synonyms": [], "en": "", "ja": "葬送のフリーレン" },
+	"start_date": "2020-04-28",
+	"synopsis": "The demon king is dead.",
+	"mean": 8.94,
+	"num_list_users": 200000,
+	"nsfw": "white",
+	"media_type": "manga",
+	"status": "on_hiatus",
+	"genres": [{ "id": 2, "name": "Adventure" }],
+	"num_volumes": 0,
+	"num_chapters": 0,
+	"authors": [
+		{ "node": { "id": 1, "first_name": "Kanehito", "last_name": "Yamada" }, "role": "Story" },
+		{ "node": { "id": 2, "first_name": "", "last_name": "Abe" }, "role": "Art" }
+	]
+}

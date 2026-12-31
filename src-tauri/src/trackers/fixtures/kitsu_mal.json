@@ -1,0 +1,56 @@
+{
+	"data": [
+		{
+			"id": "1175",
+			"type": "mappings",
+			"attributes": {
+				"createdAt": null,
+				"updatedAt": null,
+				"externalSite": "myanimelist/anime",
+				"externalId": "21"
+			},
+			"relationships": {
+				"item": {
+					"data": {
+						"type": "anime",
+						"id": "12"
+					}
+				}
+			}
+		},
+		{
+			"id": "332791",
+			"type": "mappings",
+			"attributes": {
+				"createdAt": "2023-10-15T20:40:33.695Z",
+				"updatedAt": "2023-10-15T20:40:33.695Z",
+				"externalSite": "myanimelist/anime",
+				"externalId": "52991"
+			},
+			"relationships": {
+				"item": {
+					"data": {
+						"type": "anime",
+						"id": "46474"
+					}
+				}
+			}
+		}
+	],
+	"included": [
+		{
+			"id": "12",
+			"type": "anime",
+			"attributes": {
+				"canonicalTitle": "One Piece"
+			}
+		},
+		{
+			"id": "46474",
+			"type": "anime",
+			"attributes": {
+				"canonicalTitle": "Sousou no Frieren"
+			}
+		}
+	]
+}

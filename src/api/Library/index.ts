@@ -2,7 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 
 import type { LibraryNames } from "@/stores/settingsStore.ts";
-import type { SeriesCandidate, SeriesCard, SeriesRef } from "@/api/Search/index.ts";
+import type { NextAiring, SeriesCandidate, SeriesCard, SeriesRef } from "@/api/Search/index.ts";
 import type { ParsedRelease } from "@/api/Parse/index.ts";
 import type { Mode } from "@/types/common.ts";
 
@@ -91,7 +91,7 @@ export type LibraryItem = {
 	next: NextUnit | null;
 	/** How many can be watched or read one after another from `next` on. Their numbers follow each other. */
 	ready: number;
-	nextAiring: { at: number; unit: number } | null;
+	nextAiring: NextAiring | null;
 	lastAiredAt: number | null;
 	lastActivityAt: number | null;
 	addedAt: number;
@@ -274,8 +274,8 @@ export type SeriesRelation = { relation: string; series: SeriesCard };
 /** The same story in the other mode (F53). `coveredThrough`: the last chapter the anime tells. `at`: the last number done in `seriesId`, the other one. */
 export type SeriesLink = { seriesId: number; coveredThrough: number; at: number | null; finished: boolean };
 
-/** A part of the story of a series (D-88). `relation` is empty for the series itself. `apart`: a spin-off, another version, or one kept apart. */
-export type StoryPart = { relation: string; series: SeriesCard; apart: boolean };
+/** A part of the story of a series (D-88). `relation` is empty for the series itself. `apart`: a spin-off, another version, or one kept apart. `anilistId`: only AniList says what belongs together, so the order is kept by its numbers. */
+export type StoryPart = { anilistId: number; relation: string; series: SeriesCard; apart: boolean };
 
 /** Series of the library that are one story, in order: two or more. `id` is one of them. */
 export type Franchise = { id: number; title: string; seriesIds: Array<number> };
@@ -314,8 +314,15 @@ export type SeriesDetail = {
 	synonyms: Array<string>;
 	/** 0–100. */
 	averageScore: number | null;
-	/** `asking`: newer facts are on their way and arrive with `enten:library-changed`. `failed`: AniList did not answer. */
-	anilist: "fresh" | "asking" | "failed";
+	/**
+	 * `asking`: newer facts are on their way and arrive with `enten:library-changed`. `failed`: the main tracker did not answer.
+	 * `unknown`: it does not have the series, or nobody can say which one it is. The page offers to pick it.
+	 */
+	freshness: "fresh" | "asking" | "failed" | "unknown";
+	/** Who told what is shown. `null`: it is from the files. */
+	factsFrom: SeriesRef["provider"] | null;
+	/** What each tracker calls it, as far as that is known. */
+	ids: Array<SeriesRef>;
 	folder: string | null;
 	bytes: number;
 	player: string | null;

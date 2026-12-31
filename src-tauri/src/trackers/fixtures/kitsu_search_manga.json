@@ -1,0 +1,629 @@
+{
+	"data": [
+		{
+			"id": "54139",
+			"type": "manga",
+			"attributes": {
+				"canonicalTitle": "Chainsaw Man",
+				"titles": {
+					"en": "Chainsaw Man",
+					"ja_jp": "チェンソーマン"
+				},
+				"abbreviatedTitles": [
+					"Chainsawman",
+					"Chensoo Man",
+					"CSM",
+					"Людина-бензопила",
+					"Человек-бензопила",
+					"رجل المنشار",
+					"مرد اره ای",
+					"មនុស្សរណា",
+					"チェンソーマン",
+					"チェンソーマン 第二部",
+					"电锯人",
+					"鏈鋸人",
+					"電鋸人",
+					"체인쏘맨",
+					"Chainsaw Man: Public Safety Saga"
+				],
+				"synopsis": "The name says it all! Denji's life of poverty is changed for",
+				"averageRating": "84.77",
+				"userCount": 44083,
+				"startDate": "2018-12-03",
+				"endDate": "2020-12-14",
+				"ageRating": "R",
+				"subtype": "manga",
+				"status": "finished",
+				"posterImage": {
+					"tiny": "https://media.kitsu.app/manga/54139/poster_image/tiny-74397fc2bef16a7435c07dbf7be601ec.jpeg",
+					"large": "https://media.kitsu.app/manga/54139/poster_image/large-abe06849b6452458885bb1d22c29ed23.jpeg",
+					"small": "https://media.kitsu.app/manga/54139/poster_image/small-820164ca2c8731ee78c141ed2977e728.jpeg",
+					"medium": "https://media.kitsu.app/manga/54139/poster_image/medium-9491633b3d19666dba2e36e07413389e.jpeg",
+					"original": "https://media.kitsu.app/manga/54139/poster_image/0e1fd07d0df5d9187b84b16128438382.jpg",
+					"meta": {
+						"dimensions": {
+							"tiny": {
+								"width": 110,
+								"height": 156
+							},
+							"large": {
+								"width": 550,
+								"height": 780
+							},
+							"small": {
+								"width": 284,
+								"height": 402
+							},
+							"medium": {
+								"width": 390,
+								"height": 554
+							}
+						}
+					}
+				},
+				"coverImage": {
+					"tiny": "https://media.kitsu.app/manga/54139/cover_image/tiny-b07af0eb9be16ec35666efdeabd34ba1.jpeg",
+					"large": "https://media.kitsu.app/manga/54139/cover_image/large-259b90cae4de586d5b68e32253b183ca.jpeg",
+					"small": "https://media.kitsu.app/manga/54139/cover_image/small-38a84934fe95ecab6d88679f39ba4b9b.jpeg",
+					"original": "https://media.kitsu.app/manga/54139/cover_image/69c39e98b1799c8e115745df9aa36e6e.png",
+					"meta": {
+						"dimensions": {
+							"tiny": {
+								"width": 840,
+								"height": 200
+							},
+							"large": {
+								"width": 3360,
+								"height": 800
+							},
+							"small": {
+								"width": 1680,
+								"height": 400
+							}
+						}
+					}
+				},
+				"chapterCount": 97,
+				"volumeCount": 11
+			},
+			"relationships": {
+				"categories": {
+					"data": [
+						{
+							"type": "categories",
+							"id": "150"
+						},
+						{
+							"type": "categories",
+							"id": "243"
+						},
+						{
+							"type": "categories",
+							"id": "233"
+						},
+						{
+							"type": "categories",
+							"id": "108"
+						},
+						{
+							"type": "categories",
+							"id": "190"
+						},
+						{
+							"type": "categories",
+							"id": "25"
+						},
+						{
+							"type": "categories",
+							"id": "220"
+						},
+						{
+							"type": "categories",
+							"id": "67"
+						},
+						{
+							"type": "categories",
+							"id": "160"
+						},
+						{
+							"type": "categories",
+							"id": "162"
+						},
+						{
+							"type": "categories",
+							"id": "232"
+						},
+						{
+							"type": "categories",
+							"id": "184"
+						},
+						{
+							"type": "categories",
+							"id": "158"
+						},
+						{
+							"type": "categories",
+							"id": "234"
+						}
+					]
+				},
+				"mappings": {
+					"data": [
+						{
+							"type": "mappings",
+							"id": "257503"
+						},
+						{
+							"type": "mappings",
+							"id": "251395"
+						},
+						{
+							"type": "mappings",
+							"id": "251396"
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "58313",
+			"type": "manga",
+			"attributes": {
+				"canonicalTitle": "Chainsaw Man: Dai-2 Bu",
+				"titles": {
+					"en": "Chainsaw Man Part 2",
+					"en_jp": "Chainsaw Man: Dai-2 Bu",
+					"ja_jp": "チェンソーマン 第二部"
+				},
+				"abbreviatedTitles": [
+					"Chainsaw Man: School Arc",
+					"Chainsaw Man: School Saga",
+					"Chainsawman 2",
+					"Человек-бензопила 2",
+					"Людина-бензопила 2",
+					"チェンソーマン 学校編",
+					"Chainsaw Man: Part 2",
+					"Chainsaw Man: Gakkou-hen",
+					"Chainsaw Man: Academy Saga"
+				],
+				"synopsis": "Sometime after leaving Public Safety, Denji has now started ",
+				"averageRating": "82.5",
+				"userCount": 6201,
+				"startDate": "2022-07-13",
+				"endDate": "2026-03-24",
+				"ageRating": "R",
+				"subtype": "manga",
+				"status": "finished",
+				"posterImage": {
+					"tiny": "https://media.kitsu.app/manga/58313/poster_image/tiny-23cf5be59ca966c26f0ed133c34f1bd5.jpeg",
+					"large": "https://media.kitsu.app/manga/58313/poster_image/large-de83a285ae1c2d2afcf7b516048796a3.jpeg",
+					"small": "https://media.kitsu.app/manga/58313/poster_image/small-c3222909daac8eea5c2f0792a2677258.jpeg",
+					"medium": "https://media.kitsu.app/manga/58313/poster_image/medium-6f99bd8d966573502713cdbecd765c25.jpeg",
+					"original": "https://media.kitsu.app/manga/58313/poster_image/42d6fe6f22441bfce36dd5244589185f.jpg",
+					"meta": {
+						"dimensions": {
+							"tiny": {
+								"width": 110,
+								"height": 156
+							},
+							"large": {
+								"width": 550,
+								"height": 780
+							},
+							"small": {
+								"width": 284,
+								"height": 402
+							},
+							"medium": {
+								"width": 390,
+								"height": 554
+							}
+						}
+					}
+				},
+				"coverImage": {
+					"tiny": "https://media.kitsu.app/manga/58313/cover_image/tiny-65f0b7f7dc118fcfd3c000db0439caf5.jpeg",
+					"large": "https://media.kitsu.app/manga/58313/cover_image/large-bd2b97490344a2d0e6eb9150b51bfb53.jpeg",
+					"small": "https://media.kitsu.app/manga/58313/cover_image/small-32bf2799579bb296cd307f78d8c6147d.jpeg",
+					"original": "https://media.kitsu.app/manga/58313/cover_image/448d0838cb38f048a48de755f6e59b53.jpg",
+					"meta": {
+						"dimensions": {
+							"tiny": {
+								"width": 840,
+								"height": 200
+							},
+							"large": {
+								"width": 3360,
+								"height": 800
+							},
+							"small": {
+								"width": 1680,
+								"height": 400
+							}
+						}
+					}
+				},
+				"chapterCount": 135,
+				"volumeCount": 13
+			},
+			"relationships": {
+				"categories": {
+					"data": [
+						{
+							"type": "categories",
+							"id": "243"
+						},
+						{
+							"type": "categories",
+							"id": "150"
+						},
+						{
+							"type": "categories",
+							"id": "160"
+						},
+						{
+							"type": "categories",
+							"id": "67"
+						},
+						{
+							"type": "categories",
+							"id": "25"
+						},
+						{
+							"type": "categories",
+							"id": "108"
+						}
+					]
+				},
+				"mappings": {
+					"data": [
+						{
+							"type": "mappings",
+							"id": "293424"
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "65688",
+			"type": "manga",
+			"attributes": {
+				"canonicalTitle": "Fujimoto Tatsuki Tanpenshuu: 22-26",
+				"titles": {
+					"en": "Tatsuki Fujimoto Before Chainsaw Man: 22-26",
+					"en_jp": "Fujimoto Tatsuki Tanpenshuu: 22-26",
+					"ja_jp": "藤本タツキ短編集 22-26"
+				},
+				"abbreviatedTitles": [],
+				"synopsis": "Compilation containing four of Fujimoto's one-shots.\n\n1. Nin",
+				"averageRating": "74.75",
+				"userCount": 640,
+				"startDate": "2021-11-04",
+				"endDate": "2021-11-04",
+				"ageRating": "PG",
+				"subtype": "manga",
+				"status": "finished",
+				"posterImage": {
+					"tiny": "https://media.kitsu.app/manga/65688/poster_image/tiny-97574b8efbb32ca8726c7694ddbb493c.jpeg",
+					"large": "https://media.kitsu.app/manga/65688/poster_image/large-ce91f85e0eb4e08053c3d6e0d8e31f9e.jpeg",
+					"small": "https://media.kitsu.app/manga/65688/poster_image/small-c67c204d9f10f695840d37d6bfa679df.jpeg",
+					"medium": "https://media.kitsu.app/manga/65688/poster_image/medium-4df27bfed49852d0abac6319036308b7.jpeg",
+					"original": "https://media.kitsu.app/manga/65688/poster_image/72fd7012f928546be3fe39010698cd48.jpg",
+					"meta": {
+						"dimensions": {
+							"tiny": {
+								"width": 110,
+								"height": 156
+							},
+							"large": {
+								"width": 550,
+								"height": 780
+							},
+							"small": {
+								"width": 284,
+								"height": 402
+							},
+							"medium": {
+								"width": 390,
+								"height": 554
+							}
+						}
+					}
+				},
+				"coverImage": null,
+				"chapterCount": 4,
+				"volumeCount": 1
+			},
+			"relationships": {
+				"categories": {
+					"data": [
+						{
+							"type": "categories",
+							"id": "160"
+						},
+						{
+							"type": "categories",
+							"id": "184"
+						},
+						{
+							"type": "categories",
+							"id": "162"
+						},
+						{
+							"type": "categories",
+							"id": "232"
+						},
+						{
+							"type": "categories",
+							"id": "164"
+						},
+						{
+							"type": "categories",
+							"id": "233"
+						}
+					]
+				},
+				"mappings": {
+					"data": [
+						{
+							"type": "mappings",
+							"id": "323985"
+						},
+						{
+							"type": "mappings",
+							"id": "323986"
+						}
+					]
+				}
+			}
+		},
+		{
+			"id": "61361",
+			"type": "manga",
+			"attributes": {
+				"canonicalTitle": "Chainsaw Man: Buddy Stories",
+				"titles": {
+					"en": "Chainsaw Man: Buddy Stories",
+					"ja_jp": "チェンソーマン バディ・ストーリーズ"
+				},
+				"abbreviatedTitles": [],
+				"synopsis": "Read the story of self-proclaimed detective Power and his as",
+				"averageRating": "81.11",
+				"userCount": 466,
+				"startDate": "2021-11-04",
+				"endDate": "2021-11-04",
+				"ageRating": "R",
+				"subtype": "novel",
+				"status": "finished",
+				"posterImage": {
+					"tiny": "https://media.kitsu.app/manga/61361/poster_image/tiny-399390003fd3fe50e0e3beb9b27c9a7d.jpeg",
+					"large": "https://media.kitsu.app/manga/61361/poster_image/large-13036256e87cd2bf5ce0c41095a3ba96.jpeg",
+					"small": "https://media.kitsu.app/manga/61361/poster_image/small-753b69c8d74d7290e01a30bf38c15885.jpeg",
+					"medium": "https://media.kitsu.app/manga/61361/poster_image/medium-6e2c139d4d5042f5f6cdff30c40146fc.jpeg",
+					"original": "https://media.kitsu.app/manga/61361/poster_image/60fbcfc8f0f342436bd7345d16e75802.jpg",
+					"meta": {
+						"dimensions": {
+							"tiny": {
+								"width": 110,
+								"height": 156
+							},
+							"large": {
+								"width": 550,
+								"height": 780
+							},
+							"small": {
+								"width": 284,
+								"height": 402
+							},
+							"medium": {
+								"width": 390,
+								"height": 554
+							}
+						}
+					}
+				},
+				"coverImage": null,
+				"chapterCount": 4,
+				"volumeCount": 1
+			},
+			"relationships": {
+				"categories": {
+					"data": [
+						{
+							"type": "categories",
+							"id": "150"
+						},
+						{
+							"type": "categories",
+							"id": "160"
+						},
+						{
+							"type": "categories",
+							"id": "158"
+						},
+						{
+							"type": "categories",
+							"id": "184"
+						},
+						{
+							"type": "categories",
+							"id": "233"
+						}
+					]
+				},
+				"mappings": {
+					"data": [
+						{
+							"type": "mappings",
+							"id": "309565"
+						}
+					]
+				}
+			}
+		}
+	],
+	"included": [
+		{
+			"id": "150",
+			"type": "categories",
+			"attributes": {
+				"title": "Action"
+			}
+		},
+		{
+			"id": "243",
+			"type": "categories",
+			"attributes": {
+				"title": "Shounen"
+			}
+		},
+		{
+			"id": "233",
+			"type": "categories",
+			"attributes": {
+				"title": "Supernatural"
+			}
+		},
+		{
+			"id": "108",
+			"type": "categories",
+			"attributes": {
+				"title": "Violence"
+			}
+		},
+		{
+			"id": "190",
+			"type": "categories",
+			"attributes": {
+				"title": "Cops"
+			}
+		},
+		{
+			"id": "25",
+			"type": "categories",
+			"attributes": {
+				"title": "Magic"
+			}
+		},
+		{
+			"id": "220",
+			"type": "categories",
+			"attributes": {
+				"title": "Juujin"
+			}
+		},
+		{
+			"id": "67",
+			"type": "categories",
+			"attributes": {
+				"title": "Demon"
+			}
+		},
+		{
+			"id": "160",
+			"type": "categories",
+			"attributes": {
+				"title": "Comedy"
+			}
+		},
+		{
+			"id": "162",
+			"type": "categories",
+			"attributes": {
+				"title": "Ecchi"
+			}
+		},
+		{
+			"id": "232",
+			"type": "categories",
+			"attributes": {
+				"title": "Psychological"
+			}
+		},
+		{
+			"id": "184",
+			"type": "categories",
+			"attributes": {
+				"title": "Drama"
+			}
+		},
+		{
+			"id": "158",
+			"type": "categories",
+			"attributes": {
+				"title": "Horror"
+			}
+		},
+		{
+			"id": "234",
+			"type": "categories",
+			"attributes": {
+				"title": "Mystery"
+			}
+		},
+		{
+			"id": "164",
+			"type": "categories",
+			"attributes": {
+				"title": "Romance"
+			}
+		},
+		{
+			"id": "257503",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "anilist/manga",
+				"externalId": "105778"
+			}
+		},
+		{
+			"id": "251395",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "myanimelist/manga",
+				"externalId": "116778"
+			}
+		},
+		{
+			"id": "251396",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "mangaupdates",
+				"externalId": "151847"
+			}
+		},
+		{
+			"id": "293424",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "mangaupdates",
+				"externalId": "174861"
+			}
+		},
+		{
+			"id": "323985",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "anilist/manga",
+				"externalId": "141157"
+			}
+		},
+		{
+			"id": "323986",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "myanimelist/manga",
+				"externalId": "141294"
+			}
+		},
+		{
+			"id": "309565",
+			"type": "mappings",
+			"attributes": {
+				"externalSite": "anilist/manga",
+				"externalId": "138829"
+			}
+		}
+	]
+}

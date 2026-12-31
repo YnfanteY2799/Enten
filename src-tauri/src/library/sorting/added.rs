@@ -190,9 +190,10 @@ impl Desk<'_> {
             .map(|item| {
                 let (title, season) = said(item);
                 offers(
+                    self.db,
                     self.matcher,
                     item,
-                    self.matcher.guesses(item.form(), &title, season),
+                    self.matcher.guesses(self.db, item.form(), &title, season),
                 )
             })
             .find(|found| !found.is_empty())
@@ -250,7 +251,10 @@ impl Desk<'_> {
         .bind(id)
         .fetch_optional(&self.db.reader)
         .await?;
-        Ok(row.as_ref().map(card_of).transpose()?)
+        Ok(row
+            .as_ref()
+            .map(|row| card_of(row, self.db.main()))
+            .transpose()?)
     }
 
     /// The episodes, chapters and volumes of a series that have a file.

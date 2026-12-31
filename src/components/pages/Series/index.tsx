@@ -20,12 +20,13 @@ import { useLayout } from "@/utils/hooks/useLayout.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useSeveral, withWaiting } from "@/components/pages/Library/utils/several.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
-import { whenText } from "./utils/words.ts";
+import { nextWhen } from "./utils/words.ts";
 import { ArrowLeftIcon, CalendarBlankIcon, ShareNetworkIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useScroll } from "motion/react";
 
 import PartsStrip from "./parts/joining/PartsStrip.tsx";
+import UnknownStrip from "./parts/joining/UnknownStrip.tsx";
 import MarksDialog from "./parts/marks/MarksDialog.tsx";
 import Adaptations from "./parts/bridge/Adaptations.tsx";
 import BridgeStrip from "./parts/bridge/BridgeStrip.tsx";
@@ -156,8 +157,8 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 				aside={
 					<>
 						{soon && (
-							<FoldCard id="next" side={side} icon={CalendarBlankIcon} title={t("series.next.label", { mode })} summary={whenText(soon.at, words)}>
-								<CountdownBody mode={mode} at={soon.at} unit={soon.unit} />
+							<FoldCard id="next" side={side} icon={CalendarBlankIcon} title={t("series.next.label", { mode })} summary={nextWhen(soon, words)}>
+								<CountdownBody mode={mode} next={soon} />
 							</FoldCard>
 						)}
 						<ReleaseOptions page={page} side={side} onShare={onShare} />
@@ -167,6 +168,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 				}
 			>
 				{previously && <PreviouslyCard detail={detail} previously={previously} />}
+				<UnknownStrip page={page} />
 				<PartsStrip page={page} />
 				<BridgeStrip page={page} />
 				<PlacedStrip page={page} />

@@ -15,10 +15,10 @@ use crate::db::Db;
 use crate::error::IpcError;
 use crate::series::covers::{cover_color_sql, cover_sql};
 use crate::series::parts::Rules;
-use crate::series::pictures::{anilist_cover_sql, banner_sql};
+use crate::series::pictures::{banner_sql, tracker_cover_sql};
 use crate::settings::Mode;
-use crate::trackers::SeriesRef;
-use crate::trackers::ids::anilist_id_sql;
+use crate::trackers::ids::{Ids, anilist_id_sql, ids_sql};
+use crate::trackers::{Main, SeriesRef};
 
 /// AniList only says when the next episode airs. The one before it aired a week earlier.
 const WEEK_MS: i64 = 7 * 24 * 60 * 60 * 1000;
@@ -147,6 +147,8 @@ pub struct Plan {
 pub struct Airing {
     pub at: i64,
     pub unit: f64,
+    /// Worked out, not said by anyone.
+    pub about: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -275,11 +277,11 @@ async fn read(
     let mode = mode.map(Mode::as_str);
     let rows = sqlx::query(concat!(
         "SELECT s.id, ",
-        anilist_id_sql!("s"),
-        " AS anilist_id, s.mode, \
+        ids_sql!("s"),
+        " AS ids, COALESCE(json_extract(s.metadata_json, '$.about'), 0) = 1 AS about, s.mode, \
                 COALESCE(NULLIF(s.title_user, ''), NULLIF(s.title_english, ''), s.title_romaji) AS title, \
                 s.title_romaji, s.title_native, NULLIF(s.title_user, '') AS title_user, NULLIF(s.title_english, '') AS title_english, ",
-        anilist_cover_sql!(),
+        tracker_cover_sql!(),
         " AS anilist_cover, ",
         cover_sql!(),
         " AS cover_url, ",
@@ -355,12 +357,13 @@ async fn read(
     let mut waiting = placing::waiting(&mut tx, only, hide18).await?;
     tx.commit().await?;
 
+    let main = db.main();
     let mut by_series: HashMap<i64, Vec<Unit>> = HashMap::new();
     for row in &units {
         by_series
             .entry(row.try_get("series_id")?)
             .or_default()
-            .push(unit(row)?);
+            .push(unit(row, main)?);
     }
     let mut shares = shares_by_series(shared);
     let now = now_ms();
@@ -373,7 +376,7 @@ async fn read(
                 .filter(|unit| (unit.completed || unit.skipped) && unit.kind != "special")
                 .map(|unit| (unit.kind.clone(), unit.number, unit.completed))
                 .collect::<Vec<_>>();
-            let mut item = item(row, units, now)?;
+            let mut item = item(row, units, now, main)?;
             // What is in the middle goes on first.
             if item.next.as_ref().is_none_or(|next| next.fraction == 0.0)
                 && let Some(waiting) = waiting.remove(&id)
@@ -436,7 +439,7 @@ fn shares_by_series(rows: Vec<(i64, i64, String, bool, bool, i64)>) -> HashMap<i
     out
 }
 
-fn unit(row: &SqliteRow) -> Result<Unit, sqlx::Error> {
+fn unit(row: &SqliteRow, main: Main) -> Result<Unit, sqlx::Error> {
     Ok(Unit {
         id: row.try_get("id")?,
         kind: row.try_get("kind")?,
@@ -444,7 +447,10 @@ fn unit(row: &SqliteRow) -> Result<Unit, sqlx::Error> {
         volume: row.try_get("volume")?,
         title: row.try_get("title")?,
         duration_s: row.try_get("duration_s")?,
-        aired_at: row.try_get("aired_at")?,
+        // In Local no date of a tracker counts, also not one from before.
+        aired_at: row
+            .try_get::<Option<i64>, _>("aired_at")?
+            .filter(|_| main != Main::Local),
         fraction: row.try_get::<Option<f64>, _>("fraction")?.unwrap_or(0.0),
         completed: row
             .try_get::<Option<bool>, _>("completed")?
@@ -457,7 +463,12 @@ fn unit(row: &SqliteRow) -> Result<Unit, sqlx::Error> {
     })
 }
 
-fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, sqlx::Error> {
+fn item(
+    row: &SqliteRow,
+    mut units: Vec<Unit>,
+    now: i64,
+    main: Main,
+) -> Result<LibraryItem, sqlx::Error> {
     let mode = Mode::from_label(&row.try_get::<String, _>("mode")?);
     spread_files(&mut units);
     let touched = units.iter().filter_map(|unit| unit.touched_at).max();
@@ -488,7 +499,12 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
     let waiting = count(&|unit| shelved(unit) && !unit.completed && !unit.skipped);
     let skipped = count(&|unit| unit.kind == counted && unit.skipped);
 
-    let next_at: Option<i64> = row.try_get("next_airing_at")?;
+    let ids = Ids::read(row.try_get::<Option<String>, _>("ids")?.as_deref());
+    let about: bool = row.try_get("about")?;
+    // In Local no date of a tracker counts, also not one from before.
+    let next_at: Option<i64> = row
+        .try_get::<Option<i64>, _>("next_airing_at")?
+        .filter(|_| main != Main::Local);
     let next_unit: Option<f64> = row.try_get("next_airing_unit")?;
     let status: String = row.try_get("list_status")?;
     let airing: Option<String> = row.try_get("status")?;
@@ -515,9 +531,7 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
     };
     Ok(LibraryItem {
         series_id: row.try_get("id")?,
-        series_ref: row
-            .try_get::<Option<i64>, _>("anilist_id")?
-            .map(SeriesRef::anilist),
+        series_ref: ids.named(main).cloned(),
         mode,
         title: row.try_get("title")?,
         title_romaji: row.try_get("title_romaji")?,
@@ -561,7 +575,7 @@ fn item(row: &SqliteRow, mut units: Vec<Unit>, now: i64) -> Result<LibraryItem, 
         next_airing: next_at
             .zip(next_unit)
             .filter(|(at, _)| *at > now)
-            .map(|(at, unit)| Airing { at, unit }),
+            .map(|(at, unit)| Airing { at, unit, about }),
         last_aired_at: aired.or_else(|| before(next_at?, next_unit, now)),
         last_activity_at: touched.max(seen),
         added_at: row.try_get("added_at")?,

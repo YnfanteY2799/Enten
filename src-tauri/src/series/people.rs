@@ -175,9 +175,11 @@ impl SeriesMatcher {
             return Err(not_found());
         }
         let mode = Mode::from_label(&mode);
-        if let Some(anilist_id) = anilist_id.filter(|_| !is_fresh(at)) {
+        // Only AniList knows people. While it is not the main tracker, what is known is all there is.
+        let anilist = self.trackers.anilist(db.main());
+        if let (Some(anilist), Some(anilist_id)) = (anilist, anilist_id.filter(|_| !is_fresh(at))) {
             let asked = vec![(series_id, anilist_id)];
-            let answer = match self.anilist.credits(client, mode, &[anilist_id]).await {
+            let answer = match anilist.credits(client, mode, &[anilist_id]).await {
                 Ok(found) => keep_credits(db, Priority::User, mode, asked, found).await,
                 Err(e) => Err(e),
             };
@@ -200,6 +202,9 @@ impl SeriesMatcher {
         mode: Mode,
         each: impl Fn(&[i64]),
     ) -> Result<(), IpcError> {
+        let Some(anilist) = self.trackers.anilist(db.main()) else {
+            return Ok(());
+        };
         let Ok(_one) = self.people.library[usize::from(mode == Mode::Manga)].try_lock() else {
             return Ok(());
         };
@@ -212,7 +217,7 @@ impl SeriesMatcher {
                 return Ok(());
             }
             let (series, ids): (Vec<i64>, Vec<i64>) = asked.iter().copied().unzip();
-            let found = match self.anilist.credits(client, mode, &ids).await {
+            let found = match anilist.credits(client, mode, &ids).await {
                 Ok(found) => found,
                 Err(e) => {
                     *self.people.failed.lock() = Some(Instant::now());
@@ -239,7 +244,9 @@ impl SeriesMatcher {
             .ok_or_else(not_found)?;
         let mut known = kept(db, id).await?;
         let mut anilist = Known::Fresh;
-        if !is_fresh(known.as_ref().map(|known| known.at)) {
+        if let Some(tracker) = self.trackers.anilist(db.main())
+            && !is_fresh(known.as_ref().map(|known| known.at))
+        {
             anilist = Known::Failed;
             let anilist_id: Option<i64> =
                 sqlx::query_scalar("SELECT anilist_id FROM people WHERE id = ?1")
@@ -248,11 +255,7 @@ impl SeriesMatcher {
                     .await?;
             if let Some(anilist_id) = anilist_id {
                 let of = person.kind.profile();
-                match self
-                    .anilist
-                    .profile(client, person.mode, of, anilist_id)
-                    .await
-                {
+                match tracker.profile(client, person.mode, of, anilist_id).await {
                     Ok(Some(found)) => {
                         keep_profile(db, id, found).await?;
                         known = kept(db, id).await?;

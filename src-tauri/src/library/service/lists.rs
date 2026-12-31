@@ -17,6 +17,7 @@ use crate::library::lists::{
 use crate::series::SeriesMatcher;
 use crate::settings::Mode;
 use crate::sources::SourceEngine;
+use crate::trackers::did_not_answer;
 
 /// AniList gives a page of this many at most.
 const PER_REQUEST: usize = 50;
@@ -197,8 +198,9 @@ async fn ask(
             .filter_map(|one| one.mal_id)
             .collect();
         for some in ids.chunks(PER_REQUEST) {
-            match matcher.anilist().by_mal_ids(&client, mode, some).await {
-                Ok(found) => matcher.store_all(db, mode, found).await?,
+            match matcher.store_mal(db, &client, mode, some).await {
+                Ok(()) => {}
+                Err(e) if !did_not_answer(&e) => return Err(e),
                 Err(e) => {
                     // The ones found so far are kept, and the rest is named.
                     tracing::warn!(error = %e.message, "AniList did not answer about a list");

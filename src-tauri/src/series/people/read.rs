@@ -216,7 +216,12 @@ pub(super) async fn profile(
     for row in &credited {
         let voiced: Option<String> = row.try_get("voiced")?;
         let part: String = row.try_get("part")?;
-        add(&mut works, &part, voiced.as_deref(), card_of(row)?);
+        add(
+            &mut works,
+            &part,
+            voiced.as_deref(),
+            card_of(row, db.main())?,
+        );
     }
 
     kept.retain(|work| !(hide18 && work.media.is_adult));
@@ -285,7 +290,7 @@ async fn local_cards(
     let cards = rows
         .iter()
         .filter_map(|row| {
-            card_of(row)
+            card_of(row, db.main())
                 .map(|card| Some((card.anilist_id()?, card)))
                 .transpose()
         })

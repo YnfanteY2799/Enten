@@ -1,5 +1,5 @@
 import { homeBlockDataOptions, type HomeBlock, type HomeBlockItem } from "@/api/Home/index.ts";
-import { itemKey, itemPath, unitTag, upcoming } from "../utils/words.ts";
+import { itemKey, itemPath, soon, unitTag } from "../utils/words.ts";
 import { isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
 import WidgetCard, { WidgetNothing } from "./WidgetCard.tsx";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
@@ -22,7 +22,7 @@ const parts = [
 	{ size: MINUTE, unit: "minute" },
 ] as const;
 
-type Upcoming = { item: HomeBlockItem; at: number; unit: number | null };
+type Upcoming = { item: HomeBlockItem; at: number; unit: number | null; about: boolean };
 
 /** The two largest parts of what is left: days and hours, hours and minutes, or minutes. */
 function countdown(left: number, intl: IntlState["intl"]): Array<{ value: string; unit: string }> {
@@ -63,7 +63,9 @@ export default function WidgetNext({ block }: { block: HomeBlock }): ReactNode {
 	const { data, refetch } = useQuery({ ...homeBlockDataOptions(mode, id), enabled: isTauriRuntime() });
 
 	// Constants
-	const dated = (data?.items ?? []).flatMap((item): Array<Upcoming> => (item.note?.kind === "airs" ? [{ item, at: item.note.at, unit: item.note.unit }] : []));
+	const dated = (data?.items ?? []).flatMap(
+		(item): Array<Upcoming> => (item.note?.kind === "airs" ? [{ item, at: item.note.at, unit: item.note.unit, about: item.note.about }] : []),
+	);
 	const [first, ...then] = dated.filter(({ at }) => at > now);
 	const passed = dated.some(({ at }) => at <= now);
 
@@ -104,12 +106,12 @@ export default function WidgetNext({ block }: { block: HomeBlock }): ReactNode {
 					{first.item.title}
 				</Link>
 				<p className="text-[13px] text-foreground/75 tabular-nums">
-					{[first.unit === null ? null : unitTag(first.unit, mode), upcoming(first.at, intl, now)].filter(Boolean).join(" · ")}
+					{[first.unit === null ? null : unitTag(first.unit, mode), soon(first, { t, intl }, now)].filter(Boolean).join(" · ")}
 				</p>
 			</div>
 			{then.length > 0 && (
 				<ul className="m-0 flex list-none flex-col gap-1 border-t border-foreground/12 p-0 pt-3 text-[13px]">
-					{then.map(({ item, at, unit }) => (
+					{then.map(({ item, at, unit, about }) => (
 						<li key={itemKey(item)} className="flex min-w-0 items-baseline gap-3">
 							<Link
 								to={itemPath(item)}
@@ -119,7 +121,7 @@ export default function WidgetNext({ block }: { block: HomeBlock }): ReactNode {
 								{item.title}
 							</Link>
 							<span className="shrink-0 text-foreground/75 tabular-nums">
-								{[unit === null ? null : unitTag(unit, mode), upcoming(at, intl, now)].filter(Boolean).join(" · ")}
+								{[unit === null ? null : unitTag(unit, mode), soon({ at, about }, { t, intl }, now)].filter(Boolean).join(" · ")}
 							</span>
 						</li>
 					))}

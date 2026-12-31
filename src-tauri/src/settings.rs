@@ -10,6 +10,7 @@ use tokio::sync::Mutex;
 
 use crate::clock;
 use crate::error::IpcError;
+use crate::trackers::Main;
 
 /// Typed `settings.json`. `deny_unknown_fields` enforces `additionalProperties: false` from `settings.schema.json`.
 /// Sections we do not type yet are kept as JSON objects so round-trips do not drop them.
@@ -104,6 +105,9 @@ pub struct Settings {
     /// F83–F86: the Sources page gear sheet.
     #[serde(default)]
     pub sources: SourcesSettings,
+    /// Who tells Enten about series.
+    #[serde(default)]
+    pub trackers: TrackersSettings,
     /// RC-19 interface prefs: `undoSeconds` (F170). Only the UI reads them.
     #[serde(default)]
     pub ui: Map<String, Value>,
@@ -753,6 +757,13 @@ impl CheckEvery {
         };
         Some(std::time::Duration::from_secs(minutes * 60))
     }
+}
+
+/// D-103. `trackers_set_main` changes it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct TrackersSettings {
+    pub main: Main,
 }
 
 /// Files that come straight from a host (F64). The other `directSources` keys arrive with the sources that need them.

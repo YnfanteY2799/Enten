@@ -256,7 +256,7 @@ pub(super) async fn tonight(
             let run = Run {
                 series_id,
                 title: row.try_get("title")?,
-                cover: row.try_get("cover_url")?,
+                cover: db.main().shown(row.try_get("cover_url")?),
                 planned: row.try_get::<String, _>("list_status")? == "planning",
                 plan: (!starred, position.unwrap_or(i64::MAX)),
                 ..Run::default()

@@ -36,7 +36,7 @@ type Tab = "units" | "volumes" | "specials" | "packs" | "extras";
  */
 export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 	const { detail, units, volumes, specials, seriesReleases } = page;
-	const { mode, counted, extras, anilist } = detail;
+	const { mode, counted, extras, freshness } = detail;
 
 	// Hooks
 	const t = useT();
@@ -139,8 +139,8 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 							compact
 							kind="series-units"
 							faces={["(・_・)ノ", "( ˙꒳˙ )?", "(￣▽￣*)ゞ"]}
-							line={t(anilist === "asking" ? "series.asking" : "series.units.none", { mode })}
-							hint={anilist === "asking" ? undefined : t("series.units.noneHint", { mode })}
+							line={t(freshness === "asking" ? "series.asking" : "series.units.none", { mode })}
+							hint={freshness === "asking" ? undefined : t("series.units.noneHint", { mode })}
 						/>
 					)}
 				</Tabs.Content>

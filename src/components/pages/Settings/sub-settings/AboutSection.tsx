@@ -15,8 +15,11 @@ const PARTS = [
 	{ id: "anime4k", name: "Anime4K", source: "https://github.com/bloc97/Anime4K" },
 ] as const;
 
+/** What Enten reads and did not write (`docs/reference/trackers-rules.md` §4). */
+const LISTS = [{ id: "ids", name: "Fribb/anime-lists", source: "https://github.com/Fribb/anime-lists" }] as const;
+
 /**
- * Settings → About. So far only what the player owes its makers (M18): the licenses and where the source is. The rest comes with M16.
+ * Settings → About. So far what the player owes its makers (M18), and the list of IDs its (M09): the licenses and where the source is. The rest comes with M16.
  *
  * @example
  * ```tsx
@@ -27,21 +30,34 @@ export default function AboutSection({ title, mark }: { title: string; mark: str
 	// Hooks
 	const t = useT();
 
+	// Functions
+	function renderSource(name: string, source: string): ReactNode {
+		return (
+			<Button
+				type="button"
+				variant="outline"
+				aria-label={t("settings.about.sourceOf", { name })}
+				className="h-9 rounded-full px-4 text-[13px]"
+				onClick={(): void => void openUrl(source).catch(() => undefined)}
+			>
+				{t("settings.about.source")}
+			</Button>
+		);
+	}
+
 	return (
 		<SettingSection title={title} mark={mark}>
 			<p className="py-6 text-[13.5px] leading-relaxed text-muted-foreground">{t("settings.about.stub")}</p>
 			<SettingGroupTitle>{t("settings.about.player")}</SettingGroupTitle>
 			{PARTS.map(({ id, name, source }) => (
 				<SettingRow key={id} title={name} hint={t(`settings.about.player.${id}`)}>
-					<Button
-						type="button"
-						variant="outline"
-						aria-label={t("settings.about.sourceOf", { name })}
-						className="h-9 rounded-full px-4 text-[13px]"
-						onClick={(): void => void openUrl(source).catch(() => undefined)}
-					>
-						{t("settings.about.source")}
-					</Button>
+					{renderSource(name, source)}
+				</SettingRow>
+			))}
+			<SettingGroupTitle>{t("settings.about.lists")}</SettingGroupTitle>
+			{LISTS.map(({ id, name, source }) => (
+				<SettingRow key={id} title={name} hint={t(`settings.about.lists.${id}`)}>
+					{renderSource(name, source)}
 				</SettingRow>
 			))}
 		</SettingSection>

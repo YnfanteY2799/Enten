@@ -14,7 +14,9 @@ pub use self::places::Mark;
 #[cfg(test)]
 pub(crate) use self::novel::tests::epub;
 
-pub(crate) use self::book::{begins_with, folder_of, is_archive, is_epub, is_novel, natural};
+pub(crate) use self::book::{
+    begins_with, first_page, folder_of, is_archive, is_epub, is_novel, natural,
+};
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;

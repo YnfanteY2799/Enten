@@ -10,13 +10,13 @@ use regex::Regex;
 use serde::{Deserialize, Serialize};
 use sqlx::SqliteConnection;
 
-use super::{SeriesMatcher, relations, upsert_series};
+use super::{SeriesMatcher, knowing, relations, upsert_series};
 use crate::clock::now_ms;
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
 use crate::settings::Mode;
-use crate::trackers::anilist::{AniDetail, AniEdges, AniNodes, AniRecommendation, AniStaff};
-use crate::trackers::media::Media;
+use crate::trackers::media::{Edges, Media, MediaDetail, MediaRecommendation, MediaStaff, Nodes};
+use crate::trackers::{Provider, SeriesRef};
 
 /// AniList's data is a day old at most.
 const FRESH_MS: i64 = 24 * 60 * 60 * 1000;
@@ -34,14 +34,18 @@ pub enum Freshness {
     Asking,
     /// It did not answer. What is shown is what it said before.
     Failed,
+    /// It does not have the series, or nobody can say which one it is. The page offers *Pick it*.
+    Unknown,
 }
 
 /// `$.detail` in `series.metadata_json`.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Detail {
-    /// When AniList said this.
+    /// When the tracker said this.
     pub at: i64,
+    /// Which one it was.
+    pub from: Provider,
     pub synopsis: Option<String>,
     pub score: Option<i64>,
     pub author: Option<String>,
@@ -63,6 +67,26 @@ pub struct Related {
 pub struct Recommended {
     pub votes: i64,
     pub media: Media,
+}
+
+/// What was recommended beside another series: AniList said it once, and is not asked now.
+pub(super) async fn recommended_once(
+    db: &Db,
+    mode: Mode,
+    series: &SeriesRef,
+) -> Result<Option<Media>, IpcError> {
+    let Some(id) = series.anilist_id() else {
+        return Ok(None);
+    };
+    let media: Option<String> = sqlx::query_scalar(
+        "SELECT json_extract(one.value, '$.media') FROM series s, json_each(s.metadata_json, '$.detail.recommended') one \
+         WHERE s.mode = ?1 AND json_extract(one.value, '$.media.id') = ?2 LIMIT 1",
+    )
+    .bind(mode.as_str())
+    .bind(id)
+    .fetch_optional(&db.reader)
+    .await?;
+    Ok(media.and_then(|media| serde_json::from_str(&media).ok()))
 }
 
 /// The series AniList is being asked about, and the ones it did not answer for.
@@ -116,10 +140,11 @@ impl Drop for Question {
 }
 
 impl Detail {
-    /// Old, without something the page asks for now, or an episode has aired since AniList said this.
-    fn is_stale(&self, next_airing_at: Option<i64>, now: i64) -> bool {
-        now - self.at > FRESH_MS
-            || self.recommended.is_none()
+    /// Of another tracker, old, without something the page asks for now, or an episode has aired since it was said.
+    fn is_stale(&self, main: Provider, next_airing_at: Option<i64>, now: i64) -> bool {
+        self.from != main
+            || now - self.at > FRESH_MS
+            || main == Provider::Anilist && self.recommended.is_none()
             || next_airing_at.is_some_and(|at| self.at < at && at <= now)
     }
 }
@@ -131,9 +156,10 @@ impl SeriesMatcher {
         series_id: i64,
         detail: Option<&Detail>,
         next_airing_at: Option<i64>,
+        main: Provider,
         ask: impl FnOnce(),
     ) -> Freshness {
-        if detail.is_some_and(|detail| !detail.is_stale(next_airing_at, now_ms())) {
+        if detail.is_some_and(|detail| !detail.is_stale(main, next_airing_at, now_ms())) {
             return Freshness::Fresh;
         }
         match self.asked.begin(series_id) {
@@ -145,27 +171,41 @@ impl SeriesMatcher {
         }
     }
 
-    /// Asks AniList about a series and keeps the answer. Call it from `freshness` only.
+    /// Asks the main tracker about a series and keeps the answer. Call it from `freshness` only.
     pub async fn refresh(
         &self,
         db: &Db,
         client: &reqwest::Client,
         mode: Mode,
         series_id: i64,
-        anilist_id: i64,
     ) -> Result<(), IpcError> {
         let mut question = self.asked.question(series_id);
-        let found = self.anilist.detail(client, mode, anilist_id).await?;
-        let found =
-            found.ok_or_else(|| IpcError::new("not_found", "AniList does not have that series"))?;
-        keep(db, mode, found).await?;
+        let Some(provider) = db.main().provider() else {
+            question.answered = true;
+            return Ok(());
+        };
+        let there = self
+            .recognise(db, client, mode, series_id, provider)
+            .await?;
+        let found = match there {
+            Some(there) => self.main(db).detail(client, mode, there).await?,
+            None => None,
+        };
+        match found {
+            // The user may have changed the main tracker while this one was asked.
+            Some(found) if db.main().provider() == Some(provider) => {
+                keep(db, mode, found).await?;
+            }
+            Some(_) => {}
+            None => self.is_unknown(db, series_id, provider).await?,
+        }
         question.answered = true;
         Ok(())
     }
 }
 
 /// Stores an answer: the series itself, `$.detail`, and what is known of each episode.
-pub(crate) async fn keep(db: &Db, mode: Mode, found: AniDetail) -> Result<i64, IpcError> {
+pub(crate) async fn keep(db: &Db, mode: Mode, found: MediaDetail) -> Result<i64, IpcError> {
     let id = db
         .write(Priority::User, move |conn| {
             Box::pin(async move { write(conn, mode, &found).await })
@@ -177,10 +217,26 @@ pub(crate) async fn keep(db: &Db, mode: Mode, found: AniDetail) -> Result<i64, I
 async fn write(
     conn: &mut SqliteConnection,
     mode: Mode,
-    found: &AniDetail,
+    found: &MediaDetail,
 ) -> Result<i64, sqlx::Error> {
     let id = upsert_series(conn, mode, &found.media).await?;
-    let detail = serde_json::to_string(&read(found, mode)).unwrap_or_else(|_| "{}".into());
+    let mut detail = read(found, mode);
+    if found.relations.is_none() && found.media.provider != Provider::Anilist {
+        // Only AniList says what belongs together. What it said stays.
+        let before: Option<String> = sqlx::query_scalar(
+            "SELECT json_extract(metadata_json, '$.detail') FROM series WHERE id = ?1",
+        )
+        .bind(id)
+        .fetch_one(&mut *conn)
+        .await?;
+        let before: Option<Detail> = before.and_then(|raw| serde_json::from_str(&raw).ok());
+        if let Some(before) = before {
+            detail.related = before.related;
+            detail.recommended = before.recommended.or(detail.recommended);
+        }
+    }
+    knowing::mark(conn, id, None).await?;
+    let detail = serde_json::to_string(&detail).unwrap_or_else(|_| "{}".into());
     // Set and not merged: `json_patch` would keep a synopsis that AniList took away.
     sqlx::query(
         "UPDATE series SET metadata_json = json_set(COALESCE(metadata_json, '{}'), '$.detail', json(?2)) WHERE id = ?1",
@@ -202,7 +258,7 @@ async fn write(
     {
         sqlx::query("UPDATE units SET aired_at = ?3 WHERE series_id = ?1 AND kind = 'episode' AND number = ?2")
             .bind(id)
-            .bind(airing.episode as f64)
+            .bind(airing.episode.map(|episode| episode as f64))
             .bind(airing.airing_at * 1000)
             .execute(&mut *conn)
             .await?;
@@ -235,7 +291,7 @@ async fn write(
     Ok(id)
 }
 
-fn read(found: &AniDetail, mode: Mode) -> Detail {
+fn read(found: &MediaDetail, mode: Mode) -> Detail {
     let related = found
         .relations
         .iter()
@@ -255,6 +311,7 @@ fn read(found: &AniDetail, mode: Mode) -> Detail {
         .collect();
     Detail {
         at: now_ms(),
+        from: found.media.provider,
         synopsis: found
             .description
             .as_deref()
@@ -269,7 +326,7 @@ fn read(found: &AniDetail, mode: Mode) -> Detail {
 
 /// The best liked first. AniList has an entry for each season, and people vote for all of them: of one franchise only the
 /// earliest is kept, in the place of the best liked one.
-fn recommended(all: Option<&AniNodes<AniRecommendation>>, mode: Mode) -> Vec<Recommended> {
+fn recommended(all: Option<&Nodes<MediaRecommendation>>, mode: Mode) -> Vec<Recommended> {
     let kind = if mode == Mode::Manga {
         "MANGA"
     } else {
@@ -324,7 +381,7 @@ fn franchise(title: &str) -> String {
 }
 
 /// "Story & Art", "Story", "Original Creator": whoever the story is by.
-pub(super) fn author_of(staff: Option<&AniEdges<AniStaff>>) -> Option<String> {
+pub(super) fn author_of(staff: Option<&Edges<MediaStaff>>) -> Option<String> {
     let named = || {
         staff
             .iter()
@@ -410,28 +467,27 @@ pub(super) fn plain(text: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::trackers::anilist::{
-        AniEdges, AniNodes, AniPerson, AniPersonName, AniRelated, AniRelation, AniStaff,
-        AniStreaming,
+    use crate::trackers::media::{
+        MediaAiring, MediaPerson, MediaPersonName, MediaRelated, MediaRelation, MediaStreaming,
+        MediaTitle,
     };
-    use crate::trackers::media::{MediaAiring, MediaTitle};
 
-    fn frieren() -> AniDetail {
+    fn frieren() -> MediaDetail {
         let title = |romaji: &str| MediaTitle {
             romaji: Some(romaji.into()),
             ..MediaTitle::default()
         };
         let staff = |role: &str, name: &str| {
-            Some(AniStaff {
+            Some(MediaStaff {
                 role: Some(role.into()),
-                node: Some(AniPerson {
-                    name: Some(AniPersonName {
+                node: Some(MediaPerson {
+                    name: Some(MediaPersonName {
                         full: Some(name.into()),
                     }),
                 }),
             })
         };
-        AniDetail {
+        MediaDetail {
             media: Media {
                 id: 9,
                 title: title("Frieren"),
@@ -441,25 +497,26 @@ mod tests {
             description: Some("<i>An elf</i> &amp; time.<br><br>\n(Source)".into()),
             average_score: Some(90),
             duration: Some(24),
-            streaming_episodes: Some(vec![AniStreaming {
+            streaming_episodes: Some(vec![MediaStreaming {
                 title: Some("Episode 2 - Magic...".into()),
             }]),
-            airing_schedule: Some(AniNodes {
+            airing_schedule: Some(Nodes {
                 nodes: Some(vec![Some(MediaAiring {
                     airing_at: 5,
-                    episode: 3,
+                    episode: Some(3),
+                    about: false,
                 })]),
             }),
-            staff: Some(AniEdges {
+            staff: Some(Edges {
                 edges: Some(vec![
                     staff("Director", "Someone Else"),
                     staff("Original Story", "The Author"),
                 ]),
             }),
-            relations: Some(AniEdges {
-                edges: Some(vec![Some(AniRelation {
+            relations: Some(Edges {
+                edges: Some(vec![Some(MediaRelation {
                     relation_type: Some("SOURCE".into()),
-                    node: Some(AniRelated {
+                    node: Some(MediaRelated {
                         kind: Some("MANGA".into()),
                         media: Media {
                             id: 10,
@@ -490,7 +547,7 @@ mod tests {
             node(2, "ANIME", 7, "86", 2021),
             node(-1, "ANIME", 8, "Nobody likes it", 2021),
         ] });
-        let answer: AniNodes<AniRecommendation> = serde_json::from_value(answer).unwrap();
+        let answer: Nodes<MediaRecommendation> = serde_json::from_value(answer).unwrap();
         let found = recommended(Some(&answer), Mode::Anime);
         let ids: Vec<_> = found.iter().map(|one| (one.media.id, one.votes)).collect();
         assert_eq!(ids, [(1, 9), (2, 8), (6, 4), (7, 2)]);
@@ -569,7 +626,7 @@ mod tests {
         let matcher = SeriesMatcher::default();
         let mut times = 0;
         let mut look = |detail: Option<&Detail>, airs| {
-            let state = matcher.freshness(1, detail, airs, || times += 1);
+            let state = matcher.freshness(1, detail, airs, Provider::Anilist, || times += 1);
             (state, times)
         };
         let now = now_ms();
@@ -586,13 +643,22 @@ mod tests {
         matcher.asked.end(1, true);
         // An episode aired since AniList was asked.
         let mut again = 0;
-        let state = matcher.freshness(1, Some(&new), Some(now - 500), || again += 1);
+        let state = matcher.freshness(1, Some(&new), Some(now - 500), Provider::Anilist, || {
+            again += 1
+        });
         assert_eq!((state, again), (Freshness::Asking, 1));
         // From before there was anything to try next.
         let old = Detail {
             recommended: None,
             ..new
         };
-        assert!(old.is_stale(None, now));
+        assert!(old.is_stale(Provider::Anilist, None, now));
+        // Another main tracker asks for its own, and has nothing to try next.
+        assert!(old.is_stale(Provider::Kitsu, None, now));
+        let of_kitsu = Detail {
+            from: Provider::Kitsu,
+            ..old
+        };
+        assert!(!of_kitsu.is_stale(Provider::Kitsu, None, now));
     }
 }

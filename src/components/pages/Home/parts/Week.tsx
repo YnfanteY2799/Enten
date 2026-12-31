@@ -21,11 +21,13 @@ const PICTURED = 2;
 /** A series on its day. The dot is filled in once it is out and a ring while it is still to come, as on the timeline. */
 function Entry({ mode, entry: { item, at }, bare }: { mode: Mode; entry: WeekItem; bare: boolean }): ReactNode {
 	// Hooks
-	const { intl } = useIntl();
+	const { t, intl } = useIntl();
 
 	// Constants
 	const { note } = item;
 	const unit = note?.kind === "airs" || note?.kind === "released" ? note.unit : null;
+	const time = intl.formatTime(at, { hour: "2-digit", minute: "2-digit" });
+	const when = note?.kind === "airs" && note.about ? t("time.about", { when: time }) : time;
 	const out = at <= Date.now();
 
 	return (
@@ -47,9 +49,7 @@ function Entry({ mode, entry: { item, at }, bare }: { mode: Mode; entry: WeekIte
 				</span>
 				<span className="mt-0.5 flex items-center gap-1.5 text-[12px] text-muted-foreground tabular-nums">
 					<span aria-hidden className={cn("size-2 shrink-0 rounded-full", out ? "bg-primary" : "ring-[1.5px] ring-primary ring-inset")} />
-					<span className="truncate">
-						{[unit !== null && unitTag(unit, mode), intl.formatTime(at, { hour: "2-digit", minute: "2-digit" })].filter(Boolean).join(" · ")}
-					</span>
+					<span className="truncate">{[unit !== null && unitTag(unit, mode), when].filter(Boolean).join(" · ")}</span>
 				</span>
 			</span>
 		</Link>

@@ -2074,6 +2074,23 @@
     }
    }
   },
+  "trackers": {
+   "type": "object",
+   "additionalProperties": false,
+   "description": "Who tells Enten about series (`trackers-rules.md` §2). Settings → Sources & sync, and Setup.",
+   "properties": {
+    "main": {
+     "enum": [
+      "anilist",
+      "mal",
+      "kitsu",
+      "local"
+     ],
+     "default": "anilist",
+     "description": "The one tracker that is asked. `local` asks nobody. Changed with `trackers_set_main`."
+    }
+   }
+  },
   "sources": {
    "type": "object",
    "additionalProperties": false,

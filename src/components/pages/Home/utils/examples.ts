@@ -55,7 +55,7 @@ function exampleNote(type: HomeBlockType, series: SeriesCard, index: number, cou
 		case "followed_week":
 			return { kind: "released", unit: latest, at: now - 2 * HOUR - index * DAY };
 		case "airing_today":
-			return { kind: "airs", unit: latest, at: new Date(now).setHours(8, 0, 0, 0) + Math.round((index * 15 * HOUR) / count) };
+			return { kind: "airs", unit: latest, at: new Date(now).setHours(8, 0, 0, 0) + Math.round((index * 15 * HOUR) / count), about: false };
 		case "recently_added":
 			return { kind: "added", at: now - HOUR - index * DAY };
 		case "recently_downloaded":

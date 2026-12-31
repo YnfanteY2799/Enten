@@ -62,7 +62,7 @@ function LookBody({ item }: { item: LibraryItem }): ReactNode {
 		return shield.titleOf({ seriesId: item.seriesId, kind, number, title, seen: (progress?.fraction ?? 0) > 0, next: item.next?.unitId === id });
 	}
 
-	if (isPending || (data && !data.synopsis && data.anilist === "asking"))
+	if (isPending || (data && !data.synopsis && data.freshness === "asking"))
 		return (
 			<div role="status" aria-label={t("series.asking")} className="mt-5">
 				<DitherCard className="aspect-auto h-36 rounded-[24px]" />

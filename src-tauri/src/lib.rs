@@ -142,6 +142,11 @@ pub fn run() {
             commands::series_match_forget,
             commands::series_by_genre,
             commands::series_season,
+            commands::series_id_set,
+            commands::trackers_status,
+            commands::trackers_set_main,
+            commands::trackers_set_client_id,
+            commands::trackers_map_update,
             commands::saved_searches_list,
             commands::saved_searches_add,
             commands::saved_searches_remove,
@@ -411,7 +416,13 @@ pub fn run() {
             app.manage(direct_engine.clone());
             app.manage(hints);
             app.manage(lock);
-            app.manage(series::SeriesMatcher::default());
+            let matcher = series::SeriesMatcher::default();
+            tauri::async_runtime::block_on(trackers::service::begin(
+                &db,
+                matcher.trackers(),
+                loaded.trackers.main,
+            ));
+            app.manage(matcher);
             let pictures = series::pictures::Pictures::new(&dir);
             app.manage(pictures.clone());
             app.manage(library::Frames::new(&dir));

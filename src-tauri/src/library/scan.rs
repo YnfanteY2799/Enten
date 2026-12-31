@@ -476,7 +476,7 @@ fn seen_file(path: String, meta: &Metadata, wanted: bool, page: bool) -> Found {
 }
 
 #[cfg(windows)]
-pub(super) fn is_away(meta: &Metadata) -> bool {
+pub(crate) fn is_away(meta: &Metadata) -> bool {
     use std::os::windows::fs::MetadataExt;
     const OFFLINE: u32 = 0x1000;
     const RECALL_ON_OPEN: u32 = 0x4_0000;
@@ -485,7 +485,7 @@ pub(super) fn is_away(meta: &Metadata) -> bool {
 }
 
 #[cfg(not(windows))]
-pub(super) fn is_away(_: &Metadata) -> bool {
+pub(crate) fn is_away(_: &Metadata) -> bool {
     false
 }
 

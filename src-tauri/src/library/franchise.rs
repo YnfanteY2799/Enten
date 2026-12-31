@@ -26,7 +26,10 @@ pub struct Franchise {
 
 /// `StoryPart` in `ipc.md`.
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StoryPart {
+    /// Who it is in the story, which is AniList's whoever the main tracker is.
+    pub anilist_id: i64,
     /// AniList's word for it, next to the part that leads to it. Empty for the series itself.
     pub relation: String,
     pub series: SeriesCard,
@@ -130,7 +133,7 @@ pub(super) async fn story(
     .await?
     .iter()
     .filter_map(|row| {
-        card_of(row)
+        card_of(row, db.main())
             .map(|card| Some((card.anilist_id()?, card)))
             .transpose()
     })
@@ -159,6 +162,7 @@ pub(super) async fn story(
         // AniList has no season for a manga, and none for many films.
         series.year = series.year.or(year);
         parts.push(StoryPart {
+            anilist_id: part.anilist_id,
             relation: part.relation,
             series,
             apart: is_apart,
@@ -167,7 +171,7 @@ pub(super) async fn story(
     if parts.iter().filter(|part| !part.apart).count() < 2 {
         return Ok(Vec::new());
     }
-    covers::dress(db, parts.iter_mut().map(|part| &mut part.series)).await?;
+    covers::dress(db, mode, parts.iter_mut().map(|part| &mut part.series)).await?;
     Ok(parts)
 }
 

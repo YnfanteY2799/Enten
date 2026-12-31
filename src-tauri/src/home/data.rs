@@ -19,6 +19,7 @@ use crate::error::IpcError;
 use crate::parse::ParsedRelease;
 use crate::settings::Mode;
 use crate::sources::{SearchFilters, SearchHit, SourceEngine};
+use crate::trackers::Main;
 
 /// How long a source's answer counts as fresh. Every other section reads this computer's own data, live.
 const SOURCE_TTL_MS: i64 = 15 * 60_000;
@@ -40,7 +41,7 @@ macro_rules! card_columns {
             $crate::series::covers::cover_sql!(),
             " AS poster, ",
             $crate::series::covers::cover_color_sql!(),
-            " AS color"
+            " AS color, COALESCE(json_extract(s.metadata_json, '$.about'), 0) = 1 AS about"
         )
     };
 }
@@ -263,6 +264,10 @@ async fn followed(
     days: i64,
     soon: bool,
 ) -> Result<Vec<HomeBlockItem>, IpcError> {
+    // No date of a tracker counts in Local, also not one from before.
+    if db.main() == Main::Local {
+        return Ok(Vec::new());
+    }
     let mut conn = db.reader.acquire().await?;
     let now = now_ms();
     // The lone MAX again: `unit` is the newest one.
@@ -309,7 +314,8 @@ async fn followed(
 fn airs(row: &SqliteRow, at: &str) -> Result<Option<HomeNote>, sqlx::Error> {
     let unit: Option<f64> = row.try_get("next_unit")?;
     let at: Option<i64> = row.try_get(at)?;
-    Ok(at.map(|at| HomeNote::Airs { unit, at }))
+    let about: bool = row.try_get("about")?;
+    Ok(at.map(|at| HomeNote::Airs { unit, at, about }))
 }
 
 /// Start of `now`'s calendar day and of the next one, in ms. The zone of `now` decides the day.
@@ -331,6 +337,9 @@ async fn airing(
     mode: Mode,
     (start, end): (i64, i64),
 ) -> Result<Vec<HomeBlockItem>, IpcError> {
+    if db.main() == Main::Local {
+        return Ok(Vec::new());
+    }
     let mut conn = db.reader.acquire().await?;
     let rows = sqlx::query(
         concat!(
@@ -643,6 +652,15 @@ fn payload(block_id: &str, section: Section, fetched_at: i64) -> HomeBlockPayloa
     }
 }
 
+/// Takes the pictures away that may not be fetched now.
+fn only_shown(db: &Db, section: &mut Section) {
+    let main = db.main();
+    for item in &mut section.items {
+        item.poster = main.shown(item.poster.take());
+        item.banner = main.shown(item.banner.take());
+    }
+}
+
 /// The cards of one block. `refresh` asks a source again before its answer is old.
 pub async fn block_data(
     db: &Db,
@@ -673,7 +691,8 @@ pub async fn block_data(
         )
         .await;
     }
-    let section = local_section(db, mode, block.type_, &config, None, allowed).await?;
+    let mut section = local_section(db, mode, block.type_, &config, None, allowed).await?;
+    only_shown(db, &mut section);
     Ok(payload(block_id, section, now_ms()))
 }
 
@@ -689,7 +708,8 @@ pub async fn builder(db: &Db, mode: Mode, allowed: Allowed) -> Result<HomeBuilde
             limit: PREVIEW_ITEMS,
             ..HomeBlockConfig::for_type(type_)
         };
-        let section = local_section(db, mode, type_, &config, Some(&rows), allowed).await?;
+        let mut section = local_section(db, mode, type_, &config, Some(&rows), allowed).await?;
+        only_shown(db, &mut section);
         previews.push(HomePreview { type_, section });
     }
     Ok(HomeBuilder {
@@ -755,6 +775,9 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["In the library"]
         );
+        // In Local no date of a tracker counts, also not one from before.
+        db.set_main(Main::Local);
+        assert!(airing_today(&db, Mode::Anime).await.unwrap().is_empty());
     }
 
     /// New releases come first, then what is out next. SQLite reads an empty number as 0, so a series with no known next
@@ -810,6 +833,7 @@ mod tests {
             Some(HomeNote::Airs {
                 unit,
                 at: now + ahead,
+                about: false,
             })
         };
         assert_eq!(
