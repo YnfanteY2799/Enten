@@ -193,6 +193,11 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 
 - **Your progress** is a card with the count, the time left, AniList's score and yours. The list below shows which ones: a track with one mark per episode said the same and was taken out (Yassett, 30 Dec 2026). − and + change the count by one, and pressing the number lets you type another. It is one change with one Undo once the pressing stops. A count higher than before marks the next ones; a lower one unmarks the last ones.
 - ***Edit progress*** is a window with the shelf, the count, your score and the two dates, saved together with one Undo. What follows by itself is shown before saving, with the rules of `library/progress.rs`: the first one moves *Up next* to *Watching* and sets the start date, the last one of a series that has ended finishes it, and one fewer opens it again. A series that is not in the Library joins it. Marking an episode, or watching it to the end, still does all of this alone.
+- **Your progress** is one card under the hero (`parts/{FactsStrip,ScoreScale}.tsx`, 31 Dec 2026), in three parts:
+  - **The count,** with one more, one fewer and *Edit progress*.
+  - **What helps to decide:** the time left, how many are on disk with *Get the missing*, a date to finish by in one press (or the date you set and what it takes a day), and when you were last here. The numbers follow the count while it changes, before it is saved.
+  - **The score:** yours fills a scale from 0 to 10, AniList's is a mark on it, and the words say how far apart they are.
+  - There is no chart of the episodes here. One was built and taken out the same day: the count and the list of episodes say it already.
 - **The bar at the top** has the name (press it to go up), the parts of the page, the count, *Edit progress*, the shelf, the heart, *More* and the main button, with your progress as a line under them. What does not fit goes away; the name, the count and the main button stay.
 - **A release you already have** is marked *You have it* and has *Play* where the others have *Get*; *Read* for a chapter; its percent while it comes down. It is found by the torrent that brought the file (`LibraryFile.infohash`), else by its name, or by group, resolution and size together. The comparison does the same.
 - **Asking the sources again** empties the list and shows Kaeru going through the drawers until they answer.
@@ -1262,7 +1267,7 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
 
 ### 6.18 Files that need a series (31 Dec 2026)
 
-*Asked for by Yassett on 31 Dec 2026. `src/components/pages/Library/Unsorted.tsx`, `parts/unsorted/`, `utils/{unsorted,useUnsorted}.ts`. No new command: `library_unsorted` and `library_match`.*
+*Asked for by Yassett on 31 Dec 2026. `src/components/pages/Library/Unsorted.tsx`, `parts/unsorted/`, `utils/{unsorted,useUnsorted}.ts`. Commands: `library_unsorted`, `library_match` and `library_leave_out`.*
 
 `#/Library/Unsorted`, *Unsorted 未整理* under Library in the sidebar with the number of files, takes the place of the dialog. It follows the mode of the app; when the other mode has some too, a button at the top says how many and goes there. The line in the Library, *Needs a look*, *To do* on Home and what a rebuild leaves behind lead to it.
 
@@ -1272,6 +1277,7 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
 - **Several at once:** ticked names get their own suggestions, or one series for all of them, for releases that each call it something else. *Look over the likely ones* ticks those and shows them; nothing is saved before the second press. Only what the list shows is changed.
 - With six names or more there is a search (`?q=`, by name, file, folder or suggested series) and an order (`?sort=files`).
 - A pick that fails stays in the list, and the message says which and why. There is no Undo: *These files are another series* on the Series page corrects a pick, and the message has *Open* to go there.
+- ***Not a series*** is for what will never have one: a video of your own, a scan. It is in sight in a row without a suggestion, in the opened row of the others, and in the bar for several names. The files stay where they are. They are not listed, counted or matched any more, also not after a scan. It has an Undo, and all of them are folded at the foot of the page, each with *Put back*. A chapter made of images goes whole. Picking a series for such a file ends it too. Migration 0046, `files.left_out_at`.
 
 ## 7. Not in M08
 

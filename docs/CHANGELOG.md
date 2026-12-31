@@ -19,6 +19,20 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.47 · 31 Dec 2026 — *Not a series*, and your progress in one card
+
+**Why:** Yassett asked for both. A video that belongs to no series stayed on the *Unsorted* page for good, and the strip with your progress on the Series page was mostly empty.
+
+### What changed
+
+- **`reference/library.md` §6.18:** *Not a series* for one name or several, with an Undo and a list to put them back.
+- **`reference/library.md` §6.2:** *Your progress* has the count, then the time left, what is on disk, a date to finish by and when you were last here, and your score and AniList's on one scale.
+- **`reference/ipc.md`:** `library_leave_out` is new, and `library_unsorted` takes `leftOut`. **Migration 0046** adds `files.left_out_at`. The number leaves room for 0044 and 0045, which are being built.
+
+**Checked 31 Dec 2026** with the Rust tests, and in the mocked preview: 1, 12, 28 and 1100 episodes, a manga without a known end, not in the library, finished, dark and light, English and Spanish, narrow and wide. Yassett tried both in the app, the card in its first layout. Not looked at: macOS and Linux.
+
+---
+
 ## v1.46 · 31 Dec 2026 — A page for the files that need a series
 
 **Why:** Yassett asked for it, for anime and for manga. It was a dialog in the Library, one name after the other.
