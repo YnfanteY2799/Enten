@@ -1,110 +1,202 @@
-import { animate, m, useMotionValue, useReducedMotion, useTransform } from "motion/react";
-import { MOTION_EASE_OUT } from "@/components/ui/animated/shared/motion-presets.ts";
-import StarScore from "@/components/pages/Library/parts/StarScore.tsx";
-import { longText } from "@/components/pages/Library/utils/words.ts";
+import { CalendarCheckIcon, ClockIcon, HardDriveIcon, HourglassIcon, PencilSimpleIcon, StackIcon, type Icon } from "@phosphor-icons/react";
+import { finishOf, offersFor } from "@/components/pages/Library/utils/finish.ts";
+import { longText, rateText } from "@/components/pages/Library/utils/words.ts";
+import useCountDraft from "@/components/pages/Library/utils/useCountDraft.ts";
+import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
+import { relative } from "@/components/pages/Home/utils/words.ts";
+import { dateParts, usualMinutes } from "../utils/words.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
-import { PencilSimpleIcon } from "@phosphor-icons/react";
-import { usualMinutes } from "../utils/words.ts";
-import { useEffect, type ReactNode } from "react";
 import { CARD, EYEBROW, PILL } from "./card.ts";
-import { cn } from "@/utils/functions/helpers.ts";
+import type { ReactNode } from "react";
 import QuickCount from "./QuickCount.tsx";
+import ScoreScale from "./ScoreScale.tsx";
 
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 
-/** Counts up to a score as the page opens. */
-function CountUp({ value }: { value: number }): ReactNode {
-	// Hooks
-	const { intl } = useIntl();
-	const reduce = Boolean(useReducedMotion());
-	const at = useMotionValue(reduce ? value : 0);
-	const text = useTransform(at, (now) => intl.formatNumber(now, { minimumFractionDigits: 1, maximumFractionDigits: 1 }));
+const DAY_MS = 86_400_000;
 
-	// Effects
-	useEffect(() => {
-		const run = animate(at, value, reduce ? { duration: 0 } : { duration: 0.9, ease: MOTION_EASE_OUT });
-		return (): void => run.stop();
-	}, [at, value, reduce]);
+/** Days to be done by that are offered here. The rest is in *Edit*. */
+const OFFERS = 2;
 
+const LINK = "rounded-md font-semibold text-foreground underline decoration-foreground/30 underline-offset-4 transition-colors hover:decoration-foreground";
+
+function Fact({ id, icon: Glyph, label, value, children }: { id: string; icon: Icon; label: string; value: ReactNode; children?: ReactNode }): ReactNode {
 	return (
-		<>
-			<m.span aria-hidden>{text}</m.span>
-			<span className="sr-only">{intl.formatNumber(value, { minimumFractionDigits: 1 })}</span>
-		</>
-	);
-}
-
-function Fact({ label, children }: { label: string; children: ReactNode }): ReactNode {
-	return (
-		<div className="flex min-w-0 flex-col gap-1.5">
-			<dt className={EYEBROW}>{label}</dt>
-			<dd className="m-0 flex h-8 items-center gap-1.5 font-heading text-[27px] leading-none font-semibold tabular-nums">{children}</dd>
+		<div data-fact={id} className="flex min-w-0 items-start gap-3">
+			<Glyph aria-hidden weight="duotone" className="mt-0.5 size-5 shrink-0 text-primary" />
+			<div className="min-w-0">
+				<dt className="text-[12.5px] text-muted-foreground">{label}</dt>
+				<dd className="m-0 mt-0.5 text-[15.5px] leading-snug font-semibold tabular-nums">{value}</dd>
+				<dd className="m-0 mt-0.5 flex flex-wrap gap-x-3 gap-y-1 text-[12.5px] leading-snug text-muted-foreground tabular-nums empty:hidden">{children}</dd>
+			</div>
 		</div>
 	);
 }
 
+type FactsStripProps = {
+	page: SeriesPageModel;
+	onEdit: () => void;
+	onGetMissing: () => void;
+};
+
 /**
- * Where you are in the series, with the count to change it; beside it the average score, yours, and how long it
- * takes or how much is left.
+ * Where you are in the series: the count and the scores, and between them what helps to decide. How much time is left, what is here, by when you would
+ * be done, and when you were last here.
+ *
+ * Everything follows the count while it changes, before it is saved.
  *
  * @example
  * ```tsx
- * <FactsStrip page={page} onEdit={() => setTracking(true)} />
+ * <FactsStrip page={page} onEdit={() => setTracking(true)} onGetMissing={() => setGetting(true)} />
  * ```
  */
-export default function FactsStrip({ page, onEdit }: { page: SeriesPageModel; onEdit: () => void }): ReactNode {
+export default function FactsStrip({ page, onEdit, onGetMissing }: FactsStripProps): ReactNode {
 	// Hooks
 	const { t, intl } = useIntl();
+	const count = useCountDraft(page.done, page.setDone);
 
 	// Constants
-	const { detail, item, edits, units, done, total, next } = page;
-	const { averageScore, series, mode, counted } = detail;
+	const { detail, item, edits, units, total, next, missing, releasesState } = page;
+	const { series, mode, counted, bytes } = detail;
+	const { value } = count;
 	const minutes = mode === "anime" ? (usualMinutes(units) ?? item?.minutes ?? null) : null;
-	const left = total === null ? null : Math.max(0, total - done - units.filter((unit) => unit.skipped).length);
-	const going = done > 0 && left !== null && left > 0;
-	const time = minutes !== null && total !== null ? minutes * (going ? left : total) : null;
+	const passed = units.filter((unit) => unit.skipped).length;
+	const left = total === null ? null : Math.max(0, total - value - passed);
 	const kind = counted === "special" ? "episode" : counted;
+	const out = units.filter((unit) => unit.state !== "upcoming").length;
+	const here = units.filter(({ file }) => file && !file.missing).length;
+	const coming = units.filter((unit) => unit.download).length;
+	const day = (at: number): string => intl.formatDate(at, dateParts(at));
 
 	// Functions
 	function standing(): string {
 		if (left === 0) return t("series.primary.finished");
-		if (done === 0) return t("series.progress.none", { mode });
-		if (!next) return t("series.primary.upToDate");
+		if (value === 0) return t("series.progress.none", { mode });
+		if (!next && value === page.done) return t("series.primary.upToDate");
 		return left === null ? t(`library.editor.done.${kind}`) : t("series.progress.left", { kind, count: left });
 	}
 
+	function renderTime(): ReactNode {
+		if (minutes === null || total === null) return null;
+		const all = longText(Math.round(minutes * total), t);
+		const going = value > 0 && left !== null && left > 0;
+		return (
+			<Fact
+				id="time"
+				icon={HourglassIcon}
+				label={t(going ? "series.progress.time" : "series.watchTime")}
+				value={going ? longText(Math.round(minutes * left), t) : all}
+			>
+				{going ? t("series.facts.all", { long: all }) : total > 1 && t("series.each", { n: minutes })}
+			</Fact>
+		);
+	}
+
+	function renderHere(): ReactNode {
+		if (out === 0) return null;
+		return (
+			<Fact id="here" icon={HardDriveIcon} label={t("series.disk")} value={t("series.disk.of", { here, total: out })}>
+				{coming > 0 && <span>{t("series.facts.coming", { count: coming })}</span>}
+				{missing.length > 0 && releasesState !== "off" ? (
+					<button type="button" data-facts-missing onClick={onGetMissing} className={cn(FOCUS_RING, LINK)}>
+						{t("series.facts.get", { count: missing.length })}
+					</button>
+				) : (
+					bytes > 0 && formatSizeBytes(bytes)
+				)}
+			</Fact>
+		);
+	}
+
+	function renderFinish(): ReactNode {
+		if (!item) return null;
+		if (left === 0 || item.status === "completed") {
+			if (item.completedAt === null) return null;
+			const took = item.startedAt === null ? 0 : Math.round((item.completedAt - item.startedAt) / DAY_MS) + 1;
+			return (
+				<Fact id="finish" icon={CalendarCheckIcon} label={t("series.info.finished")} value={day(item.completedAt)}>
+					{took > 0 && t("series.facts.took", { count: took })}
+				</Fact>
+			);
+		}
+		const counting = { ...item, done: value };
+		const finish = finishOf(counting);
+		if (finish && item.finishBy !== null) {
+			const late = finish.days <= 0;
+			return (
+				<Fact id="finish" icon={CalendarCheckIcon} label={t("library.finish.label")} value={day(item.finishBy)}>
+					{late
+						? t("series.facts.late")
+						: finish.left > 0 && [rateText(finish, finish.days, t), finish.minutes > 0 && longText(finish.minutes, t)].filter(Boolean).join(" · ")}
+					<button type="button" onClick={(): void => edits.change(item, { finishBy: null })} className={cn(FOCUS_RING, LINK)}>
+						{t("library.finish.clear")}
+					</button>
+				</Fact>
+			);
+		}
+		const offers = offersFor(counting).slice(0, OFFERS);
+		// The last one, or a film, needs no plan.
+		if (offers.length === 0 || left === 1) return null;
+		return (
+			<Fact
+				id="finish"
+				icon={CalendarCheckIcon}
+				label={t("library.finish.label")}
+				value={
+					<span className="flex flex-wrap gap-1.5 pt-0.5">
+						{offers.map(({ at, rate }) => (
+							<button
+								key={at}
+								type="button"
+								data-facts-offer
+								title={t("series.facts.finish", { when: day(at) })}
+								onClick={(): void => edits.change(item, { finishBy: at })}
+								className={cn(
+									FOCUS_RING,
+									"h-7 rounded-full border border-border px-2.5 text-[12.5px] font-medium whitespace-nowrap transition-colors hover:border-foreground/40 hover:bg-foreground/6",
+								)}
+							>
+								{t("library.finish.offer", { rate: rate ? rateText(rate, 0, t) : t("library.finish.ends"), when: day(at) })}
+							</button>
+						))}
+					</span>
+				}
+			/>
+		);
+	}
+
+	const last = item?.lastActivityAt ?? null;
+	const began = item?.startedAt ?? null;
 	return (
-		<section aria-label={t("series.progress.title")} className={cn(CARD, "@container p-5")}>
-			<div className="flex flex-wrap items-start justify-between gap-x-10 gap-y-5">
-				<div className="flex min-w-0 flex-col gap-1.5">
+		<section data-facts-strip aria-label={t("series.progress.title")} className={cn(CARD, "@container")}>
+			<div className="grid gap-x-9 gap-y-6 p-5 @2xl:grid-cols-[minmax(0,1fr)_15rem] @4xl:grid-cols-[auto_minmax(0,1fr)_15rem]">
+				<div className="flex min-w-0 flex-col">
 					<p role="status" className={EYEBROW}>
 						{standing()}
 					</p>
-					<div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
-						<QuickCount page={page} />
-						<button type="button" data-progress-edit onClick={onEdit} className={cn(FOCUS_RING, PILL, "h-9 bg-transparent px-4 text-[13.5px]")}>
-							<PencilSimpleIcon aria-hidden weight="bold" className="size-4" />
-							{t("series.progress.edit")}
-						</button>
+					<div className="mt-1.5">
+						<QuickCount page={page} count={count} />
 					</div>
+					<button type="button" data-progress-edit onClick={onEdit} className={cn(FOCUS_RING, PILL, "mt-4 h-9 self-start bg-transparent px-4 text-[13.5px]")}>
+						<PencilSimpleIcon aria-hidden weight="bold" className="size-4" />
+						{t("series.progress.edit")}
+					</button>
 				</div>
-				<dl className="m-0 flex flex-wrap items-start gap-x-9 gap-y-5">
-					{time !== null && <Fact label={t(going ? "series.progress.time" : "series.watchTime")}>{longText(Math.round(time), t)}</Fact>}
-					{mode === "manga" && series.volumes !== null && <Fact label={t("series.tab.volumes")}>{series.volumes}</Fact>}
-					{averageScore !== null && (
-						<Fact label={t("series.progress.anilist")}>
-							<CountUp value={averageScore / 10} />
-							<span className="font-sans text-[13px] font-medium text-muted-foreground">/ 10</span>
-						</Fact>
+				<dl className="m-0 grid min-w-0 grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] content-center gap-x-8 gap-y-5 border-border/50 empty:hidden @max-4xl:order-last @max-4xl:col-span-full @max-4xl:border-t @max-4xl:pt-5 @4xl:grid-cols-[repeat(auto-fit,minmax(11rem,1fr))] @4xl:border-x @4xl:px-9">
+					{renderTime()}
+					{mode === "manga" && counted !== "volume" && series.volumes !== null && (
+						<Fact id="volumes" icon={StackIcon} label={t("series.tab.volumes")} value={intl.formatNumber(series.volumes)} />
 					)}
-					{item && (
-						<Fact label={t("library.score.label")}>
-							<StarScore plain title={series.title} score={item.score} onChange={(score): void => edits.setScore(item, score)} className="-ml-1.5 w-40" />
-							{item.score !== null && <span aria-hidden>{intl.formatNumber(item.score)}</span>}
+					{renderHere()}
+					{renderFinish()}
+					{last !== null && (
+						<Fact id="last" icon={ClockIcon} label={t("series.info.last")} value={relative(last, intl)}>
+							{began !== null && t("series.facts.since", { when: day(began) })}
 						</Fact>
 					)}
 				</dl>
+				<ScoreScale page={page} />
 			</div>
 		</section>
 	);

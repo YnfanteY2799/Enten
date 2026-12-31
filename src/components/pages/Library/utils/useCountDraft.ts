@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 /** Pressing + five times is one change. */
 const SETTLE_MS = 900;
 
-type CountDraft = {
+export type CountDraft = {
 	/** What is shown: the draft, else the saved count. */
 	value: number;
 	setDraft: (count: number) => void;

@@ -1,5 +1,4 @@
 import { MOST_UNITS } from "@/components/pages/Library/parts/editor/DoneField.tsx";
-import useCountDraft from "@/components/pages/Library/utils/useCountDraft.ts";
 import { MinusIcon, PlusIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
@@ -7,10 +6,13 @@ import { cn } from "@/utils/functions/helpers.ts";
 import { useRef, useState, type ReactNode } from "react";
 import Rolling from "./Rolling.tsx";
 
+import type { CountDraft } from "@/components/pages/Library/utils/useCountDraft.ts";
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 
 type QuickCountProps = {
 	page: SeriesPageModel;
+	/** From `useCountDraft`, so that what stands beside it can follow. */
+	count: CountDraft;
 	/** For the slim bar at the top. */
 	compact?: boolean;
 };
@@ -26,10 +28,10 @@ function takeOver(input: HTMLInputElement | null): void {
  *
  * @example
  * ```tsx
- * <QuickCount page={page} />
+ * <QuickCount page={page} count={useCountDraft(page.done, page.setDone)} />
  * ```
  */
-export default function QuickCount({ page, compact = false }: QuickCountProps): ReactNode {
+export default function QuickCount({ page, count, compact = false }: QuickCountProps): ReactNode {
 	// Refs
 	/** The field was closed with a key: the number that comes back takes the focus. */
 	const returnRef = useRef<boolean>(false);
@@ -39,9 +41,9 @@ export default function QuickCount({ page, compact = false }: QuickCountProps): 
 
 	// Hooks
 	const t = useT();
-	const { value, setDraft, save } = useCountDraft(page.done, page.setDone);
 
 	// Constants
+	const { value, setDraft, save } = count;
 	const { done, total, units, detail } = page;
 	const label = t(`library.editor.done.${detail.counted === "special" ? "episode" : detail.counted}`);
 	const most = Math.max(done, total ?? MOST_UNITS, detail.mode === "anime" ? units.length : 0);
@@ -52,14 +54,14 @@ export default function QuickCount({ page, compact = false }: QuickCountProps): 
 	);
 
 	// Functions
-	function put(count: number): void {
-		setDraft(Math.min(most, Math.max(0, count)));
+	function put(to: number): void {
+		setDraft(Math.min(most, Math.max(0, to)));
 	}
 
 	function onTyped(): void {
-		const count = Number.parseInt(typed ?? "", 10);
+		const to = Number.parseInt(typed ?? "", 10);
 		setTyped(null);
-		if (Number.isFinite(count)) put(count);
+		if (Number.isFinite(to)) put(to);
 	}
 
 	return (

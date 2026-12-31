@@ -1,4 +1,5 @@
 import { AnimatePresence, m, useMotionValueEvent, useReducedMotion, type MotionValue } from "motion/react";
+import useCountDraft from "@/components/pages/Library/utils/useCountDraft.ts";
 import HeartButton from "@/components/pages/Library/parts/HeartButton.tsx";
 import { MOTION_EASE_OUT } from "@/components/ui/animated/shared/motion-presets.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
@@ -50,6 +51,7 @@ export default function StickyBar({ page, scrollY, onEdit, children }: StickyBar
 	const t = useT();
 	const reduce = Boolean(useReducedMotion());
 	const { here, current, go } = useSections(PARTS, scrollY, reduce);
+	const count = useCountDraft(page.done, page.setDone);
 	useMotionValueEvent(scrollY, "change", (at) => setShown(at > SHOW_PX));
 
 	// Constants
@@ -124,7 +126,7 @@ export default function StickyBar({ page, scrollY, onEdit, children }: StickyBar
 										</button>
 									))}
 							</nav>
-							<QuickCount compact page={page} />
+							<QuickCount compact page={page} count={count} />
 							<button
 								type="button"
 								onClick={onEdit}
