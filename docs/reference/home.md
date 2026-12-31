@@ -212,3 +212,20 @@ The clickable HTML at `design/rc-06/enten-rc06.html` (RC-06, with the section bu
 ## v1.15: Home blocks (F129)
 
 Hero carousel (pre-blurred backdrop at blur High), airing-today countdown strip, continue row with minutes left, seasonal widget, *this day last year*, greeting, ink ambient, now-playing strip, milestones. New block types for F32 / F68; contract `polished-features.md` §2.22.
+
+---
+
+## Build your own section (v1.52 · approved 31 Dec 2026 · D-106)
+
+Upgrades the existing Section Builder (F68, `#/Home/Sections`) and `custom_filter` block into a full interactive composer so users can build tailored Home shelves without touching JSON or code:
+
+- **Entry point:** *Build your own section* button inside `#/Home/Sections` (alongside Ready-made sections and Add a section). Strictly mode-scoped (`anime` | `manga` — never mixes modes).
+- **Rule composer:** visual rule chips with combinators (**All of / AND**, **Any of / OR**, and **Exclude / NOT**) over local library and metadata fields:
+  - *Status* (Watching/Reading, Plan, Completed, On hold, Dropped, Unstarted)
+  - *On disk* (Ready offline, Partial, Not downloaded, Has unwatched/unread files)
+  - *Format / length* (TV / Movie / OVA in Anime; Manga / Manhwa / Comic / Novel in Manga; episode/chapter count range; remaining units ≤ N)
+  - *Tags, genres, categories & favourites* (including user categories; hidden categories behind lock are excluded while locked)
+  - *Year / season / studio or author / score range / added recently / last played*
+- **Sorting, cap & presentation:** pick sort order (`recent`, `progress`, `score`, `title`, `year`, `remaining`, `random_daily`), item cap (3–24), layout (`carousel`, `grid`, `list`, `compact`, `ranked`, `feature`), width, and card style.
+- **Live match count & preview:** updates the real match count and renders live matching covers inside `LivePreview` as each chip changes; persists as a structured `custom_filter` rule JSON inside `home_blocks` (no new table required unless saved templates are added later).
+- **Tracker independence (D-103):** uses cached local library and active metadata provider fields; never requires AniList and works fully in Local-only mode.

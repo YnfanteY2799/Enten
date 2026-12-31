@@ -63,3 +63,13 @@ cd src-tauri && cargo test sources:: wasm:: safety::
 ## Done when
 
 All acceptance criteria pass, Yassett's private JKAnime-style source works from a `.enten` file on his machine (never published), and ROADMAP-POLISHED 第四章 "Done when" holds.
+
+---
+
+## v1.52 additions (31 Dec 2026, D-113)
+
+Carried over from `docs/reference/rc22-leftovers.md` and the roadmap report:
+
+1. **Optional Debrid Cache (F185):** opt-in support for **Real-Debrid**, **TorBox**, **AllDebrid**, and **Premiumize** under Settings → Network (off by default). User API keys are stored strictly in the OS keychain (`secret_ref`, never SQLite, `settings.json`, or logs). When enabled, Search, Series, and Home surface `Cached ⚡` badges and download/stream cached items via the F64 Direct HTTP transfer engine — still passing through F31/F121 Safety Check before filing.
+2. **Custom mirror / base URL override & adapter version rollback (F179):** per-source mirror URL override with inline *Save & test*, plus 1-click rollback/pin to the previously installed working version of a `.enten` extension.
+3. **Keep series readable/watchable after a source dies (F178):** pair M09's backup source failover per title with local-first resilience so removing or losing a source never breaks a series page, downloaded files, reading/watching progress, or future source migration.

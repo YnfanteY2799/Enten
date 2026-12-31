@@ -54,3 +54,10 @@ Streaming while downloading (F120), formats (F122), player extras (hold for 2×,
 ## RC-19 additions (docs v1.16, D-69)
 
 **F152 unified player:** one route, control-bar panels (subs, capture, episodes, party, cast, sound, Anime4K, external, safety, info); streaming chip + safety gate (`player.streamWhileDownloading`, `player.streamSafety`); skip intro on `player.skip.mode`; volume boost (`player.volumeBoostMax`); external players (`player.external`); cast (`player.cast`); **F165** mini-player reparents the same libmpv surface (`player.miniPlayer`).
+
+---
+
+## v1.52 status note (31 Dec 2026, D-104)
+
+- The built-in player is **finished for Windows** (built ahead of turn per D-91, through D-102).
+- **M18b is dropped (D-104):** nearly everything proposed for M18b was built directly inside M18. The only remaining item — **prefetching the next episodes** — has been moved to **M09** (`09-rules-scheduling.md`).

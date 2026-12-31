@@ -6,7 +6,7 @@ You are implementing **Enten** in the existing repo:
 
 This file is the entry point. Read it once per session, then [`STATUS.md`](STATUS.md) (what is built), then only the current milestone in `docs/build/`. Obey `docs/reference/` when a milestone and a human doc disagree, and [`DECISIONS.md`](DECISIONS.md) over both.
 
-The repo already has everything through Milestone 07 working (storage, parser, sources, torrent engine, Safety Check, shell, Setup, lock, Home, Search, Downloads). Build on it; do not throw it away. Follow the milestone order from where `STATUS.md` says you are.
+The repo already has Milestones 00–08 (incl. 04b, 06b, 06c), 10 (reader), 18 (built-in player for Windows), and F121 Safety Check working (`STATUS.md`). **Milestone 09 (rewritten in v1.52 with pluggable trackers)** is next. Build on it; do not throw it away. Follow the milestone order from where `STATUS.md` says you are.
 
 ---
 
@@ -117,7 +117,7 @@ src/
   types/
   utils/                       consts, functions, hooks, i18n, sound, uiPrefs.ts
 src-tauri/
-  migrations/                  0001 … 0033
+  migrations/                  0001 … 0047 (new migrations start at 0048)
   src/
     lib.rs                     app builder, plugins, command registration
     commands.rs                thin wrappers; business logic stays out of this file
@@ -209,10 +209,11 @@ MVP (do in this order):
 | 06 | `docs/build/06-theme-shell.md` | Theme FOUC fix, fonts, shell, Setup (with F35 import entry), ⌘K, F12 F16 F17, F36 accessibility rules |
 | 06b | `docs/build/06b-setup-lock.md` | Setup steps 2–6 incl. **Lock** (optional PIN), Settings → Security and Devices, `lock_*` commands, remove the profile placeholder, no migration; F16 F33 F90 F92 (v1.10, single-user since v1.12) |
 | 06c | `docs/build/06c-desktop-integration.md` | Tray + close-to-tray, start with the system, when downloads finish, OS media session, clipboard magnets (opt-in), global shortcuts; F97 F98 F99 (OS half) F105 F106 F107 (v1.11) |
+| 06d | `docs/build/06d-windows-integration.md` | Windows 11 integration: taskbar progress & thumbnail buttons, Jump List, DND-aware actionable toasts, Explorer "Add to Enten", `magnet:`/`.torrent`/`.enten` handlers, Share target, Mica/acrylic, MSIX/winget signed auto-update (v1.52, D-105) |
 | 04b | `docs/build/04b-engine-network.md` | Engine follow-up, done after 06c and before 07: VPN guard, peer blocklists, SOCKS5 proxy, laptop/metered rules, disk guard, seeding end action; Settings → **Network**; F93 F96 F100 F101 F102 F103 (v1.11) |
 | 07 | `docs/build/07-search-downloads.md` | Home (F32) + Search + Downloads UI wired to 03–05, F1 F2 F4; v1.11: connection check F94, stalled swap F95, qBittorrent import F104 |
 | 08 | `docs/build/08-library-series-playback.md` | Library, Series, external player F6 F7 F20 |
-| 09 | `docs/build/09-rules-scheduling.md` | Following, prefs, calendar, bandwidth F5 F25 F26 F28 F29 |
+| 09 | `docs/build/09-rules-scheduling.md` | **Rewritten (v1.52, D-103):** Pluggable trackers & metadata (AniList, MAL, Kitsu, Local; generic external IDs + Fribb maps; no separate M08b), follow rules, follow a release group, release radar, scanlator priority + fallback, prefetch (from M18/M10), F121 safety checks, calendar, bandwidth F5 F25 F26 F28 F29 |
 | 10 | `docs/build/10-reader.md` | Manga reader F8 |
 | 11 | `docs/build/11-sync.md` | AniList / MAL / Kitsu F15 |
 | 12 | `docs/build/12-android.md` | Android beta F24 |
@@ -225,12 +226,21 @@ Polished (only after MVP):
 | 14 | `docs/build/14-visual-polish.md` | Fresh Ink |
 | 15 | `docs/build/15-perf-a11y.md` | Feather-light |
 | 16 | `docs/build/16-i18n-updates.md` | Every Language |
-| 17 | `docs/build/17-source-kit.md` | Open Workshop: source kit, `.enten` packages, WASM tier, JKAnime-style direct downloads (v1.x Arc 4, D-35) |
-| 18 | `docs/build/18-player-libmpv.md` | Silver Screen (+ Anime4K F108 and the player half of F99, v1.11) |
+| 17 | `docs/build/17-source-kit.md` | Open Workshop: source kit, `.enten` packages, WASM tier, JKAnime-style direct downloads, optional Debrid F185, mirror override/rollback F179 (v1.x Arc 4, D-35, D-113) |
+| 17b | `docs/build/17b-mihon-companion.md` | Mihon companion: `.tachibk` import, Suwayomi-Server thin Rust GraphQL bridge, `.cbz` sync, SyncYomi (v1.52, D-109; Suwayomi hosting choice open) |
+| 18 | `docs/build/18-player-libmpv.md` | Silver Screen — **done for Windows** (D-91–D-102); **M18b dropped (D-104)**, prefetch moved to M09 |
 | 19 | `docs/build/19-lan-remote.md` | Remote Control |
 | 20 | `docs/build/20-stats-recap.md` | Year in Review |
 | 21 | `docs/build/21-collections-cleanup.md` | Shelves & Tidying |
 | ~~22~~ | `docs/build/22-ios-plan.md` | ~~Across the Sea~~ — **withdrawn, iPhone / iPad out of scope (D-61)** |
+| 23 | `docs/build/23-cli-daemon.md` | Headless CLI & daemon (`enten-core` crate, `clap`, `--json`, low-resource background daemon; v1.52, D-110) |
+| 24 | `docs/build/24-watch-read-care.md` | Watch and read with care: sleep timer, binge guard, night dimming / warm tint, quiet hours (v1.52, D-110) |
+| 25 | `docs/build/25-automations-alerts.md` | Automations & alerts: local scripts, webhooks, ntfy / Telegram / Discord push, Discord Rich Presence (v1.52, D-110) |
+| 26 | `docs/build/26-device-sync.md` | Own devices in sync, no cloud: QR pairing PC↔Android over LAN/Tailscale, encrypted WebDAV/Drive/S3 backups, Wi-Fi library streaming to phone/TV, M30 Phase 3 host (v1.52, D-110) |
+| 27 | `docs/build/27-import-apps.md` | Move in from anywhere: Taiga, Seanime, Jellyfin/Plex history, Stremio, Kodi importers (v1.52, D-110) |
+| 28 | `docs/build/28-owned-collection.md` | Your collection, owned and official: physical volumes & Blu-rays, gaps, wishlist, Android ISBN scan, official links via tracker layer, notify when official (v1.52, D-110) |
+| — | *(M29 skipped)* | **M29 is intentionally skipped** (D-111; "Simple by default" rejected; Windows integration became M06d) |
+| 30 | `docs/build/30-your-circle.md` | Your circle (Phase 1 + Phase 2): Ed25519 identity, QR invite + circle secret, signed `.enten-shelf` / `enten://` / QR, encrypted BEP 44 DHT records; IDs & notes only (v1.52, D-111) |
 
 Polished 1.0 (approved 2 Dec 2026; **no build docs yet**): arcs 10–15 in `docs/human/ROADMAP-PHASES.md` (metadata and local intelligence → on-screen features → reader craft → plumbing → Create Source). Each arc gets its build docs (and an RC-05 design pass) when it is scheduled. Until then, `docs/reference/polished-features.md` is the contract and nothing in it is built.
 
@@ -267,3 +277,5 @@ The full, dated list of decisions is [`DECISIONS.md`](DECISIONS.md); it wins ove
 - Source-repo signing key — only if someone later hosts a signed repo (M17).
 
 When in doubt, implement what `docs/reference/` says. Use `TODO(distribute):` or `TODO(M11):` only for the later items above.
+14. **Trackers are pluggable, never hardcoded (D-103, 31 Dec 2026).** AniList is just one provider. Launch providers in M09 are AniList, MAL, Kitsu, and Local; never hardcode AniList in new Rust or frontend code.
+15. **M18b is dropped (D-104) and "Learn Japanese" is rejected (D-112).** Do not add subtitle-scraping or language-learning milestones; keep Enten strictly within its legal boundary. Real-site source manifests remain private (QA with friends only) and are never published.

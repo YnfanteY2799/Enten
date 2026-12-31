@@ -34,3 +34,14 @@ Pseudo-locale CI. Updater "busy download" guard unit test.
 ## Done when
 
 Roadmap 第三章 "Done when" is met.
+
+---
+
+## v1.52 addition: Portable mode (small add-on, 31 Dec 2026, D-107)
+
+Add an optional **Portable mode** so Enten can run from a USB drive or self-contained folder without writing to `%APPDATA%` / `~/.local/share`:
+
+- **Activation:** detected at startup if a sentinel file `portable.txt` sits beside the executable OR `--portable` is passed on the command line (also respected by M23 `enten` CLI).
+- **Storage layout:** stores `enten.db`, `settings.json`, caches, and logs inside a `data/` folder beside the executable.
+- **Secrets:** never writes plaintext tokens into `data/`. Uses OS keychain scoped to the portable install ID when available, or prompts for an optional local encrypted vault passphrase (Argon2id + XChaCha20-Poly1305) when moving between machines.
+- **Updater interaction:** in portable mode, F22 notifies about updates and offers a portable zip/download link rather than running an MSIX/system installer overwrite.

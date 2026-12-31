@@ -39,3 +39,14 @@ Roadmap 第二章 "Done when" is met or gaps are explicit.
 ## Added in docs v1.0: finish F36
 
 Complete the F36 items not in the MVP slice: reader announcements (page change, chapter end), keyboard parity for Sortable reorder, accessible player controls and subtitle size once F37 exists, and an automated axe pass in CI. Contract: `docs/reference/polished-features.md` F36.
+
+---
+
+## v1.52 addition: Resource diet (31 Dec 2026, D-108)
+
+Yassett wants Enten to use as few resources as possible (disk, RAM, CPU, and idle wakeups). Fold this resource diet into M15:
+
+1. **Font subsetting (measured on disk):** `dist/` was measured at **47.9 MB**, of which Shippori Mincho accounts for **39.5 MB** (1,150 unicode-subset font files) and M PLUS 1 for **4.9 MB**. Ship only the needed Latin + Japanese subsets (or subsetted WOFF2 files) so the frontend bundle drops dramatically without changing typography.
+2. **Memory & CPU budget:** audit idle RAM (WebView2 + Rust backend + librqbit) and eliminate unnecessary background timers/polling wakeups when the window is minimized to tray or idle.
+3. **Image & cover cache hygiene:** cap decoded cover bitmaps and disk thumbnail cache size with LRU eviction; avoid decoding off-screen covers on the main thread.
+4. **Verification:** record before/after `dist/` size, cold-start time, idle RAM, and idle CPU wakeups in the milestone close notes.
