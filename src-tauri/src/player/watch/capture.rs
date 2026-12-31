@@ -198,7 +198,7 @@ impl Session {
         let style = look(settings, "subtitles").and_then(|style| Style::deserialize(style).ok());
         let mut looks = style.unwrap_or_default().options();
         looks.extend(self.picture.lock().of_the_file());
-        for name in ["sub-delay", "audio-delay"] {
+        for name in ["sub-delay", "sub-speed", "audio-delay"] {
             if let Some(delay) = self.mpv.get(name) {
                 looks.push((name, delay));
             }

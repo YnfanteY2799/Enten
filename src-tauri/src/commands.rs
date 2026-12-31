@@ -2201,6 +2201,17 @@ pub async fn player_lines(
     watching.lines(&app).await
 }
 
+/// The subtitles that are shown go to the voices they belong to. A few seconds.
+#[tauri::command]
+pub async fn player_fit_subtitles(
+    app: AppHandle,
+    watching: State<'_, Watching>,
+    lock: State<'_, LockService>,
+) -> Result<watch::Fitted, IpcError> {
+    lock.require_unlocked()?;
+    watching.fit_subtitles(&app).await
+}
+
 /// Allowed while locked: it only closes something.
 #[tauri::command]
 pub async fn player_stop(app: AppHandle, watching: State<'_, Watching>) -> Result<(), IpcError> {

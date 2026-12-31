@@ -55,6 +55,8 @@ jsonschema = "0.68.0"
 libloading = "0.9"
 # F42: the part that two episodes share, by its sound. MIT, all Rust.
 rusty-chromaprint = "0.3"
+# F44: the voices of a video, laid over the lines of its subtitles. It came with the one above.
+rustfft = "6"
 regex = "1"
 librqbit = "9.1.0"
 # The error type of librqbit's storage traits.

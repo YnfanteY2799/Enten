@@ -10,6 +10,7 @@ mod arriving;
 mod capture;
 mod encode;
 mod find;
+mod fitted;
 mod gpu;
 mod heard;
 mod kinds;
@@ -25,10 +26,11 @@ mod style;
 #[cfg_attr(not(windows), path = "surface_none.rs")]
 mod surface;
 mod tracks;
+mod voices;
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -44,6 +46,8 @@ pub use self::anime4k::{Applied, Preset};
 use self::anime4k::{Drops, Facts};
 use self::arriving::{Coming, Running};
 pub use self::capture::{remove as remove_capture, small_of};
+use self::fitted::Fit;
+pub use self::fitted::Fitted;
 pub use self::kinds::{KINDS as VIDEO_KINDS, is_video_name};
 use self::lines::Known;
 pub use self::lines::Lines;
@@ -130,6 +134,10 @@ pub struct Delays {
     pub subs: i64,
     /// That of the subtitles is only for this episode, and the series has another.
     pub only_here: bool,
+    /// The subtitles that are shown were fitted to the sound.
+    pub fitted: bool,
+    /// A line is shown at its own time by this, plus the delay.
+    pub stretch: f64,
 }
 
 #[derive(Debug, Clone, Default, Serialize)]
@@ -206,6 +214,8 @@ pub enum PlayerAction {
     OnlyHere {
         on: bool,
     },
+    /// The subtitles that are shown go back to where they were before they were fitted.
+    Unfit,
     /// One picture on or back. It stands still after that.
     Frame {
         forward: bool,
@@ -329,6 +339,9 @@ struct Session {
     only_here: AtomicBool,
     /// What the series had when it opened, in milliseconds.
     series_delay: i64,
+    /// The delay of the subtitles that were not fitted to the sound, in milliseconds.
+    plain_delay: AtomicI64,
+    fits: Mutex<Vec<Fit>>,
     /// Every line of the subtitles that are shown, once they were read.
     known: Mutex<Option<Known>>,
     /// The file is read by a second player: one at a time.
@@ -719,6 +732,11 @@ impl Watching {
             None => None,
         };
         let series_delay = picks.sub_delay_ms.unwrap_or(0);
+        let plain_delay = own_delay.unwrap_or(series_delay);
+        let fits = match file_id {
+            Some(id) => opened::fits_of_file(db, id).await?,
+            None => opened::fits(db, &path).await?,
+        };
         let start = start_s
             .filter(|start| start.is_finite() && *start >= 0.0)
             .unwrap_or(left_at);
@@ -738,7 +756,7 @@ impl Watching {
             ("start", format!("{start:.3}")),
             ("speed", picks.speed.unwrap_or(1.0).to_string()),
             ("audio-delay", seconds(picks.audio_delay_ms.unwrap_or(0))),
-            ("sub-delay", seconds(own_delay.unwrap_or(series_delay))),
+            ("sub-delay", seconds(plain_delay)),
         ]);
         if running.is_some() {
             options.extend(arriving::options());
@@ -836,6 +854,8 @@ impl Watching {
             decoded: AtomicBool::new(false),
             only_here: AtomicBool::new(own_delay.is_some()),
             series_delay,
+            plain_delay: AtomicI64::new(plain_delay),
+            fits: Mutex::new(fits),
             known: Mutex::default(),
             reads: tokio::sync::Mutex::default(),
             aim: Mutex::new((start > 0.0).then(|| Aim::at(start))),
@@ -854,6 +874,9 @@ impl Watching {
             &prefer("subtitles/preferSubs", "en"),
             flag(&settings, "subtitles/preferFull", true),
         );
+        if let Err(e) = session.retime() {
+            tracing::warn!(error = %e.message, "the subtitles stay at their usual time");
+        }
         session.read_marks().await;
         session.shape_sound();
         session.upscale(asked);
@@ -989,17 +1012,35 @@ impl Watching {
             }
             PlayerAction::Delay { of, ms } => {
                 let ms = ms.clamp(-LATEST_MS, LATEST_MS);
-                let property = match of {
-                    TrackKind::Audio => "audio-delay",
-                    TrackKind::Subs => "sub-delay",
-                };
-                mpv.set(property, &seconds(ms))?;
+                match of {
+                    TrackKind::Audio => mpv.set("audio-delay", &seconds(ms))?,
+                    TrackKind::Subs => {
+                        let tracks = session.tracks();
+                        let shown = tracks
+                            .iter()
+                            .find(|track| track.kind == of && track.selected);
+                        // What was fitted is only moved a little.
+                        if let (Some(fit), Some(shown)) = (session.fit(&tracks), shown) {
+                            let moved = Fitted {
+                                ms,
+                                stretch: fit.stretch,
+                            };
+                            return session.set_fit(shown, Some(moved)).await;
+                        }
+                        session.plain_delay.store(ms, Ordering::Relaxed);
+                        mpv.set("sub-delay", &seconds(ms))?;
+                    }
+                }
                 match session.own_file(of) {
                     Some(file_id) => opened::delay_file(&session.db, file_id, Some(ms)).await,
                     None => session.habit(Habit::Delay(of, ms)).await,
                 }
             }
             PlayerAction::OnlyHere { on } => session.only_here(on).await,
+            PlayerAction::Unfit => {
+                let (_, shown) = session.written()?;
+                session.set_fit(&shown, None).await
+            }
             PlayerAction::Frame { forward } => {
                 mpv.command(&[if forward {
                     "frame-step"
@@ -1384,6 +1425,7 @@ impl Session {
             (loud.percent, loud.dialogue)
         };
         let picture = *self.picture.lock();
+        let tracks = self.tracks();
         let size = number("video-params/w").zip(number("video-params/h"));
         WatchState {
             file_id: self.item.get().map(|item| item.file_id),
@@ -1402,12 +1444,14 @@ impl Session {
                 audio: ms(number("audio-delay")),
                 subs: ms(number("sub-delay")),
                 only_here: self.only_here.load(Ordering::Relaxed),
+                fitted: self.fit(&tracks).is_some(),
+                stretch: number("sub-speed").unwrap_or(1.0),
             },
             r#loop: Loop {
                 from_s: number("ab-loop-a"),
                 to_s: number("ab-loop-b"),
             },
-            tracks: self.tracks(),
+            tracks,
             marks: self.marks.lock().clone(),
             chapters: self.chapters(),
             anime4k: self.anime4k.lock().applied,
@@ -1518,6 +1562,9 @@ impl Session {
             property,
             &track.map_or_else(|| "no".into(), |id| id.to_string()),
         )?;
+        if kind == TrackKind::Subs {
+            self.retime()?;
+        }
         let Some(pick) = Pick::of(found) else {
             return Ok(());
         };
@@ -1544,8 +1591,7 @@ impl Session {
         if self.only_here.swap(on, Ordering::Relaxed) == on {
             return Ok(());
         }
-        let now = self.mpv.number("sub-delay").unwrap_or(0.0);
-        let now = (now * 1000.0).round() as i64;
+        let now = self.plain_delay.load(Ordering::Relaxed);
         let (own, series) = if on {
             (Some(now), self.series_delay)
         } else {

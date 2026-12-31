@@ -1,4 +1,4 @@
-//! Every line of the subtitles that are shown (F44): to read, to search and to jump to.
+//! Every line of the subtitles that are shown (F44): to read, to search, to jump to, and to lay over the sound (`voices`).
 //!
 //! mpv knows the lines it has come past. So a second one, without a window and without being heard, goes through the whole
 //! file as fast as it can be read. A file of subtitles is read whole at once, and there the one that plays knows them all.
@@ -11,11 +11,12 @@ use tokio::sync::mpsc::UnboundedReceiver;
 
 use super::mpv::{Mpv, Signal};
 use super::tracks::{self, Track, TrackKind};
-use super::{Session, Watching, loaded, probe};
+use super::{Session, Watching, loaded, probe, voices};
 use crate::error::IpcError;
 
 /// A film on a slow drive. An episode takes 2 to 20 s.
 const READ_WITHIN: Duration = Duration::from_secs(240);
+const SOUND_WITHIN: Duration = Duration::from_secs(30);
 const POLL: Duration = Duration::from_millis(40);
 /// A sign that moves is written once for every picture. Two of the same, this close, are one.
 const TOUCHING_S: f64 = 0.1;
@@ -52,6 +53,8 @@ pub(super) struct Script {
     pub subs: i64,
     /// The file they are in, when that is not the video.
     pub subs_from: Option<String>,
+    /// The sound goes here, as [`voices::RATE`] says. Its number, and the file.
+    pub sound: Option<(i64, PathBuf)>,
 }
 
 /// As mpv lists them.
@@ -95,8 +98,8 @@ fn tidy(list: &str) -> Vec<Line> {
 }
 
 impl Script {
-    /// The lines, each at its own time.
-    pub async fn read(&self, library: &Path) -> Result<Vec<Line>, IpcError> {
+    /// The lines, and where in the video the sound begins.
+    pub async fn read(&self, library: &Path) -> Result<(Vec<Line>, f64), IpcError> {
         let mut options: Vec<(&'static str, String)> = vec![
             ("vid", "no".into()),
             ("sid", self.subs.to_string()),
@@ -105,12 +108,24 @@ impl Script {
             ("keep-open", "yes".into()),
             ("cache", "no".into()),
         ];
-        options.extend([("ao", "null".into()), ("ao-null-untimed", "yes".into())]);
+        match &self.sound {
+            Some((track, to)) => options.extend([
+                ("aid", track.to_string()),
+                ("ao", "pcm".into()),
+                ("ao-pcm-file", to.to_string_lossy().into_owned()),
+                ("ao-pcm-waveheader", "no".into()),
+                ("audio-format", "s16".into()),
+                ("audio-channels", "mono".into()),
+                ("audio-samplerate", voices::RATE.to_string()),
+            ]),
+            None => options.extend([("ao", "null".into()), ("ao-null-untimed", "yes".into())]),
+        }
         let library = library.to_path_buf();
         let made = tokio::task::spawn_blocking(move || Mpv::new(&library, &options)).await;
         let (mpv, mut signals) = made.map_err(|e| failed(&e.to_string()))??;
         let read = tokio::time::timeout(READ_WITHIN, self.through(&mpv, &mut signals)).await;
         mpv.close();
+        // Then the file with the sound is whole too.
         while signals.recv().await.is_some() {}
         read.unwrap_or_else(|_| Err(failed("it took too long")))
     }
@@ -119,17 +134,36 @@ impl Script {
         &self,
         mpv: &Mpv,
         signals: &mut UnboundedReceiver<Signal>,
-    ) -> Result<Vec<Line>, IpcError> {
+    ) -> Result<(Vec<Line>, f64), IpcError> {
         if let Some(file) = &self.subs_from {
             mpv.command(&["change-list", "sub-files", "append", file])?;
         }
         loaded(mpv, &self.video.to_string_lossy(), signals).await?;
+        let from_s = if self.sound.is_some() {
+            sound_begins(mpv).await?
+        } else {
+            0.0
+        };
         mpv.set("pause", "no")?;
         while !mpv.is("eof-reached") {
             tokio::time::sleep(POLL).await;
         }
-        Ok(tidy(&mpv.get("sub-lines").unwrap_or_default()))
+        Ok((tidy(&mpv.get("sub-lines").unwrap_or_default()), from_s))
     }
+}
+
+/// The sound of a file can begin later than its picture. mpv says 0 for `time-pos` until it has come to it.
+async fn sound_begins(mpv: &Mpv) -> Result<f64, IpcError> {
+    let begins = async {
+        loop {
+            if let Some(at) = mpv.number("audio-pts") {
+                return at;
+            }
+            tokio::time::sleep(POLL).await;
+        }
+    };
+    let begins = tokio::time::timeout(SOUND_WITHIN, begins).await;
+    begins.map_err(|_| failed("its sound does not begin"))
 }
 
 fn failed(why: &str) -> IpcError {
@@ -160,7 +194,8 @@ impl Session {
         &self,
         library: &Path,
         tracks: &[Track],
-    ) -> Result<Vec<Line>, IpcError> {
+        sound: Option<(i64, PathBuf)>,
+    ) -> Result<(Vec<Line>, f64), IpcError> {
         let (Some(subs), subs_from) = tracks::in_a_copy(tracks) else {
             return Err(IpcError::new("no_subtitles", "no subtitles are shown"));
         };
@@ -168,6 +203,7 @@ impl Session {
             video: self.file(),
             subs,
             subs_from,
+            sound,
         };
         let mut end = self.end.subscribe();
         tokio::select! {
@@ -215,7 +251,7 @@ impl Watching {
         let lines = match known {
             Some(lines) => lines,
             None => {
-                let lines = session.read(&library, &tracks).await?;
+                let (lines, _) = session.read(&library, &tracks, None).await?;
                 session.know(shown.id, lines.clone());
                 lines
             }
@@ -270,21 +306,95 @@ mod tests {
             "1\n00:00:05,000 --> 00:00:06,000\nuno\n\n2\n00:00:50,500 --> 00:00:52,000\n<i>dos</i>\n",
         )
         .unwrap();
+        let sound = dir.path().join("sound.pcm");
         let mut script = Script {
             video: of("ENTEN_TEST_EPISODE"),
             subs: 1,
             subs_from: None,
+            sound: Some((1, sound.clone())),
         };
-        let lines = script.read(&library).await.unwrap();
-        assert!(!lines.is_empty());
+        let (lines, from_s) = script.read(&library).await.unwrap();
+        assert!(!lines.is_empty() && from_s < 0.2, "{lines:?} {from_s}");
+        let heard_s =
+            std::fs::metadata(&sound).unwrap().len() as f64 / 2.0 / f64::from(voices::RATE);
+        assert!((heard_s - 60.0).abs() < 1.0, "{heard_s}");
         // The file beside it comes after the two in the video.
-        script.subs = 3;
+        (script.subs, script.sound) = (3, None);
         script.subs_from = Some(beside.to_string_lossy().into_owned());
-        let lines = script.read(&library).await.unwrap();
+        let (lines, _) = script.read(&library).await.unwrap();
         let read: Vec<_> = lines
             .iter()
             .map(|one| (one.text.as_str(), one.start_s))
             .collect();
         assert_eq!(read, [("uno", 5.0), ("dos", 50.5)]);
+    }
+
+    /// Its sound begins 2.5 s after its picture (`ENTEN_TEST_LATE_SOUND`).
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs ENTEN_TEST_LIBMPV and ENTEN_TEST_LATE_SOUND"]
+    async fn a_sound_that_begins_late_is_known() {
+        let of = |name: &str| PathBuf::from(std::env::var(name).unwrap());
+        let library = probe::in_folder(&of("ENTEN_TEST_LIBMPV")).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let script = Script {
+            video: of("ENTEN_TEST_LATE_SOUND"),
+            subs: 1,
+            subs_from: None,
+            sound: Some((1, dir.path().join("sound.pcm"))),
+        };
+        let (_, from_s) = script.read(&library).await.unwrap();
+        assert!((from_s - 2.5).abs() < 0.1, "{from_s}");
+    }
+
+    /// Real episodes, `;` between them, each with `|` and the number of subtitles that belong to it. Every sound of it is tried, so also a dub. It says what it finds.
+    #[tokio::test(flavor = "multi_thread")]
+    #[ignore = "needs ENTEN_TEST_LIBMPV and ENTEN_TEST_SPOKEN"]
+    async fn real_episodes_are_fitted() {
+        let library = PathBuf::from(std::env::var("ENTEN_TEST_LIBMPV").unwrap());
+        let library = probe::in_folder(&library).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let videos = std::env::var("ENTEN_TEST_SPOKEN").unwrap();
+        let mut all = Vec::new();
+        for (at, video) in videos.split(';').enumerate() {
+            let (video, subs) = video.split_once('|').unwrap();
+            for track in 1..=2 {
+                let to = dir.path().join(format!("{at}-{track}.pcm"));
+                let script = Script {
+                    video: video.into(),
+                    subs: subs.parse().unwrap(),
+                    subs_from: None,
+                    sound: Some((track, to.clone())),
+                };
+                let begun = std::time::Instant::now();
+                let Ok((lines, from_s)) = script.read(&library).await else {
+                    continue; // It has no second sound.
+                };
+                let read = begun.elapsed();
+                let Ok(sound) = std::fs::read(to) else {
+                    continue;
+                };
+                let times: Vec<_> = lines.iter().map(|one| (one.start_s, one.end_s)).collect();
+                all.push((format!("{at}, sound {track}"), sound, from_s, times, read));
+            }
+        }
+        for (name, sound, from_s, lines, read) in &all {
+            let moved = |by: f64, speed: f64| -> Vec<(f64, f64)> {
+                let to = |at: f64| (at - by) / speed;
+                lines.iter().map(|(a, b)| (to(*a), to(*b))).collect()
+            };
+            let begun = std::time::Instant::now();
+            let own = voices::place(sound, *from_s, lines);
+            let took = begun.elapsed();
+            let late = voices::place(sound, *from_s, &moved(12.5, 1.0));
+            let slow = voices::place(sound, *from_s, &moved(-3.0, 25.0 / 24.0));
+            eprintln!(
+                "{name}: {} lines, read {read:.1?}, {took:.1?}\n  own {own:?}\n  12.5 s {late:?}\n  -3 s, 1.0417 {slow:?}",
+                lines.len()
+            );
+            for (other, .., wrong, _) in all.iter().filter(|(_, _, _, other, _)| other != lines) {
+                let wrong = voices::place(sound, *from_s, wrong);
+                eprintln!("  lines of {other}: {wrong:?}");
+            }
+        }
     }
 }

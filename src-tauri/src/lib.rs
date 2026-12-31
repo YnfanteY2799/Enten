@@ -287,6 +287,7 @@ pub fn run() {
             commands::player_add_subtitles,
             commands::player_drop_subtitles,
             commands::player_lines,
+            commands::player_fit_subtitles,
             commands::player_stop,
             commands::player_pip,
             commands::player_place,

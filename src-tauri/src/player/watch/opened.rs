@@ -7,6 +7,7 @@ use sqlx::sqlite::{SqliteArguments, SqliteRow};
 use sqlx::{AssertSqlSafe, Row, Sqlite};
 
 use super::added::Elsewhere;
+use super::fitted::{self, Fit};
 use super::picture::Picture;
 use super::tracks::{Pick, TrackKind};
 use crate::db::{Db, Priority, path_key};
@@ -196,6 +197,42 @@ pub(super) async fn set_subtitles(
     let query = sqlx::query("UPDATE opened_videos SET sub_files = ?2 WHERE path_key = ?1");
     db.execute(Priority::User, query.bind(key(path)).bind(kept))
         .await?;
+    Ok(())
+}
+
+/// Its subtitles that were fitted to its sound.
+pub(super) async fn fits(db: &Db, path: &Path) -> Result<Vec<Fit>, IpcError> {
+    let query = "SELECT sub_fits FROM opened_videos WHERE path_key = ?1";
+    let kept: Option<Option<String>> = sqlx::query_scalar(query)
+        .bind(key(path))
+        .fetch_optional(&db.reader)
+        .await?;
+    Ok(fitted::read(kept.flatten()))
+}
+
+pub(super) async fn set_fits(db: &Db, path: &Path, fits: &[Fit]) -> Result<(), IpcError> {
+    let query = sqlx::query("UPDATE opened_videos SET sub_fits = ?2 WHERE path_key = ?1");
+    let query = query.bind(key(path)).bind(fitted::written(fits));
+    db.execute(Priority::User, query).await?;
+    Ok(())
+}
+
+/// Also of an episode: they belong to one file, never to its series.
+pub(super) async fn fits_of_file(db: &Db, file_id: i64) -> Result<Vec<Fit>, IpcError> {
+    let query = "SELECT sub_fits FROM file_prefs WHERE file_id = ?1";
+    let kept: Option<Option<String>> = sqlx::query_scalar(query)
+        .bind(file_id)
+        .fetch_optional(&db.reader)
+        .await?;
+    Ok(fitted::read(kept.flatten()))
+}
+
+pub(super) async fn set_fits_of_file(db: &Db, file_id: i64, fits: &[Fit]) -> Result<(), IpcError> {
+    let query = Owner::File(file_id)
+        .upsert("sub_fits")
+        .bind(fitted::written(fits))
+        .bind(crate::clock::now_ms());
+    db.execute(Priority::User, query).await?;
     Ok(())
 }
 
@@ -506,6 +543,23 @@ mod tests {
         for ms in [Some(400), Some(0), None] {
             delay_file(&db, 1, ms).await.unwrap();
             assert_eq!(delay_of_file(&db, 1).await.unwrap(), ms);
+        }
+    }
+
+    #[tokio::test]
+    async fn what_was_fitted_is_kept_for_its_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::open(&dir.path().join("enten.db")).await.unwrap();
+        let film = dir.path().join("Film.mkv");
+        a_file(&db, None).await;
+        open(&db, &film).await.unwrap();
+        let text = r#"[{"lang":"es","title":"es.srt","beside":true,"ms":8300,"stretch":1.0}]"#;
+        let fits = fitted::read(Some(text.into()));
+        for kept in [fits, Vec::new()] {
+            set_fits(&db, &film, &kept).await.unwrap();
+            assert_eq!(super::fits(&db, &film).await.unwrap(), kept);
+            set_fits_of_file(&db, 1, &kept).await.unwrap();
+            assert_eq!(fits_of_file(&db, 1).await.unwrap(), kept);
         }
     }
 
