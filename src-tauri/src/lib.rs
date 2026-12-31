@@ -17,6 +17,7 @@ pub mod parse;
 pub mod percent;
 pub mod platform;
 pub mod player;
+pub mod quiet;
 pub mod reader;
 pub mod safety;
 pub mod saved_searches;
@@ -457,6 +458,9 @@ pub fn run() {
         .on_window_event(|window, event| {
             lock_os::handle_window_event(window, event);
             desktop::handle_window_event(window, event);
+            if matches!(event, tauri::WindowEvent::Focused(true)) {
+                quiet::wake(window.app_handle());
+            }
             if let tauri::WindowEvent::Resized(size) = event
                 && let Some(watching) = window.try_state::<player::watch::Watching>()
             {
