@@ -80,7 +80,7 @@ Off by default. `downloads.shareWhenDone` (default `false`) replaces `downloads.
 
 **When matching is tried.** Launch and *Scan now* try every file without a series; a change in the folder tries only the new and moved ones. AniList answers one name every two seconds, so *Scan now* answers after 10 s at most and the rest arrives through `enten:library-changed`. When AniList does not answer, the user's own picks still work and the next launch or *Scan now* asks again.
 
-**Unsorted:** the Library shows a line, *3 files need a series*, that opens the list. A chapter made of images is one line. *Pick series* (`library_match`) links the files, remembers the pick for their names (`series_aliases`; a season above 1 apart from the first), and files those that came from a download, with their subtitles. For files the user placed, or moved out of where Enten had put them, it only links. A file that is open in a player is linked and stays where it is.
+**Unsorted:** the files without a series have a page of their own (§6.18), and *3 files need a series* leads to it. A chapter made of images is one line. *Pick series* (`library_match`) links the files, remembers the pick for their names (`series_aliases`; a season above 1 apart from the first), and files those that came from a download, with their subtitles. For files the user placed, or moved out of where Enten had put them, it only links. A file that is open in a player is linked and stays where it is.
 
 - It also **corrects** a file that has the wrong series. The old series leaves the library when nothing else had put it there: no other files, progress, score, tags or favourite.
 - An unsorted download is filed by itself once its series is sure.
@@ -162,7 +162,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 
 *Built 26 Dec 2026 (`src/components/pages/Library/`, `library/items.rs`, `edit.rs`).*
 
-- **Address:** `?tab=`, `?q=`, `?show=`, `?format=`, `?tag=`, `?settings=1` (the gear, §6.8), `?edit=<seriesId>` and `?unsorted=1`. View, sort, the badge and *The hero follows the card* are `library.*` settings; style, size and what a card shows are kept per mode. They are also in Settings › Appearance.
+- **Address:** `?tab=`, `?q=`, `?show=`, `?format=`, `?tag=`, `?settings=1` (the gear, §6.8) and `?edit=<seriesId>`. View, sort, the badge and *The hero follows the card* are `library.*` settings; style, size and what a card shows are kept per mode. They are also in Settings › Appearance.
 - **What it counts:** episodes or chapters; volumes when a manga has no chapters. Specials never count. A file with two episodes counts for both. A missing file does not count.
 - **Quick edit:** status, score, heart, *Remove*. Status has Undo. *Remove* waits for the undo toast.
 - ***Delete files too*** asks first, then sends the files to the recycle bin and stops sharing them. When a drive has no bin or a file is in use, the series stays and the page says so. Nothing is ever deleted for good.
@@ -1204,7 +1204,7 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
 *Asked for by Yassett on 29 Dec 2026. Automatic backups came with them: SPEC §17.5.*
 
 1. **The hero folds** to its first line with the caret at its corner, and stays so (`library.heroFolded`). The shelf then starts about 280 px higher. What needs a look, what is shared and the queue stay in that line.
-2. **Needs a look** is one list (`?check=1`) of what is not right: files that are not where they were, that have something wrong, that have no series, or that are here twice. A pill in the hero says how many there are and opens it; when it is only one kind, the pill says which and opens that one. Each line opens the place that settles it (`?lost=1`, `?health=1`, `?unsorted=1`, `?duplicates=1`), and Back returns to the list. What is kept on purpose or was called fine does not count. It takes the place of the line about lost files over the hero and of the pill for files without a series. *To do* on Home also has the lost and the damaged ones.
+2. **Needs a look** is one list (`?check=1`) of what is not right: files that are not where they were, that have something wrong, that have no series, or that are here twice. A pill in the hero says how many there are and opens it; when it is only one kind, the pill says which and opens that one. Each line opens the place that settles it (`?lost=1`, `?health=1`, `/Library/Unsorted`, `?duplicates=1`), and Back returns to the list. What is kept on purpose or was called fine does not count. It takes the place of the line about lost files over the hero and of the pill for files without a series. *To do* on Home also has the lost and the damaged ones.
 3. **Order** is a menu like the other controls of its line. *More* on a Series page is grouped, and any menu stays inside the window and scrolls.
 4. **The play queue** is a section of Home (`play_queue`, *home.md*), in its order: what is next, how long each one is, and which are not on this computer. It is offered in *Add a section*; nobody's Home changes by itself.
 5. **Add a subtitle…** in the menu of an episode takes subtitles from anywhere on this computer. The language is read from the name of each file and can be changed. They are checked as anything that is added (§6.13-11) and copied beside the video with its name and the language: `Name.es.srt`. A second one in the same language is `Name.es-x-b.srt`, because mpv finds nothing where more than a language follows the name (tried with libmpv: `Name.es (1).srt` and `Name.es-419.srt` are not found). An `.idx` goes with its `.sub`. What is there already with the same content does not go in twice. *Undo* sends the copies to the recycle bin. The video is looked at again after either, so its badges are right.
@@ -1259,6 +1259,19 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
    - **On the manga,** when you finished the anime and have read less than it tells: *Mark up to chapter 87 as read*. When you have read all it tells: *Open the anime*.
    - Each adaptation says *Anime up to ch. 87*, or offers to say it. *Forget it* takes it back, with *Undo*.
    - The two libraries stay apart: what is kept is two series and a number.
+
+### 6.18 Files that need a series (31 Dec 2026)
+
+*Asked for by Yassett on 31 Dec 2026. `src/components/pages/Library/Unsorted.tsx`, `parts/unsorted/`, `utils/{unsorted,useUnsorted}.ts`. No new command: `library_unsorted` and `library_match`.*
+
+`#/Library/Unsorted`, *Unsorted 未整理* under Library in the sidebar with the number of files, takes the place of the dialog. It follows the mode of the app; when the other mode has some too, a button at the top says how many and goes there. The line in the Library, *Needs a look*, *To do* on Home and what a rebuild leaves behind lead to it.
+
+- **The hero** says how many files wait under how many names. Its water has three parts, by how sure Enten is of its first suggestion: *Likely* (0.75 or more), *Maybe*, *No suggestion*. A press on a part leaves only those (`?show=`).
+- **A row is a name**, with its episodes, files, size and folder, and beside it the series Enten suggests. *It's this one* agrees. Each row waits only for its own pick, so the next can be pressed at once, and the focus goes to the next row: with the keyboard, *Enter* after *Enter*.
+- ***Another*** opens the row: every file, which can be watched or read there or shown in its folder, the other suggestions, and a search by another name. A row without a suggestion asks AniList for its name when it opens: what AniList answered is kept for a day only.
+- **Several at once:** ticked names get their own suggestions, or one series for all of them, for releases that each call it something else. *Look over the likely ones* ticks those and shows them; nothing is saved before the second press. Only what the list shows is changed.
+- With six names or more there is a search (`?q=`, by name, file, folder or suggested series) and an order (`?sort=files`).
+- A pick that fails stays in the list, and the message says which and why. There is no Undo: *These files are another series* on the Series page corrects a pick, and the message has *Open* to go there.
 
 ## 7. Not in M08
 

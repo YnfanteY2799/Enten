@@ -4,6 +4,20 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.46 · 31 Dec 2026 — A page for the files that need a series
+
+**Why:** Yassett asked for it, for anime and for manga. It was a dialog in the Library, one name after the other.
+
+### What changed
+
+- **`reference/library.md` §6.18** is new: `#/Library/Unsorted`, in the sidebar under Library with its count. One press agrees with what Enten suggests, a row opens to its files and to a search, and several names can be settled together.
+- `?unsorted=1` on the Library is gone. *Needs a look*, *To do* on Home and the line in the Library lead to the page.
+- No new command and no migration.
+
+**Checked 31 Dec 2026** in the mocked preview: 1, 4 and 250 names, both modes, dark and light, English and Spanish, 900 px, the keyboard, loading, a failure, a pick that fails, a folder that is offline, and nothing left. Not looked at: the built app with real files, macOS and Linux.
+
+---
+
 ## v1.45 · 31 Dec 2026 — Quick edit is part of the card
 
 **Why:** Yassett asked for it: the panel stood under the card as a box of its own, over the next row.
