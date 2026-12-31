@@ -232,6 +232,7 @@ pub fn apply_settings_side_effects(app: &AppHandle, settings: &crate::settings::
     {
         guard.enabled = clipboard_on;
     }
+    clipboard::turned(clipboard_on);
     let (media_on, _) = media_session::media_controls_prefs(settings);
     media_session::sync_enabled(app, media_on);
     open_with::sync(settings);

@@ -26,6 +26,16 @@ pub struct ClipboardMagnet {
     pub name: Option<String>,
 }
 
+/// Wakes the loop that reads the clipboard. While reading is off it does not run at all.
+static TURNED_ON: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+/// To call when reading the clipboard may have been turned on.
+pub(super) fn turned(on: bool) {
+    if on {
+        TURNED_ON.notify_one();
+    }
+}
+
 pub(super) struct ClipboardInner {
     /// When false, never read the clipboard (acceptance: off = zero reads).
     pub enabled: bool,
@@ -58,6 +68,7 @@ pub async fn clipboard_watch(
             guard.offered.clear();
         }
     }
+    turned(enabled);
     // Kick one poll so an already-copied magnet can surface immediately.
     if enabled {
         poll_once(&app).await;
@@ -85,6 +96,13 @@ pub(super) fn start_loop(app: AppHandle) {
         let mut interval = tokio::time::interval(POLL);
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
+            let on = app
+                .try_state::<DesktopService>()
+                .is_some_and(|desktop| desktop.clipboard.lock().is_ok_and(|inner| inner.enabled));
+            if !on {
+                TURNED_ON.notified().await;
+                continue;
+            }
             interval.tick().await;
             poll_once(&app).await;
         }
