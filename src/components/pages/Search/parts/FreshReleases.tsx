@@ -1,9 +1,10 @@
 import { freshReleasesOptions, narrowedFilters, type SearchFilters, type SearchHit } from "@/api/Search/index.ts";
-import { hitInLibrary, hitKey, hitMatchesSources, type GetPhase } from "../utils/index.ts";
+import { hitInLibrary, hitKey, type GetPhase } from "../utils/index.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
-import { ArrowClockwiseIcon, CaretDownIcon, SparkleIcon } from "@phosphor-icons/react";
+import { CaretDownIcon, SparkleIcon } from "@phosphor-icons/react";
+import RefreshIcon from "@/components/ui/dither/RefreshIcon.tsx";
 import SectionTitle from "@/components/ui/SectionTitle.tsx";
 import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
 import { SEARCH_FACES } from "../utils/emptyFaces.ts";
@@ -22,8 +23,10 @@ type FreshReleasesProps = {
 	sourceNames: Readonly<Record<string, string>>;
 	/** The hero's filters: the sources are asked with them. */
 	filters: SearchFilters;
-	/** Source ids picked in the hero's filters. Empty = all. */
+	/** Ids of the sources picked in the hero's filters: only they are asked. Empty = all. */
 	sourceFilter: ReadonlyArray<string>;
+	/** The sources are known, so the picks are too. Until then nothing is asked: it would go to every source. */
+	ready: boolean;
 	libraryKeys: ReadonlyArray<string>;
 	getPhases: Record<string, GetPhase>;
 	getErrors: Record<string, string>;
@@ -67,6 +70,7 @@ export default function FreshReleases({
 	sourceNames,
 	filters,
 	sourceFilter,
+	ready,
 	libraryKeys,
 	getPhases,
 	getErrors,
@@ -89,28 +93,23 @@ export default function FreshReleases({
 	const reduced = Boolean(useReducedMotion());
 	// Other filters keep the last rows up, dimmed, until the sources answer again, so the section does not collapse at every chip.
 	const { data, isPending, isError, isFetching, isPlaceholderData, refetch } = useQuery({
-		...freshReleasesOptions(mode, filters),
-		enabled: isTauriRuntime(),
+		...freshReleasesOptions(mode, sourceFilter.length > 0 ? { ...filters, onlySources: sourceFilter } : filters),
+		enabled: isTauriRuntime() && ready,
 		placeholderData: keepPreviousData,
 	});
 
 	// Constants
-	const everything = useMemo(() => [...(data ?? [])].sort((a, b) => (b.publishedUnix ?? 0) - (a.publishedUnix ?? 0)), [data]);
-	// The hero's source filter applies here too. Each row keeps its place in the whole list, so its parse and its Get stay its own.
-	const newest = useMemo(
-		() => everything.map((hit, index) => ({ hit, index })).filter(({ hit }) => hitMatchesSources(hit, sourceFilter)),
-		[everything, sourceFilter],
-	);
-	const filtered = sourceFilter.length > 0;
+	const newest = useMemo(() => [...(data ?? [])].sort((a, b) => (b.publishedUnix ?? 0) - (a.publishedUnix ?? 0)), [data]);
+	const picked = sourceFilter.length > 0;
 	const narrowing = Object.keys(narrowedFilters(filters)).length > 0;
 	const pages = Math.max(1, Math.ceil(newest.length / PAGE_SIZE));
 	const current = all ? Math.min(page, pages - 1) : 0;
 	const from = all ? current * PAGE_SIZE : 0;
-	const shown = newest.slice(from, from + (all ? PAGE_SIZE : SHOWN));
+	const shown = newest.slice(from, from + (all ? PAGE_SIZE : SHOWN)).map((hit, at) => ({ hit, index: from + at }));
 	const more = newest.length > SHOWN;
 	// Parsed by their place in the whole list, so a row keeps its parse from one page to the next. Memoized: the hook parses again on
 	// every new array.
-	const parsing = useMemo(() => (all || filtered ? everything : everything.slice(0, SHOWN)), [all, filtered, everything]);
+	const parsing = useMemo(() => (all ? newest : newest.slice(0, SHOWN)), [all, newest]);
 	const parsedByKey = useParsedTitles(parsing, mode);
 	const total = intl.formatNumber(newest.length);
 
@@ -158,7 +157,7 @@ export default function FreshReleases({
 				<p role="status" className="text-[13.5px] text-muted-foreground">
 					{t("search.fresh.asking")}
 				</p>
-			) : (everything.length > 0 && newest.length === 0) || (everything.length === 0 && narrowing && !isError) ? (
+			) : newest.length === 0 && (picked || narrowing) && !isError ? (
 				<p
 					aria-busy={isPlaceholderData}
 					className={cn(
@@ -166,7 +165,7 @@ export default function FreshReleases({
 						isPlaceholderData && "opacity-60",
 					)}
 				>
-					{t(everything.length > 0 ? "search.fresh.nonePicked" : "search.fresh.noneMatch")}
+					{t(narrowing ? "search.fresh.noneMatch" : "search.fresh.nonePicked")}
 				</p>
 			) : newest.length === 0 ? (
 				<div className="rounded-[24px] border border-border/60 bg-card/70 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55">
@@ -185,7 +184,7 @@ export default function FreshReleases({
 									onClick={(): void => void refetch()}
 									className="inline-flex h-9 items-center gap-2 rounded-full border border-border px-4 text-[13px] font-medium transition-colors hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-60"
 								>
-									<ArrowClockwiseIcon weight="bold" className="size-3.5" />
+									<RefreshIcon busy={isFetching} />
 									{t("search.fresh.retry")}
 								</button>
 							)

@@ -1,4 +1,4 @@
-import { sameSavedFilters, type SearchSort } from "./index.ts";
+import { coversSources, sameSavedFilters, type SearchSort } from "./index.ts";
 
 import type { SearchFilters, SearchHit, SourceAnswer } from "@/api/Search/index.ts";
 import type { Mode } from "@/types/common.ts";
@@ -7,6 +7,8 @@ import type { Mode } from "@/types/common.ts";
 export type SearchSnapshot = {
 	query: string;
 	filters: SearchFilters;
+	/** The sources it asked, by id. Empty = all. */
+	onlySources: ReadonlyArray<string>;
 	items: Array<SearchHit>;
 	answers: Array<SourceAnswer>;
 	/** `performance.now()` when it started: also the id of its results view. */
@@ -42,19 +44,20 @@ export function forgetSearch(mode: Mode): void {
 }
 
 /**
- * The search to show again when Search opens. A link with words gets it only for the same words and filters; Search opened with no
- * words (the sidebar) gets the last one.
+ * The search to show again when Search opens. A link with words gets it only for the same words and filters, and only when it has
+ * the answers of `picks`; Search opened with no words (the sidebar) gets the last one.
  *
  * @example
  * ```ts
- * const kept = recallSearch("anime", "frieren", filtersFromParams(params));
+ * const kept = recallSearch("anime", "frieren", filtersFromParams(params), []);
  * ```
  */
-export function recallSearch(mode: Mode, query: string, filters: SearchFilters): SearchSnapshot | null {
+export function recallSearch(mode: Mode, query: string, filters: SearchFilters, picks: ReadonlyArray<string>): SearchSnapshot | null {
 	const snapshot = snapshots.get(mode);
 	if (!snapshot || Date.now() - snapshot.savedAt > FRESH_MS) return null;
 	if (query === "") return snapshot;
-	return query === snapshot.query && sameSavedFilters(filters, snapshot.filters) ? snapshot : null;
+	const same = query === snapshot.query && sameSavedFilters(filters, snapshot.filters) && coversSources(snapshot.onlySources, snapshot.answers, picks);
+	return same ? snapshot : null;
 }
 
 export function rememberChoices(mode: Mode, next: SearchChoices): void {

@@ -40,6 +40,26 @@ export function readChoice<T extends string>(key: string, known: ReadonlyArray<T
 	}
 }
 
+/**
+ * A list of ids that is kept on this device only, such as the sources to ask. Empty until it is written.
+ *
+ * @example
+ * ```ts
+ * const [only, setOnly] = useState(() => readIds("enten.series.sources.anime"));
+ * ```
+ */
+export function readIds(key: string): Array<string> {
+	try {
+		return (window.localStorage.getItem(key) ?? "").split(",").filter(Boolean);
+	} catch {
+		return [];
+	}
+}
+
+export function writeIds(key: string, ids: ReadonlyArray<string>): void {
+	writeChoice(key, ids.join(","));
+}
+
 export function writeChoice(key: string, value: string): void {
 	try {
 		window.localStorage.setItem(key, value);

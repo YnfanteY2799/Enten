@@ -1017,7 +1017,10 @@ impl SourceEngine {
                 return;
             };
             let sources = match searchable(&db, mode, hide18, purpose).await {
-                Ok(s) => s,
+                Ok(mut s) => {
+                    s.retain(|asked| filters.asks_source(&asked.source.id));
+                    s
+                }
                 Err(e) => {
                     let _ = tx.send(SearchUpdate {
                         status: "error",
@@ -3089,6 +3092,15 @@ mod tests {
         db: &Db,
         asks: Asks,
     ) -> (SearchUpdate, SearchUpdate) {
+        search_filtered(engine, db, asks, SearchFilters::default()).await
+    }
+
+    async fn search_filtered(
+        engine: &SourceEngine,
+        db: &Db,
+        asks: Asks,
+        filters: SearchFilters,
+    ) -> (SearchUpdate, SearchUpdate) {
         let handle = format!("line-{}", Uuid::new_v4());
         let (alive_tx, _) = live_watch::channel(true);
         engine.searches.lock().insert(handle.clone(), alive_tx);
@@ -3097,7 +3109,7 @@ mod tests {
             db.clone(),
             Mode::Anime,
             "frieren".into(),
-            SearchFilters::default(),
+            filters,
             handle.clone(),
             tx,
             false,
@@ -3115,6 +3127,59 @@ mod tests {
         }
         engine.searches.lock().remove(&handle);
         (first, last.unwrap())
+    }
+
+    #[tokio::test]
+    async fn a_search_for_some_sources_asks_no_other() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        for (id, host) in [
+            ("test.a", "a.example"),
+            ("test.b", "b.example"),
+            ("test.c", "c.example"),
+        ] {
+            let base = format!("https://{host}");
+            let path = dir.path().join(format!("{id}.json"));
+            std::fs::write(&path, fixture_manifest(id, &base)).unwrap();
+            engine
+                .import_manifest(&db, path.to_str().unwrap(), None)
+                .await
+                .unwrap();
+            let url = format!("{base}/?page=rss&q=frieren");
+            engine.http().set_fixture(&url, NYAA_RSS.as_bytes());
+        }
+        let only = |ids: &[&str]| SearchFilters {
+            only_sources: Some(ids.iter().map(|id| (*id).to_string()).collect()),
+            ..SearchFilters::default()
+        };
+
+        // Who is asked is in the first update, before any answer: the others are not in it at all.
+        let (first, last) = search_filtered(&engine, &db, Asks::All, only(&["test.b"])).await;
+        assert_eq!(states(&first), [("test.b", "asking")]);
+        assert_eq!(states(&last), [("test.b", "answered")]);
+        assert_eq!(last.items[0].source_id, "test.b");
+        assert_eq!(last.items[0].source_count, 1);
+
+        // One that is gone is passed over; an empty list is every source.
+        let (first, _) =
+            search_filtered(&engine, &db, Asks::All, only(&["test.gone", "test.c"])).await;
+        assert_eq!(states(&first), [("test.c", "asking")]);
+        let (first, _) = search_filtered(&engine, &db, Asks::All, only(&[])).await;
+        assert_eq!(first.sources.len(), 3);
+
+        // In order, the line is made of the picked ones.
+        let line = Asks::InOrder {
+            timeout: Duration::from_secs(2),
+        };
+        let (first, last) = search_filtered(&engine, &db, line, only(&["test.b", "test.c"])).await;
+        assert_eq!(
+            states(&first),
+            [("test.b", "asking"), ("test.c", "waiting")]
+        );
+        assert_eq!(
+            states(&last),
+            [("test.b", "answered"), ("test.c", "skipped")]
+        );
     }
 
     fn states(update: &SearchUpdate) -> Vec<(&str, &str)> {

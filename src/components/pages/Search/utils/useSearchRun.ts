@@ -1,4 +1,4 @@
-import { clearRecentSearches, DEMO_HITS, pushRecentSearch, readRecentSearches, removeRecentSearch, type SearchPhase } from "./index.ts";
+import { clearRecentSearches, coversSources, DEMO_HITS, pushRecentSearch, readRecentSearches, removeRecentSearch, type SearchPhase } from "./index.ts";
 import { searchCancel, searchQuery, type SearchFilters, type SearchHit, type SearchResultsEvent, type SourceAnswer } from "@/api/Search/index.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { currentSlice } from "@/stores/settingsStore.ts";
@@ -28,7 +28,10 @@ export type SearchRun = {
 	/** `performance.now()` when the current search started. `null` before the first one. */
 	startedAt: number | null;
 	setError: (message: string) => void;
-	run: (query: string, filters: SearchFilters) => Promise<void>;
+	/** Asks `onlySources` (ids), or every source when it is empty. */
+	run: (query: string, filters: SearchFilters, onlySources: ReadonlyArray<string>) => Promise<void>;
+	/** Whether the current search already has, or is getting, the answers of these sources, so there is nothing to ask. */
+	covers: (picks: ReadonlyArray<string>) => boolean;
 	/** Stops the current search and goes back to before the first one. */
 	reset: () => void;
 	forgetRecent: (query: string) => void;
@@ -45,8 +48,8 @@ export type SearchRun = {
  *
  * @example
  * ```ts
- * const search = useSearchRun(mode, recallSearch(mode, query, filters));
- * void search.run("frieren", filters);
+ * const search = useSearchRun(mode, recallSearch(mode, query, filters, picks));
+ * void search.run("frieren", filters, picks);
  * ```
  */
 export default function useSearchRun(mode: Mode, kept: SearchSnapshot | null = null): SearchRun {
@@ -57,7 +60,7 @@ export default function useSearchRun(mode: Mode, kept: SearchSnapshot | null = n
 	/** The newest event of each handle while a search is starting. `null` while none is. */
 	const heldRef = useRef<Map<string, SearchResultsEvent> | null>(null);
 	/** What the current run asked, kept with its rows once it is done. */
-	const askedRef = useRef<{ query: string; filters: SearchFilters; startedAt: number } | null>(null);
+	const askedRef = useRef<{ query: string; filters: SearchFilters; onlySources: ReadonlyArray<string>; startedAt: number } | null>(null);
 
 	// State
 	const [phase, setPhase] = useState<SearchPhase>(kept ? "done" : "idle");
@@ -66,6 +69,7 @@ export default function useSearchRun(mode: Mode, kept: SearchSnapshot | null = n
 	const [recent, setRecent] = useState<Array<string>>([]);
 	const [answers, setAnswers] = useState<Array<SourceAnswer>>(kept?.answers ?? []);
 	const [startedAt, setStartedAt] = useState<number | null>(kept?.startedAt ?? null);
+	const [asked, setAsked] = useState<ReadonlyArray<string>>(kept?.onlySources ?? []);
 
 	// Hooks
 	const t = useT();
@@ -107,14 +111,15 @@ export default function useSearchRun(mode: Mode, kept: SearchSnapshot | null = n
 		}, 280);
 	}
 
-	async function run(query: string, filters: SearchFilters): Promise<void> {
+	async function run(query: string, filters: SearchFilters, onlySources: ReadonlyArray<string>): Promise<void> {
 		// Switched off (`search.recent`), nothing new is kept; the ones from before stay until they are cleared.
 		if (currentSlice("search").recent) setRecent(pushRecentSearch(mode, query));
 		const turn = letGo();
 		forgetSearch(mode);
 
 		const now = performance.now();
-		askedRef.current = { query, filters, startedAt: now };
+		askedRef.current = { query, filters, onlySources, startedAt: now };
+		setAsked(onlySources);
 		setPhase("searching");
 		setItems([]);
 		setAnswers([]);
@@ -131,7 +136,7 @@ export default function useSearchRun(mode: Mode, kept: SearchSnapshot | null = n
 		try {
 			await listeningRef.current;
 			if (turnRef.current !== turn) return;
-			const { handle } = await searchQuery(mode, query, filters);
+			const { handle } = await searchQuery(mode, query, onlySources.length > 0 ? { ...filters, onlySources } : filters);
 			if (turnRef.current !== turn) {
 				stopSearch(handle);
 				return;
@@ -146,6 +151,11 @@ export default function useSearchRun(mode: Mode, kept: SearchSnapshot | null = n
 			setPhase("error");
 			setError(ipcMessage(cause, t("search.status.error")));
 		}
+	}
+
+	function covers(picks: ReadonlyArray<string>): boolean {
+		// Still running, only the same sources will do: answers of a search that is let go are lost.
+		return coversSources(asked, phase === "done" ? answers : [], picks);
 	}
 
 	function reset(): void {
@@ -179,6 +189,7 @@ export default function useSearchRun(mode: Mode, kept: SearchSnapshot | null = n
 		answers,
 		startedAt,
 		run,
+		covers,
 		reset,
 		setError,
 		forgetRecent: (query): void => setRecent(removeRecentSearch(mode, query)),

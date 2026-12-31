@@ -130,9 +130,20 @@ pub struct SearchFilters {
     /// Subtitles the release must carry: `en`, `es`, `es-419`, `es-ES`, or `multi`.
     #[serde(default)]
     pub subs: Option<String>,
+    /// Ask only the sources with these ids: the others get no request, so nobody waits for them. `None` or empty asks
+    /// every source. An id that Search may not ask (removed, off, hidden) is passed over, never replaced by another.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub only_sources: Option<Vec<String>>,
 }
 
 impl SearchFilters {
+    /// Whether the search may ask the source with this id.
+    pub fn asks_source(&self, id: &str) -> bool {
+        self.only_sources
+            .as_deref()
+            .is_none_or(|ids| ids.is_empty() || ids.iter().any(|one| one == id))
+    }
+
     /// A language filter is on.
     pub fn wants_language(&self) -> bool {
         self.audio.is_some() || self.subs.is_some()

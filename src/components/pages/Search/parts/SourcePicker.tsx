@@ -6,12 +6,12 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { Menu } from "@base-ui/react/menu";
 
 import type { Source } from "@/api/Sources/index.ts";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 type SourcePickerProps = {
 	/** The switched-on sources, in Search's order. */
 	sources: ReadonlyArray<Source>;
-	/** Source ids shown in the results. Empty = all. */
+	/** Ids of the sources to ask. Empty = all. */
 	sourceFilter: ReadonlyArray<string>;
 	onSourcesChange: (next: Array<string>) => void;
 };
@@ -42,10 +42,10 @@ function Tile({ source, className }: { source: Source; className?: string }): Re
 }
 
 /**
- * The source filter as one chip that opens a list, for when there are too many sources for a chip each: the chip stays one size with 6
- * sources or 30. It keeps the chips' rule: nothing picked shows every source; ticking sources shows only those.
+ * Which sources to ask, as one chip that opens a list: the chip stays one size with 6 sources or 30. Nothing picked asks every source;
+ * ticking some asks only those, so nobody waits for the others.
  *
- * Trap: it only filters what is shown. Search still asks every source, and the popup says so.
+ * Why the ticks are a draft: the choice goes out once, when the list closes, so that ticking three sources is one search and not three.
  *
  * @example
  * ```tsx
@@ -53,11 +53,14 @@ function Tile({ source, className }: { source: Source; className?: string }): Re
  * ```
  */
 export default function SourcePicker({ sources, sourceFilter, onSourcesChange }: SourcePickerProps): ReactNode {
+	// State
+	const [draft, setDraft] = useState<Array<string> | null>(null);
+
 	// Hooks
 	const t = useT();
 
 	// Constants
-	const picked = new Set(sourceFilter.filter((id) => sources.some((source) => source.id === id)));
+	const picked = new Set((draft ?? sourceFilter).filter((id) => sources.some((source) => source.id === id)));
 	const all = picked.size === 0;
 	const shown = all ? sources : sources.filter((source) => picked.has(source.id));
 	const only = shown.length === 1 ? shown[0] : undefined;
@@ -68,16 +71,22 @@ export default function SourcePicker({ sources, sourceFilter, onSourcesChange }:
 			: t("search.sources.picked", { picked: picked.size, total: sources.length });
 
 	// Functions
+	function settle(open: boolean): void {
+		if (open || draft === null) return;
+		setDraft(null);
+		if (draft.join() !== sourceFilter.join()) onSourcesChange(draft);
+	}
+
 	function toggle(id: string, on: boolean): void {
 		const next = on ? [...picked, id] : [...picked].filter((item) => item !== id);
-		// Every source ticked is the same as none: show all, so a source added later is shown too.
-		onSourcesChange(next.length === sources.length ? [] : sources.filter((source) => next.includes(source.id)).map((source) => source.id));
+		// Every source ticked is the same as none: ask all, so a source added later is asked too.
+		setDraft(next.length === sources.length ? [] : sources.filter((source) => next.includes(source.id)).map((source) => source.id));
 	}
 
 	return (
-		<Menu.Root modal={false}>
+		<Menu.Root modal={false} onOpenChange={settle}>
 			<Menu.Trigger
-				aria-label={t("search.sources.pickerLabel", { value })}
+				aria-label={t("search.sources.askedLabel", { value })}
 				className={cn(
 					FOCUS_RING,
 					"inline-flex h-8 items-center gap-2 rounded-lg border pr-2.5 pl-1.5 text-[13px] whitespace-nowrap transition-colors data-popup-open:border-border",
@@ -97,8 +106,8 @@ export default function SourcePicker({ sources, sourceFilter, onSourcesChange }:
 			<Menu.Portal>
 				<Menu.Positioner align="start" sideOffset={6} className="z-50 outline-none">
 					<Menu.Popup className={cn(MENU_POPUP, "flex max-h-[min(26rem,var(--available-height))] w-72 flex-col")}>
-						<Menu.Item disabled={all} closeOnClick={false} onClick={(): void => onSourcesChange([])} className={cn(MENU_ITEM, "shrink-0")}>
-							{t("search.sources.showAll")}
+						<Menu.Item disabled={all} closeOnClick={false} onClick={(): void => setDraft([])} className={cn(MENU_ITEM, "shrink-0")}>
+							{t("search.sources.askAll")}
 						</Menu.Item>
 						<div className="my-1 h-px shrink-0 bg-border/70" />
 						<Menu.Group className="min-h-0 overflow-y-auto">
@@ -139,7 +148,7 @@ export default function SourcePicker({ sources, sourceFilter, onSourcesChange }:
 								);
 							})}
 						</Menu.Group>
-						<p className="m-0 shrink-0 px-2.5 pt-2 pb-1 text-[12px] leading-snug text-muted-foreground">{t("search.sources.hint")}</p>
+						<p className="m-0 shrink-0 px-2.5 pt-2 pb-1 text-[12px] leading-snug text-muted-foreground">{t("search.sources.askedHint")}</p>
 					</Menu.Popup>
 				</Menu.Positioner>
 			</Menu.Portal>

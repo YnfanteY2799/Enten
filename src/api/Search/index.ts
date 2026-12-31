@@ -14,6 +14,8 @@ export type SearchFilters = {
 	audio?: AudioFilter | null;
 	/** Subtitles the release carries. Multi-sub releases count for every language. */
 	subs?: SubsFilter | null;
+	/** Ask only these sources, by id: the others get no request, so nobody waits for them. Empty or missing asks all of them. */
+	onlySources?: ReadonlyArray<string> | null;
 };
 
 export type AudioFilter = "ja" | "en" | "es" | "es-419" | "es-ES" | "dual";
@@ -107,6 +109,8 @@ export async function searchCollect(mode: Mode, query: string, filters?: SearchF
 	const onAbort = (): void => finish(last);
 	signal?.addEventListener("abort", onAbort, { once: true });
 	try {
+		// It was called off before there was anything to cancel.
+		signal?.throwIfAborted();
 		handle = (await searchQuery(mode, query, filters)).handle;
 		for (const event of held) if (event.handle === handle) take(event);
 		const items = await done;

@@ -1,7 +1,7 @@
 import { searchCollect, type SearchHit } from "@/api/Search/index.ts";
 import { compareHits, hitKey } from "@/components/pages/Search/utils/index.ts";
 import { parseHits } from "@/components/pages/Search/utils/useParsedTitles.ts";
-import { queryOptions, type QueryClient } from "@tanstack/react-query";
+import { isCancelledError, queryOptions, type QueryClient } from "@tanstack/react-query";
 
 import type { SeriesDetail, Unit } from "@/api/Library/index.ts";
 import type { ParsedRelease } from "@/api/Parse/index.ts";
@@ -21,6 +21,8 @@ export type ReleaseQuality = "all" | "1080" | "720" | "digital" | "scan";
 /** What the picker offers: a manga release has no resolution, it is a digital edition or a scan. */
 export const QUALITIES: Record<Mode, ReadonlyArray<ReleaseQuality>> = { anime: ["all", "1080", "720"], manga: ["all", "digital", "scan"] };
 
+/** What every question about releases starts with in the cache. */
+export const RELEASES_KEY = "series-releases";
 /** Answers are good for this long; *Look again* asks before that. */
 const STALE_MS = 10 * 60_000;
 /** With this many releases of one episode there is a choice, and no more questions are asked. */
@@ -141,8 +143,8 @@ function merge(lists: ReadonlyArray<ReadonlyArray<Release>>): Array<Release> {
 	return [...seen.values()];
 }
 
-async function ask(mode: Mode, words: string, names: SeriesNames, signal: AbortSignal): Promise<Array<Release>> {
-	const hits = await searchCollect(mode, words, undefined, signal);
+async function ask(mode: Mode, words: string, names: SeriesNames, only: ReadonlyArray<string>, signal: AbortSignal): Promise<Array<Release>> {
+	const hits = await searchCollect(mode, words, only.length > 0 ? { onlySources: only } : undefined, signal);
 	signal.throwIfAborted();
 	const parsed = await parseHits(hits, mode);
 	return hits.flatMap((hit, index) => {
@@ -156,17 +158,19 @@ async function ask(mode: Mode, words: string, names: SeriesNames, signal: AbortS
  *
  * Why the batches are asked for apart: a source answers with its newest 75 or so, and a finished series has hundreds of single episodes in
  * front of its batches.
+ *
+ * `only`: the ids of the sources to ask. Empty asks all of them. The card waits for the slowest one that is asked.
  */
-export function seriesReleasesOptions(detail: SeriesDetail) {
+export function seriesReleasesOptions(detail: SeriesDetail, only: ReadonlyArray<string>) {
 	const { mode, series } = detail;
 	const names = namesOf(detail);
 	return queryOptions({
-		queryKey: ["series-releases", mode, series.seriesId, names.searches] as const,
+		queryKey: [RELEASES_KEY, mode, series.seriesId, names.searches, only] as const,
 		queryFn: async ({ signal }): Promise<Array<Release>> => {
 			const found: Array<Array<Release>> = [];
 			for (const words of names.searches) {
-				found.push(await ask(mode, words, names, signal));
-				if (mode === "anime" && series.episodes !== 1) found.push(await ask(mode, `${words} batch`, names, signal));
+				found.push(await ask(mode, words, names, only, signal));
+				if (mode === "anime" && series.episodes !== 1) found.push(await ask(mode, `${words} batch`, names, only, signal));
 				if (found.some((list) => list.length > 0)) break;
 			}
 			return merge(found);
@@ -174,6 +178,23 @@ export function seriesReleasesOptions(detail: SeriesDetail) {
 		staleTime: STALE_MS,
 		retry: false,
 	});
+}
+
+/**
+ * What the series' own search found, for a search that builds on it.
+ *
+ * Trap: that search stops when the page lets go of it, and whoever waits for it is stopped too. When the page takes it up again at once (React
+ * mounts everything twice in development) it runs again, but the one that waited did not: the card asked for ever.
+ */
+async function seriesReleases(client: QueryClient, detail: SeriesDetail, only: ReadonlyArray<string>, signal: AbortSignal): Promise<Array<Release>> {
+	const options = seriesReleasesOptions(detail, only);
+	try {
+		return await client.fetchQuery(options);
+	} catch (cause) {
+		const watched = client.getQueryCache().find({ queryKey: options.queryKey })?.isActive() ?? false;
+		if (!isCancelledError(cause) || signal.aborted || !watched) throw cause;
+		return client.fetchQuery(options);
+	}
 }
 
 /** "05", "S01E05", "5": how a release name can write one unit. */
@@ -195,17 +216,17 @@ function numberWords({ kind, number }: Pick<Unit, "kind" | "number">, season: nu
  *
  * @example
  * ```ts
- * const { data: releases } = useQuery(unitReleasesOptions(client, detail, unit));
+ * const { data: releases } = useQuery(unitReleasesOptions(client, detail, unit, only));
  * ```
  */
-export function unitReleasesOptions(client: QueryClient, detail: SeriesDetail, unit: Pick<Unit, "kind" | "number" | "volume">) {
-	const own = ownReleasesOptions(client, detail, unit);
+export function unitReleasesOptions(client: QueryClient, detail: SeriesDetail, unit: Pick<Unit, "kind" | "number" | "volume">, only: ReadonlyArray<string>) {
+	const own = ownReleasesOptions(client, detail, unit, only);
 	const part = partOf(detail, unit);
 	return queryOptions({
 		queryKey: [...own.queryKey, part?.of ?? null, part?.number ?? null] as const,
 		queryFn: async (): Promise<Array<Release>> => {
 			if (!part) return client.fetchQuery(own);
-			const there = ownReleasesOptions(client, part.detail, { ...unit, number: part.number, volume: null });
+			const there = ownReleasesOptions(client, part.detail, { ...unit, number: part.number, volume: null }, only);
 			const named = (await client.fetchQuery(there)).map((release) => ({ ...release, of: part.of }));
 			return merge([named, await client.fetchQuery(own)]).sort(byBest);
 		},
@@ -225,20 +246,20 @@ export function partOf(detail: SeriesDetail, { kind, number }: Pick<Unit, "kind"
 	return { detail: { ...detail, series, synonyms: [], parts: [] }, number: number - part.first + part.there, of: seriesId };
 }
 
-function ownReleasesOptions(client: QueryClient, detail: SeriesDetail, unit: Pick<Unit, "kind" | "number" | "volume">) {
+function ownReleasesOptions(client: QueryClient, detail: SeriesDetail, unit: Pick<Unit, "kind" | "number" | "volume">, only: ReadonlyArray<string>) {
 	const { mode, series } = detail;
 	const names = namesOf(detail);
 	const alone = (series.episodes ?? series.chapters ?? 0) === 1;
 	return queryOptions({
-		queryKey: ["series-releases", mode, series.seriesId, names.searches, unit.kind, unit.number, unit.volume] as const,
+		queryKey: [RELEASES_KEY, mode, series.seriesId, names.searches, only, unit.kind, unit.number, unit.volume] as const,
 		queryFn: async ({ signal }): Promise<Array<Release>> => {
 			const fits = (list: ReadonlyArray<Release>): Array<Release> => list.filter((release) => covers(release, unit, alone));
-			let found = fits(await client.fetchQuery(seriesReleasesOptions(detail)));
+			let found = fits(await seriesReleases(client, detail, only, signal));
 			if (alone) return found.sort(byBest);
 			for (const words of names.searches)
 				for (const number of numberWords(unit, names.season)) {
 					if (found.filter((release) => !isPack(release)).length >= ENOUGH) return found.sort(byBest);
-					found = merge([found, fits(await ask(mode, `${words} ${number}`, names, signal))]);
+					found = merge([found, fits(await ask(mode, `${words} ${number}`, names, only, signal))]);
 				}
 			return found.sort(byBest);
 		},

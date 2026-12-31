@@ -1,6 +1,8 @@
-import { ArrowClockwiseIcon, ArrowsLeftRightIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { ArrowsLeftRightIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
 import { MoreButton } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
+import SourcePicker from "@/components/pages/Search/parts/SourcePicker.tsx";
+import RefreshIcon from "@/components/ui/dither/RefreshIcon.tsx";
 import { QUALITIES, type ReleaseQuality } from "../utils/releases.ts";
 import Fold from "@/components/pages/Search/parts/Fold.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
@@ -40,6 +42,7 @@ const LINK = cn(
  */
 export default function ReleaseOptions({ page, side, onShare }: ReleaseOptionsProps): ReactNode {
 	const { detail, selected, releases, allReleases, releasesState, quality, setQuality, askAgain, mine, compare } = page;
+	const { sources, onlySources, setOnlySources } = page;
 	const { mode, series } = detail;
 
 	// State
@@ -96,14 +99,27 @@ export default function ReleaseOptions({ page, side, onShare }: ReleaseOptionsPr
 					<div className="px-3 pt-1 pb-3 text-[14px] text-foreground/80">
 						<p>
 							{t(
-								allReleases.length > 0 ? "series.releases.noneQuality" : selected?.state === "upcoming" ? "series.releases.upcoming" : "series.releases.none",
+								allReleases.length > 0
+									? "series.releases.noneQuality"
+									: selected?.state === "upcoming"
+										? "series.releases.upcoming"
+										: onlySources.length > 0
+											? "series.releases.nonePicked"
+											: "series.releases.none",
 								{ unit: name },
 							)}
 						</p>
-						<Link to={search} className={cn(LINK, "mt-3")}>
-							<MagnifyingGlassIcon aria-hidden weight="bold" className="size-3.5" />
-							{t("series.more.search")}
-						</Link>
+						<div className="mt-3 flex flex-wrap gap-2">
+							{onlySources.length > 0 && allReleases.length === 0 && (
+								<button type="button" onClick={(): void => setOnlySources([])} className={LINK}>
+									{t("search.sources.askAll")}
+								</button>
+							)}
+							<Link to={search} className={LINK}>
+								<MagnifyingGlassIcon aria-hidden weight="bold" className="size-3.5" />
+								{t("series.more.search")}
+							</Link>
+						</div>
 					</div>
 				);
 		}
@@ -137,7 +153,7 @@ export default function ReleaseOptions({ page, side, onShare }: ReleaseOptionsPr
 								"grid size-9 place-items-center rounded-full text-foreground/60 hover:bg-foreground/8 hover:text-foreground aria-disabled:text-primary",
 							)}
 						>
-							<ArrowClockwiseIcon aria-hidden weight="bold" className={cn("size-4", asking && "motion-safe:animate-spin")} />
+							<RefreshIcon busy={asking} className="size-4" />
 						</button>
 					)}
 					{selected && (
@@ -151,14 +167,16 @@ export default function ReleaseOptions({ page, side, onShare }: ReleaseOptionsPr
 			<Fold open={open}>
 				<div id="series-releases-body">
 					{releasesState !== "off" && (
-						<Segmented<ReleaseQuality>
-							size="xs"
-							className="mx-2.5 mb-2"
-							value={quality}
-							onValueChange={setQuality}
-							aria-label={t("series.releases.quality")}
-							options={QUALITIES[mode].map((value) => ({ value, label: t(`series.quality.${value}`) }))}
-						/>
+						<div className="mx-2.5 mb-2 flex flex-wrap items-center gap-2">
+							<Segmented<ReleaseQuality>
+								size="xs"
+								value={quality}
+								onValueChange={setQuality}
+								aria-label={t("series.releases.quality")}
+								options={QUALITIES[mode].map((value) => ({ value, label: t(`series.quality.${value}`) }))}
+							/>
+							{sources.length > 1 && <SourcePicker sources={sources} sourceFilter={onlySources} onSourcesChange={setOnlySources} />}
+						</div>
 					)}
 					{body()}
 					{releases.length > SHOWN && releasesState === "ready" && (

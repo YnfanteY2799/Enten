@@ -66,7 +66,7 @@ export function pickReleases(found: ReadonlyArray<{ unit: Unit; releases: Readon
  * ```
  */
 export default function useMissingPlan(page: SeriesPageModel, open: boolean, only: ReadonlyArray<Unit> | null = null): MissingPlan {
-	const { detail, missing, aside, quality, seriesReleases } = page;
+	const { detail, missing, aside, quality, seriesReleases, onlySources } = page;
 
 	// State
 	const [asked, setAsked] = useState<{ all: ReadonlyArray<Unit>; aside: ReadonlySet<number> }>({ all: [], aside: new Set() });
@@ -127,13 +127,13 @@ export default function useMissingPlan(page: SeriesPageModel, open: boolean, onl
 		async function lane(): Promise<void> {
 			for (let unit = waiting.shift(); unit && !stopped; unit = waiting.shift()) {
 				const { id } = unit;
-				const releases = await client.fetchQuery(unitReleasesOptions(client, detail, unit)).catch(() => []);
+				const releases = await client.fetchQuery(unitReleasesOptions(client, detail, unit, onlySources)).catch(() => []);
 				if (!stopped) setFound((prev) => new Map(prev).set(id, releases));
 			}
 		}
 		// The series' own search first: it answers for most of them, and both lanes wait for it.
 		void client
-			.fetchQuery(seriesReleasesOptions(detail))
+			.fetchQuery(seriesReleasesOptions(detail, onlySources))
 			.catch(() => [])
 			.then(() => Promise.all(Array.from({ length: LANES }, lane)));
 		return (): void => {

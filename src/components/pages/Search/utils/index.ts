@@ -1,4 +1,4 @@
-import { AUDIO_FILTERS, SUBS_FILTERS, type SavedSearchFilters, type SearchFilters, type SearchHit } from "@/api/Search/index.ts";
+import { AUDIO_FILTERS, SUBS_FILTERS, type SavedSearchFilters, type SearchFilters, type SearchHit, type SourceAnswer } from "@/api/Search/index.ts";
 import type { NumRange, ParsedRelease } from "@/api/Parse/index.ts";
 import type { LibraryItem } from "@/api/Library/index.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
@@ -242,6 +242,21 @@ export function hitSourceOrder(hit: Pick<SearchHit, "sourceId" | "alsoOn">, sour
 	if (sourceFilter.length === 0) return ids;
 	const picked = new Set(sourceFilter);
 	return [...ids.filter((id) => picked.has(id)), ...ids.filter((id) => !picked.has(id))];
+}
+
+/**
+ * Whether a finished search already holds what `picks` would bring: it asked just those sources, or every one of them answered in it.
+ * Then the rows on screen only need narrowing, and no source is asked again. `asked` and `picks` are ids; empty means all.
+ *
+ * @example
+ * ```ts
+ * coversSources([], [{ id: "nyaa", state: "answered", ms: 800 }], ["nyaa"]); // true
+ * coversSources(["nyaa"], [{ id: "nyaa", state: "answered", ms: 800 }], []); // false: the others were never asked
+ * ```
+ */
+export function coversSources(asked: ReadonlyArray<string>, answers: ReadonlyArray<SourceAnswer>, picks: ReadonlyArray<string>): boolean {
+	if ([...asked].sort().join() === [...picks].sort().join()) return true;
+	return picks.length > 0 && picks.every((id) => answers.some((answer) => answer.id === id && answer.state === "answered"));
 }
 
 export function hitMatchesSources(hit: SearchHit, sourceFilter: ReadonlyArray<string>): boolean {

@@ -8,14 +8,16 @@ import {
 	type ListStatus,
 	type LibraryItem,
 } from "@/api/Library/index.ts";
-import { hasQuality, seriesReleasesOptions, unitReleasesOptions, type Release, type ReleaseQuality } from "./releases.ts";
+import { hasQuality, RELEASES_KEY, seriesReleasesOptions, unitReleasesOptions, type Release, type ReleaseQuality } from "./releases.ts";
 import useLibraryEdits, { type LibraryEdits } from "@/components/pages/Library/utils/useLibraryEdits.ts";
 import useSearchGet, { type SearchGet } from "@/components/pages/Search/utils/useSearchGet.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { showToast, useHiddenKeys } from "@/stores/undoStore.ts";
 import { useTransfersStore } from "@/stores/transfersStore.ts";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { isCancelledError, useQuery, useQueryClient } from "@tanstack/react-query";
 import { sourcesListOptions } from "@/api/Sources/index.ts";
+import { isAsked } from "@/components/pages/Sources/utils/index.ts";
+import { readIds, writeIds } from "@/utils/functions/flags.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
@@ -30,6 +32,7 @@ import { ownedOf } from "./owned.ts";
 import { useReducedMotion } from "motion/react";
 
 import type { ProgressChange } from "@/components/pages/Library/utils/several.ts";
+import type { Source } from "@/api/Sources/index.ts";
 import type { LibraryFile, SeriesDetail, Unit, UnitKind, UnitState } from "@/api/Library/index.ts";
 
 /** Everything the parts of the Series page share. */
@@ -75,6 +78,11 @@ export type SeriesPageModel = {
 	select: (unit: Unit, show?: boolean) => void;
 	quality: ReleaseQuality;
 	setQuality: (quality: ReleaseQuality) => void;
+	/** The sources that can be asked for releases, in the user's order. */
+	sources: ReadonlyArray<Source>;
+	/** The ids of the ones that are asked. Empty is all of them. Kept on this device, one choice for anime and one for manga. */
+	onlySources: ReadonlyArray<string>;
+	setOnlySources: (ids: ReadonlyArray<string>) => void;
 	/** Everything the sources list of the series: its packs come from here. */
 	seriesReleases: ReadonlyArray<Release>;
 	/** For the selected one, in the quality that is picked. */
@@ -155,6 +163,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 
 	// State
 	const [quality, setQuality] = useState<ReleaseQuality>("all");
+	const [kept, setKept] = useState<ReadonlyArray<string>>(() => readIds(`enten.series.sources.${mode}`));
 	const [finding, setFinding] = useState<number | null>(null);
 	const [asking, setAsking] = useState<boolean>(false);
 	const [placing, place] = useState<Unit | "series" | null>(null);
@@ -170,7 +179,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 	const get = useSearchGet(mode, seriesId);
 	const { edits, binning, closeBin, bin } = useLibraryEdits(mode);
 	const shield = useShield(mode);
-	const { data: sources } = useQuery({ ...sourcesListOptions(mode), enabled: isTauriRuntime() });
+	const { data: installed } = useQuery({ ...sourcesListOptions(mode), enabled: isTauriRuntime() });
 	// Changes when a download is added, removed or changes state, not with every percent.
 	const transfers = useTransfersStore((state) =>
 		[...state.torrents.map((one) => `t${one.id}${one.state}`), ...state.direct.map((one) => `d${one.id}${one.state}`)].join(),
@@ -216,13 +225,16 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 	const number = params.get("u");
 	const picked = number === null ? undefined : [...units, ...volumes, ...specials].find((unit) => unit.kind === kind && unit.number === Number(number));
 	const selected = picked ?? next ?? units.filter((unit) => unit.state !== "upcoming").pop() ?? units[0] ?? null;
-	const asks = isTauriRuntime() && (sources?.some((source) => source.enabled) ?? false);
+	const sources = (installed ?? []).filter(isAsked);
+	// One that was removed or switched off is not waited for. When none of them is left, all are asked again.
+	const only = kept.filter((id) => sources.some((source) => source.id === id));
+	const asks = isTauriRuntime() && sources.length > 0;
 	const forUnit = useQuery({
-		...unitReleasesOptions(client, detail, selected ?? { kind: counted, number: 0, volume: null }),
+		...unitReleasesOptions(client, detail, selected ?? { kind: counted, number: 0, volume: null }, only),
 		enabled: asks && selected !== null,
 	});
 	// A manga that still comes out has no known chapters: then the picker shows all there is.
-	const forSeries = useQuery({ ...seriesReleasesOptions(detail), enabled: asks });
+	const forSeries = useQuery({ ...seriesReleasesOptions(detail, only), enabled: asks });
 	const found = selected === null ? forSeries : forUnit;
 	const allReleases = found.data ?? [];
 	const mine = ownedOf(allReleases, [...(selected?.file ? [selected.file] : []), ...detail.extras]);
@@ -255,6 +267,13 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 
 	function compare(unit: Unit): void {
 		patchParams({ u: String(unit.number), kind: unit.kind === counted ? null : unit.kind, compare: "1" });
+	}
+
+	function setOnlySources(ids: ReadonlyArray<string>): void {
+		setKept(ids);
+		writeIds(`enten.series.sources.${mode}`, ids);
+		// What is still being asked is not wanted any more, and the new questions would wait behind it at the same sites.
+		void client.cancelQueries({ queryKey: [RELEASES_KEY, mode, seriesId] });
 	}
 
 	async function askAgain(): Promise<void> {
@@ -291,11 +310,13 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		}
 		setFinding(unit.id);
 		try {
-			const list = await client.fetchQuery(unitReleasesOptions(client, detail, unit));
+			const list = await client.fetchQuery(unitReleasesOptions(client, detail, unit, only));
 			const best = list.find((release) => hasQuality(release, quality)) ?? list[0];
 			if (best) await get.start(best.hit, best.key, best.of);
 			else showToast({ key: "series-get", text: t("series.get.none", { unit: unitLabel(unit, t) }) });
 		} catch (cause) {
+			// Other sources were picked meanwhile.
+			if (isCancelledError(cause)) return;
 			showToast({ key: "series-get", tone: "error", text: ipcMessage(cause, t("series.releases.failed")) });
 		} finally {
 			setFinding(null);
@@ -442,6 +463,9 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		select,
 		quality,
 		setQuality,
+		sources,
+		onlySources: only,
+		setOnlySources,
 		askAgain: () => void askAgain(),
 		allReleases,
 		mine,

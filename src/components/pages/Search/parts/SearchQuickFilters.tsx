@@ -16,7 +16,7 @@ type SearchQuickFiltersProps = {
 	filters: SearchFilters;
 	sort: SearchSort;
 	sources: ReadonlyArray<Source>;
-	/** Source ids shown in the results. Empty = all. */
+	/** Ids of the sources to ask. Empty = all. */
 	sourceFilter: ReadonlyArray<string>;
 	onChange: (next: SearchFilters) => void;
 	onSortChange: (sort: SearchSort) => void;
@@ -54,6 +54,9 @@ type FilterChipProps = { active: boolean; onClick: () => void; children: ReactNo
 
 /** Up to this many switched-on sources get a chip each; past it, one *Sources* chip opens a list, so the hero keeps its size. */
 const SOURCE_CHIPS = 5;
+
+/** How long after the last source chip the choice goes out: picking three sources is one search, not three. */
+const SOURCES_WAIT_MS = 600;
 
 function FilterChip({ active, onClick, children, label, className }: FilterChipProps): ReactNode {
 	return (
@@ -121,7 +124,8 @@ function Divider(): ReactNode {
  * Two rows in both states of the hero, with *Reset (n)* and *Save search* at the end.
  *
  * With more than five sources the chips fold into one *Sources* list (`SourcePicker`).
- * Trap: the source chips only filter what is shown. Search still asks every source, so the chart keeps counting all of them.
+ * The sources picked are the only ones asked. Trap: a pick can start a search, so the chips tick at once and the choice goes out a moment
+ * after the last one (the list does it when it closes).
  *
  * @example
  * ```tsx
@@ -143,6 +147,8 @@ export default function SearchQuickFilters({
 }: SearchQuickFiltersProps): ReactNode {
 	// State
 	const [groupDraft, setGroupDraft] = useState<string>(filters.group ?? "");
+	/** Source chips ticked and not sent yet. */
+	const [sourcesDraft, setSourcesDraft] = useState<Array<string> | null>(null);
 
 	// Hooks
 	const t = useT();
@@ -152,8 +158,8 @@ export default function SearchQuickFilters({
 	const kind = kindFromBatches(filters.batches);
 	const floor = filters.minSeeders ?? 0;
 	const enabled = sources.filter((source) => source.enabled);
-	const allSources = sourceFilter.length === 0;
-	const picked = new Set(sourceFilter);
+	const picked = new Set(sourcesDraft ?? sourceFilter);
+	const allSources = picked.size === 0;
 	const quality = resolution !== null && !QUALITY[mode].includes(resolution) ? [...QUALITY[mode], resolution] : QUALITY[mode];
 
 	// Memoized Functions
@@ -163,19 +169,28 @@ export default function SearchQuickFilters({
 		onChange({ ...filters, group: trimmed || null });
 	});
 
+	const commitSources = useEffectEvent((next: Array<string>): void => {
+		setSourcesDraft(null);
+		if (next.join() !== sourceFilter.join()) onSourcesChange(next);
+	});
+
 	// Effects
 	useEffect(() => {
 		const id = window.setTimeout((): void => commitGroup(groupDraft), 350);
 		return (): void => window.clearTimeout(id);
 	}, [groupDraft]);
 
+	useEffect(() => {
+		if (sourcesDraft === null) return;
+		const id = window.setTimeout((): void => commitSources(sourcesDraft), SOURCES_WAIT_MS);
+		return (): void => window.clearTimeout(id);
+	}, [sourcesDraft]);
+
 	// Functions
 	function toggleSource(id: string): void {
-		if (allSources) {
-			onSourcesChange([id]);
-			return;
-		}
-		onSourcesChange(picked.has(id) ? sourceFilter.filter((item) => item !== id) : [...sourceFilter, id]);
+		const next = enabled.map((source) => source.id).filter((item) => (item === id ? !picked.has(item) : picked.has(item)));
+		// Every source ticked is the same as none: ask all, so a source added later is asked too.
+		setSourcesDraft(next.length === enabled.length ? [] : next);
 	}
 
 	return (
@@ -262,11 +277,15 @@ export default function SearchQuickFilters({
 						<SourcePicker sources={enabled} sourceFilter={sourceFilter} onSourcesChange={onSourcesChange} />
 					</>
 				)}
-				{enabled.length > 0 && enabled.length <= SOURCE_CHIPS && (
+				{enabled.length > 1 && enabled.length <= SOURCE_CHIPS && (
 					<>
 						<Divider />
-						<fieldset aria-label={t("search.sources.label")} className="m-0 flex min-w-0 flex-wrap items-center gap-1.5 border-0 p-0">
-							<FilterChip active={allSources} onClick={(): void => onSourcesChange([])} className="rounded-lg">
+						<fieldset
+							aria-label={t("search.sources.label")}
+							title={t("search.sources.askedHint")}
+							className="m-0 flex min-w-0 flex-wrap items-center gap-1.5 border-0 p-0"
+						>
+							<FilterChip active={allSources} onClick={(): void => setSourcesDraft([])} className="rounded-lg">
 								{t("search.sources.all")}
 							</FilterChip>
 							{enabled.map((source) => {
@@ -301,7 +320,10 @@ export default function SearchQuickFilters({
 					{activeCount > 0 && onReset !== undefined && (
 						<button
 							type="button"
-							onClick={onReset}
+							onClick={(): void => {
+								setSourcesDraft(null);
+								onReset();
+							}}
 							className="inline-flex h-8 items-center gap-1.5 rounded-full px-2.5 text-[13px] text-muted-foreground transition-colors hover:text-foreground"
 						>
 							<ArrowCounterClockwiseIcon aria-hidden weight="bold" className="size-3.5" />

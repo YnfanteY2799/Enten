@@ -44,8 +44,10 @@ import useSearchRun from "./utils/useSearchRun.ts";
 import SearchHero from "./parts/SearchHero.tsx";
 import { FOLD, STATE_VARIANTS } from "./utils/motion.ts";
 import { recallChoices, recallSearch, rememberChoices } from "./utils/searchMemory.ts";
+import { readIds, writeIds } from "@/utils/functions/flags.ts";
 
 import type { SearchFilters } from "@/api/Search/index.ts";
+import type { Source } from "@/api/Sources/index.ts";
 import type { Mode } from "@/types/common.ts";
 
 const EMPTY_FILTERS: SearchFilters = {};
@@ -66,6 +68,11 @@ function countActive(filters: SearchFilters, sort: SearchSort, sources: Readonly
 	].filter(Boolean).length;
 }
 
+/** The picked sources Search can ask in this mode, by id. Empty = all. */
+function askable(ids: ReadonlyArray<string>, sources: ReadonlyArray<Source>): Array<string> {
+	return ids.filter((id) => sources.some((source) => source.id === id && source.enabled));
+}
+
 type SearchScreenProps = { mode: Mode; onModeChange: (mode: Mode) => void };
 
 /**
@@ -77,6 +84,9 @@ type SearchScreenProps = { mode: Mode; onModeChange: (mode: Mode) => void };
  *
  * Coming back: a finished search is kept for the session, with its page, open row, scroll and focus. Search opened again with the same
  * words, or with none (the sidebar), shows it as it was left instead of asking the sources again.
+ *
+ * Sources: the ones picked are the only ones asked (`onlySources`), so nobody waits for the others. The choice is kept on this device, one
+ * for anime and one for manga; a link's own `src` goes before it. Picking sources that already answered only narrows the rows.
  *
  * The change between the two is one move: the hero folds on its curve while what is under it steps out, and the other state comes in once
  * the hero has room for it, so the page never shows both at once.
@@ -90,8 +100,9 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	// Read once, on arrival: the search kept from the last visit, and whether the URL came without words (then it brings its own).
 	const [arrival] = useState(() => {
 		const fromUrl = searchParams.get("q")?.trim() ?? "";
-		const kept = recallSearch(mode, fromUrl, filtersFromParams(searchParams));
-		return { kept, bare: kept !== null && fromUrl === "", choices: recallChoices(mode) };
+		const picks = searchParams.has("src") ? parseSourceFilter(searchParams.get("src")) : readIds(`enten.search.sources.${mode}`);
+		const kept = recallSearch(mode, fromUrl, filtersFromParams(searchParams), picks);
+		return { kept, picks, bare: kept !== null && fromUrl === "", choices: recallChoices(mode) };
 	});
 	const { kept } = arrival;
 	const search = useSearchRun(mode, kept);
@@ -106,9 +117,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	const [query, setQuery] = useState<string>(() => kept?.query ?? searchParams.get("q")?.trim() ?? "");
 	const [sort, setSort] = useState<SearchSort>(() => (arrival.bare && arrival.choices ? arrival.choices.sort : parseSort(searchParams.get("sort"))));
 	const [filters, setFilters] = useState<SearchFilters>(() => (arrival.bare && kept ? kept.filters : filtersFromParams(searchParams)));
-	const [sourceFilter, setSourceFilter] = useState<Array<string>>(() =>
-		arrival.bare && arrival.choices ? arrival.choices.sources : parseSourceFilter(searchParams.get("src")),
-	);
+	const [sourceFilter, setSourceFilter] = useState<Array<string>>(() => (arrival.bare && arrival.choices ? arrival.choices.sources : arrival.picks));
 
 	// Constants
 	const { phase } = search;
@@ -116,18 +125,20 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	const searching = phase !== "idle";
 	const searchedQuery = searching ? (searchParams.get("q")?.trim() ?? "") : "";
 	const desktop = isTauriRuntime();
-	const activeFilters = countActive(filters, sort, sourceFilter);
 	const savedOptions = savedSearchesOptions(mode);
 
 	// Memoized Constants
 	const sourceNames = useMemo<Record<string, string>>(() => Object.fromEntries(sources.map((source) => [source.id, source.name])), [sources]);
-	// A link from the other mode can carry its source ids: they hide nothing here.
-	const shownSources = useMemo(() => sourceFilter.filter((id) => id in sourceNames), [sourceFilter, sourceNames]);
+	// Ids of the other mode (a link), or of a source that is off or gone: Search cannot ask them, so they pick nothing.
+	const shownSources = useMemo(() => askable(sourceFilter, sources), [sourceFilter, sources]);
 	const parsedByKey = useParsedTitles(search.items, mode);
 	const releases = useMemo(() => summarizeReleases(search.items, parsedByKey, shownSources), [search.items, parsedByKey, shownSources]);
 	const owned = useMemo(() => new Set(library.flatMap(({ anilistId }) => (anilistId === null ? [] : [anilistId]))), [library]);
 	const mine = useMemo(() => libraryMatches(library, searchedQuery), [library, searchedQuery]);
 	const answers = useSourceAnswers({ sources, health, answers: search.answers, startedAt: search.startedAt, items: search.items });
+
+	// Constants
+	const activeFilters = countActive(filters, sort, shownSources);
 
 	// Queries
 	const { data: match = null } = useQuery({ ...seriesMatchOptions(mode, searchedQuery), enabled: desktop && searchedQuery !== "" });
@@ -190,7 +201,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 		if (!q || !hasSources) return;
 		syncUrl(q, nextFilters, nextSort, nextSources);
 		get.reset();
-		void search.run(q, nextFilters);
+		void search.run(q, nextFilters, askable(nextSources, sources));
 	}
 
 	function changeFilters(next: SearchFilters): void {
@@ -205,14 +216,18 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	}
 
 	function changeSourceFilter(next: Array<string>): void {
+		const words = query.trim() || searchedQuery;
 		setSourceFilter(next);
-		syncUrl(query.trim(), filters, sort, next);
+		writeIds(`enten.search.sources.${mode}`, next);
+		syncUrl(words, filters, sort, next);
+		if (searching && !search.covers(next)) runSearch(words, filters, sort, next);
 	}
 
 	function resetFilters(): void {
 		setFilters(EMPTY_FILTERS);
 		setSort("seeders");
 		setSourceFilter([]);
+		writeIds(`enten.search.sources.${mode}`, []);
 		if (searching) runSearch(query, EMPTY_FILTERS, "seeders", []);
 		else syncUrl(query.trim(), EMPTY_FILTERS, "seeders", []);
 	}
@@ -267,7 +282,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 					sources={sources}
 					filters={filters}
 					sort={sort}
-					sourceFilter={sourceFilter}
+					sourceFilter={shownSources}
 					recent={prefs.recent ? search.recent : NO_RECENT}
 					answers={search.answers}
 					items={search.items}
@@ -358,7 +373,9 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 														getErrors={get.errors}
 														getNotes={get.notes}
 														onGet={(hit, key): void => void get.start(hit, key)}
-														note={<SourceRulesNote sources={sources} />}
+														note={
+															<SourceRulesNote sources={shownSources.length > 0 ? sources.filter((source) => shownSources.includes(source.id)) : sources} />
+														}
 														failed={<SearchFailed onRetry={(): void => runSearch(searchedQuery, filters)} />}
 														empty={
 															<NothingFound
@@ -367,6 +384,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 																filtered={activeFilters > 0}
 																onLookInOther={lookInOtherMode}
 																onResetFilters={resetFilters}
+																onAskAll={shownSources.length > 0 ? (): void => changeSourceFilter([]) : undefined}
 																onClear={clearQuery}
 															/>
 														}
@@ -381,6 +399,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 														sourceNames={sourceNames}
 														filters={filters}
 														sourceFilter={shownSources}
+														ready={!sourcesLoading}
 														libraryKeys={libraryKeys}
 														getPhases={get.phases}
 														getErrors={get.errors}
