@@ -4,6 +4,21 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.51 · 31 Dec 2026 — Release options begin with what you have
+
+**Why:** Yassett asked for it: whoever has the episode comes to play it, and the list of the others was in the way.
+
+### What changed
+
+- **`reference/library.md`, the Series page:** when the file that is here is one of the releases, only that one shows, and *Other versions* opens the rest. A line says when there is a better one.
+- The releases can be put in order by the best, the most shared, the newest or the lightest. A press on one opens its whole name, who lists it, its link and its page.
+- The column beside is wider, and the choice of sources does not fall to a second row any more.
+- No new command and no migration.
+
+**Checked 31 Dec 2026:** in a browser with made-up releases: with the file among them, with a better one, with a file no source lists, with nothing here, with a single release; one, two, three and five sources, anime and manga, dark and light, English and Spanish, 1300 to 1920 px. Not tried: the built app, macOS and Linux.
+
+---
+
 ## v1.50 · 31 Dec 2026 — Finding your way among the episodes
 
 **Why:** Yassett asked for a friendlier *Numbers* view, views that move more, and a better filter in the episodes of a series.
