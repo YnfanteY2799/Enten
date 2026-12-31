@@ -31,7 +31,7 @@ mod stalled;
 mod types;
 mod whole;
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
@@ -432,7 +432,7 @@ pub struct TorrentEngine {
     /// Downloads that are watched while they arrive (F120).
     phases: arriving::Phases,
     /// Downloads whose video can begin already (F166).
-    watchable: Arc<parking_lot::Mutex<HashSet<i64>>>,
+    watchable: Arc<parking_lot::Mutex<HashMap<i64, arriving::Start>>>,
 }
 
 impl TorrentEngine {

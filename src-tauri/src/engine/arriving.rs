@@ -7,7 +7,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use serde::Serialize;
@@ -16,7 +16,7 @@ use tokio::io::{AsyncRead, AsyncReadExt, AsyncSeek, AsyncSeekExt};
 use tokio::runtime::Handle;
 use tokio::sync::watch;
 
-use super::types::{MetaFile, TorrentState};
+use super::types::{MetaFile, Torrent, TorrentState};
 use super::{TorrentEngine, max_active, persist};
 use crate::db::Db;
 use crate::error::IpcError;
@@ -34,6 +34,41 @@ const MOST_PARTS: usize = 60;
 const WATCHABLE_BYTES: u64 = 8 * 1024 * 1024;
 /// The same for a chapter or a volume: a few pages. A whole chapter is often smaller than the start of a video.
 const READABLE_BYTES: u64 = 2 * 1024 * 1024;
+/// How long it stands which file of a download has to begin. The engine forgets it when its files are picked again;
+/// this is for a change that nobody told it of.
+const FIRST_FOR: Duration = Duration::from_secs(30);
+
+/// What is known of the start of a download (F166).
+pub(super) enum Start {
+    /// It can begin. Nobody looks again.
+    Here,
+    /// The file that has to begin, and when that was read. `None` when it has neither a video nor a book.
+    Awaited(Option<Arc<First>>, Instant),
+}
+
+/// The file of a download that is watched or read first.
+pub(super) struct First {
+    infohash: String,
+    index: u32,
+    size: u64,
+    /// `None` when its name leads out of the folder.
+    path: Option<PathBuf>,
+    book: bool,
+}
+
+impl First {
+    fn of(torrent: &Torrent) -> Option<Self> {
+        let video = pick(&torrent.files, Mode::Anime, None);
+        let file = video.or_else(|| pick(&torrent.files, Mode::Manga, None))?;
+        Some(Self {
+            infohash: torrent.infohash.clone(),
+            index: file.index,
+            size: file.size_bytes.max(1).unsigned_abs(),
+            path: contained_path(Path::new(&torrent.save_path), &file.path),
+            book: video.is_none(),
+        })
+    }
+}
 
 /// Where many videos keep the list of their full pictures. Reading it is never cut short: a player asks for it only once.
 const LIST_BYTES: u64 = 1024 * 1024;
@@ -216,34 +251,43 @@ impl TorrentEngine {
 
     /// Whether a click on *Watch* or *Read* shows a picture at once: enough of the start is here, and it is what its name
     /// says (F166). Once it is, nobody looks again.
+    ///
+    /// This is asked every second for each download, so its row and its files are not read each time.
     pub(super) async fn is_watchable(&self, db: &Db, torrent_id: i64, bytes: i64) -> bool {
-        if self.watchable.lock().contains(&torrent_id) {
-            return true;
-        }
+        let known = match self.watchable.lock().get(&torrent_id) {
+            Some(Start::Here) => return true,
+            Some(Start::Awaited(first, read)) if read.elapsed() < FIRST_FOR => Some(first.clone()),
+            _ => None,
+        };
         if bytes < 1024 * 1024 {
             return false;
         }
-        let Ok(torrent) = persist::get(db, torrent_id).await else {
+        let first = match known {
+            Some(first) => first,
+            None => {
+                let Ok(torrent) = persist::get(db, torrent_id).await else {
+                    return false;
+                };
+                let first = First::of(&torrent).map(Arc::new);
+                let awaited = Start::Awaited(first.clone(), Instant::now());
+                self.watchable.lock().insert(torrent_id, awaited);
+                first
+            }
+        };
+        let Some(first) = first else {
             return false;
         };
-        let video = pick(&torrent.files, Mode::Anime, None);
-        let Some(file) = video.or_else(|| pick(&torrent.files, Mode::Manga, None)) else {
-            return false;
-        };
-        let book = video.is_none();
-        let parts = self
-            .backend
-            .parts_of(&torrent.infohash, file.index as usize);
-        let size = file.size_bytes.max(1).unsigned_abs();
+        let parts = self.backend.parts_of(&first.infohash, first.index as usize);
+        let book = first.book;
         let enough = if book {
             READABLE_BYTES
         } else {
             WATCHABLE_BYTES
         };
-        if !has_start(&parts, size, enough) {
+        if !has_start(&parts, first.size, enough) {
             return false;
         }
-        let Some(path) = contained_path(Path::new(&torrent.save_path), &file.path) else {
+        let Some(path) = first.path.clone() else {
             return false;
         };
         let has_end = parts.last().is_some_and(|last| last.1 >= 1.0);
@@ -260,7 +304,7 @@ impl TorrentEngine {
             _ => false,
         };
         if ready {
-            self.watchable.lock().insert(torrent_id);
+            self.watchable.lock().insert(torrent_id, Start::Here);
         }
         ready
     }
