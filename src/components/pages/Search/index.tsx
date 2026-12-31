@@ -125,6 +125,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	const shownSources = useMemo(() => sourceFilter.filter((id) => id in sourceNames), [sourceFilter, sourceNames]);
 	const parsedByKey = useParsedTitles(search.items, mode);
 	const releases = useMemo(() => summarizeReleases(search.items, parsedByKey, shownSources), [search.items, parsedByKey, shownSources]);
+	const owned = useMemo(() => new Set(library.flatMap(({ anilistId }) => (anilistId === null ? [] : [anilistId]))), [library]);
 	const mine = useMemo(() => libraryMatches(library, searchedQuery), [library, searchedQuery]);
 	const answers = useSourceAnswers({ sources, health, answers: search.answers, startedAt: search.startedAt, items: search.items });
 
@@ -316,6 +317,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 													query={searchedQuery}
 													match={match}
 													releases={releases}
+													owned={owned}
 													settling={phase !== "done" && phase !== "error"}
 													openPick={searchParams.get("pick") === "1"}
 												/>

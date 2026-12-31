@@ -22,7 +22,9 @@ const TIMEOUT: Duration = Duration::from_secs(8);
 const CACHE_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 const CACHE_MAX: usize = 256;
 /// F2 shows the top five candidates.
-const PER_PAGE: u32 = 5;
+pub const PER_PAGE: usize = 5;
+/// Everything with a name on Search. AniList gives fifty at most, and "gintama" has 27.
+const PER_NAME: usize = 50;
 
 const QUERY: &str = "query ($search: String, $type: MediaType, $perPage: Int) {
   Page(perPage: $perPage) {
@@ -34,6 +36,7 @@ const QUERY: &str = "query ($search: String, $type: MediaType, $perPage: Int) {
       bannerImage
       studios(isMain: true) { nodes { name } }
       nextAiringEpisode { airingAt episode }
+      startDate { year month day }
       genres popularity
     }
   }
@@ -396,6 +399,11 @@ struct Page {
     media: Vec<AniMedia>,
 }
 
+/// The cache key of everything with a name. A NUL never appears in a normalized title, so it cannot meet a search.
+fn name_key(key: &str) -> String {
+    format!("\u{0}name:{key}")
+}
+
 /// The entries in an answer with one page.
 fn page_of(text: &str) -> Result<Vec<AniMedia>, IpcError> {
     let envelope: Envelope = serde_json::from_str(text).map_err(unexpected)?;
@@ -509,10 +517,48 @@ impl AniList {
         if let Some(hit) = self.cached(mode, key) {
             return Ok(hit);
         }
-        let body = json!({ "query": QUERY, "variables": { "search": title, "type": media_type(mode), "perPage": PER_PAGE } });
-        let media = page_of(&self.post(client, body).await?)?;
+        let media = self.ask(client, mode, title, PER_PAGE).await?;
         self.remember(mode, key, media.clone());
         Ok(media)
+    }
+
+    async fn ask(
+        &self,
+        client: &reqwest::Client,
+        mode: Mode,
+        title: &str,
+        per_page: usize,
+    ) -> Result<Vec<AniMedia>, IpcError> {
+        let body = json!({ "query": QUERY, "variables": { "search": title, "type": media_type(mode), "perPage": per_page } });
+        page_of(&self.post(client, body).await?)
+    }
+
+    /// Everything AniList has with a name, best match first: the seasons, the films and the specials too. When it does not
+    /// answer, what [`Self::search`] was told today will do.
+    pub async fn named(
+        &self,
+        client: &reqwest::Client,
+        mode: Mode,
+        key: &str,
+        title: &str,
+    ) -> Result<Vec<AniMedia>, IpcError> {
+        if let Some(hit) = self.cached(mode, &name_key(key)) {
+            return Ok(hit);
+        }
+        match self.ask(client, mode, title, PER_NAME).await {
+            Ok(media) => {
+                self.remember_named(mode, key, media.clone());
+                Ok(media)
+            }
+            Err(e) => self.cached(mode, key).ok_or(e),
+        }
+    }
+
+    /// Stores everything with a name. Its first ones answer [`Self::search`] too, so a release got from there is not asked about again.
+    pub fn remember_named(&self, mode: Mode, key: &str, media: Vec<AniMedia>) {
+        let first = media.iter().take(PER_PAGE).cloned().collect();
+        self.remember(mode, key, first);
+        self.remember(mode, &name_key(key), media);
     }
 
     /// One entry, when today's answers have it.

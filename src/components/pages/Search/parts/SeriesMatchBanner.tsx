@@ -1,12 +1,12 @@
 import { seriesMatchForget, seriesMatchOptions, seriesMatchPick, type SeriesCard, type SeriesMatch } from "@/api/Search/index.ts";
-import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import { m, useReducedMotion } from "motion/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import useOpenSeries from "@/components/pages/Series/utils/useOpenSeries.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useState, type ReactNode } from "react";
+import NamedSeries from "./NamedSeries.tsx";
 
 import type { ReleaseSummary } from "../utils/index.ts";
 import type { Mode } from "@/types/common.ts";
@@ -17,6 +17,8 @@ type SeriesMatchBannerProps = {
 	query: string;
 	match: SeriesMatch;
 	releases: ReleaseSummary;
+	/** AniList ids of what is in the library. */
+	owned: ReadonlySet<number>;
 	/** Results are still arriving: the sentence waits for them. */
 	settling: boolean;
 	/** Open *Pick series* on arrival, as a `pick=1` link asks. */
@@ -42,16 +44,17 @@ function Cover({ series, className }: { series: SeriesCard; className?: string }
 
 /**
  * The series a search names (F2), leading the results: art, the Mincho title, one sentence on what is available, and how sure Enten is.
- * At 0.85 or above it states the match; below, it asks and opens *Pick series* by itself. A pick is kept for these words (`series_aliases`).
+ * Under it, everything else with that name (`NamedSeries`). At 0.85 or above it states the match; below, it says it is a guess. *Pick series*
+ * turns the covers under it into the choice, and a pick is kept for these words (`series_aliases`).
  *
  * Why the slow drift on the banner art: the RC banner is a still; this is the "more life" pass, and it is transform only, off with reduced motion.
  *
  * @example
  * ```tsx
- * <SeriesMatchBanner mode="anime" query="frieren" match={match} releases={summary} settling={false} />
+ * <SeriesMatchBanner mode="anime" query="frieren" match={match} releases={summary} owned={owned} settling={false} />
  * ```
  */
-export default function SeriesMatchBanner({ mode, query, match, releases, settling, openPick = false }: SeriesMatchBannerProps): ReactNode {
+export default function SeriesMatchBanner({ mode, query, match, releases, owned, settling, openPick = false }: SeriesMatchBannerProps): ReactNode {
 	// Hooks
 	const t = useT();
 	const { intl } = useIntl();
@@ -60,7 +63,7 @@ export default function SeriesMatchBanner({ mode, query, match, releases, settli
 	const reduced = Boolean(useReducedMotion());
 
 	// State
-	const [picking, setPicking] = useState<boolean>(!match.linked || openPick);
+	const [picking, setPicking] = useState<boolean>(openPick);
 
 	// Mutations
 	const pick = useMutation({
@@ -79,8 +82,9 @@ export default function SeriesMatchBanner({ mode, query, match, releases, settli
 	const { series } = match;
 	const units = mode === "anime" ? series.episodes : series.chapters;
 	const eyebrow = [series.titleNative, series.studio, series.year].filter(Boolean).join(" · ");
-	const fold = reduced ? { duration: 0 } : { duration: 0.4, ease: MOTION_EASE_SMOOTH };
-	const others = match.candidates.filter((candidate) => candidate.series.anilistId !== series.anilistId || !match.linked);
+	// A guess can be picked too: that is how the user says it is right.
+	const others = match.named.filter(({ anilistId }) => anilistId !== series.anilistId || (picking && !match.linked));
+	const canPick = match.named.some(({ anilistId }) => anilistId !== series.anilistId || !match.linked);
 
 	// Functions
 	function sentence(): string {
@@ -108,7 +112,7 @@ export default function SeriesMatchBanner({ mode, query, match, releases, settli
 	}
 
 	return (
-		<section aria-label={t("search.match.label")} className="flex flex-col gap-3">
+		<section aria-label={t("search.match.label")}>
 			<div className="relative isolate overflow-hidden rounded-[28px] border border-border/60 bg-card shadow-[0_1px_2px_rgb(0_0_0/0.05),0_18px_40px_-28px_rgb(0_0_0/0.5)]">
 				{series.banner && (
 					<m.img
@@ -152,14 +156,14 @@ export default function SeriesMatchBanner({ mode, query, match, releases, settli
 									: t(match.linked ? "search.match.confidence" : "search.match.guess", { n: match.confidence.toFixed(2) })}
 							</span>
 							{facts() && <span>{facts()}</span>}
-							{match.candidates.length > 0 && (
+							{(picking || canPick) && (
 								<button
 									type="button"
-									aria-expanded={picking}
+									aria-pressed={picking}
 									onClick={(): void => setPicking((open) => !open)}
 									className="font-medium text-foreground underline decoration-foreground/40 underline-offset-4 hover:decoration-primary"
 								>
-									{t(match.linked ? "search.match.notThis" : "search.match.pick")}
+									{t(picking ? "search.match.pickCancel" : match.linked ? "search.match.notThis" : "search.match.pick")}
 								</button>
 							)}
 							{match.picked && (
@@ -175,44 +179,15 @@ export default function SeriesMatchBanner({ mode, query, match, releases, settli
 					</div>
 				</div>
 			</div>
-			<AnimatePresence initial={false}>
-				{picking && others.length > 0 && (
-					<m.div
-						key="pick"
-						initial={{ height: 0, opacity: 0 }}
-						animate={{ height: "auto", opacity: 1 }}
-						exit={{ height: 0, opacity: 0 }}
-						transition={fold}
-						className="overflow-clip [overflow-clip-margin:12px]"
-					>
-						<fieldset className="m-0 flex flex-col gap-2 border-0 p-0">
-							<legend className="mb-2 text-[13.5px] text-muted-foreground">{t("search.match.pickLead")}</legend>
-							<div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2">
-								{others.map(({ series: candidate, confidence }) => (
-									<button
-										key={candidate.anilistId}
-										type="button"
-										aria-disabled={pick.isPending}
-										onClick={(): void => {
-											if (!pick.isPending) pick.mutate(candidate.anilistId);
-										}}
-										className="flex items-center gap-3 rounded-2xl border border-border/70 bg-card/80 p-2 pr-3 text-left transition-colors hover:border-primary/40"
-									>
-										<Cover series={candidate} className="h-16 w-11 shrink-0 rounded-xl" />
-										<span className="flex min-w-0 flex-col">
-											<span className="truncate text-[14px] font-medium text-foreground">{candidate.title}</span>
-											<span className="truncate text-[12.5px] text-muted-foreground">
-												{[candidate.year, candidate.format, t("search.match.score", { n: confidence.toFixed(2) })].filter(Boolean).join(" · ")}
-											</span>
-										</span>
-									</button>
-								))}
-							</div>
-							{pick.isError && <p className="text-[13px] text-destructive">{t("search.match.pickFailed")}</p>}
-						</fieldset>
-					</m.div>
-				)}
-			</AnimatePresence>
+			<NamedSeries
+				mode={mode}
+				query={query}
+				owned={owned}
+				series={others}
+				pickFailed={picking && pick.isError}
+				pickingId={pick.isPending ? pick.variables : null}
+				onPick={picking ? (anilistId): void => pick.mutate(anilistId) : undefined}
+			/>
 		</section>
 	);
 }

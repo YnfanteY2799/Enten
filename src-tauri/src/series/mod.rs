@@ -30,7 +30,7 @@ use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection};
 
 pub use self::anilist::AniSeason;
-use self::anilist::{AniDate, AniList, AniMedia};
+use self::anilist::{AniDate, AniList, AniMedia, PER_PAGE};
 use self::matching::{AUTO_LINK, OFFER, rank};
 use crate::clock::now_ms;
 use crate::db::{Db, Priority, json_ids};
@@ -127,12 +127,16 @@ pub struct SeriesMatch {
     pub picked: bool,
     /// AniList's top five, best first, for Pick series. Empty when AniList could not be asked.
     pub candidates: Vec<SeriesCandidate>,
+    /// Everything AniList has with that name, best first, at most fifty: seasons, films, specials. `series` is among them.
+    pub named: Vec<SeriesCard>,
 }
 
 impl SeriesMatch {
     pub fn cards_mut(&mut self) -> impl Iterator<Item = &mut SeriesCard> {
         let candidates = self.candidates.iter_mut().map(|one| &mut one.series);
-        std::iter::once(&mut self.series).chain(candidates)
+        std::iter::once(&mut self.series)
+            .chain(candidates)
+            .chain(&mut self.named)
     }
 }
 
@@ -286,13 +290,15 @@ impl SeriesMatcher {
             return Ok(None);
         };
         let picked = picked_series(db, mode, &key).await?;
-        let found = match self.anilist.search(client, mode, &key, &title).await {
+        let found = match self.anilist.named(client, mode, &key, &title).await {
             Ok(found) => found,
             // A pick still shows offline; a guess needs AniList.
             Err(_) if picked.is_some() => Vec::new(),
             Err(e) => return Err(e),
         };
-        let ranked = rank(&key, &found);
+        let named = cards(&key, &found);
+        // The guess is made as it is for a release, so both mean the same series.
+        let ranked = rank(&key, first(&found));
         let candidates: Vec<SeriesCandidate> = ranked
             .iter()
             .map(|(media, confidence)| SeriesCandidate {
@@ -302,10 +308,7 @@ impl SeriesMatcher {
             .collect();
         if let Some(mut series) = picked {
             // Fresher than the stored row (next episode, cover) when AniList just answered for it.
-            if let Some((media, _)) = ranked
-                .iter()
-                .find(|(media, _)| media.id == series.anilist_id)
-            {
+            if let Some(media) = found.iter().find(|media| media.id == series.anilist_id) {
                 series = SeriesCard::from_media(media, series.series_id);
             }
             return Ok(Some(SeriesMatch {
@@ -314,6 +317,7 @@ impl SeriesMatcher {
                 linked: true,
                 picked: true,
                 candidates,
+                named,
             }));
         }
         let Some((best, confidence)) = ranked.first() else {
@@ -328,6 +332,7 @@ impl SeriesMatcher {
             linked: *confidence >= AUTO_LINK,
             picked: false,
             candidates,
+            named,
         }))
     }
 
@@ -669,7 +674,7 @@ impl SeriesMatcher {
                 "that search has no title to match",
             ));
         };
-        let found = self.anilist.search(client, mode, &key, &title).await?;
+        let found = self.anilist.named(client, mode, &key, &title).await?;
         let Some(media) = found.iter().find(|media| media.id == anilist_id).cloned() else {
             return Err(IpcError::new(
                 "not_found",
@@ -677,13 +682,14 @@ impl SeriesMatcher {
             ));
         };
         let series_id = save_pick(db, mode, &key, &media).await?;
-        let candidates = candidates(&key, &found);
+        let candidates = candidates(&key, first(&found));
         Ok(SeriesMatch {
             series: SeriesCard::from_media(&media, Some(series_id)),
             confidence: 1.0,
             linked: true,
             picked: true,
             candidates,
+            named: cards(&key, &found),
         })
     }
 
@@ -733,6 +739,24 @@ pub(crate) fn season_key(key: &str, season: u32) -> String {
     } else {
         key.to_string()
     }
+}
+
+/// The ones a guess is made from.
+fn first(found: &[AniMedia]) -> &[AniMedia] {
+    &found[..found.len().min(PER_PAGE)]
+}
+
+/// Everything with a name, best first. AniList gives a season only to anime, so the others get the year they started.
+fn cards(key: &str, found: &[AniMedia]) -> Vec<SeriesCard> {
+    rank(key, found)
+        .iter()
+        .map(|(media, _)| {
+            let mut card = SeriesCard::from_media(media, None);
+            let started = media.start_date.and_then(|date| date.year);
+            card.year = card.year.or(started.map(i64::from));
+            card
+        })
+        .collect()
 }
 
 fn candidates(key: &str, found: &[AniMedia]) -> Vec<SeriesCandidate> {
@@ -984,7 +1008,7 @@ mod tests {
         let client = reqwest::Client::new();
         let matcher = SeriesMatcher::default();
         let (_, key) = title_of("blue", Mode::Anime).unwrap();
-        matcher.anilist().remember(
+        matcher.anilist().remember_named(
             Mode::Anime,
             &key,
             vec![
@@ -1015,7 +1039,7 @@ mod tests {
         assert_eq!(again.series.anilist_id, 2);
         assert!(again.picked && again.linked);
         // Manga keeps its own words.
-        matcher.anilist().remember(Mode::Manga, &key, vec![]);
+        matcher.anilist().remember_named(Mode::Manga, &key, vec![]);
         assert!(
             matcher
                 .find(&db, &client, Mode::Manga, "blue")
@@ -1031,6 +1055,41 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(after.series.anilist_id, 1);
+    }
+
+    #[tokio::test]
+    async fn a_name_brings_all_that_has_it_and_a_release_still_asks_about_five() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = db::open(&dir.path().join("enten.db")).await.unwrap();
+        let client = reqwest::Client::new();
+        let matcher = SeriesMatcher::default();
+        let mut found = vec![media(1, "Gintama", "Gintama")];
+        found.extend((2..=8).map(|id| media(id, &format!("Gintama: Movie {id}"), "Gintama")));
+        found[7].start_date = Some(AniDate {
+            year: Some(2026),
+            ..Default::default()
+        });
+        matcher
+            .anilist()
+            .remember_named(Mode::Anime, "gintama", found);
+
+        let all = matcher
+            .find(&db, &client, Mode::Anime, "gintama 1080p")
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(all.series.anilist_id, 1);
+        assert_eq!((all.candidates.len(), all.named.len()), (5, 8));
+        let last = all.named.iter().find(|one| one.anilist_id == 8).unwrap();
+        assert_eq!(last.year, Some(2026));
+        assert_eq!(matcher.guesses(Mode::Anime, "Gintama", None).len(), 5);
+
+        // One that is not among the first five can be picked too, and the rest stay.
+        let picked = matcher
+            .pick(&db, &client, Mode::Anime, "gintama", 8)
+            .await
+            .unwrap();
+        assert_eq!((picked.series.anilist_id, picked.named.len()), (8, 8));
     }
 
     #[test]
@@ -1081,7 +1140,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let db = db::open(&dir.path().join("enten.db")).await.unwrap();
         let matcher = SeriesMatcher::default();
-        matcher.anilist().remember(
+        matcher.anilist().remember_named(
             Mode::Anime,
             "frieren",
             vec![media(1, "Sousou no Frieren", "Frieren")],

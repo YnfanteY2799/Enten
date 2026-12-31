@@ -185,6 +185,8 @@ export type SeriesMatch = {
 	picked: boolean;
 	/** AniList's top five, best first. Empty when AniList could not be asked. */
 	candidates: Array<SeriesCandidate>;
+	/** Everything AniList has with that name, best first, at most fifty: seasons, films, specials. `series` is among them. */
+	named: Array<SeriesCard>;
 };
 
 /** What a saved search restores: the filters, the sort and the source picks as the page holds them. */
