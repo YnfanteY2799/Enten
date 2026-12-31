@@ -161,16 +161,21 @@ impl DirectEngine {
             let mut interval = tokio::time::interval(Duration::from_secs(1));
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             let mut seconds = 0;
+            let mut news = db.written();
             loop {
                 interval.tick().await;
                 if quiet::leaves_out(&mut seconds) {
                     continue;
                 }
+                // Before the reads: what is written while they run is news for the next turn.
+                news.borrow_and_update();
                 let Some(settings) = net::load_settings(&app).await else {
                     continue;
                 };
-                if let Err(e) = engine.tick(Some(&app), &db, &settings).await {
-                    tracing::warn!(error = %e.message, "direct download tick failed");
+                match engine.tick(Some(&app), &db, &settings).await {
+                    Ok(true) => crate::engine::rest(&mut news).await,
+                    Ok(false) => {}
+                    Err(e) => tracing::warn!(error = %e.message, "direct download tick failed"),
                 }
             }
         });
@@ -426,15 +431,16 @@ impl DirectEngine {
         )
     }
 
+    /// True when nothing runs and nothing waits in line: the next one is a write to the database.
     async fn tick(
         &self,
         app: Option<&AppHandle>,
         db: &Db,
         settings: &Settings,
-    ) -> Result<(), IpcError> {
+    ) -> Result<bool, IpcError> {
         let mut queue = self.queue.lock().await;
         self.reap(&mut queue, app, db).await?;
-        self.fill(&mut queue, app, db, settings).await?;
+        let waits = self.fill(&mut queue, app, db, settings).await?;
 
         let now = Instant::now();
         let mut items = Vec::with_capacity(queue.running.len());
@@ -453,7 +459,7 @@ impl DirectEngine {
         {
             let _ = app.emit("enten:direct-stats", StatsEvent { items: &items });
         }
-        Ok(())
+        Ok(items.is_empty() && !waits)
     }
 
     /// Takes the downloads whose task ended out of the queue. Complete ones go to the Safety Check.
@@ -498,13 +504,14 @@ impl DirectEngine {
     }
 
     /// Puts the line in order and starts what may start, or stops everything while something holds the app.
+    /// True while somebody is in the line, or may be.
     async fn fill(
         &self,
         queue: &mut Queue,
         app: Option<&AppHandle>,
         db: &Db,
         settings: &Settings,
-    ) -> Result<(), IpcError> {
+    ) -> Result<bool, IpcError> {
         let hold = self.hold(settings).await;
         if hold != queue.hold {
             queue.hold = hold;
@@ -517,11 +524,14 @@ impl DirectEngine {
                 store::enqueue(db, id, true).await?;
                 self.emit_changed(app, id);
             }
-            return Ok(());
+            // Held: the line is not read, and what lifts the hold is not a write.
+            return Ok(true);
         }
 
         let limits = &settings.direct_sources;
-        for id in self.settle_line(app, db, settings).await? {
+        let line = self.settle_line(app, db, settings).await?;
+        let waits = !line.is_empty();
+        for id in line {
             if queue.running.len() >= limits.max_parallel {
                 break;
             }
@@ -542,7 +552,7 @@ impl DirectEngine {
             store::set_state(db, id, state.0, state.1).await?;
             self.emit_changed(app, id);
         }
-        Ok(())
+        Ok(waits)
     }
 
     /// Who is next, front first, with "boost what's next" applied. Saves the order when it is a new one.
