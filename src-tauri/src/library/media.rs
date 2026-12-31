@@ -574,16 +574,18 @@ const MARKS: [&str; 12] = [
     "hardsubs",
 ];
 
-/// Whole files and what goes with them: a chapter of images has its other pages, a video its subtitles.
+/// Whole files and what goes with them: a chapter of images has its other pages, a video its subtitles. A file without a
+/// series is one of them too.
 pub(super) async fn along(
     db: &Db,
     file_ids: &[i64],
-) -> Result<Vec<(i64, PathBuf, i64, i64)>, IpcError> {
+) -> Result<Vec<(i64, PathBuf, Option<i64>, i64)>, IpcError> {
     type FileRow = (i64, String, Option<i64>, i64, bool);
     let rows: Vec<FileRow> = sqlx::query_as(
         "WITH picked(id) AS (SELECT value FROM json_each(?1)) \
          SELECT f.id, f.path, f.series_id, f.size_bytes, f.id IN (SELECT id FROM picked) FROM files f \
-         WHERE f.missing_at IS NULL AND f.series_id IN (SELECT series_id FROM files WHERE id IN (SELECT id FROM picked))",
+         WHERE f.missing_at IS NULL AND (f.series_id IN (SELECT series_id FROM files WHERE id IN (SELECT id FROM picked)) \
+          OR (f.series_id IS NULL AND EXISTS (SELECT 1 FROM files p WHERE p.id IN (SELECT id FROM picked) AND p.series_id IS NULL)))",
     )
     .bind(json_ids(file_ids))
     .fetch_all(&db.reader)
@@ -627,7 +629,7 @@ pub(super) async fn along(
     Ok(rows
         .iter()
         .filter(|row| goes(row))
-        .filter_map(|row| Some((row.0, PathBuf::from(&row.1), row.2?, row.3)))
+        .map(|row| (row.0, PathBuf::from(&row.1), row.2, row.3))
         .collect())
 }
 
@@ -829,5 +831,19 @@ mod tests {
         assert_eq!(ids(&due(&db, true, false).await.unwrap()), [2, 1]);
         let health = list(&db, Mode::Anime, true, &wants).await.unwrap();
         assert_eq!(health.checked, 1, "what was seen of it is still there");
+
+        db.write(Priority::User, |conn| {
+            Box::pin(async move {
+                sqlx::query("UPDATE files SET series_id = NULL, unit_id = NULL")
+                    .execute(&mut *conn)
+                    .await?;
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        let loose = along(&db, &[1]).await.unwrap();
+        let loose: Vec<i64> = loose.into_iter().map(|one| one.0).collect();
+        assert_eq!(loose, [1, 3], "a file without a series goes too");
     }
 }

@@ -160,7 +160,7 @@ impl Library {
     ) -> Result<(), IpcError> {
         media::fine(db, file_ids, fine).await?;
         let going = media::along(db, file_ids).await?;
-        self.tell_of(app, db, going.iter().map(|one| one.2)).await
+        self.tell_of(app, db, going.iter().filter_map(|one| one.2)).await
     }
 
     /// `files_bin`: files to the recycle bin, with their subtitles. What was watched of them stays.
@@ -180,7 +180,7 @@ impl Library {
         let (folders, _) = places(Some(app), Path::new("")).await?;
         let going = media::along(db, file_ids).await?;
         let videos = media::videos_of(db, file_ids).await?;
-        let series: BTreeSet<i64> = going.iter().map(|one| one.2).collect();
+        let series: BTreeSet<i64> = going.iter().filter_map(|one| one.2).collect();
         let cleaned = Cleaned {
             removed: going.len(),
             freed: going.iter().map(|one| one.3).sum(),
