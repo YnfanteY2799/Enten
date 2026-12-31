@@ -2,9 +2,11 @@
 
 use std::cmp::{Ordering, Reverse};
 use std::collections::HashMap;
+use std::sync::{Arc, LazyLock};
 
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
+use tokio::sync::{Mutex, watch};
 
 use super::data::{card_columns, series_item};
 use super::types::{
@@ -130,8 +132,41 @@ fn words(raw: &str) -> Vec<String> {
     serde_json::from_str(raw).unwrap_or_default()
 }
 
+/// What was read last of one library, with the writes that came after it.
+struct Kept {
+    seen: watch::Receiver<u64>,
+    mode: Mode,
+    hide18: bool,
+    rows: Arc<[ShelfRow]>,
+}
+
 /// The library of one mode. `hide18` leaves adult series out.
-pub async fn load(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<ShelfRow>, IpcError> {
+///
+/// Home asks once for each of its sections, all at the same time. The first one reads, the others wait here for its
+/// answer, and it stays good until something is written.
+pub async fn load(db: &Db, mode: Mode, hide18: bool) -> Result<Arc<[ShelfRow]>, IpcError> {
+    static KEPT: LazyLock<Mutex<Vec<Kept>>> = LazyLock::new(Mutex::default);
+    let mut kept = KEPT.lock().await;
+    // Before the read: a write that lands in between is then one it has not seen.
+    let seen = db.written();
+    // A database that was closed, and what is not true any more.
+    kept.retain(|one| matches!(one.seen.has_changed(), Ok(false)));
+    let same =
+        |one: &&Kept| one.mode == mode && one.hide18 == hide18 && one.seen.same_channel(&seen);
+    if let Some(one) = kept.iter().find(same) {
+        return Ok(Arc::clone(&one.rows));
+    }
+    let rows: Arc<[ShelfRow]> = read(db, mode, hide18).await?.into();
+    kept.push(Kept {
+        seen,
+        mode,
+        hide18,
+        rows: Arc::clone(&rows),
+    });
+    Ok(rows)
+}
+
+async fn read(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<ShelfRow>, IpcError> {
     let mut conn = db.reader.acquire().await?;
     let rows = sqlx::query(concat!(
         "SELECT ",
@@ -761,7 +796,8 @@ mod tests {
         .await
         .unwrap();
 
-        let mut rows = load(&db, Mode::Manga, true).await.unwrap();
+        let kept = load(&db, Mode::Manga, true).await.unwrap();
+        let mut rows = kept.to_vec();
         rows.sort_by_key(|row| row.card.series_id);
         assert_eq!(rows.len(), 2);
         let first = &rows[0];
@@ -775,5 +811,14 @@ mod tests {
         let bare = &rows[1];
         assert_eq!((bare.total, bare.known, bare.volume_left), (None, 0, None));
         assert_eq!((bare.touched_at, bare.plan), (None, Some(3)));
+
+        // Nothing was written since: the same answer, and not read again. A write ends that.
+        let again = load(&db, Mode::Manga, true).await.unwrap();
+        assert!(Arc::ptr_eq(&kept, &again));
+        assert_eq!(load(&db, Mode::Manga, false).await.unwrap().len(), 3);
+        let gone = sqlx::query("UPDATE library_items SET deleted_at = 1 WHERE series_id = 2");
+        db.execute(crate::db::Priority::User, gone).await.unwrap();
+        assert_eq!(load(&db, Mode::Manga, true).await.unwrap().len(), 1);
+        assert_eq!(load(&db, Mode::Manga, false).await.unwrap().len(), 2);
     }
 }

@@ -17,7 +17,7 @@ use sqlx::sqlite::{
     SqliteQueryResult, SqliteRow, SqliteSynchronous,
 };
 use sqlx::{ConnectOptions, Connection, Row, Sqlite, SqlitePool};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::Id;
 
 use crate::trackers::Main;
@@ -44,6 +44,9 @@ pub struct Db {
     background: mpsc::Sender<Job>,
     writer: Arc<StdMutex<Option<Id>>>,
     main: Arc<RwLock<Main>>,
+    /// How many times what a read answers may have changed: the write jobs that ended, and the changes of the main
+    /// tracker.
+    written: Arc<watch::Sender<u64>>,
 }
 
 impl Db {
@@ -55,6 +58,14 @@ impl Db {
 
     pub fn set_main(&self, main: Main) {
         *self.main.write() = main;
+        // A read answers something else now.
+        self.written.send_modify(|count| *count += 1);
+    }
+
+    /// Changes when a write job ends, before the one who asked for it hears, and when the main tracker changes. Nothing
+    /// else changes what a read answers, so what was read stays true until then.
+    pub fn written(&self) -> watch::Receiver<u64> {
+        self.written.subscribe()
     }
 
     /// Runs `work` on the writer task inside one transaction and returns its result.
@@ -114,9 +125,12 @@ impl Db {
             ));
         }
         let (reply, result) = oneshot::channel();
+        let written = Arc::clone(&self.written);
         let job: Job = Box::new(move |conn| {
             Box::pin(async move {
-                let _ = reply.send(work(conn).await);
+                let done = work(conn).await;
+                written.send_modify(|count| *count += 1);
+                let _ = reply.send(done);
             })
         });
         let lane = match priority {
@@ -237,6 +251,7 @@ pub async fn open(path: &Path) -> Result<Db, sqlx::Error> {
         background,
         writer,
         main: Arc::default(),
+        written: Arc::new(watch::channel(0).0),
     })
 }
 
@@ -631,6 +646,24 @@ mod tests {
         assert!(write("UPDATE series_prefs SET speed = 1.25").await.is_ok());
         assert!(write("UPDATE series_prefs SET speed = 40").await.is_err());
         assert!(write("UPDATE opened_videos SET speed = 0").await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_write_is_heard_of_before_it_answers() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = open(&dir.path().join("enten.db")).await.unwrap();
+        let other = open(&dir.path().join("other.db")).await.unwrap();
+        let mut written = db.written();
+        repos(&db).await;
+        assert!(!written.has_changed().unwrap());
+        db.execute(Priority::User, sqlx::query(INSERT))
+            .await
+            .unwrap();
+        assert!(written.has_changed().unwrap());
+        written.borrow_and_update();
+        assert!(!written.has_changed().unwrap());
+        assert!(written.same_channel(&db.clone().written()));
+        assert!(!written.same_channel(&other.written()));
     }
 
     #[tokio::test]

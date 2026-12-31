@@ -476,7 +476,7 @@ async fn local_section(
                 Some(rows) => rows,
                 None => {
                     loaded = shelf::load(db, mode, allowed.hide18).await?;
-                    &loaded
+                    &loaded[..]
                 }
             };
             return Ok(shelf::section(rows, kind, config, mode).unwrap_or_default());
@@ -708,7 +708,7 @@ pub async fn builder(db: &Db, mode: Mode, allowed: Allowed) -> Result<HomeBuilde
             limit: PREVIEW_ITEMS,
             ..HomeBlockConfig::for_type(type_)
         };
-        let mut section = local_section(db, mode, type_, &config, Some(&rows), allowed).await?;
+        let mut section = local_section(db, mode, type_, &config, Some(&rows[..]), allowed).await?;
         only_shown(db, &mut section);
         previews.push(HomePreview { type_, section });
     }
