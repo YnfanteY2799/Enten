@@ -455,6 +455,7 @@ type LibraryFile = {
   origin: "download" | "manual" | "import";
   resolution: string | null; group: string | null; unitTo: number | null;
   infohash: string | null;            // of the torrent that brought it; only from series_get, null elsewhere
+  addedAt: number | null;             // when it came to this computer, Unix ms; only from series_get, null elsewhere and for one that was here before migration 0031
 };
 type UnsortedFile = { file: LibraryFile; parsed: ParsedRelease; candidates: { series: SeriesCard; confidence: number }[] };
 type Progress = { unitId: number; positionS: number | null; page: number | null; pages: number | null; fraction: number; completed: boolean; completedAt: number | null; updatedAt: number };

@@ -1,6 +1,6 @@
 # Where the app is (repo status)
 
-**Updated 31 Dec 2026 (America/Santo_Domingo).** Docs through **v1.49**. Milestones through **08** (with **04b**, **06b** and **06c**) are closed in code; **10** (the reader) is built too, before **09** (D-100), which is the next one and is being rewritten. **18** (the built-in player) is finished for Windows, ahead of its turn (D-91); only downloading the next episodes ahead is left, and that waits for **09**. Update this file whenever a milestone closes; it is the only place that says what exists in code.
+**Updated 31 Dec 2026 (America/Santo_Domingo).** Docs through **v1.50**. Milestones through **08** (with **04b**, **06b** and **06c**) are closed in code; **10** (the reader) is built too, before **09** (D-100), which is the next one and is being rewritten. **18** (the built-in player) is finished for Windows, ahead of its turn (D-91); only downloading the next episodes ahead is left, and that waits for **09**. Update this file whenever a milestone closes; it is the only place that says what exists in code.
 
 ## Milestones (see `AGENTS.md` §9)
 

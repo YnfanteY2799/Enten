@@ -4,6 +4,22 @@ Dates are America/Santo_Domingo (UTC-4). Newest first. The decisions behind each
 
 ---
 
+## v1.50 · 31 Dec 2026 — Finding your way among the episodes
+
+**Why:** Yassett asked for a friendlier *Numbers* view, views that move more, and a better filter in the episodes of a series.
+
+### What changed
+
+- **`reference/library.md`, the Series page:** the episodes or chapters can be narrowed to the ones to watch, on this computer, not here, watched or not out yet, and a long series has a field that finds by number, by several numbers or by title.
+- ***Numbers*** has bigger tiles in rows of ten, a key, and a row above that stays on the picked number instead of following the pointer. Several can be picked and marked together, with one Undo. Two presses play or open.
+- Cards, rows and tiles glide to their new places when the view, the order or the filter changes.
+- The order is *By number* or *By what is new*: when an episode or chapter came out, or when its file came to this computer, whichever is later. `LibraryFile` in **`reference/ipc.md`** has `addedAt` for it.
+- No new command and no migration.
+
+**Checked 31 Dec 2026:** in a browser with made-up data: 1, 12, 30, 60 and 1100 episodes, anime and manga, dark and light, English and Spanish, 760 to 1600 px, with the keyboard, with reduced motion, and marking several with Undo. Not tried: the built app, macOS and Linux.
+
+---
+
 ## v1.49 · 31 Dec 2026 — Subtitles that fit the sound, and all their lines
 
 **Why:** Yassett picked them from what was left for M18.
