@@ -19,12 +19,14 @@ use tauri_plugin_notification::NotificationExt;
 use tokio::sync::Mutex as AsyncMutex;
 
 use crate::db::Db;
-use crate::engine::{DirectEngine, TorrentEngine};
+use crate::engine::{DirectEngine, GAMES_SUPPORTED, TorrentEngine};
 use crate::error::IpcError;
 use crate::lock::{LockService, LockTrigger};
-use crate::settings::{Desktop, SettingsStore, WhenDoneAction};
+use crate::quiet;
+use crate::settings::{Desktop, GamingMode, SettingsStore, WhenDoneAction};
 
 const TRAY_ID: &str = "enten-main";
+const GAMING_TITLE: &str = "Gaming mode";
 
 /// The rows of the tray's "When downloads finish": menu id, label, what it does.
 const WHEN_DONE_ROWS: [(&str, &str, WhenDoneAction); 4] = [
@@ -32,6 +34,13 @@ const WHEN_DONE_ROWS: [(&str, &str, WhenDoneAction); 4] = [
     ("when_sleep", "Sleep", WhenDoneAction::Sleep),
     ("when_shutdown", "Shut down", WhenDoneAction::Shutdown),
     ("when_quit", "Quit Enten", WhenDoneAction::Quit),
+];
+
+/// The rows of the tray's "Gaming mode".
+const GAMING_ROWS: [(&str, &str, GamingMode); 3] = [
+    ("gaming_off", "Off", GamingMode::Off),
+    ("gaming_on", "On", GamingMode::On),
+    ("gaming_auto", "Auto, while a game runs", GamingMode::Auto),
 ];
 
 /// Live tray widgets + whether the OS accepted a tray icon.
@@ -52,6 +61,7 @@ struct DesktopInner {
     tray: Option<AppTray>,
     when_done: WhenDoneAction,
     when_done_once: bool,
+    gaming: GamingMode,
     /// `downloads.killSwitch` and a non-empty bind interface.
     guard_enabled: bool,
 }
@@ -63,6 +73,10 @@ struct AppTray {
     guard: LiveRow,
     pause: LiveRow,
     when_done: Vec<(WhenDoneAction, CheckMenuItem<Wry>)>,
+    gaming_menu: Submenu<Wry>,
+    /// What `gaming_menu` says: Gaming mode is on now.
+    gaming_on: bool,
+    gaming: Vec<(GamingMode, CheckMenuItem<Wry>)>,
 }
 
 /// A menu row and the text last written to it, so an unchanged tick skips `set_text`.
@@ -94,6 +108,7 @@ impl DesktopService {
                 tray: None,
                 when_done: WhenDoneAction::None,
                 when_done_once: true,
+                gaming: GamingMode::Off,
                 guard_enabled: false,
             }),
             tray_on: AtomicBool::new(false),
@@ -137,8 +152,10 @@ impl DesktopService {
         if let Ok(mut guard) = self.inner.lock() {
             guard.when_done = settings.desktop.when_done;
             guard.when_done_once = settings.desktop.when_done_once;
+            guard.gaming = settings.bandwidth_rules().gaming_mode;
             guard.guard_enabled = settings.downloads.guard_enabled();
             sync_when_checks(&guard, settings.desktop.when_done);
+            sync_gaming_checks(&guard);
         }
     }
 }
@@ -312,7 +329,7 @@ fn ensure_tray(app: &AppHandle, service: &DesktopService, desktop: &Desktop) {
         sync_when_checks(&guard, desktop.when_done);
         return;
     }
-    match build_tray(app, desktop) {
+    match build_tray(app, desktop, guard.gaming) {
         Ok(tray) => {
             guard.tray_available = true;
             guard.tray = Some(tray);
@@ -336,7 +353,11 @@ fn remove_tray(service: &DesktopService) {
     // tray_available stays true: the OS supported a tray; Settings can turn it back on.
 }
 
-fn build_tray(app: &AppHandle, desktop: &Desktop) -> tauri::Result<AppTray> {
+fn build_tray(
+    app: &AppHandle,
+    desktop: &Desktop,
+    gaming_mode: GamingMode,
+) -> tauri::Result<AppTray> {
     let row = |id: &str, label: &str, enabled: bool| {
         MenuItem::with_id(app, id, label, enabled, None::<&str>)
     };
@@ -355,6 +376,16 @@ fn build_tray(app: &AppHandle, desktop: &Desktop) -> tauri::Result<AppTray> {
         when_done.push((action, item));
     }
 
+    let gaming_menu = Submenu::with_id(app, "gaming", GAMING_TITLE, true)?;
+    let mut gaming = Vec::with_capacity(GAMING_ROWS.len());
+    for (id, label, mode) in GAMING_ROWS {
+        let able = mode != GamingMode::Auto || GAMES_SUPPORTED;
+        let checked = gaming_mode == mode;
+        let item = CheckMenuItem::with_id(app, id, label, able, checked, None::<&str>)?;
+        gaming_menu.append(&item)?;
+        gaming.push((mode, item));
+    }
+
     let menu = Menu::with_items(
         app,
         &[
@@ -362,6 +393,7 @@ fn build_tray(app: &AppHandle, desktop: &Desktop) -> tauri::Result<AppTray> {
             &guard,
             &PredefinedMenuItem::separator(app)?,
             &pause,
+            &gaming_menu,
             &when_menu,
             &PredefinedMenuItem::separator(app)?,
             &airing,
@@ -399,6 +431,9 @@ fn build_tray(app: &AppHandle, desktop: &Desktop) -> tauri::Result<AppTray> {
         guard: LiveRow::new(guard),
         pause: LiveRow::new(pause),
         when_done,
+        gaming_menu,
+        gaming_on: false,
+        gaming,
     })
 }
 
@@ -438,6 +473,8 @@ fn on_menu(app: &AppHandle, id: &str) {
         _ => {
             if let Some((.., action)) = WHEN_DONE_ROWS.into_iter().find(|row| row.0 == id) {
                 set_when_done(app, action);
+            } else if let Some((.., mode)) = GAMING_ROWS.into_iter().find(|row| row.0 == id) {
+                set_gaming(app, mode);
             }
         }
     }
@@ -482,6 +519,31 @@ fn set_when_done(app: &AppHandle, action: WhenDoneAction) {
             }
         }
     });
+}
+
+fn set_gaming(app: &AppHandle, mode: GamingMode) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let patch = serde_json::json!({ "bandwidth": { "gamingMode": mode } });
+        let settings = match app.state::<SettingsStore>().set(patch).await {
+            Ok(settings) => settings,
+            Err(e) => {
+                tracing::warn!(error = %e.message, "the tray did not save Gaming mode");
+                return;
+            }
+        };
+        // The system has ticked the row by itself: this puts all three right.
+        app.state::<DesktopService>().sync_prefs(&settings);
+        let (engine, db) = (app.state::<TorrentEngine>(), app.state::<Db>());
+        engine.power_now(&app, &db, &settings).await;
+        refresh_menu(&app).await;
+    });
+}
+
+fn sync_gaming_checks(inner: &DesktopInner) {
+    for (mode, item) in inner.tray.iter().flat_map(|tray| &tray.gaming) {
+        let _ = item.set_checked(*mode == inner.gaming);
+    }
 }
 
 fn sync_when_checks(inner: &DesktopInner, action: WhenDoneAction) {
@@ -585,9 +647,12 @@ fn start_menu_loop(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(1));
         interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut seconds = 0;
         loop {
             interval.tick().await;
-            refresh_menu(&app).await;
+            if !quiet::leaves_out(&mut seconds) {
+                refresh_menu(&app).await;
+            }
             when_done::tick(&app).await;
         }
     });
@@ -628,6 +693,17 @@ async fn refresh_menu(app: &AppHandle) {
         tray.status.set(&status_text);
         tray.guard.set(guard_text);
         tray.pause.set(pause_text);
+        let on = quiet::is_on();
+        if tray.gaming_on != on {
+            let title = if on {
+                "Gaming mode · on"
+            } else {
+                GAMING_TITLE
+            };
+            if tray.gaming_menu.set_text(title).is_ok() {
+                tray.gaming_on = on;
+            }
+        }
     }
 }
 
