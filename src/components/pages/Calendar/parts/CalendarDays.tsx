@@ -11,23 +11,17 @@ import Timeline from "./Timeline.tsx";
 
 import type { CalendarDays as Days } from "../utils/useCalendarDays.ts";
 import type { PatchParams } from "@/utils/hooks/useUrlParams.ts";
-import type { FollowFrom } from "../utils/useFollowFrom.ts";
-import type { SeriesCard } from "@/api/Search/index.ts";
+import type { EntryActions } from "./EntryCard.tsx";
 import type { CalendarShown } from "../utils/shown.ts";
-import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
-type CalendarDaysProps = {
-	mode: Mode;
-	now: number;
+/** What was found comes with the days. */
+type CalendarDaysProps = Omit<EntryActions, "found"> & {
 	days: Days;
 	shown: CalendarShown;
 	/** *All* can be chosen. */
 	hasAll: boolean;
-	follow: FollowFrom;
-	opening: string | null;
 	patch: PatchParams;
-	onOpen: (series: SeriesCard) => void;
 };
 
 function DaysFailed({ query, shown }: { query: Days["query"]; shown: CalendarShown }): ReactNode {
@@ -59,26 +53,27 @@ function DaysFailed({ query, shown }: { query: Days["query"]; shown: CalendarSho
  *
  * @example
  * ```tsx
- * <CalendarDays mode="anime" now={now} days={days} shown={shown} hasAll follow={follow} opening={opening} patch={patchParams} onOpen={openSeries} />
+ * <CalendarDays mode="anime" now={now} days={days} shown={shown} hasAll follow={follow} get={get} opening={opening} patch={patchParams} onOpen={openSeries} />
  * ```
  */
-export default function CalendarDays({ mode, now, days, shown, hasAll, follow, opening, patch, onOpen }: CalendarDaysProps): ReactNode {
+export default function CalendarDays({ days, shown, hasAll, patch, ...rest }: CalendarDaysProps): ReactNode {
 	// Constants
 	const { query, items, found } = days;
 	const { from } = shown;
+	const actions: EntryActions = { ...rest, found };
 
 	if (query.isError && !query.data) return <DaysFailed query={query} shown={shown} />;
 	if (!days.isReady) return <div aria-hidden className="h-80 rounded-3xl bg-foreground/4" />;
-	if (days.isEmpty) return <CalendarEmpty mode={mode} shown={shown} isFiltered={days.isFiltered} hasAll={hasAll} patch={patch} />;
+	if (days.isEmpty) return <CalendarEmpty mode={rest.mode} shown={shown} isFiltered={days.isFiltered} hasAll={hasAll} patch={patch} />;
 
 	switch (shown.view) {
 		case "season":
-			return <SeasonDays now={now} list={days.season} followed={days.followed} follow={follow} onOpen={onOpen} opening={opening} />;
+			return <SeasonDays {...actions} list={days.season} followed={days.followed} />;
 		case "month":
-			return <MonthGrid mode={mode} now={now} start={from} items={items} found={found} follow={follow} onOpen={onOpen} opening={opening} key={from} />;
+			return <MonthGrid {...actions} start={from} items={items} key={from} />;
 		case "week":
-			return <WeekGrid mode={mode} now={now} start={from} items={items} found={found} follow={follow} onOpen={onOpen} opening={opening} />;
+			return <WeekGrid {...actions} start={from} items={items} />;
 		default:
-			return <Timeline mode={mode} now={now} start={from} items={items} found={found} follow={follow} onOpen={onOpen} opening={opening} />;
+			return <Timeline {...actions} start={from} items={items} />;
 	}
 }

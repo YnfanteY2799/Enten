@@ -2,18 +2,18 @@ import ShelfPicture from "@/components/pages/Library/parts/ShelfPicture.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import SeriesLink from "./SeriesLink.tsx";
-import FollowMark from "./FollowMark.tsx";
+import EntryTools, { type EntryWork } from "./EntryTools.tsx";
 
-import type { FollowFrom } from "../utils/useFollowFrom.ts";
-import type { NextOut } from "@/api/Rules/index.ts";
+import type { CalendarItem } from "@/api/Rules/index.ts";
 import type { SeriesCard } from "@/api/Search/index.ts";
 import type { ReactNode } from "react";
 
-export type EntryActions = { follow: FollowFrom; onOpen: (series: SeriesCard) => void; opening: string | null };
+export type EntryActions = EntryWork & { onOpen: (series: SeriesCard) => void; opening: string | null };
 
 type EntryCardProps = EntryActions & {
 	series: SeriesCard;
-	next: NextOut | null;
+	/** `null`: a series of the season. */
+	item: CalendarItem | null;
 	followed: boolean;
 	/** On the picture: the hour. */
 	corner: string | null;
@@ -25,14 +25,17 @@ type EntryCardProps = EntryActions & {
 };
 
 /**
- * A cover with its hour, its title and a line under it, and *Follow* on it.
+ * A cover with its hour, its title and a line under it, and its buttons on the picture.
  *
  * @example
  * ```tsx
- * <EntryCard series={series} next={next} followed={false} corner="23:00" line="E29/48" follow={follow} onOpen={open} opening={null} />
+ * <EntryCard {...actions} series={item.series} item={item} followed={item.followed} corner="23:00" line="E29/48" />
  * ```
  */
-export default function EntryCard({ series, next, followed, corner, about = false, line, past = false, follow, onOpen, opening }: EntryCardProps): ReactNode {
+export default function EntryCard(props: EntryCardProps): ReactNode {
+	// Props
+	const { series, item, followed, corner, about = false, line, past = false, onOpen, opening, ...work } = props;
+
 	// Hooks
 	const t = useT();
 
@@ -64,12 +67,12 @@ export default function EntryCard({ series, next, followed, corner, about = fals
 				</span>
 				<span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12.5px] text-foreground/75 tabular-nums">{line}</span>
 			</SeriesLink>
-			<FollowMark
+			<EntryTools
+				{...work}
 				series={series}
+				item={item}
 				followed={followed}
-				opening={follow.opening}
-				className="absolute top-1.5 right-1.5"
-				onClick={(): void => follow.edit(series, next)}
+				className="pointer-events-none absolute inset-x-1.5 top-1.5 *:pointer-events-auto"
 			/>
 		</article>
 	);

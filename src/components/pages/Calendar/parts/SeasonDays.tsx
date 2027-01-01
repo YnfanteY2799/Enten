@@ -9,7 +9,6 @@ import type { SeasonSeries } from "@/api/Search/index.ts";
 import type { ReactNode } from "react";
 
 type SeasonDaysProps = EntryActions & {
-	now: number;
 	list: ReadonlyArray<SeasonSeries>;
 	/** Series with a rule that is on, by `seriesKey`. */
 	followed: ReadonlySet<string>;
@@ -20,14 +19,15 @@ type SeasonDaysProps = EntryActions & {
  *
  * @example
  * ```tsx
- * <SeasonDays now={now} list={series} followed={followed} follow={follow} onOpen={open} opening={opening} />
+ * <SeasonDays {...actions} list={series} followed={followed} />
  * ```
  */
-export default function SeasonDays({ now, list, followed, ...actions }: SeasonDaysProps): ReactNode {
+export default function SeasonDays({ list, followed, ...actions }: SeasonDaysProps): ReactNode {
 	// Hooks
 	const { t, intl } = useIntl();
 
 	// Constants
+	const { now } = actions;
 	const monday = weekStart(now);
 
 	// Functions
@@ -69,7 +69,7 @@ export default function SeasonDays({ now, list, followed, ...actions }: SeasonDa
 								<li key={seriesKey(card.series)} className="min-w-0">
 									<EntryCard
 										{...actions}
-										next={null}
+										item={null}
 										line={lineOf(card)}
 										series={card.series}
 										followed={followed.has(seriesKey(card.series))}

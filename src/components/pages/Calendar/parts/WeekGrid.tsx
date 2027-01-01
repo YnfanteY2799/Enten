@@ -1,30 +1,30 @@
 import { dayMark, daysOf, hourText, isLate, startOfDay, tagOf } from "@/components/pages/Following/utils/agenda.ts";
 import EntryCard, { type EntryActions } from "./EntryCard.tsx";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
-import { itemKey, outOf, wasFound, type Found } from "../utils/shown.ts";
+import { itemKey, outOf, wasFound } from "../utils/shown.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import EntryState from "./EntryState.tsx";
 
 import type { CalendarItem } from "@/api/Rules/index.ts";
-import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
-type WeekGridProps = EntryActions & { mode: Mode; now: number; start: number; items: ReadonlyArray<CalendarItem>; found: Found };
+type WeekGridProps = EntryActions & { start: number; items: ReadonlyArray<CalendarItem> };
 
 /**
  * A week in seven columns, Monday first. Where there is no room for them the days go under each other, and the empty ones are left out.
  *
  * @example
  * ```tsx
- * <WeekGrid mode="anime" now={now} start={start} items={items} found={found} follow={follow} onOpen={open} opening={opening} />
+ * <WeekGrid {...actions} start={start} items={items} />
  * ```
  */
-export default function WeekGrid({ mode, now, start, items, found, ...actions }: WeekGridProps): ReactNode {
+export default function WeekGrid({ start, items, ...actions }: WeekGridProps): ReactNode {
 	// Hooks
 	const words = useIntl();
 	const { t, intl } = words;
 
 	// Constants
+	const { mode, now, found } = actions;
 	const today = startOfDay(now);
 
 	return (
@@ -54,7 +54,7 @@ export default function WeekGrid({ mode, now, start, items, found, ...actions }:
 											<li key={itemKey(item)} className="min-w-0">
 												<EntryCard
 													{...actions}
-													next={next}
+													item={item}
 													series={series}
 													followed={followed}
 													past={!coming && !isLate(next, now) && state !== "waiting"}

@@ -12,6 +12,8 @@ import { useLayout } from "@/utils/hooks/useLayout.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import useNow from "@/components/pages/Home/utils/useNow.ts";
 import useFollowFrom from "./utils/useFollowFrom.ts";
+import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
+import useGetNow from "./utils/useGetNow.ts";
 
 import CalendarFilters from "./parts/CalendarFilters.tsx";
 import CalendarHeader from "./parts/CalendarHeader.tsx";
@@ -48,6 +50,7 @@ export default function CalendarPage(): ReactNode {
 	const { mode } = useLayout();
 	const now = useNow(MINUTE);
 	const follow = useFollowFrom(mode);
+	const get = useGetNow(mode);
 	const { open, opening } = useOpenSeries();
 	const [params, patchParams] = useUrlParams();
 	const { main } = useSettingsSlice("trackers").value;
@@ -101,6 +104,7 @@ export default function CalendarPage(): ReactNode {
 									days={days}
 									shown={shown}
 									hasAll={told}
+									get={get}
 									follow={follow}
 									opening={opening}
 									patch={patchParams}
@@ -114,6 +118,7 @@ export default function CalendarPage(): ReactNode {
 					}}
 				/>
 			</PageShell.Item>
+			<GetConfirmDialog pending={get.pending} busy={get.answering} error={get.error} onConfirm={get.confirm} onCancel={get.cancel} />
 			{follow.edited && <RuleEditor mode={mode} open={follow.isOpen} edited={follow.edited} onClose={follow.close} key={follow.edited.seriesId} />}
 		</PageShell>
 	);

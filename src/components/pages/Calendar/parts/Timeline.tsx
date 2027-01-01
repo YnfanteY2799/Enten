@@ -1,6 +1,6 @@
 import { lanesIn, partOfDay, placeDay, type Placed } from "../utils/lanes.ts";
 import { dayMark, daysOf, startOfDay } from "@/components/pages/Following/utils/agenda.ts";
-import { itemKey, type Found } from "../utils/shown.ts";
+import { itemKey } from "../utils/shown.ts";
 import useSize from "@/components/pages/Home/utils/useSize.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -8,10 +8,9 @@ import EntryRow from "./EntryRow.tsx";
 
 import type { CalendarItem } from "@/api/Rules/index.ts";
 import type { EntryActions } from "./EntryCard.tsx";
-import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
-type TimelineProps = EntryActions & { mode: Mode; now: number; start: number; items: ReadonlyArray<CalendarItem>; found: Found };
+type TimelineProps = EntryActions & { start: number; items: ReadonlyArray<CalendarItem> };
 
 /** Pixels. The hours begin after the name of the day, and the last of them leaves room for a card. */
 const NAME = 92;
@@ -33,15 +32,16 @@ const HOURS = Array.from({ length: 25 }, (_, hour) => hour);
  *
  * @example
  * ```tsx
- * <Timeline mode="anime" now={now} start={start} items={items} found={found} follow={follow} onOpen={open} opening={opening} />
+ * <Timeline {...actions} start={start} items={items} />
  * ```
  */
-export default function Timeline({ mode, now, start, items, found, ...actions }: TimelineProps): ReactNode {
+export default function Timeline({ start, items, ...actions }: TimelineProps): ReactNode {
 	// Hooks
 	const { t, intl } = useIntl();
 	const [ref, { width }] = useSize<HTMLDivElement>();
 
 	// Constants
+	const { mode, now } = actions;
 	const today = startOfDay(now);
 	const isWide = width >= WIDE;
 	const days = daysOf(items, start);
@@ -54,12 +54,16 @@ export default function Timeline({ mode, now, start, items, found, ...actions }:
 
 	// Functions
 	function renderCard(item: CalendarItem): ReactNode {
-		return <EntryRow {...actions} mode={mode} now={now} item={item} found={found} dense={isWide && dense} />;
+		return <EntryRow {...actions} item={item} floats={isWide} dense={isWide && dense} />;
 	}
 
 	function renderPlaced({ item, x, lane }: Placed): ReactNode {
 		return (
-			<li key={itemKey(item)} style={{ left: NAME + x, top: GAP + lane * (card.height + GAP), width: card.width }} className="absolute">
+			<li
+				key={itemKey(item)}
+				style={{ left: NAME + x, top: GAP + lane * (card.height + GAP), width: card.width }}
+				className="absolute focus-within:z-10 hover:z-20"
+			>
 				{renderCard(item)}
 			</li>
 		);
@@ -122,7 +126,7 @@ export default function Timeline({ mode, now, start, items, found, ...actions }:
 							{entries.length === 0 ? (
 								<p className={cn(isWide ? "sr-only" : "text-[13px] text-muted-foreground")}>{t("following.week.nothing", { mode })}</p>
 							) : (
-								<ul className={cn("m-0 list-none p-0", !isWide && "grid grid-cols-[repeat(auto-fill,minmax(14rem,1fr))] gap-2")}>
+								<ul className={cn("m-0 list-none p-0", !isWide && "grid grid-cols-[repeat(auto-fill,minmax(min(17rem,100%),1fr))] gap-2")}>
 									{isWide ? placed.map(renderPlaced) : entries.map((item) => <li key={itemKey(item)}>{renderCard(item)}</li>)}
 								</ul>
 							)}

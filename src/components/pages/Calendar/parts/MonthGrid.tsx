@@ -1,5 +1,5 @@
 import { dayMark, daysOf, startOfDay, type AgendaDay } from "@/components/pages/Following/utils/agenda.ts";
-import { isFinale, itemKey, monthStart, type Found } from "../utils/shown.ts";
+import { isFinale, itemKey, monthStart } from "../utils/shown.ts";
 import ShelfPicture from "@/components/pages/Library/parts/ShelfPicture.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
@@ -9,15 +9,11 @@ import EntryRow from "./EntryRow.tsx";
 
 import type { CalendarItem } from "@/api/Rules/index.ts";
 import type { EntryActions } from "./EntryCard.tsx";
-import type { Mode } from "@/types/common.ts";
 
 type MonthGridProps = EntryActions & {
-	mode: Mode;
-	now: number;
 	/** Midnight of its first day. */
 	start: number;
 	items: ReadonlyArray<CalendarItem>;
-	found: Found;
 };
 
 /** How many covers a day shows, a finale before the others. The rest is counted. */
@@ -29,10 +25,10 @@ const COVERS = 3;
  *
  * @example
  * ```tsx
- * <MonthGrid key={start} mode="anime" now={now} start={start} items={items} found={found} follow={follow} onOpen={open} opening={opening} />
+ * <MonthGrid key={start} {...actions} start={start} items={items} />
  * ```
  */
-export default function MonthGrid({ mode, now, start, items, found, ...actions }: MonthGridProps): ReactNode {
+export default function MonthGrid({ start, items, ...actions }: MonthGridProps): ReactNode {
 	// State
 	const [picked, setPicked] = useState<number | null>(null);
 
@@ -40,6 +36,7 @@ export default function MonthGrid({ mode, now, start, items, found, ...actions }
 	const { t, intl } = useIntl();
 
 	// Constants
+	const { mode, now } = actions;
 	const today = startOfDay(now);
 	const count = new Date(startOfDay(monthStart(start, 1), -1)).getDate();
 	const days = daysOf(items, start, count);
@@ -125,10 +122,10 @@ export default function MonthGrid({ mode, now, start, items, found, ...actions }
 							<span className="first-letter:uppercase">{intl.formatDate(open.start, { weekday: "long", day: "numeric", month: "long" })}</span>
 						</h3>
 						{open.items.length > 0 ? (
-							<ul className="m-0 mt-3 grid list-none grid-cols-[repeat(auto-fill,minmax(17rem,1fr))] gap-2 p-0">
+							<ul className="m-0 mt-3 grid list-none grid-cols-[repeat(auto-fill,minmax(min(18rem,100%),1fr))] gap-2 p-0">
 								{open.items.map((item) => (
 									<li key={itemKey(item)} className="min-w-0">
-										<EntryRow {...actions} mode={mode} now={now} item={item} found={found} />
+										<EntryRow {...actions} item={item} />
 									</li>
 								))}
 							</ul>

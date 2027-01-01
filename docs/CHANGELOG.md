@@ -1,5 +1,15 @@
 # Changelog — Enten docs
 
+## v1.66 · 1 Jan 2027 — Calendar: follow, plan and download on every entry
+
+**Why:** Yassett asked for the check and the download button of the design on the entries of the views (D-123).
+
+- **Follow in one press**, with *Undo* and *Change the rule* in the notice. The lit check means that it is followed. The bell that opened the rule is gone.
+- **Plan** on what is neither followed nor in the library.
+- **Download** once an episode is out and a source has it: the best release for the preferences, through the Safety Check.
+- Always there on covers and lists; in the wide timeline with the pointer or the keyboard.
+- No migration, command or setting. Changed: `reference/trackers-rules.md` §9, `DECISIONS.md`, `STATUS.md`.
+
 ## v1.65 · 1 Jan 2027 — Calendar: each view has its own arrangement
 
 **Why:** Yassett asked for a handle that is always in sight and inside the card, and for the positions each view has in the design (D-122).
