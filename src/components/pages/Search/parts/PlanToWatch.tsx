@@ -1,4 +1,4 @@
-import { ArrowClockwiseIcon, ArrowRightIcon, CompassIcon, ListNumbersIcon, PlayIcon } from "@phosphor-icons/react";
+import { ArrowClockwiseIcon, ArrowRightIcon, ListNumbersIcon, PlayIcon } from "@phosphor-icons/react";
 import useLibraryEdits from "@/components/pages/Library/utils/useLibraryEdits.ts";
 import { moved, planHours, PLAN_SORTS, type PlanSort } from "../utils/plan.ts";
 import { targetOfItem } from "@/components/pages/Library/utils/play.ts";
@@ -9,9 +9,7 @@ import DitherCard from "@/components/ui/dither/DitherCard.tsx";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import usePlay from "@/components/session/utils/usePlay.ts";
 import { RadioGroup } from "@base-ui/react/radio-group";
-import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
-import { SEARCH_FACES } from "../utils/emptyFaces.ts";
 import { OwnOrder, WorkedOut } from "./PlanList.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { Link, useNavigate } from "react-router";
@@ -20,6 +18,7 @@ import { Radio } from "@base-ui/react/radio";
 import usePlan from "../utils/usePlan.ts";
 import CardAction from "./CardAction.tsx";
 import SideCard from "./SideCard.tsx";
+import PlanEmpty from "./PlanEmpty.tsx";
 
 import type { LibraryItem } from "@/api/Library/index.ts";
 import type { PlanActions } from "./PlanRow.tsx";
@@ -68,6 +67,39 @@ function PlanSorts({ value, onChange }: { value: PlanSort; onChange: (sort: Plan
 				</Radio.Root>
 			))}
 		</RadioGroup>
+	);
+}
+
+type PlanFootProps = {
+	mode: Mode;
+	next: LibraryItem;
+	total: number;
+	/** There are more than the page shows. */
+	rest: boolean;
+	onStart: (item: LibraryItem) => void;
+};
+
+/** *Start the next one*, and the way to all of them in the Library. */
+function PlanFoot({ mode, next, total, rest, onStart }: PlanFootProps): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/70 pt-3.5">
+			<button
+				type="button"
+				title={next.title}
+				onClick={(): void => onStart(next)}
+				className={cn(SMALL_BUTTON, "bg-primary text-primary-foreground hover:bg-primary/90")}
+			>
+				<PlayIcon aria-hidden weight="fill" className="size-3.5" />
+				{t("search.plan.start", { mode })}
+			</button>
+			<Link to="/Library?tab=planning" className={cn(SMALL_BUTTON, "text-foreground hover:bg-foreground/8")}>
+				{rest ? t("search.plan.all", { count: total }) : t("search.plan.library")}
+				<ArrowRightIcon aria-hidden weight="bold" className="size-3" />
+			</Link>
+		</div>
 	);
 }
 
@@ -155,27 +187,7 @@ export default function PlanToWatch({ mode, compact = false, onFind, onBrowse }:
 					))}
 				</div>
 			) : next === undefined ? (
-				<KaomojiEmpty
-					compact
-					key={`${mode}-${redraw}`}
-					faces={SEARCH_FACES.plan}
-					kind={`search-plan-${mode}`}
-					line={t(failed ? "search.plan.unread" : "search.plan.empty")}
-					hint={t(failed ? "search.plan.unreadHint" : `search.plan.emptyHint.${verb}`)}
-					action={
-						onBrowse &&
-						!failed && (
-							<button
-								type="button"
-								onClick={onBrowse}
-								className="inline-flex h-8 items-center gap-2 rounded-full border border-border/80 bg-background/60 px-3.5 text-[12.5px] font-medium text-foreground transition-colors hover:border-primary/50 hover:bg-primary/10 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-							>
-								<CompassIcon aria-hidden weight="bold" className="size-3.5" />
-								{t("search.plan.browse")}
-							</button>
-						)
-					}
-				/>
+				<PlanEmpty key={`${mode}-${redraw}`} mode={mode} failed={failed} onBrowse={onBrowse} />
 			) : (
 				<>
 					<p className="pt-1 text-[13px] text-muted-foreground tabular-nums">
@@ -187,21 +199,7 @@ export default function PlanToWatch({ mode, compact = false, onFind, onBrowse }:
 					) : (
 						<WorkedOut items={shown} label={title} actions={actions} />
 					)}
-					<div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border/70 pt-3.5">
-						<button
-							type="button"
-							title={next.title}
-							onClick={(): void => startNext(next)}
-							className={cn(SMALL_BUTTON, "bg-primary text-primary-foreground hover:bg-primary/90")}
-						>
-							<PlayIcon aria-hidden weight="fill" className="size-3.5" />
-							{t("search.plan.start", { mode })}
-						</button>
-						<Link to="/Library?tab=planning" className={cn(SMALL_BUTTON, "text-foreground hover:bg-foreground/8")}>
-							{total > most ? t("search.plan.all", { count: total }) : t("search.plan.library")}
-							<ArrowRightIcon aria-hidden weight="bold" className="size-3" />
-						</Link>
-					</div>
+					<PlanFoot mode={mode} next={next} total={total} rest={total > most} onStart={startNext} />
 				</>
 			)}
 			<BinDialog item={binning} onClose={closeBin} onBin={(item): void => void bin(item)} />
