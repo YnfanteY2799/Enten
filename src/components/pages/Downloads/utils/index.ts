@@ -205,12 +205,15 @@ export function tabMatches(tab: DownloadsTab, torrent: Pick<QueueRow, "error">, 
 	}
 }
 
-export function liveState(torrent: Torrent, stats: TorrentStats | undefined): TorrentState {
+/** What the engine says each running torrent is doing, by id. Without the numbers that change every second: see `utils/liveStats.ts`. */
+export type LiveStates = Readonly<Record<number, Pick<TorrentStats, "state">>>;
+
+export function liveState(torrent: Pick<Torrent, "state">, stats: Pick<TorrentStats, "state"> | undefined): TorrentState {
 	return stats?.state ?? torrent.state;
 }
 
-export function filterTorrents(torrents: ReadonlyArray<Torrent>, stats: Record<number, TorrentStats>, tab: DownloadsTab): Array<Torrent> {
-	return torrents.filter((torrent) => tabMatches(tab, torrent, liveState(torrent, stats[torrent.id])));
+export function filterTorrents(torrents: ReadonlyArray<Torrent>, states: LiveStates, tab: DownloadsTab): Array<Torrent> {
+	return torrents.filter((torrent) => tabMatches(tab, torrent, liveState(torrent, states[torrent.id])));
 }
 
 export function tabCounts<T extends QueueRow>(rows: ReadonlyArray<T>, stateOf: (row: T) => TorrentState): Record<DownloadsTab, number> {

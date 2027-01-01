@@ -1,14 +1,14 @@
 import { useEffect, useEffectEvent, type Dispatch, type SetStateAction } from "react";
 import { isTypingTarget } from "@/utils/functions/helpers.ts";
-import { canPause, canResume, liveState } from "./index.ts";
+import { canPause, canResume, liveState, type LiveStates } from "./index.ts";
 
-import type { Torrent, TorrentStats } from "@/api/Torrents/index.ts";
+import type { Torrent } from "@/api/Torrents/index.ts";
 
 type UseQueueKeysOptions = {
 	/** The rows on screen, in order. */
 	items: ReadonlyArray<Torrent>;
 	torrents: ReadonlyArray<Torrent>;
-	stats: Record<number, TorrentStats>;
+	states: LiveStates;
 	selectedId: number | null;
 	onPause: (id: number) => void;
 	onResume: (id: number) => void;
@@ -38,10 +38,10 @@ function usesSpace(target: EventTarget | null): boolean {
  *
  * @example
  * ```ts
- * useQueueKeys({ items, torrents, stats, selectedId, onSelect: setSelectedId, onPause, onResume, onOpen });
+ * useQueueKeys({ items, torrents, states, selectedId, onSelect: setSelectedId, onPause, onResume, onOpen });
  * ```
  */
-export default function useQueueKeys({ items, torrents, stats, selectedId, onPause, onResume, onOpen, onSelect }: UseQueueKeysOptions): void {
+export default function useQueueKeys({ items, torrents, states, selectedId, onPause, onResume, onOpen, onSelect }: UseQueueKeysOptions): void {
 	// Memoized Functions
 	const toggleSelected = useEffectEvent((event: KeyboardEvent): void => {
 		const id = selectedId ?? items[0]?.id;
@@ -49,7 +49,7 @@ export default function useQueueKeys({ items, torrents, stats, selectedId, onPau
 		event.preventDefault();
 		const row = torrents.find((item) => item.id === id);
 		if (!row) return;
-		const state = liveState(row, stats[row.id]);
+		const state = liveState(row, states[row.id]);
 		if (canPause(state)) onPause(id);
 		else if (canResume(row, state)) onResume(id);
 	});

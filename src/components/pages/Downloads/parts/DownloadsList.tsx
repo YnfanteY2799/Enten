@@ -61,7 +61,7 @@ export default function DownloadsList(props: DownloadsListProps): ReactNode {
 
 	// Functions
 	function isQueued(torrent: Torrent): boolean {
-		return liveState(torrent, queue.stats[torrent.id]) === "queued";
+		return liveState(torrent, queue.states[torrent.id]) === "queued";
 	}
 
 	function renderRow(torrent: Torrent, inSeries: boolean, handle: ReactNode): ReactNode {
@@ -71,7 +71,6 @@ export default function DownloadsList(props: DownloadsListProps): ReactNode {
 				torrent={torrent}
 				inSeries={inSeries}
 				busy={busyId === id}
-				stats={queue.stats[id]}
 				ahead={queue.ahead[id]}
 				commands={commands}
 				selected={selectedId === id}
@@ -120,7 +119,6 @@ export default function DownloadsList(props: DownloadsListProps): ReactNode {
 							key={key}
 							rows={rows}
 							series={series}
-							stats={queue.stats}
 							commands={commands}
 							busy={busyId !== null}
 							open={!closed.has(key)}

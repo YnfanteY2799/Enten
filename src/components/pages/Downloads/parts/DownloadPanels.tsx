@@ -1,5 +1,6 @@
 import DownloadDetailSheet from "./DownloadDetailSheet.tsx";
 import { isHeld, liveState } from "../utils/index.ts";
+import { useTorrentStats } from "../utils/liveStats.ts";
 import { fullTitle } from "../utils/queueOrder.ts";
 import RemoveDialog from "./RemoveDialog.tsx";
 
@@ -34,6 +35,9 @@ export default function DownloadPanels(props: DownloadPanelsProps): ReactNode {
 	// Props
 	const { queue, actions, commands, detailId, removingId, onCloseDetail, onCloseRemove, onRemove } = props;
 
+	// Hooks
+	const detailStats = useTorrentStats(detailId);
+
 	// Functions
 	function saveOptions(id: number, options: TransferOptions): void {
 		queue.showOptions(id, options);
@@ -47,7 +51,7 @@ export default function DownloadPanels(props: DownloadPanelsProps): ReactNode {
 				torrent={torrent}
 				commands={commands}
 				error={actions.error}
-				stats={queue.stats[detailId]}
+				stats={detailStats}
 				ahead={queue.ahead[detailId]}
 				name={queue.names[torrent?.name ?? ""]}
 				busy={actions.busyId === detailId}
@@ -62,7 +66,7 @@ export default function DownloadPanels(props: DownloadPanelsProps): ReactNode {
 
 	function renderRemove(): ReactNode {
 		const row = queue.torrents.find((torrent) => torrent.id === removingId);
-		const target = row ? { id: row.id, name: fullTitle(queue.names[row.name], row.name), held: isHeld(row, liveState(row, queue.stats[row.id])) } : null;
+		const target = row ? { id: row.id, name: fullTitle(queue.names[row.name], row.name), held: isHeld(row, liveState(row, queue.states[row.id])) } : null;
 		return <RemoveDialog target={target} onClose={onCloseRemove} onRemove={(id, deleteFiles): void => onRemove(id, deleteFiles, target?.name ?? "")} />;
 	}
 

@@ -1,5 +1,6 @@
 import { CaretDownIcon, PauseIcon, PlayIcon } from "@phosphor-icons/react";
 import { summarizeRows } from "../utils/queueOrder.ts";
+import { useStatsOf } from "../utils/liveStats.ts";
 import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
@@ -8,13 +9,12 @@ import RoundButton from "./RoundButton.tsx";
 import SeriesTile from "./SeriesTile.tsx";
 import { useId, type ReactNode } from "react";
 
-import type { Torrent, TorrentStats } from "@/api/Torrents/index.ts";
+import type { Torrent } from "@/api/Torrents/index.ts";
 import type { RowCommands } from "../utils/useRowCommands.ts";
 
 type SeriesSectionProps = {
 	series: string;
 	rows: ReadonlyArray<Torrent>;
-	stats: Record<number, TorrentStats>;
 	open: boolean;
 	busy: boolean;
 	commands: RowCommands;
@@ -29,13 +29,14 @@ type SeriesSectionProps = {
  *
  * @example
  * ```tsx
- * <SeriesSection open series="Dandadan" rows={rows} stats={stats} busy={false} commands={commands} onOpenChange={setOpen}>{list}</SeriesSection>
+ * <SeriesSection open series="Dandadan" rows={rows} busy={false} commands={commands} onOpenChange={setOpen}>{list}</SeriesSection>
  * ```
  */
-export default function SeriesSection({ series, rows, stats, open, busy, commands, onOpenChange, children }: SeriesSectionProps): ReactNode {
+export default function SeriesSection({ series, rows, open, busy, commands, onOpenChange, children }: SeriesSectionProps): ReactNode {
 	// Hooks
 	const t = useT();
 	const listId = useId();
+	const stats = useStatsOf(rows);
 
 	// Constants
 	const { totalBytes, fraction, moving, pausable, resumable } = summarizeRows(rows, stats);

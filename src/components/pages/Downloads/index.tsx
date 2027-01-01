@@ -37,7 +37,8 @@ import StalledOffers from "./parts/StalledOffers.tsx";
 /**
  * Downloads: the torrents of one mode, the files that come straight from a host next to them, and everything you can do with either.
  *
- * Trap: stats come from `transfersStore` (1 Hz); the list is a mode-scoped `torrentList` query.
+ * Trap: the engine reports once a second, and this page must not be drawn again for it. It reads the states of the downloads; the
+ * numbers are read by the row, the heading or the sheet that shows them (`utils/liveStats.ts`). The list is a mode-scoped `torrentList` query.
  *
  * @example
  * ```tsx
@@ -75,7 +76,7 @@ export default function DownloadsPage(): ReactNode {
 	const commands = useRowCommands({ queue, actions, onOpen: setDetailId, onSelect: setSelectedId, onRemove: setRemovingId });
 	useQueueKeys({
 		selectedId,
-		stats: queue.stats,
+		states: queue.states,
 		torrents: queue.torrents,
 		onOpen: commands.open,
 		onPause: commands.pause,

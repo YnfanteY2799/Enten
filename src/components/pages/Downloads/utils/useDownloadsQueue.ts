@@ -1,10 +1,10 @@
 import { useHiddenKeys } from "@/stores/undoStore.ts";
-import { DEMO_STATS, DEMO_TORRENTS, badgeFromReport, filterTorrents, isHeld, liveState, tabCounts, type DownloadsTab } from "./index.ts";
+import { DEMO_TORRENTS, badgeFromReport, filterTorrents, isHeld, liveState, tabCounts, type DownloadsTab, type LiveStates } from "./index.ts";
 import { groupBySeries, isWaitingForSpace, mergeOrder, sortQueue, type QueueSection, type ReleaseName } from "./queueOrder.ts";
-import { torrentListOptions, type Torrent, type TorrentStats, type TransferOptions } from "@/api/Torrents/index.ts";
+import { torrentListOptions, type Torrent, type TransferOptions } from "@/api/Torrents/index.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useTransfersStore } from "@/stores/transfersStore.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { useLiveStates } from "./liveStats.ts";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import useReleaseNames from "./useReleaseNames.ts";
 import { useMemo, useState } from "react";
@@ -25,7 +25,8 @@ export type DownloadsQueue = {
 	/** False until the first list arrives, so an empty list is known to be empty. */
 	ready: boolean;
 	loadFailed: boolean;
-	stats: Record<number, TorrentStats>;
+	/** What each running torrent is doing right now. Its numbers are not here: a row reads its own (`useTorrentStats`). */
+	states: LiveStates;
 	counts: Record<DownloadsTab, number>;
 	/** Safety reports seen since the page opened, by infohash. */
 	reports: Record<string, SafetyReport>;
@@ -49,9 +50,10 @@ type UseDownloadsQueueOptions = {
 };
 
 /**
- * The torrents of one mode with their live stats, Safety badges and totals.
+ * The torrents of one mode with their live states, Safety badges and totals.
  *
- * Trap: stats come from `transfersStore` (1 Hz); the list is a query that engine events refresh.
+ * Trap: nothing here changes with the engine's report of every second, or the whole page would be drawn again each time. Only the
+ * states are read (`useLiveStates`); the numbers are read by the row that shows them. The list is a query that engine events refresh.
  *
  * @example
  * ```ts
@@ -64,14 +66,13 @@ export default function useDownloadsQueue({ mode, tab, grouped }: UseDownloadsQu
 
 	// Hooks
 	const queryClient = useQueryClient();
-	const storeStats = useTransfersStore((s) => s.stats);
+	const states = useLiveStates();
 	const hidden = useHiddenKeys();
 	const listOptions = torrentListOptions(mode);
 	const listQuery = useQuery(isTauriRuntime() ? listOptions : { ...listOptions, queryFn: () => DEMO_TORRENTS });
 
 	// Constants
 	const { queryKey } = listOptions;
-	const stats = isTauriRuntime() ? storeStats : DEMO_STATS;
 
 	// Memoized Constants
 	// Removed ones wait for their undo toast to run out out of sight.
@@ -82,23 +83,23 @@ export default function useDownloadsQueue({ mode, tab, grouped }: UseDownloadsQu
 	const knownHashes = useMemo(() => torrents.map((row) => row.infohash), [torrents]);
 	const rawNames = useMemo(() => torrents.map((row) => row.name), [torrents]);
 	const names = useReleaseNames(rawNames, mode);
-	const sorted = useMemo(() => sortQueue(torrents, (row) => liveState(row, stats[row.id])), [torrents, stats]);
-	const line = useMemo(() => filterTorrents(sorted, stats, "queued"), [sorted, stats]);
+	const sorted = useMemo(() => sortQueue(torrents, (row) => liveState(row, states[row.id])), [torrents, states]);
+	const line = useMemo(() => filterTorrents(sorted, states, "queued"), [sorted, states]);
 	const ahead = useMemo(() => Object.fromEntries(line.filter((row) => !isWaitingForSpace(row)).map((row, place) => [row.id, place])), [line]);
 	const sections = useMemo((): Array<QueueSection> => {
-		const rows = filterTorrents(sorted, stats, tab);
+		const rows = filterTorrents(sorted, states, tab);
 		return grouped && tab !== "queued" ? groupBySeries(rows, names) : [{ key: "all", series: null, rows }];
-	}, [sorted, stats, tab, grouped, names]);
+	}, [sorted, states, tab, grouped, names]);
 	const items = useMemo(() => sections.flatMap((section) => section.rows), [sections]);
-	const counts = useMemo(() => tabCounts(torrents, (row) => liveState(row, stats[row.id])), [torrents, stats]);
+	const counts = useMemo(() => tabCounts(torrents, (row) => liveState(row, states[row.id])), [torrents, states]);
 	const badges = useMemo((): Record<number, SafetyBadge> => {
 		const out: Record<number, SafetyBadge> = {};
 		for (const torrent of torrents) {
-			const held = isHeld(torrent, liveState(torrent, stats[torrent.id]));
+			const held = isHeld(torrent, liveState(torrent, states[torrent.id]));
 			out[torrent.id] = held ? "blocked" : badgeFromReport(reports[torrent.infohash]);
 		}
 		return out;
-	}, [torrents, stats, reports]);
+	}, [torrents, states, reports]);
 
 	useTauriEvent("enten:torrent-event", refresh);
 	useTauriEvent<SafetyReport>("enten:safety-status", applyReport);
@@ -138,7 +139,7 @@ export default function useDownloadsQueue({ mode, tab, grouped }: UseDownloadsQu
 		items,
 		names,
 		ahead,
-		stats,
+		states,
 		counts,
 		reports,
 		badges,

@@ -1,8 +1,7 @@
 import { useHiddenKeys } from "@/stores/undoStore.ts";
-import { directListOptions, type DirectHold, type DirectList, type DirectStats, type DirectTransfer } from "@/api/Direct/index.ts";
+import { directListOptions, type DirectHold, type DirectList, type DirectTransfer } from "@/api/Direct/index.ts";
 import { isWaitingForSpace, sortQueue, type ReleaseName } from "./queueOrder.ts";
 import { DEMO_DIRECT, tabCounts, tabMatches, type DownloadsTab } from "./index.ts";
-import { useTransfersStore } from "@/stores/transfersStore.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
@@ -20,7 +19,6 @@ export type DirectQueue = {
 	rows: Array<DirectTransfer>;
 	/** Why nothing may run right now. */
 	hold: DirectHold | null;
-	stats: Record<number, DirectStats>;
 	/** Series and episode by file name. */
 	names: Record<string, ReleaseName>;
 	/** How many files start before a queued one, by id. */
@@ -30,7 +28,9 @@ export type DirectQueue = {
 };
 
 /**
- * The files of one mode that come straight from a host, with their live speed.
+ * The files of one mode that come straight from a host.
+ *
+ * Trap: their live speed is not here, so the page is not drawn again every second. A row reads its own (`useDirectStats`).
  *
  * Trap: the ids are their own. File 3 and torrent 3 are different downloads.
  *
@@ -42,7 +42,6 @@ export type DirectQueue = {
 export default function useDirectQueue({ mode, tab }: { mode: Mode; tab: DownloadsTab }): DirectQueue {
 	// Hooks
 	const queryClient = useQueryClient();
-	const stats = useTransfersStore((state) => state.directStats);
 	const hidden = useHiddenKeys();
 	const listOptions = directListOptions(mode);
 	const { data = NOTHING } = useQuery(isTauriRuntime() ? listOptions : { ...listOptions, queryFn: () => DEMO_DIRECT });
@@ -67,7 +66,7 @@ export default function useDirectQueue({ mode, tab }: { mode: Mode; tab: Downloa
 		void queryClient.invalidateQueries({ queryKey: listOptions.queryKey });
 	}
 
-	return { transfers, rows, hold: data.hold, stats, names, ahead, counts, refresh };
+	return { transfers, rows, hold: data.hold, names, ahead, counts, refresh };
 }
 
 function stateOf(transfer: DirectTransfer): DirectTransfer["state"] {

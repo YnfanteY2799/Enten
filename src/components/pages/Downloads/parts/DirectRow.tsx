@@ -14,6 +14,7 @@ import {
 import { MenuItem, MenuRule, MoreButton, RightClickMenu } from "./RowMenuKit.tsx";
 import { directCopy, directProgress } from "../utils/directCopy.ts";
 import { canPause, canResume, isHeld } from "../utils/index.ts";
+import { useDirectStats } from "../utils/liveStats.ts";
 import { fullTitle, type ReleaseName } from "../utils/queueOrder.ts";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -23,14 +24,13 @@ import RoundButton from "./RoundButton.tsx";
 import SeriesTile from "./SeriesTile.tsx";
 import Chip from "@/components/ui/Chip.tsx";
 
-import type { DirectStats, DirectTransfer } from "@/api/Direct/index.ts";
+import type { DirectTransfer } from "@/api/Direct/index.ts";
 import type { DirectCommands } from "../utils/useDirectCommands.ts";
 import type { InkMotion } from "../utils/ditherLine.ts";
 import type { ReactNode } from "react";
 
 type DirectRowProps = {
 	transfer: DirectTransfer;
-	stats: DirectStats | undefined;
 	/** `undefined` while the file name is being read. */
 	name: ReleaseName | undefined;
 	/** Files that start before this one, while it is queued. */
@@ -83,12 +83,13 @@ function DirectMenuItems({ transfer, title, ahead, commands }: Pick<DirectRowPro
  *
  * @example
  * ```tsx
- * <DirectRow transfer={row} stats={stats} name={{ series: "Frieren", unit: "E29" }} ahead={undefined} held={false} perHost={1} commands={commands} />
+ * <DirectRow transfer={row} name={{ series: "Frieren", unit: "E29" }} ahead={undefined} held={false} perHost={1} commands={commands} />
  * ```
  */
-export default function DirectRow({ transfer, stats, name, ahead, held, perHost, commands }: DirectRowProps): ReactNode {
+export default function DirectRow({ transfer, name, ahead, held, perHost, commands }: DirectRowProps): ReactNode {
 	// Hooks
 	const t = useT();
+	const stats = useDirectStats(transfer.id);
 
 	// Constants
 	const { id, state, host } = transfer;

@@ -32,7 +32,7 @@ export default function DirectSection({ queue, commands, onAdd }: DirectSectionP
 	const { value: limits } = useSettingsSlice("directSources");
 
 	// Constants
-	const { rows, hold, stats, names, ahead } = queue;
+	const { rows, hold, names, ahead } = queue;
 	const { removing } = commands;
 	const waits = hold !== null && rows.some((row) => row.state === "queued");
 
@@ -82,7 +82,6 @@ export default function DirectSection({ queue, commands, onAdd }: DirectSectionP
 									held={hold !== null}
 									commands={commands}
 									perHost={limits.perHost}
-									stats={stats[transfer.id]}
 									ahead={ahead[transfer.id]}
 									name={names[transfer.name]}
 								/>

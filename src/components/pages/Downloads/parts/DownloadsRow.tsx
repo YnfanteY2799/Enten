@@ -8,6 +8,7 @@ import { sentWords } from "@/utils/functions/sentWords.ts";
 import { rowCopy } from "../utils/rowCopy.ts";
 import RowActions from "./RowActions.tsx";
 import useCanWatch from "../utils/useCanWatch.ts";
+import { useTorrentStats } from "../utils/liveStats.ts";
 import SeriesTile from "./SeriesTile.tsx";
 import RowChips from "./RowChips.tsx";
 
@@ -21,7 +22,6 @@ import type { ReactNode } from "react";
 
 type DownloadsRowProps = {
 	torrent: Torrent;
-	stats: TorrentStats | undefined;
 	/** `undefined` while the release name is being read. */
 	name: ReleaseName | undefined;
 	badge: SafetyBadge;
@@ -108,17 +108,20 @@ function RowFigure({ figure, status, state }: { figure: string | null; status: s
  *
  * Trap: the title button covers the whole row with its `::after`, so anything else that takes a click needs `relative z-10`.
  *
+ * Trap: it reads its own live numbers, and they are not a prop: the engine's report of every second then draws this row and not the list.
+ *
  * @example
  * ```tsx
- * <DownloadsRow torrent={row} stats={stats} name={{ series: "Dandadan", unit: "E19" }} badge="clean" ahead={undefined} commands={commands} … />
+ * <DownloadsRow torrent={row} name={{ series: "Dandadan", unit: "E19" }} badge="clean" ahead={undefined} commands={commands} … />
  * ```
  */
 export default function DownloadsRow(props: DownloadsRowProps): ReactNode {
 	// Props
-	const { torrent, stats, name, badge, ahead, inSeries, selected, busy, handle, commands } = props;
+	const { torrent, name, badge, ahead, inSeries, selected, busy, handle, commands } = props;
 
 	// Hooks
 	const { t, locale } = useIntl();
+	const stats = useTorrentStats(torrent.id);
 	const canWatch = useCanWatch();
 
 	// Constants

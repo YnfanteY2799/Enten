@@ -46,6 +46,26 @@ function pushThroughput(history: ReadonlyArray<ThroughputSample>, items: Readonl
 	return [...history.filter((sample) => at - sample.at < THROUGHPUT_KEEP_MS), total];
 }
 
+function sameValue(a: unknown, b: unknown): boolean {
+	if (!Array.isArray(a) || !Array.isArray(b)) return a === b;
+	return a.length === b.length && a.every((value, at) => value === b[at]);
+}
+
+/**
+ * The rows of one report by id. A row that says what it said last time stays the same object, so whatever reads that one row is
+ * not drawn again for the others.
+ */
+function keepSame<T extends { id: number }>(before: Record<number, T>, items: ReadonlyArray<T>): Record<number, T> {
+	const rows: Record<number, T> = {};
+	for (const item of items) {
+		const last = before[item.id];
+		const keys = Object.keys(item) as Array<keyof T>;
+		const same = last !== undefined && keys.length === Object.keys(last).length && keys.every((key) => sameValue(last[key], item[key]));
+		rows[item.id] = same ? last : item;
+	}
+	return rows;
+}
+
 function speedOf(stats: Record<number, DirectStats>): number {
 	return Object.values(stats).reduce((sum, item) => sum + item.downloadBps, 0);
 }
@@ -161,15 +181,19 @@ export function startTransfersSync(): void {
 	});
 	void listen<{ items: Array<EngineStats> }>("enten:torrent-stats", (event) => {
 		// The engine reports everything that runs, every time. What is missing has stopped.
-		const stats = Object.fromEntries(event.payload.items.map((item) => [item.id, item]));
 		torrentsAt = Date.now();
-		useTransfersStore.setState((state) => ({ stats, throughput: pushThroughput(state.throughput, event.payload.items, speedOf(state.directStats)) }));
+		useTransfersStore.setState((state) => ({
+			stats: keepSame(state.stats, event.payload.items),
+			throughput: pushThroughput(state.throughput, event.payload.items, speedOf(state.directStats)),
+		}));
 	});
 	void listen<{ items: Array<DirectStats> }>("enten:direct-stats", ({ payload: { items } }) => {
-		const directStats = Object.fromEntries(items.map((item) => [item.id, item]));
 		// One sample a second is enough. While torrents run, their event adds it, with these speeds in it.
 		const alone = Date.now() - torrentsAt > TORRENTS_QUIET_MS;
-		useTransfersStore.setState((state) => (alone ? { directStats, throughput: pushThroughput(state.throughput, [], speedOf(directStats)) } : { directStats }));
+		useTransfersStore.setState((state) => {
+			const directStats = keepSame(state.directStats, items);
+			return alone ? { directStats, throughput: pushThroughput(state.throughput, [], speedOf(directStats)) } : { directStats };
+		});
 	});
 	void refresh();
 	void refreshDirect();
