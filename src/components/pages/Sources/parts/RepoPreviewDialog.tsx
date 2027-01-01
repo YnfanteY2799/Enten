@@ -17,7 +17,7 @@ type RepoPreviewDialogProps = {
 };
 
 /** How an added repository's index no longer matches what Enten pinned. */
-export type KeyChange = "newKey" | "unsigned" | "broken";
+type KeyChange = "newKey" | "unsigned" | "broken";
 
 /**
  * Whether the preview is of a repository already added whose key changed: signed with another key, no longer signed,
@@ -28,7 +28,7 @@ export type KeyChange = "newKey" | "unsigned" | "broken";
  * keyChange(preview); // "newKey"
  * ```
  */
-export function keyChange(preview: RepoPreview): KeyChange | null {
+function keyChange(preview: RepoPreview): KeyChange | null {
 	if (!preview.alreadyAdded || !preview.pinned?.signed) return null;
 	if (preview.signatureBroken) return "broken";
 	if (!preview.signed) return "unsigned";
