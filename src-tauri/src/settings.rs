@@ -1715,10 +1715,19 @@ async fn write_atomic(path: &Path, settings: &Settings) -> Result<(), IpcError> 
     let text = serde_json::to_string_pretty(settings).map_err(|e| invalid(e.to_string()))?;
     let stamp = clock::since_epoch().as_nanos();
     let tmp = path.with_extension(format!("json.tmp-{}-{stamp}", process::id()));
-    let mut file = tokio::fs::File::create(&tmp).await.map_err(io)?;
-    file.write_all(text.as_bytes()).await.map_err(io)?;
-    file.sync_all().await.map_err(io)?;
-    tokio::fs::rename(&tmp, path).await.map_err(io)
+    let written = async {
+        let mut file = tokio::fs::File::create(&tmp).await?;
+        file.write_all(text.as_bytes()).await?;
+        file.sync_all().await?;
+        drop(file);
+        tokio::fs::rename(&tmp, path).await
+    }
+    .await;
+    // A write that did not get to its end leaves nothing behind: each one has a name of its own.
+    if written.is_err() {
+        let _ = tokio::fs::remove_file(&tmp).await;
+    }
+    written.map_err(io)
 }
 
 fn invalid(message: impl Into<String>) -> IpcError {
@@ -1732,6 +1741,30 @@ fn io(e: std::io::Error) -> IpcError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_write_that_fails_leaves_no_file_behind() {
+        let dir = tempfile::tempdir().unwrap();
+        let folders = Folders {
+            anime: "a".into(),
+            manga: "m".into(),
+            more: Default::default(),
+        };
+        let settings = parse(defaults(&folders)).unwrap();
+        std::fs::write(dir.path().join("settings.json"), b"{}").unwrap();
+        // A folder with something in it stands where the file should go: the last step fails.
+        let taken = dir.path().join("taken.json");
+        std::fs::create_dir(&taken).unwrap();
+        std::fs::write(taken.join("inside"), b"").unwrap();
+        assert!(write_atomic(&taken, &settings).await.is_err());
+        let mut left: Vec<_> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["settings.json", "taken.json"]);
+    }
 
     /// The UI offers every palette of the schema. One that is missing here is refused on save, and the
     /// old palette comes back on the next start.
