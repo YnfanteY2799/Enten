@@ -4,7 +4,7 @@ import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { m } from "motion/react";
+import FoldBox from "@/components/pages/Search/parts/FoldBox.tsx";
 
 import type { LibraryFolder } from "@/api/Library/index.ts";
 
@@ -21,6 +21,10 @@ type FolderRowProps = {
 	/** What is asked about that change, below the row. */
 	children?: ReactNode;
 };
+
+const EASE = [0.2, 0.8, 0.2, 1] as const;
+const COMES_AND_GOES = { duration: 0.24, ease: EASE } as const;
+const ASKS = { duration: 0.2, ease: EASE } as const;
 
 /** Longer than this, a path may not fit on its line. */
 const LONG = 40;
@@ -82,12 +86,11 @@ export default function FolderRow({ folder, alone, fresh, busy, onRemove, onChan
 	}, [asking]);
 
 	return (
-		<m.li
+		<FoldBox
+			as="li"
+			leave={COMES_AND_GOES}
+			transition={COMES_AND_GOES}
 			data-folder={main ? "main" : "more"}
-			exit={{ opacity: 0, height: 0 }}
-			initial={{ opacity: 0, height: 0 }}
-			animate={{ opacity: 1, height: "auto" }}
-			transition={{ duration: 0.24, ease: [0.2, 0.8, 0.2, 1] }}
 			className="overflow-clip border-b border-border/50 [overflow-clip-margin:4px]"
 		>
 			<div className="flex items-center gap-3.5 py-3">
@@ -144,12 +147,10 @@ export default function FolderRow({ folder, alone, fresh, busy, onRemove, onChan
 				</div>
 			</div>
 			{asking && (
-				<m.div
+				<FoldBox
 					role="group"
+					transition={ASKS}
 					aria-label={t("settings.folders.remove", { path })}
-					initial={{ opacity: 0, height: 0 }}
-					animate={{ opacity: 1, height: "auto" }}
-					transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
 					onKeyDown={(event): void => {
 						if (event.key === "Escape") keep();
 					}}
@@ -169,9 +170,9 @@ export default function FolderRow({ folder, alone, fresh, busy, onRemove, onChan
 							{t("settings.folders.keep")}
 						</button>
 					</div>
-				</m.div>
+				</FoldBox>
 			)}
 			{children && <div className="pb-4 pl-9.5">{children}</div>}
-		</m.li>
+		</FoldBox>
 	);
 }

@@ -4,7 +4,7 @@ import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useEffect, useRef, type ReactNode } from "react";
 import MoveFacts from "./MoveFacts.tsx";
-import { m } from "motion/react";
+import FoldBox from "@/components/pages/Search/parts/FoldBox.tsx";
 
 import type { LibraryFolder } from "@/api/Library/index.ts";
 
@@ -22,6 +22,7 @@ type MoveQuestionProps = {
 	onCancel: () => void;
 };
 
+const ASKS = { duration: 0.22, ease: [0.2, 0.8, 0.2, 1] } as const;
 const PILL = cn(FOCUS_RING, "h-8 rounded-full px-4 text-[13px] font-medium transition-colors disabled:pointer-events-none disabled:opacity-45");
 
 /**
@@ -51,13 +52,11 @@ export default function MoveQuestion({ from, to, busy, full, focus = false, onAn
 	}, [focus]);
 
 	return (
-		<m.div
+		<FoldBox
 			role="group"
 			data-move-question
 			aria-label={title}
-			initial={{ opacity: 0, height: 0 }}
-			animate={{ opacity: 1, height: "auto" }}
-			transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
+			transition={ASKS}
 			onKeyDown={(event): void => {
 				if (event.key === "Escape") onCancel();
 			}}
@@ -94,6 +93,6 @@ export default function MoveQuestion({ from, to, busy, full, focus = false, onAn
 					{t("library.move.cancel")}
 				</button>
 			</div>
-		</m.div>
+		</FoldBox>
 	);
 }

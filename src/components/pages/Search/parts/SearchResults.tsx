@@ -8,6 +8,7 @@ import { patchView, readView, type GroupPages } from "../utils/searchMemory.ts";
 import { isTypingTarget } from "@/utils/functions/helpers.ts";
 import { FOLD, PAGE_VARIANTS } from "../utils/motion.ts";
 import SearchResultRow from "./SearchResultRow.tsx";
+import FoldBox from "./FoldBox.tsx";
 import useSigns from "../utils/useSigns.ts";
 import Pager from "./Pager.tsx";
 import SectionTitle from "@/components/ui/SectionTitle.tsx";
@@ -62,16 +63,10 @@ type GroupKind = keyof typeof PAGE_SIZE;
  * (the whole season often answers after the episodes).
  */
 function Unfold({ still, children }: { still: boolean; children: ReactNode }): ReactNode {
-	const reduced = Boolean(useReducedMotion());
 	return (
-		<m.div
-			initial={reduced || still ? false : { height: 0, opacity: 0 }}
-			animate={{ height: "auto", opacity: 1 }}
-			transition={reduced ? { duration: 0 } : FOLD}
-			className="overflow-clip pt-6 [overflow-clip-margin:12px]"
-		>
+		<FoldBox still={still} transition={FOLD} className="overflow-clip pt-6 [overflow-clip-margin:12px]">
 			{children}
-		</m.div>
+		</FoldBox>
 	);
 }
 

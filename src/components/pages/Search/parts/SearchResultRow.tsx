@@ -11,6 +11,7 @@ import { useId, type ReactNode, type Ref } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import SearchRowDetails from "./SearchRowDetails.tsx";
 import FollowHeight from "./FollowHeight.tsx";
+import FoldBox from "./FoldBox.tsx";
 import useCopied from "../utils/useCopied.ts";
 import { ROW_VARIANTS } from "../utils/motion.ts";
 
@@ -45,6 +46,9 @@ type SearchResultRowProps = {
 	/** The row's title took the focus. */
 	onFocusRow?: () => void;
 };
+
+/** The line under a row that says how its Get goes. */
+const GET_LINE = { duration: 0.25, ease: MOTION_EASE_SMOOTH } as const;
 
 /** Seeder health, by count: plenty, fine, thin, none. */
 function seedTone(seeders: number | null): string {
@@ -276,17 +280,16 @@ export default function SearchResultRow(props: SearchResultRowProps): ReactNode 
 			{/* Get speaks on its row: a magnet can wait on peers for a while, and a failure has to say why. */}
 			<AnimatePresence initial={false}>
 				{(getPhase === "loading" || (getPhase === "error" && getError !== null)) && (
-					<m.p
-						key={getPhase}
+					<FoldBox
+						as="p"
 						role="status"
-						initial={reduced ? false : { height: 0, opacity: 0 }}
-						animate={{ height: "auto", opacity: 1 }}
-						exit={{ height: 0, opacity: 0 }}
-						transition={{ duration: reduced ? 0 : 0.25, ease: MOTION_EASE_SMOOTH }}
+						key={getPhase}
+						leave={GET_LINE}
+						transition={GET_LINE}
 						className={cn("overflow-hidden pl-[3.25rem] text-[12.5px] max-sm:pl-0", getPhase === "error" ? "text-destructive" : "text-muted-foreground")}
 					>
 						<span className="block pb-3">{getPhase === "error" ? getError : (getNote ?? t("search.row.asking"))}</span>
-					</m.p>
+					</FoldBox>
 				)}
 			</AnimatePresence>
 			<AnimatePresence initial={false}>

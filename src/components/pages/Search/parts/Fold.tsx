@@ -1,6 +1,7 @@
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import { AnimatePresence } from "motion/react";
 import { FOLD } from "../utils/motion.ts";
 import { cn } from "@/utils/functions/helpers.ts";
+import FoldBox from "./FoldBox.tsx";
 
 import type { ReactNode } from "react";
 
@@ -25,21 +26,12 @@ type FoldProps = {
  * ```
  */
 export default function Fold({ open, children, className }: FoldProps): ReactNode {
-	// Hooks
-	const reduced = Boolean(useReducedMotion());
-
 	return (
 		<AnimatePresence initial={false}>
 			{open && (
-				<m.div
-					exit={{ height: 0, opacity: 0 }}
-					initial={{ height: 0, opacity: 0 }}
-					animate={{ height: "auto", opacity: 1 }}
-					transition={reduced ? { duration: 0 } : FOLD}
-					className={cn("flow-root overflow-clip [overflow-clip-margin:16px]", className)}
-				>
+				<FoldBox leave={FOLD} transition={FOLD} className={cn("flow-root overflow-clip [overflow-clip-margin:16px]", className)}>
 					{children}
-				</m.div>
+				</FoldBox>
 			)}
 		</AnimatePresence>
 	);

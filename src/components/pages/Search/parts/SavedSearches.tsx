@@ -1,6 +1,6 @@
 import { savedSearchesNotify, savedSearchesOptions, savedSearchesRemove, type SavedSearch } from "@/api/Search/index.ts";
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import { AnimatePresence } from "motion/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellIcon, BellSlashIcon, BookmarkSimpleIcon, XIcon } from "@phosphor-icons/react";
 import SectionTitle from "@/components/ui/SectionTitle.tsx";
@@ -8,6 +8,7 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { KIND_LABEL, qualityLabel } from "./SearchQuickFilters.tsx";
 import { kindFromBatches } from "../utils/index.ts";
+import FoldBox from "./FoldBox.tsx";
 
 import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
@@ -18,6 +19,8 @@ type SavedSearchesProps = {
 	sourceNames: Record<string, string>;
 	onRun: (saved: SavedSearch) => void;
 };
+
+const COMES_AND_GOES = { duration: 0.32, ease: MOTION_EASE_SMOOTH } as const;
 
 /** The filters a saved search carries, named as their chips name them: "1080p", "Trusted only", "Spanish dub". Defaults are left out. */
 function savedFilterNames(saved: SavedSearch, mode: Mode, sourceNames: Record<string, string>, t: ReturnType<typeof useT>): Array<string> {
@@ -51,7 +54,6 @@ export default function SavedSearches({ mode, sourceNames, onRun }: SavedSearche
 	// Hooks
 	const t = useT();
 	const client = useQueryClient();
-	const reduced = Boolean(useReducedMotion());
 	const options = savedSearchesOptions(mode);
 	const { data: saved = [] } = useQuery(options);
 
@@ -75,12 +77,11 @@ export default function SavedSearches({ mode, sourceNames, onRun }: SavedSearche
 			<ul className="flex flex-col">
 				<AnimatePresence initial={false}>
 					{saved.map((item) => (
-						<m.li
+						<FoldBox
+							as="li"
 							key={item.id}
-							initial={{ height: 0, opacity: 0 }}
-							animate={{ height: "auto", opacity: 1 }}
-							exit={{ height: 0, opacity: 0 }}
-							transition={reduced ? { duration: 0 } : { duration: 0.32, ease: MOTION_EASE_SMOOTH }}
+							leave={COMES_AND_GOES}
+							transition={COMES_AND_GOES}
 							className="overflow-clip border-b border-border/60 last:border-b-0"
 						>
 							<div className="flex items-center gap-3 py-3.5">
@@ -125,7 +126,7 @@ export default function SavedSearches({ mode, sourceNames, onRun }: SavedSearche
 									<XIcon aria-hidden weight="bold" className="size-4" />
 								</button>
 							</div>
-						</m.li>
+						</FoldBox>
 					))}
 				</AnimatePresence>
 			</ul>

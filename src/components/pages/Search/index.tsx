@@ -46,6 +46,7 @@ import useSearchRun from "./utils/useSearchRun.ts";
 import { mergeLeftOut, splitLeftOut } from "./utils/leftOut.ts";
 import usePasted from "./utils/usePasted.ts";
 import SearchHero from "./parts/SearchHero.tsx";
+import FoldBox from "./parts/FoldBox.tsx";
 import { FOLD, STATE_VARIANTS } from "./utils/motion.ts";
 import { recallChoices, recallSearch, rememberChoices } from "./utils/searchMemory.ts";
 import { readIds, writeIds } from "@/utils/functions/flags.ts";
@@ -56,6 +57,7 @@ import type { Mode } from "@/types/common.ts";
 
 const EMPTY_FILTERS: SearchFilters = {};
 const NO_RECENT: ReadonlyArray<string> = [];
+const BANNER_LEAVES = { duration: 0.25 } as const;
 
 /** Filters that differ from the defaults, for *Reset (n)* (D-76). */
 function countActive(filters: SearchFilters, sort: SearchSort, sources: ReadonlyArray<string>): number {
@@ -369,12 +371,10 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 						    freely: easing the whole height clipped the rows as they streamed in. */}
 								<AnimatePresence initial={false}>
 									{searching && match !== null && (
-										<m.div
+										<FoldBox
 											key={`${mode}:${searchedQuery}`}
-											initial={reduced ? false : { height: 0, opacity: 0 }}
-											animate={{ height: "auto", opacity: 1 }}
-											exit={{ height: 0, opacity: 0, transition: { duration: reduced ? 0 : 0.25 } }}
-											transition={reduced ? { duration: 0 } : FOLD}
+											leave={BANNER_LEAVES}
+											transition={FOLD}
 											className="overflow-clip [overflow-clip-margin:16px] @min-[68rem]:col-span-2"
 										>
 											<div className="pb-8">
@@ -388,7 +388,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 													openPick={searchParams.get("pick") === "1"}
 												/>
 											</div>
-										</m.div>
+										</FoldBox>
 									)}
 								</AnimatePresence>
 								<AnimatePresence mode="wait" initial={false}>

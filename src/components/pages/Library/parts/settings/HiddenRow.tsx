@@ -3,16 +3,19 @@ import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import SettingRow from "@/components/ui/settings/SettingRow.tsx";
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import FoldBox from "@/components/pages/Search/parts/FoldBox.tsx";
 import PinPad from "@/components/session/parts/PinPad.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { readWaitS } from "@/stores/sessionStore.ts";
 import { FingerprintIcon } from "@phosphor-icons/react";
 import { useState, type ReactNode } from "react";
+import { AnimatePresence } from "motion/react";
 import { EASE_OUT_STRONG } from "@/utils/consts/ease.ts";
 import { Link } from "react-router";
 
 import type { Mode } from "@/types/common.ts";
+
+const ASKS = { duration: 0.26, ease: EASE_OUT_STRONG } as const;
 
 /**
  * Shows the hidden categories with the PIN or Windows Hello, and hides them again (D-93).
@@ -33,7 +36,6 @@ export default function HiddenRow({ mode }: { mode: Mode }): ReactNode {
 	// Hooks
 	const t = useT();
 	const client = useQueryClient();
-	const reduce = Boolean(useReducedMotion());
 	const { data: status } = useQuery({ ...hiddenOptions(mode), enabled: isTauriRuntime() });
 
 	// Constants
@@ -96,14 +98,7 @@ export default function HiddenRow({ mode }: { mode: Mode }): ReactNode {
 			</SettingRow>
 			<AnimatePresence initial={false}>
 				{asking && status?.pin && !status.shown && (
-					<m.div
-						key="ask"
-						className="overflow-hidden"
-						exit={{ height: 0, opacity: 0 }}
-						animate={{ height: "auto", opacity: 1 }}
-						initial={reduce ? false : { height: 0, opacity: 0 }}
-						transition={{ duration: reduce ? 0 : 0.26, ease: EASE_OUT_STRONG }}
-					>
+					<FoldBox key="ask" leave={ASKS} transition={ASKS} className="overflow-hidden">
 						<div className="flex flex-col items-center gap-4 py-5">
 							<PinPad
 								size="sm"
@@ -125,7 +120,7 @@ export default function HiddenRow({ mode }: { mode: Mode }): ReactNode {
 								</Button>
 							)}
 						</div>
-					</m.div>
+					</FoldBox>
 				)}
 			</AnimatePresence>
 			{problem && !asking && (

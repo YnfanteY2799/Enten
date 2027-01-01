@@ -8,6 +8,7 @@ import { dropMessage, formatSizeBytes } from "@/utils/functions/helpers.ts";
 import useShareExport, { type ShareExport } from "../utils/useShareExport.ts";
 import useShareImport, { type ShareImport } from "../utils/useShareImport.ts";
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
+import FoldBox from "@/components/pages/Search/parts/FoldBox.tsx";
 import FormError from "@/components/ui/FormError.tsx";
 import useFileDrop from "@/utils/hooks/useFileDrop.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -27,6 +28,7 @@ type ShareListDialogProps = {
 	initialTab?: ShareTab;
 };
 
+const ERROR_LINE = { duration: 0.22, ease: MOTION_EASE_SMOOTH } as const;
 const FOOTER_BUTTON = "h-10 rounded-full px-5";
 
 /**
@@ -166,15 +168,9 @@ function ErrorLine({ children }: { children: string | null }): ReactNode {
 	return (
 		<AnimatePresence initial={false}>
 			{children && (
-				<m.div
-					exit={{ height: 0, opacity: 0 }}
-					initial={{ height: 0, opacity: 0 }}
-					animate={{ height: "auto", opacity: 1 }}
-					transition={{ duration: 0.22, ease: MOTION_EASE_SMOOTH }}
-					className="shrink-0 overflow-clip"
-				>
+				<FoldBox leave={ERROR_LINE} transition={ERROR_LINE} className="shrink-0 overflow-clip">
 					<FormError className="pt-3 text-[13px]">{children}</FormError>
-				</m.div>
+				</FoldBox>
 			)}
 		</AnimatePresence>
 	);
