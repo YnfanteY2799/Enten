@@ -18,6 +18,8 @@ use crate::error::IpcError;
 const FORMAT: u32 = 1;
 const PENDING_DIR: &str = "pending-restore";
 const CLEAR_PRE_RESTORE: &str = "clear-pre-restore";
+/// A folder in the app data where a backup is unpacked and checked, with a number after it.
+const RESTORE_STAGING: &str = "restore-staging-";
 /// Uncompressed cap per backup entry. A zip bomb otherwise expands until the process dies.
 const MAX_ENTRY_BYTES: u64 = 512 * 1024 * 1024;
 
@@ -188,7 +190,9 @@ pub async fn import(
     archive: &Path,
     confirm: bool,
 ) -> Result<ImportResult, IpcError> {
-    let staging = staging_dir()?;
+    // Beside where it goes, and not in the temp folder: that one can be on another drive, and a file cannot be
+    // renamed from one drive to another.
+    let staging = restore_staging_dir(app_data)?;
     // Always wipe staging — hash/schema failures used to leak temp dirs.
     let _staging_guard = Staging(staging.clone());
 
@@ -284,6 +288,17 @@ pub async fn import(
 /// 1. Clears a previous launch's `*.pre-restore` files when marked.
 /// 2. If `pending-restore/` is present, moves the live files aside and installs the backup.
 pub fn apply_pending_on_launch(app_data: &Path) -> Result<(), IpcError> {
+    // What a restore unpacked and could not take away again, when Enten was closed in the middle of it.
+    for entry in std::fs::read_dir(app_data).into_iter().flatten().flatten() {
+        if entry
+            .file_name()
+            .to_string_lossy()
+            .starts_with(RESTORE_STAGING)
+        {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+
     let clear_marker = app_data.join(CLEAR_PRE_RESTORE);
     if clear_marker.exists() {
         let pre_db = app_data.join("enten.db.pre-restore");
@@ -514,6 +529,13 @@ fn latest_migration_version() -> i64 {
 fn staging_dir() -> Result<PathBuf, IpcError> {
     let stamp = clock::since_epoch().as_nanos();
     let dir = std::env::temp_dir().join(format!("enten-backup-{stamp}"));
+    std::fs::create_dir_all(&dir).map_err(io)?;
+    Ok(dir)
+}
+
+fn restore_staging_dir(app_data: &Path) -> Result<PathBuf, IpcError> {
+    let stamp = clock::since_epoch().as_nanos();
+    let dir = app_data.join(format!("{RESTORE_STAGING}{stamp}"));
     std::fs::create_dir_all(&dir).map_err(io)?;
     Ok(dir)
 }

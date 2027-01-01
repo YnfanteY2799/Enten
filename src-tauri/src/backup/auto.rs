@@ -469,6 +469,13 @@ mod tests {
             .unwrap();
         assert_eq!((seen.applied, seen.summary.counts.series), (false, 1));
         assert_eq!(list(dir.path(), None).len(), 1);
+        // It was unpacked beside the database, and nothing of that stays.
+        let unpacked = |entry: &std::fs::DirEntry| {
+            let name = entry.file_name();
+            name.to_string_lossy().starts_with("restore-staging-")
+        };
+        let left = std::fs::read_dir(dir.path()).unwrap().flatten();
+        assert_eq!(left.filter(unpacked).count(), 0);
 
         let done = super::super::import(&db, dir.path(), &from, true)
             .await
