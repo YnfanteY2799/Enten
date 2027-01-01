@@ -7,13 +7,21 @@ import { CARD } from "./card.ts";
 
 import type { SideCardId, SideColumn } from "../utils/useSideColumn.ts";
 
-type FoldButtonProps = { id: SideCardId; side: SideColumn; name: string; controls?: string };
+type FoldButtonProps = {
+	id: SideCardId;
+	side: SideColumn;
+	name: string;
+	controls?: string;
+	/** For a `label` that presses it, too. */
+	buttonId?: string;
+};
 
 /** The caret that folds a card, at the end of its title row. */
-export function FoldButton({ id, side, name, controls }: FoldButtonProps): ReactNode {
+export function FoldButton({ id, side, name, controls, buttonId }: FoldButtonProps): ReactNode {
 	const open = !side.folded.has(id);
 	return (
 		<button
+			id={buttonId}
 			type="button"
 			aria-label={name}
 			aria-expanded={open}
@@ -41,8 +49,8 @@ type FoldCardProps = {
 };
 
 /**
- * A card beside the series: its title folds it to one line and back. The title is the bigger target for the mouse, the caret is the one
- * control of the keyboard.
+ * A card beside the series: its title folds it to one line and back. The title is the label of the caret: a bigger target for the mouse, and
+ * still one control for the keyboard.
  *
  * @example
  * ```tsx
@@ -59,14 +67,11 @@ export default function FoldCard({ id, side, title, icon: Glyph, summary, childr
 	return (
 		<section id={`series-side-${id}`} aria-labelledby={`${bodyId}-title`} className={cn(CARD, "p-4")}>
 			<div className="-my-1 flex items-center gap-2.5">
-				{/* biome-ignore lint/a11y/useKeyWithClickEvents: a shortcut for the mouse; the caret is the control */}
-				<h2
-					id={`${bodyId}-title`}
-					onClick={(): void => side.toggle(id)}
-					className="flex shrink-0 cursor-pointer items-center gap-2.5 text-[14.5px] font-semibold select-none"
-				>
-					<Glyph aria-hidden weight="bold" className="size-4 text-muted-foreground" />
-					{title}
+				<h2 id={`${bodyId}-title`} className="shrink-0 text-[14.5px] font-semibold">
+					<label htmlFor={`${bodyId}-fold`} className="flex cursor-pointer items-center gap-2.5 select-none">
+						<Glyph aria-hidden weight="bold" className="size-4 text-muted-foreground" />
+						{title}
+					</label>
 				</h2>
 				<span
 					className={cn(
@@ -76,7 +81,7 @@ export default function FoldCard({ id, side, title, icon: Glyph, summary, childr
 				>
 					{!open && summary}
 				</span>
-				<FoldButton id={id} side={side} name={title} controls={bodyId} />
+				<FoldButton id={id} side={side} name={title} controls={bodyId} buttonId={`${bodyId}-fold`} />
 			</div>
 			<Fold open={open}>
 				<div id={bodyId} className="pt-3">
