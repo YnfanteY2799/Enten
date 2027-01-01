@@ -388,17 +388,51 @@ async fn waiting_files(db: &Db, already: Already) -> Vec<PathBuf> {
         }
     };
     let look = move || {
-        let Ok(entries) = std::fs::read_dir(&already.folder) else {
-            return Vec::new();
-        };
-        entries
+        let entries = std::fs::read_dir(&already.folder).ok()?;
+        let there: Vec<PathBuf> = entries
             .flatten()
             .map(|entry| entry.path())
             .filter(|path| path.is_file() && is_candidate(&already.folder, path))
-            .filter(|path| !was_handled(path, &handled))
-            .collect()
+            .collect();
+        let refs: Vec<String> = there.iter().filter_map(|path| ref_of(path)).collect();
+        let waiting = there
+            .into_iter()
+            .filter(|path| !was_handled(path, &handled));
+        Some((waiting.collect(), refs))
     };
-    tokio::task::spawn_blocking(look).await.unwrap_or_default()
+    // A folder that cannot be read says nothing of what is in it.
+    let Some((waiting, refs)) = tokio::task::spawn_blocking(look).await.ok().flatten() else {
+        return Vec::new();
+    };
+    forget_old(db, refs, now_ms() - REMEMBERED_MS).await;
+    waiting
+}
+
+/// How long a row stays after it was answered.
+const REMEMBERED_MS: i64 = 90 * 24 * 60 * 60 * 1000;
+
+/// Forgets the rows that were answered before `before`, so the table does not only grow. Not the ones of `there`, the
+/// files that are in the drop folder now: without its row, a file that was left there would be taken again.
+///
+/// ponytail: only with a drop folder. Without one nothing says which rows a folder could need later, and they stay.
+async fn forget_old(db: &Db, there: Vec<String>, before: i64) {
+    let forgot = db
+        .write(Priority::Background, move |conn| {
+            Box::pin(async move {
+                sqlx::query(
+                    "DELETE FROM intake_items WHERE status IN ('added', 'rejected') AND created_at < ?1 \
+                     AND ref NOT IN (SELECT value FROM json_each(?2))",
+                )
+                .bind(before)
+                .bind(json!(there).to_string())
+                .execute(&mut *conn)
+                .await
+            })
+        })
+        .await;
+    if let Err(e) = forgot {
+        warn!(error = %e, "intake: forgetting old rows failed");
+    }
 }
 
 /// `handled`: when the last row of a ref was written.
@@ -1032,6 +1066,22 @@ mod tests {
             let query = query.bind(kind).bind(ref_).bind(status).bind(later);
             db.execute(Priority::User, query).await.unwrap();
         }
+        // Answered long ago. One of them is of a file that was left in the folder.
+        let long_ago = now_ms() - REMEMBERED_MS - 60_000;
+        for ref_ in ["left.torrent", "long-gone.torrent"] {
+            let query = sqlx::query(
+                "INSERT INTO intake_items (kind, ref, status, created_at) VALUES ('torrent', ?1, 'added', ?2)",
+            );
+            db.execute(Priority::User, query.bind(ref_).bind(long_ago))
+                .await
+                .unwrap();
+        }
+        let left = folder.join("left.torrent");
+        std::fs::write(&left, b"d4:infod4:name1:aee").unwrap();
+        let then = std::time::SystemTime::now() - Duration::from_secs(100 * 24 * 60 * 60);
+        let file = std::fs::File::options().write(true).open(&left).unwrap();
+        file.set_modified(then).unwrap();
+        drop(file);
         let revived = expire_pending(&db, later + 1).await;
         assert_eq!(revived, HashSet::from(["waited.torrent".to_string()]));
         let pending = list(&db).await.unwrap();
@@ -1051,6 +1101,16 @@ mod tests {
             waiting,
             [folder.join("new.torrent"), folder.join("waited.torrent")]
         );
+        // The old row of the file that is still there is kept, or the file would be taken again. The other one is
+        // forgotten.
+        let mut rows: Vec<String> = list(&db)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|item| item.ref_)
+            .collect();
+        rows.sort();
+        assert_eq!(rows, [IH, "done.torrent", "left.torrent", "waited.torrent"]);
     }
 
     #[test]
