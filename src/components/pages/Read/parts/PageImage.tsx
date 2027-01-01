@@ -38,7 +38,8 @@ const MOST_TRIES = 4;
 export default function PageImage({ address, page, size, broken, onTrouble, coming, onReady }: PageImageProps): ReactNode {
 	// State
 	const [tries, setTries] = useState<number>(0);
-	const [failed, setFailed] = useState<boolean>(broken);
+	/** `null`: nothing was tried here yet, and what Rust saw counts. */
+	const [failed, setFailed] = useState<boolean | null>(null);
 	/** It did not come, and is asked for again in a moment. */
 	const [missed, setMissed] = useState<boolean>(false);
 	const [here, setHere] = useState<boolean>(false);
@@ -56,7 +57,7 @@ export default function PageImage({ address, page, size, broken, onTrouble, comi
 		return (): void => window.clearTimeout(timer);
 	}, [missed]);
 
-	if (failed)
+	if (failed ?? broken)
 		return (
 			<div
 				style={size}

@@ -32,15 +32,16 @@ type ShareDialogProps = {
 const KNOWN: ReadonlySet<string> = new Set(["share_private", "share_needs_dht", "file_missing", "share_failed", "guard_holding"]);
 
 type ShareOneProps = Omit<ShareDialogProps, "seriesId" | "first" | "onClose"> & {
-	first: number;
+	/** Only where it starts. What is stopped here changes which file would be first, and the dialog stays on this one. */
+	initialFileId: number;
 	/** *One file* or *All of it*. */
 	scope: ReactNode;
 };
 
 /** Which file, what to know, and then the link. */
-function ShareOne({ name, files, shares, first, scope }: ShareOneProps): ReactNode {
+function ShareOne({ name, files, shares, initialFileId, scope }: ShareOneProps): ReactNode {
 	// State
-	const [picked, setPicked] = useState<number>(first);
+	const [picked, setPicked] = useState<number>(initialFileId);
 
 	// Hooks
 	const t = useT();
@@ -184,7 +185,7 @@ function ShareBody({ seriesId, name, files, shares, first }: Omit<ShareDialogPro
 			{scope === "all" ? (
 				<ShareAll seriesId={seriesId} name={name} files={files} shares={shares} scope={picker} />
 			) : (
-				<ShareOne name={name} files={files} shares={shares} first={first} scope={picker} />
+				<ShareOne name={name} files={files} shares={shares} initialFileId={first} scope={picker} />
 			)}
 		</div>
 	);

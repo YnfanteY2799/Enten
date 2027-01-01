@@ -25,12 +25,14 @@ export default function AddLeftOut({ look: { refused, refusedCount }, alone }: {
 	const sectionRef = useRef<HTMLElement>(null);
 
 	// State
-	const [open, setOpen] = useState<boolean>(alone);
+	/** `null`: nobody opened or closed it yet. */
+	const [turned, setTurned] = useState<boolean | null>(null);
 
 	// Hooks
 	const t = useT();
 
 	// Constants
+	const open = turned ?? alone;
 	const groups = [...REASONS, "other"]
 		.map((reason) => ({ reason, files: refused.filter((one) => (reason === "other" ? !REASONS.includes(one.reason) : one.reason === reason)) }))
 		.filter(({ files }) => files.length > 0);
@@ -50,7 +52,7 @@ export default function AddLeftOut({ look: { refused, refusedCount }, alone }: {
 			<button
 				type="button"
 				aria-expanded={open}
-				onClick={(): void => setOpen(!open)}
+				onClick={(): void => setTurned(!open)}
 				className={cn(
 					FOCUS_RING,
 					"flex w-full items-center gap-2 rounded-xl px-3 py-3 text-left text-[13.5px] font-medium transition-colors hover:bg-foreground/5",
