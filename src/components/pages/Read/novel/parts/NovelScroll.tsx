@@ -2,7 +2,8 @@ import { blockOf, isBefore, spotKey, type NovelGoal } from "../utils/places.ts";
 import { useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { isSelecting, type NovelViewProps } from "../utils/view.ts";
 import { useReducedMotion } from "motion/react";
-import { isControl } from "../../utils/view.ts";
+import usePageClick from "../../utils/usePageClick.ts";
+import BarsButton from "../../parts/BarsButton.tsx";
 import { pointsOf } from "../utils/look.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import NovelText from "./NovelText.tsx";
@@ -68,6 +69,9 @@ export default function NovelScroll(props: NovelScrollProps): ReactNode {
 
 	// Hooks
 	const reduce = Boolean(useReducedMotion());
+	usePageClick(scroller, () => {
+		if (!isSelecting()) onMiddle();
+	});
 
 	// Constants
 	const point = pointsOf(look);
@@ -211,42 +215,42 @@ export default function NovelScroll(props: NovelScrollProps): ReactNode {
 	}));
 
 	return (
-		// biome-ignore lint/a11y/noStaticElementInteractions: a click only shows the bars; every action has its button and its key.
-		// biome-ignore lint/a11y/useKeyWithClickEvents: the bars come with any focus, too.
-		<div
-			ref={scroller}
-			data-novel="scroll"
-			onScroll={onScroll}
-			onClick={({ target }): void => (isControl(target) || isSelecting() ? undefined : onMiddle())}
-			className="absolute inset-0 [scrollbar-width:thin] [scrollbar-color:color-mix(in_srgb,currentColor_30%,transparent)_transparent] overflow-x-hidden overflow-y-auto"
-		>
+		<>
+			<BarsButton onToggle={onMiddle} />
 			<div
-				ref={column}
-				style={{ width, fontSize: point, lineHeight: look.height, paddingTop: TOP }}
-				className={cn("relative mx-auto wrap-anywhere select-text", look.serif && "font-heading")}
+				ref={scroller}
+				data-novel="scroll"
+				onScroll={onScroll}
+				className="absolute inset-0 [scrollbar-width:thin] [scrollbar-color:color-mix(in_srgb,currentColor_30%,transparent)_transparent] overflow-x-hidden overflow-y-auto"
 			>
-				{book.parts.map((_, part) => {
-					const blocks = have.get(part);
-					return (
-						<section key={String(part)} data-part={part} style={blocks === undefined ? { height: known?.get(part) ?? guess(part) } : undefined}>
-							{blocks !== undefined && (
-								<NovelText
-									part={part}
-									gap={look.gap}
-									blocks={blocks}
-									address={address}
-									tall={stage.height - TOP * 2}
-									marked={blocks === "broken" ? "" : blocks.flatMap((_, block) => (marks.has(spotKey({ part, block })) ? [String(block)] : [])).join(" ")}
-									{...press}
-								/>
-							)}
-						</section>
-					);
-				})}
+				<div
+					ref={column}
+					style={{ width, fontSize: point, lineHeight: look.height, paddingTop: TOP }}
+					className={cn("relative mx-auto wrap-anywhere select-text", look.serif && "font-heading")}
+				>
+					{book.parts.map((_, part) => {
+						const blocks = have.get(part);
+						return (
+							<section key={String(part)} data-part={part} style={blocks === undefined ? { height: known?.get(part) ?? guess(part) } : undefined}>
+								{blocks !== undefined && (
+									<NovelText
+										part={part}
+										gap={look.gap}
+										blocks={blocks}
+										address={address}
+										tall={stage.height - TOP * 2}
+										marked={blocks === "broken" ? "" : blocks.flatMap((_, block) => (marks.has(spotKey({ part, block })) ? [String(block)] : [])).join(" ")}
+										{...press}
+									/>
+								)}
+							</section>
+						);
+					})}
+				</div>
+				<div className="grid place-items-center px-6 pt-10 pb-28" style={{ minHeight: stage.height * 0.6 }}>
+					{end}
+				</div>
 			</div>
-			<div className="grid place-items-center px-6 pt-10 pb-28" style={{ minHeight: stage.height * 0.6 }}>
-				{end}
-			</div>
-		</div>
+		</>
 	);
 }

@@ -1,8 +1,9 @@
 import { blockOf, isBefore, isSame, lastIndexOf, spotKey, type NovelGoal } from "../utils/places.ts";
-import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { isSelecting, type NovelViewProps } from "../utils/view.ts";
 import { useReducedMotion } from "motion/react";
-import { isControl } from "../../utils/view.ts";
+import usePageClick from "../../utils/usePageClick.ts";
+import BarsButton from "../../parts/BarsButton.tsx";
 import { pointsOf } from "../utils/look.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import NovelText from "./NovelText.tsx";
@@ -40,6 +41,7 @@ export default function NovelPages(props: NovelPagesProps): ReactNode {
 	const { have, want } = texts;
 
 	// Refs
+	const root = useRef<HTMLDivElement>(null);
 	const flow = useRef<HTMLDivElement>(null);
 	/** Where it goes as soon as that text is here. */
 	const goal = useRef<NovelGoal | "last" | null>(begin);
@@ -154,14 +156,18 @@ export default function NovelPages(props: NovelPagesProps): ReactNode {
 		return true;
 	}
 
-	function onClick({ target, clientX, currentTarget }: MouseEvent<HTMLElement>): void {
-		if (isControl(target) || isSelecting()) return;
-		const { left, width: whole } = currentTarget.getBoundingClientRect();
+	function onClick({ clientX }: MouseEvent): void {
+		const box = root.current?.getBoundingClientRect();
+		if (!box || isSelecting()) return;
+		const { left, width: whole } = box;
 		const where = (clientX - left) / whole;
 		if (edges && where < 0.25) onTurn(false);
 		else if (edges && where > 0.75) onTurn(true);
 		else onMiddle();
 	}
+
+	// Dependant Hooks
+	usePageClick(root, onClick);
 
 	// Memoized Functions
 	const onText = useEffectEvent(settle);
@@ -203,50 +209,53 @@ export default function NovelPages(props: NovelPagesProps): ReactNode {
 	}));
 
 	return (
-		// biome-ignore lint/a11y/noStaticElementInteractions: every action has its button and its key.
-		// biome-ignore lint/a11y/useKeyWithClickEvents: the keys turn the page, too.
-		<div
-			data-novel="pages"
-			onClick={onClick}
-			onWheel={({ deltaY, timeStamp }): void => {
-				if (Math.abs(deltaY) < 4 || timeStamp - wheel.current < WHEEL_MS) return;
-				wheel.current = timeStamp;
-				onTurn(deltaY > 0);
-			}}
-			className="absolute inset-0 overflow-hidden"
-		>
-			<div className="absolute overflow-hidden" style={{ top: ROOM.top, height, width: step - GAP, left: Math.max(24, (stage.width - step + GAP) / 2) }}>
-				<div
-					ref={flow}
-					data-page={at.page}
-					data-pages={at.count}
-					onLoad={(): void => settle()}
-					className={cn("relative wrap-anywhere select-text", look.serif && "font-heading")}
-					style={{
-						height,
-						columnGap: GAP,
-						columnWidth: width,
-						columnFill: "auto",
-						fontSize: point,
-						lineHeight: look.height,
-						width: step - GAP,
-						transform: `translateX(${String(-at.page * step)}px)`,
-					}}
-				>
-					{blocks !== undefined && (
-						<NovelText
-							key={at.part}
-							part={at.part}
-							gap={look.gap}
-							blocks={blocks}
-							address={address}
-							tall={height - look.height * point}
-							marked={blocks === "broken" ? "" : blocks.flatMap((_, block) => (marks.has(spotKey({ part: at.part, block })) ? [String(block)] : [])).join(" ")}
-							{...press}
-						/>
-					)}
+		<>
+			<BarsButton onToggle={onMiddle} />
+			<div
+				data-novel="pages"
+				ref={root}
+				onWheel={({ deltaY, timeStamp }): void => {
+					if (Math.abs(deltaY) < 4 || timeStamp - wheel.current < WHEEL_MS) return;
+					wheel.current = timeStamp;
+					onTurn(deltaY > 0);
+				}}
+				className="absolute inset-0 overflow-hidden"
+			>
+				<div className="absolute overflow-hidden" style={{ top: ROOM.top, height, width: step - GAP, left: Math.max(24, (stage.width - step + GAP) / 2) }}>
+					<div
+						ref={flow}
+						data-page={at.page}
+						data-pages={at.count}
+						onLoad={(): void => settle()}
+						className={cn("relative wrap-anywhere select-text", look.serif && "font-heading")}
+						style={{
+							height,
+							columnGap: GAP,
+							columnWidth: width,
+							columnFill: "auto",
+							fontSize: point,
+							lineHeight: look.height,
+							width: step - GAP,
+							transform: `translateX(${String(-at.page * step)}px)`,
+						}}
+					>
+						{blocks !== undefined && (
+							<NovelText
+								key={at.part}
+								part={at.part}
+								gap={look.gap}
+								blocks={blocks}
+								address={address}
+								tall={height - look.height * point}
+								marked={
+									blocks === "broken" ? "" : blocks.flatMap((_, block) => (marks.has(spotKey({ part: at.part, block })) ? [String(block)] : [])).join(" ")
+								}
+								{...press}
+							/>
+						)}
+					</div>
 				</div>
 			</div>
-		</div>
+		</>
 	);
 }
