@@ -7,6 +7,7 @@ import { cn } from "@/utils/functions/helpers.ts";
 import type { LibraryShow } from "@/stores/settingsStore.ts";
 import type { LibraryItem } from "@/api/Library/index.ts";
 import type { ReactNode } from "react";
+import type { IntlState } from "@/utils/i18n/types.ts";
 
 type CardFactsProps = {
 	item: LibraryItem;
@@ -17,6 +18,20 @@ type CardFactsProps = {
 	line?: boolean;
 	className?: string;
 };
+
+/** Each line that is asked for. One with nothing to say is empty. */
+function linesOf(item: LibraryItem, show: ReadonlyArray<LibraryShow>, words: IntlState): Record<"where" | "facts" | "genres" | "gaps", string> {
+	const { t } = words;
+	const next = show.includes("next") ? nextText(item, words) : "";
+	// "Finished" and "24/24" say the same.
+	const count = show.includes("count") ? countText(item, t) : "";
+	return {
+		where: [next, count].filter(Boolean).join(" · "),
+		facts: show.includes("facts") ? factsText(item, t) : "",
+		genres: show.includes("genres") ? genresText(item, t) : "",
+		gaps: item.gaps.length > 0 ? t("library.gaps.card", { list: gapsText(item, t) }) : "",
+	};
+}
 
 /**
  * What a card says under its title: where to go on and how far along, your score and what it is, then its genres. A line with nothing on it is not there.
@@ -33,15 +48,9 @@ export default function CardFacts({ item, show, onArt = false, line = false, cla
 
 	// Constants
 	const { score } = item;
-	const next = show.includes("next") ? nextText(item, words) : "";
-	// "Finished" and "24/24" say the same.
-	const count = show.includes("count") ? countText(item, t) : "";
-	const facts = show.includes("facts") ? factsText(item, t) : "";
-	const genres = show.includes("genres") ? genresText(item, t) : "";
-	const where = [next, count].filter(Boolean).join(" · ");
+	const { where, facts, genres, gaps } = linesOf(item, show, words);
 	const marks = show.includes("marks") ? item.marks : [];
 	const star = show.includes("score") && score !== null;
-	const gaps = item.gaps.length > 0 ? t("library.gaps.card", { list: gapsText(item, t) }) : "";
 	const gapsTone = onArt ? "text-amber-200" : "text-(--facts,var(--color-amber-700)) dark:text-(--facts,var(--color-amber-300))";
 	const tone = onArt ? "text-white/85" : "text-muted-foreground";
 
