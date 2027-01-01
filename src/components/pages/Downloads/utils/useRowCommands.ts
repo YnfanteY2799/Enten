@@ -5,6 +5,7 @@ import { arrivingRoute } from "@/stores/readerStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useNavigate } from "react-router";
 import useMarkBad from "@/components/ui/safety/utils/useMarkBad.ts";
+import useSteadyCalls from "@/utils/hooks/useSteadyCalls.ts";
 import { fullTitle } from "./queueOrder.ts";
 import { revealDownload } from "./revealFiles.ts";
 
@@ -92,7 +93,8 @@ export default function useRowCommands({ queue, actions, onOpen, onSelect, onRem
 		await navigator.clipboard.writeText(magnet);
 	}
 
-	return {
+	// The same object on every render, so a row that did not change is not drawn again with the page (`DownloadsRow` is memoized).
+	return useSteadyCalls<RowCommands>({
 		watch,
 		setPriority,
 		open: onOpen,
@@ -116,5 +118,5 @@ export default function useRowCommands({ queue, actions, onOpen, onSelect, onRem
 			const row = queue.torrents.find((torrent) => torrent.id === id);
 			if (row) void navigator.clipboard.writeText(row.name).catch(() => undefined);
 		},
-	};
+	});
 }

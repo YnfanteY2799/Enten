@@ -27,6 +27,27 @@ function QueueLineItem({ id, onDragEnd, onDragStart, children }: QueueLineItemPr
 	const t = useT();
 	const controls = useDragControls();
 
+	// Constants
+	const label = t("downloads.row.drag");
+
+	// Memoized Constants
+	// The same element on every render: the row it is given to is memoized, and a new handle would draw it again each time.
+	const handle = useMemo(
+		() => (
+			<button
+				type="button"
+				tabIndex={-1}
+				title={label}
+				aria-label={label}
+				onPointerDown={(event): void => controls.start(event)}
+				className="relative z-10 grid h-11 w-full cursor-grab touch-none place-items-center rounded-lg text-foreground/40 hover:text-foreground active:cursor-grabbing"
+			>
+				<DotsSixVerticalIcon weight="bold" className="size-4.5" />
+			</button>
+		),
+		[controls, label],
+	);
+
 	return (
 		<Reorder.Item
 			as="li"
@@ -38,18 +59,7 @@ function QueueLineItem({ id, onDragEnd, onDragStart, children }: QueueLineItemPr
 			whileDrag={{ zIndex: 20, backgroundColor: "var(--card)", boxShadow: "0 12px 32px -16px rgba(0,0,0,0.35)" }}
 			className="relative rounded-2xl outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
 		>
-			{children(
-				<button
-					type="button"
-					tabIndex={-1}
-					title={t("downloads.row.drag")}
-					aria-label={t("downloads.row.drag")}
-					onPointerDown={(event): void => controls.start(event)}
-					className="relative z-10 grid h-11 w-full cursor-grab touch-none place-items-center rounded-lg text-foreground/40 hover:text-foreground active:cursor-grabbing"
-				>
-					<DotsSixVerticalIcon weight="bold" className="size-4.5" />
-				</button>,
-			)}
+			{children(handle)}
 		</Reorder.Item>
 	);
 }

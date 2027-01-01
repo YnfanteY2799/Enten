@@ -18,7 +18,7 @@ import { fullTitle, type ReleaseName } from "../utils/queueOrder.ts";
 import type { InkMotion } from "../utils/ditherLine.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
 import type { SafetyBadge } from "@/types/common.ts";
-import type { ReactNode } from "react";
+import { memo, type ReactNode } from "react";
 
 type DownloadsRowProps = {
 	torrent: Torrent;
@@ -110,12 +110,15 @@ function RowFigure({ figure, status, state }: { figure: string | null; status: s
  *
  * Trap: it reads its own live numbers, and they are not a prop: the engine's report of every second then draws this row and not the list.
  *
+ * Trap: `memo`. A list can hold hundreds, and the page is drawn again for a selection, a sheet or a state. Everything a row is given
+ * has to stay the same object while nothing changes: `commands` does (`useSteadyCalls`), a `handle` does not, so only rows that can move pay.
+ *
  * @example
  * ```tsx
  * <DownloadsRow torrent={row} name={{ series: "Dandadan", unit: "E19" }} badge="clean" ahead={undefined} commands={commands} … />
  * ```
  */
-export default function DownloadsRow(props: DownloadsRowProps): ReactNode {
+function DownloadsRow(props: DownloadsRowProps): ReactNode {
 	// Props
 	const { torrent, name, badge, ahead, inSeries, selected, busy, handle, commands } = props;
 
@@ -184,3 +187,5 @@ export default function DownloadsRow(props: DownloadsRowProps): ReactNode {
 		</RowContextMenu>
 	);
 }
+
+export default memo(DownloadsRow);
