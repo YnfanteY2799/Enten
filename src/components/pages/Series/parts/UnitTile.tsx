@@ -9,6 +9,8 @@ import { cn } from "@/utils/functions/helpers.ts";
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 import type { Unit } from "@/api/Library/index.ts";
 import type { MouseEvent, ReactNode } from "react";
+import type { IntlState } from "@/utils/i18n/types.ts";
+import type { Mode } from "@/types/common.ts";
 
 type UnitTileProps = {
 	page: SeriesPageModel;
@@ -22,6 +24,23 @@ type UnitTileProps = {
 	/** Two presses. */
 	onOpen: () => void;
 };
+
+/** How much of it is watched or downloaded, from 0 to 1. */
+function filledOf({ state, progress }: Unit, coming: number): number {
+	if (state === "in_progress") return progress?.fraction ?? 0;
+	return state === "downloading" ? coming : 0;
+}
+
+/** Where it stands, in words. */
+function standsOf({ state, marker }: Unit, mode: Mode, next: boolean, t: IntlState["t"]): string {
+	return [
+		next && t("series.state.next"),
+		(!next || state !== "missing") && t(`series.state.${state}`, { mode }),
+		marker && t("series.marks.kind", { kind: marker }),
+	]
+		.filter(Boolean)
+		.join(", ");
+}
 
 /**
  * One episode or chapter as a number, in the look of its state. How far it is watched or downloaded fills it from the left. Its name and state
@@ -39,18 +58,12 @@ export default function UnitTile({ page, unit, stop, on, onStop, onPress, onOpen
 
 	// Constants
 	const { mode } = page.detail;
-	const { id, state, number, progress, marker, skipped } = unit;
+	const { id, state, number, marker, skipped } = unit;
 	const next = page.next?.id === id;
-	const part = state === "in_progress" ? (progress?.fraction ?? 0) : state === "downloading" ? coming : 0;
+	const part = filledOf(unit, coming);
 	const Glyph = TILE_GLYPH[state];
 	const label = unitLabel(unit, t);
-	const stands = [
-		next && t("series.state.next"),
-		(!next || state !== "missing") && t(`series.state.${state}`, { mode }),
-		marker && t("series.marks.kind", { kind: marker }),
-	]
-		.filter(Boolean)
-		.join(", ");
+	const stands = standsOf(unit, mode, next, t);
 
 	return (
 		<Tooltip.Trigger
