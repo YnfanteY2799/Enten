@@ -2,6 +2,13 @@ import { useCallback, useState } from "react";
 
 export type Size = { width: number; height: number };
 
+/** Calls `onSize` each time the element changes size, until the function it returns is called. */
+function followSize(node: HTMLElement, onSize: () => void): () => void {
+	const observer = new ResizeObserver(onSize);
+	observer.observe(node);
+	return (): void => observer.disconnect();
+}
+
 /**
  * An element's own size, live. Unlike `useMeasure` it ignores scaling: a page that is still growing into place, or a scaled-down copy,
  * measures as laid out.
@@ -24,9 +31,7 @@ export default function useSize<E extends HTMLElement>(): [(node: E | null) => (
 			setSize((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
 		};
 		read();
-		const observer = new ResizeObserver(read);
-		observer.observe(node);
-		return (): void => observer.disconnect();
+		return followSize(node, read);
 	}, []);
 
 	return [ref, size];
