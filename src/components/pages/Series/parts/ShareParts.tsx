@@ -1,11 +1,10 @@
-import { CheckIcon, ClockIcon, CopyIcon, EyeIcon, PlugsIcon, UserIcon } from "@phosphor-icons/react";
+import { CheckIcon, ClockIcon, CopyIcon, EyeIcon, PlugsIcon, UserIcon, type Icon } from "@phosphor-icons/react";
 import useCopied from "@/components/pages/Search/utils/useCopied.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { FIELD_CLASS } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 
-import type { Icon } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 
 /** What to know before the link is made. */
@@ -67,5 +66,38 @@ export function ShareLinkField({ magnet }: { magnet: string }): ReactNode {
 				{t(copied ? "series.share.copied" : "series.share.copy")}
 			</Button>
 		</div>
+	);
+}
+
+type StopShareProps = {
+	busy: boolean;
+	/** There is something else to press first. */
+	quiet: boolean;
+	onStop: () => void;
+};
+
+/**
+ * *Stop sharing*.
+ *
+ * @example
+ * ```tsx
+ * <StopShare busy={busy} quiet={false} onStop={stop} />
+ * ```
+ */
+export function StopShare({ busy, quiet, onStop }: StopShareProps): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<Button
+			type="button"
+			data-stop-share
+			disabled={busy}
+			variant={quiet ? "ghost" : "default"}
+			onClick={onStop}
+			className={cn("mr-auto h-9 rounded-full px-4 text-[13px]", quiet && "border border-border/70")}
+		>
+			{t("library.shared.stop")}
+		</Button>
 	);
 }
