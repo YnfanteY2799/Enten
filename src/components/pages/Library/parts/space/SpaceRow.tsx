@@ -26,14 +26,14 @@ type SpaceRowProps = {
  */
 export default function SpaceRow({ line, most, marked, disabled, onToggle }: SpaceRowProps): ReactNode {
 	// Hooks
-	const { t, locale } = useIntl();
+	const { t, intl } = useIntl();
 
 	// Constants
 	const { item, seen } = line;
 	const Box = marked ? CheckSquareIcon : SquareIcon;
 	const words = [
 		t("library.freeUp.files", { mode: item.mode, count: seen.fileIds.length, all: seen.bytes >= item.bytes ? "yes" : "no" }),
-		seen.at !== null && t("library.freeUp.last", { date: new Intl.DateTimeFormat(locale, { dateStyle: "medium" }).format(seen.at) }),
+		seen.at !== null && t("library.freeUp.last", { date: intl.formatDate(seen.at, { dateStyle: "medium" }) }),
 		seen.shared > 0 && t("library.freeUp.shared", { count: seen.shared }),
 	].filter(Boolean);
 
