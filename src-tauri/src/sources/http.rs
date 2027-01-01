@@ -669,14 +669,15 @@ async fn read_body_capped(mut resp: reqwest::Response) -> Result<Vec<u8>, IpcErr
 /// The client for what leaves this computer, and the one for what stays on it.
 fn build_clients(route: &Route) -> Result<(Client, Client), IpcError> {
     let proxy = route.proxy_url.as_deref();
-    let local = build_client(proxy, None)?;
-    let bound = match route.bind {
-        Bind::Free => local.clone(),
-        Bind::To(_) if is_here(proxy) => local.clone(),
-        Bind::To(address) => build_client(proxy, Some(address))?,
-        Bind::Down => build_client(proxy, Some(NOWHERE))?,
+    let address = match route.bind {
+        Bind::Free => None,
+        Bind::To(_) if is_here(proxy) => None,
+        Bind::To(address) => Some(address),
+        Bind::Down => Some(NOWHERE),
     };
-    Ok((bound, local))
+    // What is on this computer is asked without the proxy: one that is elsewhere cannot reach it, and the way to that
+    // proxy would be a way out beside the adapter.
+    Ok((build_client(proxy, address)?, build_client(None, None)?))
 }
 
 fn build_client(proxy_url: Option<&str>, bind: Option<IpAddr>) -> Result<Client, IpcError> {
@@ -1000,6 +1001,22 @@ mod tests {
             *http.get(feed, &hosts, 10.0, 1000, 0).await.unwrap(),
             b"feed"
         );
+    }
+
+    #[tokio::test]
+    async fn what_is_on_this_computer_is_asked_without_the_proxy() {
+        // No proxy is there: through it, the request would not arrive.
+        let http = SourceHttp::with_proxy_url(Some("http://192.0.2.7:3128")).unwrap();
+        http.bind(Bind::Down).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+        let asked = http.client_for(&url).get(url.clone()).send();
+        let both = async { tokio::join!(one_visitor(listener), asked) };
+        let (from, answer) = tokio::time::timeout(Duration::from_secs(5), both)
+            .await
+            .unwrap();
+        answer.unwrap();
+        assert!(from.is_loopback());
     }
 
     #[tokio::test]
