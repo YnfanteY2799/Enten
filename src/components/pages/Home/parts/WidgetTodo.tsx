@@ -74,7 +74,8 @@ export default function WidgetTodo({ block }: { block: HomeBlock }): ReactNode {
 	const stopped = [...rows, ...files].filter((row) => row.state === "error");
 	const held = stopped.filter((row) => isHeld(row, row.state));
 	const failed = stopped.filter((row) => !isHeld(row, row.state));
-	const noRoom = rows.filter((row) => disk.data?.waiting.includes(row.id));
+	const waiting = new Set(disk.data?.waiting);
+	const noRoom = rows.filter((row) => waiting.has(row.id));
 	const slow = rows.filter((row) => stalled.data?.some((offer) => offer.torrentId === row.id));
 	const failing = (sources.data ?? []).filter((source) => source.enabled && source.health === "failing");
 	const loose = unsorted.data ?? [];

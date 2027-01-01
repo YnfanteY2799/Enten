@@ -84,8 +84,9 @@ export default function HomePage(): ReactNode {
 	const library = useQuery({ ...homeBuilderOptions(mode), enabled: isTauriRuntime() && lacking.size > 1 });
 	const bare = library.data !== undefined && libraryEmpty(library.data);
 	/** One alone keeps its place: there is nothing to gather. */
-	const waiting = bare && lacking.size > 1 ? shown.filter((block) => lacking.has(block.id)) : [];
-	const placed = shown.filter((block) => !waiting.includes(block));
+	const gathers = bare && lacking.size > 1;
+	const waiting = gathers ? shown.filter((block) => lacking.has(block.id)) : [];
+	const placed = gathers ? shown.filter((block) => !lacking.has(block.id)) : shown;
 	const settling = lacking.size > 1 && library.isPending;
 	const ask =
 		source !== undefined && !board.loading && answered !== mode && !sourcePromptDone(mode) && !board.blocks.some((block) => block.type === "source_latest");

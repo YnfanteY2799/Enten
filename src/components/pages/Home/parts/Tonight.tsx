@@ -23,8 +23,9 @@ const LENGTHS: ReadonlyArray<TonightPick["length"]> = ["half_hour", "evening", "
 
 /** "E5", "E5–E7", or "E12–E13 + Its OVA": what has a place between them is named on its own. */
 function unitsText(units: TonightPick["units"], t: IntlState["t"]): string {
-	const own = units.filter(({ kind, of }) => kind !== "special" && !of);
-	const placed = units.filter((unit) => !own.includes(unit)).map((unit) => unitName(unit, t));
+	const isOwn = ({ kind, of }: TonightPick["units"][number]): boolean => kind !== "special" && !of;
+	const own = units.filter(isOwn);
+	const placed = units.filter((unit) => !isOwn(unit)).map((unit) => unitName(unit, t));
 	const first = own[0];
 	const last = own[own.length - 1];
 	const range = first && last ? [first === last ? unitName(first, t) : `${unitName(first, t)}–${unitName(last, t)}`] : [];
