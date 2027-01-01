@@ -24,6 +24,13 @@ type UseStickBox = {
 	letGo: () => void;
 };
 
+type UseStickBoxOptions = {
+	count: number;
+	scale: number;
+	/** A stick is told: this one. */
+	onTold: (index: number) => void;
+};
+
 type Grip = { startX: number; startY: number; fromX: number; fromY: number; x: number; y: number };
 
 /** Where the stick stands up before it opens. */
@@ -66,10 +73,10 @@ function draw(
  *
  * @example
  * ```tsx
- * const { phase, taken, urnRef, shake, pull } = useStickBox({ count: sticks.length, scale });
+ * const { phase, taken, urnRef, shake, pull } = useStickBox({ count: sticks.length, scale, onTold });
  * ```
  */
-export default function useStickBox({ count, scale }: { count: number; scale: number }): UseStickBox {
+export default function useStickBox({ count, scale, onTold }: UseStickBoxOptions): UseStickBox {
 	// Refs
 	const sceneRef = useRef<HTMLDivElement>(null);
 	const sinkRef = useRef<HTMLDivElement>(null);
@@ -146,12 +153,14 @@ export default function useStickBox({ count, scale }: { count: number; scale: nu
 		burst(sceneRef.current, SLIP_AT.x);
 		setTaken(index);
 		setPhase("told");
+		onTold(index);
 	}
 
 	function finish(index: number): void {
 		doneRef.current = true;
 		setTaken(index);
 		setPhase("told");
+		onTold(index);
 	}
 
 	function shake(): void {

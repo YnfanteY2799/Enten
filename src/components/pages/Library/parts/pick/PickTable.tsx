@@ -41,7 +41,7 @@ export default function PickTable({ mode, sticks, from, time, scale, onTaken, on
 
 	// Hooks
 	const t = useT();
-	const { phase, taken, sceneRef, sinkRef, urnRef, shadeRef, freeRef, shake, pull, grab, drag, letGo } = useStickBox({ count: sticks.length, scale });
+	const { phase, taken, sceneRef, sinkRef, urnRef, shadeRef, freeRef, shake, pull, grab, drag, letGo } = useStickBox({ count: sticks.length, scale, onTold });
 
 	// Constants
 	const middle = (sticks.length - 1) / 2;
@@ -54,11 +54,12 @@ export default function PickTable({ mode, sticks, from, time, scale, onTaken, on
 		if (!document.activeElement?.closest("[data-pick-time]")) shakeRef.current?.focus({ preventScroll: true });
 	}, []);
 
-	useEffect(() => {
-		if (picked) onTaken(picked.seriesId);
-	}, [picked, onTaken]);
-
 	// Functions
+	function onTold(index: number): void {
+		const item = sticks[index];
+		if (item) onTaken(item.seriesId);
+	}
+
 	function onKeyDown(event: KeyboardEvent<HTMLElement>): void {
 		const step = event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
 		if (step === 0) return;
