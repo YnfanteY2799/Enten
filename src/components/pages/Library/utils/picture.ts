@@ -109,5 +109,6 @@ export async function cutCover(picture: HTMLImageElement, place: Placing): Promi
 		if (blob.size <= MOST_BYTES) break;
 		blob = await canvas.convertToBlob({ type: "image/jpeg", quality });
 	}
-	return { image: await base64Of(blob), url: URL.createObjectURL(blob), color: colorOf(canvas) };
+	const image = await base64Of(blob);
+	return { image, url: `data:image/jpeg;base64,${image}`, color: colorOf(canvas) };
 }
