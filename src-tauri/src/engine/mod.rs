@@ -208,6 +208,18 @@ impl Backend {
         }
     }
 
+    fn restore_limits(&self, limits: Vec<(String, u32)>) {
+        match self {
+            Backend::Live(b) => b.restore_limits(limits),
+            #[cfg(test)]
+            Backend::Mock(b) => {
+                for (hash, kbps) in limits {
+                    b.set_limit(&hash, Some(kbps));
+                }
+            }
+        }
+    }
+
     async fn set_limit(&self, infohash: &str, kbps: Option<u32>) -> Result<(), IpcError> {
         match self {
             Backend::Live(b) => b.set_limit(infohash, kbps).await,
@@ -524,11 +536,7 @@ impl TorrentEngine {
             return Ok(());
         }
         // A new session forgot the speed limits of single transfers.
-        for (hash, kbps) in persist::limits(db).await? {
-            if let Err(e) = self.backend.set_limit(&hash, Some(kbps)).await {
-                tracing::warn!(infohash = %hash, error = %e.message, "limiting a torrent failed");
-            }
-        }
+        self.backend.restore_limits(persist::limits(db).await?);
         // Read the session first: `add` writes the row before the session gets the torrent, so
         // every torrent in this list already has its row in the next one.
         let live = self.backend.infohashes();

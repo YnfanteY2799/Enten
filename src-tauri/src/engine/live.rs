@@ -442,6 +442,32 @@ impl LiveBackend {
         }
     }
 
+    /// The limits of a new session, which knows none: what is added from here on gets its own. Then the torrents that
+    /// the session loaded by itself are taken out and put back one by one, in the background, because that is the only
+    /// way librqbit takes a limit. With many of them it takes a while, and the start of Enten does not wait for it.
+    pub fn restore_limits(&self, limits: Vec<(String, u32)>) {
+        {
+            let mut known = self.limits.lock();
+            for (hash, kbps) in &limits {
+                known.insert(hash.to_ascii_lowercase(), *kbps);
+            }
+        }
+        let backend = self.clone();
+        tauri::async_runtime::spawn(async move {
+            for (hash, _) in limits {
+                // The limit may have changed meanwhile, or be gone: the one that is known now is given.
+                let kbps = backend
+                    .limits
+                    .lock()
+                    .get(&hash.to_ascii_lowercase())
+                    .copied();
+                if let Err(e) = backend.set_limit(&hash, kbps).await {
+                    tracing::warn!(infohash = %hash, error = %e.message, "limiting a torrent failed");
+                }
+            }
+        });
+    }
+
     /// Limits one torrent. Every later `add` of it gets the same limit.
     ///
     /// librqbit reads a torrent's limit once, when it is added, so this takes the torrent out and puts it
@@ -1280,6 +1306,22 @@ mod tests {
         assert!(backend.contains(&hash));
         // A torrent that is not in the session only remembers its limit.
         backend.set_limit(&"b".repeat(40), Some(1)).await.unwrap();
+
+        // At the start the limits are known at once, before any torrent is put back.
+        backend.restore_limits(vec![(hash.to_ascii_uppercase(), 256)]);
+        assert_eq!(
+            backend.limit_of(&hash).download_bps,
+            NonZeroU32::new(256 * 1024)
+        );
+        // And the torrent comes back with its limit and its pieces, while nobody waits for it.
+        std::fs::remove_file(&bitv).unwrap();
+        for _ in 0..200 {
+            if bitv.is_file() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        assert!(bitv.is_file(), "the torrent was not put back");
     }
 
     /// A session with one torrent whose file is whole on disk. `paused` is how it was added.
