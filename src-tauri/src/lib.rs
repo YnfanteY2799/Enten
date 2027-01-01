@@ -161,6 +161,7 @@ pub fn run() {
             rules::commands::following_seen,
             rules::commands::radar_list,
             rules::commands::calendar_list,
+            rules::commands::calendar_found,
             rules::commands::groups_followed,
             rules::commands::group_follow_set,
             rules::commands::people_follows,

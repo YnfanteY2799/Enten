@@ -1,10 +1,22 @@
 import { endOf, timeOf } from "@/components/pages/Home/utils/season.ts";
 
-import type { CalendarItem, CalendarList } from "@/api/Rules/index.ts";
-import type { SeasonSeries } from "@/api/Search/index.ts";
+import type { CalendarItem, CalendarList, SeriesFound } from "@/api/Rules/index.ts";
+import type { SeasonSeries, SeriesCard } from "@/api/Search/index.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
 
-export type CalendarView = "week" | "season";
+export type CalendarView = "timeline" | "week" | "month" | "season";
+
+export const VIEWS: ReadonlyArray<CalendarView> = ["timeline", "week", "month", "season"];
+
+export type CalendarFormat = "any" | "tv" | "ona" | "movie";
+
+/** As the trackers call them. What is none of these is only among *All*. */
+const FORMATS: Record<Exclude<CalendarFormat, "any">, ReadonlyArray<string>> = { tv: ["TV", "TV_SHORT"], ona: ["ONA"], movie: ["MOVIE"] };
+
+export const FORMAT_NAMES: ReadonlyArray<CalendarFormat> = ["any", "tv", "ona", "movie"];
+
+export const isOfFormat = ({ format }: SeriesCard, wanted: CalendarFormat): boolean =>
+	wanted === "any" || (format !== null && FORMATS[wanted].includes(format));
 
 export const LISTS: ReadonlyArray<CalendarList> = ["mine", "plan", "all"];
 
@@ -19,6 +31,22 @@ export function offsetText(at: number): string {
 /** "E28/28" when it is known how many there are. */
 export function outOf(tag: string | null, { series, next }: CalendarItem): string | null {
 	return tag !== null && series.episodes && next.number !== null ? `${tag}/${String(series.episodes)}` : tag;
+}
+
+export const isFinale = ({ series: { episodes }, next }: CalendarItem): boolean => episodes !== null && next.number === episodes;
+
+/** What the sources had, by series. */
+export type Found = ReadonlyMap<number, ReadonlySet<number>>;
+
+export const foundOf = (all: ReadonlyArray<SeriesFound>): Found => new Map(all.map(({ seriesId, numbers }) => [seriesId, new Set(numbers)]));
+
+export const wasFound = ({ series: { seriesId }, next: { number } }: CalendarItem, found: Found): boolean =>
+	seriesId !== null && number !== null && Boolean(found.get(seriesId)?.has(number));
+
+/** Midnight of the first of the month, `months` after the one of `at`. */
+export function monthStart(at: number, months = 0): number {
+	const day = new Date(at);
+	return new Date(day.getFullYear(), day.getMonth() + months, 1).getTime();
 }
 
 export const itemKey = ({ series: { seriesRef, seriesId }, next }: CalendarItem): string =>

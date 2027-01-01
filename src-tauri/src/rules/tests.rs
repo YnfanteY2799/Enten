@@ -1224,6 +1224,42 @@ async fn the_releases_of_a_manga_say_when_the_next_chapter_comes() {
 }
 
 #[tokio::test]
+async fn what_the_sources_had_is_what_a_rule_saw_or_what_was_downloaded() {
+    let rig = Rig::new().await;
+    on_air(&rig).await;
+    rig.follow(|one| one.start_from = Some(5.0)).await;
+    rig.lists(&[item(EP4, NOW - 6 * DAY)]);
+    rig.look().await;
+    // Nobody follows 2. Its first two came in one file from a source, and the third one from elsewhere.
+    rig.sql(
+        "INSERT INTO units (id, series_id, kind, number) VALUES (901, 2, 'episode', 1), (902, 2, 'episode', 2), (903, 2, 'episode', 3); \
+         INSERT INTO torrents (id, infohash, name, mode, save_path, state, added_at, source_id) VALUES \
+           (901, 'from-a-source', 'x', 'anime', 'x', 'completed', 0, (SELECT id FROM sources LIMIT 1)), (902, 'by-hand', 'x', 'anime', 'x', 'completed', 0, NULL); \
+         INSERT INTO files (path, size_bytes, mtime, series_id, unit_id, unit_to, torrent_id, seen_at) VALUES \
+           ('a', 1, 0, 2, 901, 2, 901, 0), ('b', 1, 0, 2, 903, NULL, 902, 0);",
+    )
+    .await;
+    let found = async |mode| {
+        let all = dates::found(&rig.db, mode).await.unwrap();
+        all.into_iter()
+            .map(|one| (one.series_id, one.numbers))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        found(Mode::Anime).await,
+        [(SERIES, vec![4.0]), (2, vec![1.0, 2.0])]
+    );
+    assert!(found(Mode::Manga).await.is_empty());
+    rig.sql(
+        "INSERT INTO collections (id, name, mode, hidden, position, created_at) VALUES (1, 'x', 'anime', 1, 0, 0); \
+         INSERT INTO collection_items (collection_id, series_id, position) VALUES (1, 2, 0); \
+         INSERT INTO app_state (key, value, updated_at) VALUES ('veil', '1', 0)",
+    )
+    .await;
+    assert_eq!(found(Mode::Anime).await, [(SERIES, vec![4.0])]);
+}
+
+#[tokio::test]
 async fn a_dry_run_keeps_no_dates() {
     let rig = Rig::new().await;
     rig.follow(|_| {}).await;

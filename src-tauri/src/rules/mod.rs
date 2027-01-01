@@ -38,7 +38,7 @@ pub(crate) use self::names::{is_part, season_in};
 pub use self::store::{mode_of, remove_rule, restore_rule, save_prefs};
 pub use self::types::{
     CalendarItem, CalendarList, FollowRule, FollowedGroup, FollowingOverview, Origin, PickedBy,
-    RadarItem, ReleasePrefs, RuleDecision, RuleRow, RulesEvent, Started,
+    RadarItem, ReleasePrefs, RuleDecision, RuleRow, RulesEvent, SeriesFound, Started,
 };
 
 use self::ahead::{Searched, Target};

@@ -4,6 +4,7 @@ use std::collections::HashMap;
 
 use super::judge::{Candidate, DAY};
 use super::names::main_kind;
+use super::types::SeriesFound;
 use crate::db::{Db, Priority};
 use crate::error::IpcError;
 use crate::settings::Mode;
@@ -159,6 +160,30 @@ pub async fn rhythms(db: &Db, mode: Mode) -> Result<HashMap<i64, Rhythm>, IpcErr
     let found = rows.chunk_by(|a, b| a.0 == b.0).filter_map(|ones| {
         let out = ones.iter().map(|one| (one.1, one.2)).collect();
         Some((ones[0].0, Rhythm::of(out, ones[0].3)?))
+    });
+    Ok(found.collect())
+}
+
+/// `calendar_found`. What a rule saw at a source, and what was downloaded from one. Of the rest nobody knows.
+pub async fn found(db: &Db, mode: Mode) -> Result<Vec<SeriesFound>, IpcError> {
+    let rows: Vec<(i64, f64)> = sqlx::query_as(
+        "SELECT r.series_id, r.number FROM release_dates r JOIN series s ON s.id = r.series_id \
+         WHERE s.mode = ?1 AND r.kind = ?2 AND s.id NOT IN (SELECT series_id FROM veiled) \
+         UNION \
+         SELECT u.series_id, u.number FROM torrents t JOIN files f ON f.torrent_id = t.id JOIN units first ON first.id = f.unit_id \
+           JOIN units u ON u.series_id = first.series_id AND u.kind = first.kind \
+             AND u.number BETWEEN first.number AND COALESCE(f.unit_to, first.number) \
+           JOIN series s ON s.id = u.series_id \
+         WHERE t.source_id IS NOT NULL AND s.mode = ?1 AND u.kind = ?2 AND s.id NOT IN (SELECT series_id FROM veiled) \
+         ORDER BY 1, 2",
+    )
+    .bind(mode.as_str())
+    .bind(main_kind(mode))
+    .fetch_all(&db.reader)
+    .await?;
+    let found = rows.chunk_by(|a, b| a.0 == b.0).map(|ones| SeriesFound {
+        series_id: ones[0].0,
+        numbers: ones.iter().map(|one| one.1).collect(),
     });
     Ok(found.collect())
 }

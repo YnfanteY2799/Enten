@@ -6,7 +6,7 @@ use super::agenda::{self, Span};
 use super::signs::{self, Shown, Signs};
 use super::{
     CalendarItem, CalendarList, FollowRule, FollowedGroup, FollowingOverview, RadarItem,
-    ReleasePrefs, RuleDecision, RuleRow, Rules, Started, groups, hands,
+    ReleasePrefs, RuleDecision, RuleRow, Rules, SeriesFound, Started, dates, groups, hands,
 };
 use crate::clock::now_ms;
 use crate::db::Db;
@@ -265,6 +265,17 @@ pub async fn calendar_list(
     let mut out = agenda::calendar(&db, mode, span, list, others, hide18, now).await?;
     covers::dress(&db, mode, out.iter_mut().map(|one| &mut one.series)).await?;
     Ok(out)
+}
+
+/// The episodes and chapters that a source of the user had, as far as Enten knows.
+#[tauri::command]
+pub async fn calendar_found(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<SeriesFound>, IpcError> {
+    lock.require_unlocked()?;
+    dates::found(&db, mode).await
 }
 
 #[tauri::command]

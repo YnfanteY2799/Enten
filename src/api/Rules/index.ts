@@ -100,6 +100,9 @@ export type FollowingOverview = {
 /** `all` adds the series of the season that are not the user's. */
 export type CalendarList = "mine" | "plan" | "all";
 
+/** The episodes or chapters of a series that a source had, as far as a rule saw them or one was downloaded. */
+export type SeriesFound = { seriesId: number; numbers: Array<number> };
+
 export type RuleRow = {
 	series: SeriesCard;
 	rule: FollowRule;
@@ -185,6 +188,12 @@ export const calendarListOptions = (mode: Mode, from: number, to: number, list: 
 		queryKey: [RULES_KEY, mode, "calendar", list, from, to] as const,
 		queryFn: () => invoke<Array<CalendarItem>>("calendar_list", { mode, from, to, list }),
 		retry: false,
+	});
+
+export const calendarFoundOptions = (mode: Mode) =>
+	queryOptions({
+		queryKey: [RULES_KEY, mode, "found"] as const,
+		queryFn: () => invoke<Array<SeriesFound>>("calendar_found", { mode }),
 	});
 
 export const groupsFollowedOptions = (mode: Mode) =>

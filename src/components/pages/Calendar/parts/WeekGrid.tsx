@@ -1,25 +1,25 @@
-import { dayMark, daysOf, hourText, isLate, leftText, startOfDay, tagOf } from "@/components/pages/Following/utils/agenda.ts";
+import { dayMark, daysOf, hourText, isLate, startOfDay, tagOf } from "@/components/pages/Following/utils/agenda.ts";
 import EntryCard, { type EntryActions } from "./EntryCard.tsx";
-import StateMark from "@/components/pages/Following/parts/StateMark.tsx";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
-import { itemKey, outOf } from "../utils/shown.ts";
+import { itemKey, outOf, wasFound, type Found } from "../utils/shown.ts";
 import { cn } from "@/utils/functions/helpers.ts";
+import EntryState from "./EntryState.tsx";
 
 import type { CalendarItem } from "@/api/Rules/index.ts";
 import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
-type WeekGridProps = EntryActions & { mode: Mode; now: number; start: number; items: ReadonlyArray<CalendarItem> };
+type WeekGridProps = EntryActions & { mode: Mode; now: number; start: number; items: ReadonlyArray<CalendarItem>; found: Found };
 
 /**
  * A week in seven columns, Monday first. Where there is no room for them the days go under each other, and the empty ones are left out.
  *
  * @example
  * ```tsx
- * <WeekGrid mode="anime" now={now} start={start} items={items} follow={follow} onOpen={open} opening={opening} />
+ * <WeekGrid mode="anime" now={now} start={start} items={items} found={found} follow={follow} onOpen={open} opening={opening} />
  * ```
  */
-export default function WeekGrid({ mode, now, start, items, ...actions }: WeekGridProps): ReactNode {
+export default function WeekGrid({ mode, now, start, items, found, ...actions }: WeekGridProps): ReactNode {
 	// Hooks
 	const words = useIntl();
 	const { t, intl } = words;
@@ -63,13 +63,7 @@ export default function WeekGrid({ mode, now, start, items, ...actions }: WeekGr
 													line={
 														<>
 															{outOf(tagOf(next, mode), item)}
-															{isLate(next, now) ? (
-																t("time.anyTime")
-															) : coming ? (
-																<span className="font-medium text-primary">{t("following.in", { left: leftText(next, words, now) })}</span>
-															) : (
-																<StateMark mode={mode} state={state} />
-															)}
+															<EntryState mode={mode} now={now} item={item} found={wasFound(item, found)} />
 														</>
 													}
 												/>

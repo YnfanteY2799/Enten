@@ -343,6 +343,15 @@ pub struct CalendarItem {
     pub followed: bool,
 }
 
+/// What the sources of the user had of a series.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SeriesFound {
+    pub series_id: i64,
+    /// Episodes, or chapters. Each once.
+    pub numbers: Vec<f64>,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 #[allow(clippy::large_enum_variant)]
