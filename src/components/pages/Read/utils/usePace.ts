@@ -36,8 +36,8 @@ export default function usePace({ on, reads, webtoon, pages, seen }: PaceProps):
 	const pace = webtoon ? paces.webtoon : paces.paged;
 	const left = pages.slice(seen + 1).reduce((sum, page) => sum + weightOf(sizeOf(page), webtoon), 0);
 
-	// Functions
-	function learn(): void {
+	// Memoized Functions
+	const onTurn = useEffectEvent((): void => {
 		const now = performance.now();
 		const before = since.current;
 		since.current = reads && on && !document.hidden ? { page: seen, at: now } : null;
@@ -50,10 +50,7 @@ export default function usePace({ on, reads, webtoon, pages, seen }: PaceProps):
 		const kind = webtoon ? "webtoon" : "paged";
 		keepPace(kind, next);
 		setPaces((prev) => ({ ...prev, [kind]: next }));
-	}
-
-	// Memoized Functions
-	const onTurn = useEffectEvent(learn);
+	});
 	const onHide = useEffectEvent((): void => {
 		since.current = document.hidden || !reads || !on ? null : { page: seen, at: performance.now() };
 	});
