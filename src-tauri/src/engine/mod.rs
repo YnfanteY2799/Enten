@@ -1208,9 +1208,9 @@ impl TorrentEngine {
                 let brought = library::Brought::ByTorrent(id);
                 library::delete_files(app, db, &self.app_data, brought).await?;
             }
-            disk::remove_files(&self.app_data, &current.infohash);
+            disk::remove_files(&self.app_data, &current.infohash).await;
         }
-        let _ = std::fs::remove_dir_all(disk::rest_dir(&self.app_data, &current.infohash));
+        let _ = tokio::fs::remove_dir_all(disk::rest_dir(&self.app_data, &current.infohash)).await;
         qb::remove_torrent_copy(&self.app_data, &current.infohash);
         persist::remove(db, id).await?;
         self.shared.load(db).await?;

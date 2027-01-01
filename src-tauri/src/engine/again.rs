@@ -222,8 +222,8 @@ impl TorrentEngine {
             self.keep_sent(db, &torrent.infohash).await?;
             self.phases.set(id, arriving::Phase::Gone);
             let _ = self.backend.remove(&torrent.infohash, false).await;
-            let _ =
-                std::fs::remove_dir_all(disk::quarantine_dir(&self.app_data, &torrent.infohash));
+            let quarantine = disk::quarantine_dir(&self.app_data, &torrent.infohash);
+            let _ = tokio::fs::remove_dir_all(quarantine).await;
             persist::update_state(db, id, TorrentState::Completed, None).await?;
             persist::set_files_selected(db, id, &[]).await?;
             let bytes = persist::whole_again(db, id).await?.unwrap_or(0);

@@ -163,12 +163,18 @@ pub fn remove_empty_dirs(dir: &Path) {
 }
 
 /// Removes every folder the app keeps for a torrent (used when the user deletes files).
-/// What is in the library is not here.
-pub fn remove_files(app_data: &Path, infohash: &str) {
-    let _ = std::fs::remove_dir_all(incomplete_dir(app_data, infohash));
-    let _ = std::fs::remove_dir_all(quarantine_dir(app_data, infohash));
-    let _ = std::fs::remove_dir_all(completed_root(app_data).join(infohash));
-    let _ = std::fs::remove_dir_all(rest_dir(app_data, infohash));
+/// What is in the library is not here. A download that was half done can be many gigabytes in thousands of files, so
+/// this does not run on the threads that serve the app.
+pub async fn remove_files(app_data: &Path, infohash: &str) {
+    let folders = [
+        incomplete_dir(app_data, infohash),
+        quarantine_dir(app_data, infohash),
+        completed_root(app_data).join(infohash),
+        rest_dir(app_data, infohash),
+    ];
+    for folder in folders {
+        let _ = tokio::fs::remove_dir_all(folder).await;
+    }
 }
 
 fn io(e: std::io::Error) -> IpcError {

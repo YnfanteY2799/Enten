@@ -483,7 +483,7 @@ impl LiveBackend {
         let have = match api.api_dump_haves(id) {
             Ok((have, _)) => Some(have.as_raw_slice().to_vec()),
             // Still being checked: the list of the last run is on disk.
-            Err(_) => std::fs::read(&have_file).ok(),
+            Err(_) => tokio::fs::read(&have_file).await.ok(),
         };
         let opts = AddTorrentOptions {
             paused,
@@ -513,7 +513,7 @@ impl LiveBackend {
             .await
             .map_err(|e| failed(e.to_string()))?;
         if let Some(have) = have
-            && let Err(e) = std::fs::write(&have_file, have)
+            && let Err(e) = tokio::fs::write(&have_file, have).await
         {
             tracing::warn!(error = %e, "keeping the finished pieces failed; the files are checked again");
         }

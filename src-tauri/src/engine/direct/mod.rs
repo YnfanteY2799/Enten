@@ -385,7 +385,7 @@ impl DirectEngine {
         self.stop(&mut queue, db, id).await?;
         if delete_file || row.state != TorrentState::Completed {
             library::delete_files(app, db, &self.app_data, library::Brought::ByDirect(id)).await?;
-            disk::remove_files(&self.app_data, &row.key);
+            disk::remove_files(&self.app_data, &row.key).await;
         }
         store::remove(db, id).await?;
         self.fill(&mut queue, app, db, settings).await?;
@@ -793,7 +793,7 @@ impl DirectEngine {
         };
         match filed {
             Ok(filed) => {
-                let _ = std::fs::remove_dir_all(&root);
+                let _ = tokio::fs::remove_dir_all(&root).await;
                 if let Some(app) = app {
                     library::volumes_came(app, db, filed.unit_ids);
                 }

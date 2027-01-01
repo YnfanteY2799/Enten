@@ -55,6 +55,7 @@ mod volumes;
 mod whole;
 
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 use serde_json::json;
 use tauri::{AppHandle, Emitter, Manager};
@@ -656,12 +657,12 @@ pub async fn delete_files(
         engine.library_changed(Some(app), db, &files).await?;
     }
     let (folders, _) = places(app, app_data).await?;
-    let roots = paths_of(&folders);
+    let roots: Arc<[PathBuf]> = paths_of(&folders).into();
     let mut gone = Vec::new();
     let mut series: Vec<i64> = Vec::new();
     for (id, path, series_id) in rows {
         let path = PathBuf::from(path);
-        match std::fs::remove_file(&path) {
+        match delete_file(path.clone(), Arc::clone(&roots)).await {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
                 // It may have moved to another folder since the rows were read.
@@ -670,12 +671,11 @@ pub async fn delete_files(
                         .bind(id)
                         .fetch_optional(&db.reader)
                         .await?;
-                if let Some(now) = now.map(PathBuf::from).filter(|now| *now != path) {
-                    if let Err(e) = std::fs::remove_file(&now) {
-                        tracing::warn!(path = %now.display(), error = %e, "deleting a library file failed");
-                        continue;
-                    }
-                    remove_empty_parents(&now, &roots);
+                if let Some(now) = now.map(PathBuf::from).filter(|now| *now != path)
+                    && let Err(e) = delete_file(now.clone(), Arc::clone(&roots)).await
+                {
+                    tracing::warn!(path = %now.display(), error = %e, "deleting a library file failed");
+                    continue;
                 }
             }
             Err(e) => {
@@ -683,7 +683,6 @@ pub async fn delete_files(
                 continue;
             }
         }
-        remove_empty_parents(&path, &roots);
         gone.push(id);
         series.extend(series_id);
     }
@@ -709,6 +708,21 @@ pub async fn delete_files(
         }
     }
     Ok(())
+}
+
+/// Deletes one file, and the folders that are empty without it (also when the file was gone already). On a thread for
+/// slow work: a disk that sleeps takes seconds to answer, and a season of manga is thousands of files.
+async fn delete_file(path: PathBuf, roots: Arc<[PathBuf]>) -> std::io::Result<()> {
+    let work = move || {
+        let deleted = std::fs::remove_file(&path);
+        if !matches!(&deleted, Err(e) if e.kind() != std::io::ErrorKind::NotFound) {
+            remove_empty_parents(&path, &roots);
+        }
+        deleted
+    };
+    tokio::task::spawn_blocking(work)
+        .await
+        .unwrap_or_else(|e| Err(std::io::Error::other(e)))
 }
 
 /// Goes up from a deleted file and removes the folders that are empty now. Never a mode's own folder, nor anything
