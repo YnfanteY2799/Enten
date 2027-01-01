@@ -1,5 +1,21 @@
 # Changelog — Enten docs
 
+## v1.61 · 1 Jan 2027 — Calendar: a timeline, a month and filters
+
+**Why:** Yassett asked for the parts of the prototype's Calendar that were missing (D-117).
+
+### What changed
+
+- **Timeline** is what the Calendar opens with: the week on the hours of the day, with a line where now is. *Week* is as before.
+- **Month** shows the covers of each day and a ring around a finale. Pressing a day shows what is on it.
+- **Filters:** *TV*, *ONA* and *Movie* for anime, and *On my sources* for both modes. One that nothing fits says so, with *Show everything*.
+- **On your sources** is said of an episode that a source had and that is not here yet.
+- **Added to the contract:** the command `calendar_found`. No migration, no new setting.
+
+Checked: all Rust tests (1027 passed, 20 that are only run by hand skipped), with a new one for `calendar_found`; clippy, TypeScript and Biome. The page was looked at in a browser with made-up data: every view in light and dark, in English and Spanish, wide and narrow, with many series, one and none. Not tried: the real app with a real library.
+
+---
+
 ## v1.60 · 1 Jan 2027 — Music is M11, the milestones after it move up, and For you joins M09
 
 **Why:** Yassett asked (1 Jan 2027) for Music to be Milestone 11, for every later milestone to move one number higher, and for For you to be part of M09 (D-116).

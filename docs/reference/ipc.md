@@ -679,6 +679,7 @@ Contract and types: [`trackers-rules.md`](trackers-rules.md) §5–§7 and §11.
 | `following_seen` | `{ mode: Mode }` | `null`. Writes `following.lastSeen[mode]` | 09 |
 | `radar_list` | `{ mode: Mode; before?: number }` | `RadarItem[]`: what is expected in 14 days (first page only), then what came out in the last 14, newest first, 50 at a time | 09 |
 | `calendar_list` | `{ mode: Mode; from: number; to: number; list: "mine" \| "plan" \| "all" }` | `CalendarItem[]`, in Unix milliseconds. At most 62 days, else `bad_range`. `all` asks the main tracker for the season | 09 |
+| `calendar_found` | `{ mode: Mode }` | `SeriesFound[]` (`{ seriesId: number; numbers: number[] }`): the episodes or chapters that a source had, as far as a rule saw them or one was downloaded | 09 |
 | `groups_followed` | `{ mode: Mode }` | `FollowedGroup[]`, by name | 09 |
 | `group_follow_set` | `{ mode: Mode; name: string; follow: boolean; download?: boolean; newSeries?: boolean }` | `FollowedGroup[]`. What is left out stays as it is; a new one is looked at right away. Error: `invalid_args` | 09 |
 | `people_follows` | `{ mode: Mode }` | `PersonFollow[]`, by name, each with the works that are new | 09 |

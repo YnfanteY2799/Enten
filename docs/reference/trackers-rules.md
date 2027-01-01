@@ -186,12 +186,15 @@ They have the frame of every page: `PageHeader`, one Koi Ink hero, quiet tabs. T
 
 **Calendar**
 
-- *Week* for both modes, *Season* for anime. Filters: *Mine*, *Planned*, *All*. Times are of this computer. What is only worked out says *about*.
+- *Timeline*, *Week* and *Month* for both modes, *Season* for anime. Filters: *Mine*, *Planned*, *All*; for anime also *TV*, *ONA* and *Movie*; and *On my sources*. All of it is in the address. Times are of this computer. What is only worked out says *about*.
+  - **Timeline** is the one it opens with: a row for each day, each card at its hour, and a line where now is. Cards at the same hour go under each other, and get smaller when there are more than three. In a narrow window the days are lists.
+  - **Month** has the covers of each day, a ring around a finale, and the day that was pressed beside or under it.
+  - ***On my sources*** leaves only series of which Enten knows that a source had something: what a rule saw (`release_dates`), and what was downloaded from a source. The same says *on your sources* on an episode that is not here yet. Of a series that is neither followed nor downloaded nothing is known, so it is left out.
 - *Follow* on every entry.
 - For manga, and for what the main tracker gives no date, only series of which at least 3 releases are known, with their usual gap (the median of the last 6). What comes out within half a day is one release. One that is late says *any time now*, and once it is late by a whole gap nobody knows: it is a pause. The days are learned from what the rules look at, so a series that nobody follows has none.
 - Before a date that the tracker gives for later, no other episodes are guessed: that is a break.
 - *All* and *Season* need a main tracker that knows the season. In Local and for manga they are not there.
-- Month, `.ics` and the delay of each group (F77) are not in M09.
+- Month and the timeline of F77 came on 1 Jan 2027 (D-117). `.ics` and the delay of each group are not in M09.
 
 **Elsewhere:** *Follow* and the rule on the Series page. The sidebar and Home's sections *New from Following*, *This week* and *Airing today* get real data, with no new kind of section.
 
@@ -347,6 +350,7 @@ type SeriesRef = { provider: Exclude<Provider, "local">; id: string };
 | `following_seen` | `{ mode }` | `null`. Writes `following.lastSeen` |
 | `radar_list` | `{ mode; before?: number }` | `RadarItem[]` |
 | `calendar_list` | `{ mode; from; to; list: "mine" \| "plan" \| "all" }` | `CalendarItem[]`. At most 62 days, else `bad_range`. The season stays `series_season` |
+| `calendar_found` | `{ mode }` | `{ seriesId: number; numbers: number[] }[]`: the episodes or chapters that a source had, as far as Enten knows |
 | `groups_followed` / `group_follow_set` | `{ mode }` / `{ mode; name; follow: boolean; download?: boolean; newSeries?: boolean }` | `FollowedGroup[]` |
 | `search_signs` | `{ mode; shown: { key: string; hit: SearchHit }[] }` | `ReleaseSigns[]`, only for results of which something is known |
 | `people_follows` / `people_follow_set` | `{ mode }` / `{ id; on: boolean; alerts?: boolean; seen?: boolean }` | `PersonFollow[]` / `null`. `seen`: the new works are no news any more. `needs_anilist`, and `not_found` for a character |
@@ -453,7 +457,7 @@ Rust is written in a copy of the tree, as always: the app of `bun td` runs on th
 | `following.design`, F154 | One design | §14 |
 | `prefetch.enabled` on | Off | D-104 and the build doc: the user switches it on |
 
-**Not in M09:** signing in and syncing lists (M12), other trackers, an inbox (F169), the calendar by month and `.ics` (F77), the season planner (F74), SeaDex (F73), noticing games by itself (`bandwidth.onGame`), rules for categories, and direct downloads by a rule.
+**Not in M09:** signing in and syncing lists (M12), other trackers, an inbox (F169), `.ics` and the delay of each group (F77), the season planner (F74), SeaDex (F73), noticing games by itself (`bandwidth.onGame`), rules for categories, and direct downloads by a rule.
 
 ## 14. Decided
 
