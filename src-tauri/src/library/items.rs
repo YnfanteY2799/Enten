@@ -5,8 +5,8 @@ use std::ops::Range;
 use std::sync::{Arc, LazyLock};
 
 use serde::{Deserialize, Serialize};
-use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
+use sqlx::{Row, SqliteConnection};
 use tokio::sync::{Mutex, watch};
 
 use super::categories::{self, InCategory};
@@ -14,7 +14,7 @@ use super::media;
 use super::merging::landed;
 use super::placing::{self, Guest};
 use crate::clock::now_ms;
-use crate::db::Db;
+use crate::db::{Db, json_ids};
 use crate::error::IpcError;
 use crate::series::covers::{cover_color_sql, cover_sql};
 use crate::series::parts::Rules;
@@ -239,6 +239,7 @@ pub(super) fn counted_kind<'a>(
 }
 
 /// One episode, chapter or volume with what was seen of it.
+#[cfg_attr(test, derive(Debug, PartialEq))]
 struct Unit {
     id: i64,
     kind: String,
@@ -248,6 +249,8 @@ struct Unit {
     title: Option<String>,
     duration_s: Option<i64>,
     aired_at: Option<i64>,
+    /// How far one that is not done was seen. Of one that is done it is 0, and `position_s` is `None`: both are only
+    /// asked of one that was begun or is next, and neither is ever done.
     fraction: f64,
     completed: bool,
     position_s: Option<f64>,
@@ -302,25 +305,68 @@ macro_rules! series_sql {
     };
 }
 
-/// Their units. `$files` leaves out the files that are of no use to the answer.
+/// Their units: one row for each series, with its id and a JSON list that has a list for each unit, in the order of the
+/// fields of `Packed`.
+///
+/// To hand over a row for each episode and chapter costs more than to find them, so a series comes as one value. JSON
+/// keeps a whole number as it is and no other, so a number that is not whole is left out of it, and so is what was seen
+/// of a unit that was begun. `hard` marks those units, and `HARD_SQL` reads them again.
 macro_rules! units_sql {
-    ($files:literal, $which:literal) => {
+    ($which:literal) => {
         concat!(
-            "SELECT u.id, u.series_id, u.kind, u.number, CAST(u.volume AS REAL) AS volume, u.title, u.duration_s, u.aired_at, \
-                    p.fraction, p.completed, p.position_s, p.updated_at, f.file_id, f.unit_to, \
-                    COALESCE(p.fraction, 0) = 0 AND COALESCE(p.completed, 0) = 0 AND u.id IN (SELECT unit_id FROM skipped) AS skipped \
-             FROM library_items li JOIN series s ON s.id = li.series_id JOIN units u ON u.series_id = s.id \
-             LEFT JOIN progress p ON p.unit_id = u.id \
-             LEFT JOIN (SELECT unit_id, MIN(id) AS file_id, MAX(unit_to) AS unit_to FROM files \
-                        WHERE ",
-            $files,
-            "unit_id IS NOT NULL AND missing_at IS NULL AND superseded_by IS NULL GROUP BY unit_id) f ON f.unit_id = u.id \
-             WHERE li.deleted_at IS NULL AND (?1 IS NULL OR s.mode = ?1) AND ",
+            "SELECT series_id, json_group_array(json_array(id, kind, number, volume, title, duration_s, aired_at, completed, \
+                    updated_at, file_id, unit_to, skipped, hard)) \
+             FROM (SELECT u.id, u.series_id, u.kind, \
+                     CASE WHEN u.number = CAST(u.number AS INTEGER) THEN CAST(u.number AS INTEGER) END AS number, \
+                     u.volume, u.title, u.duration_s, u.aired_at, COALESCE(p.completed, 0) <> 0 AS completed, p.updated_at, \
+                     MIN(f.id) AS file_id, \
+                     CASE WHEN MAX(f.unit_to) = CAST(MAX(f.unit_to) AS INTEGER) THEN CAST(MAX(f.unit_to) AS INTEGER) END AS unit_to, \
+                     COALESCE(p.fraction, 0) = 0 AND COALESCE(p.completed, 0) = 0 AND u.id IN (SELECT unit_id FROM skipped) AS skipped, \
+                     u.number <> CAST(u.number AS INTEGER) OR COALESCE(MAX(f.unit_to) <> CAST(MAX(f.unit_to) AS INTEGER), 0) \
+                       OR (COALESCE(p.completed, 0) = 0 AND (COALESCE(p.fraction, 0) <> 0 OR p.position_s IS NOT NULL)) AS hard \
+                   FROM library_items li JOIN series s ON s.id = li.series_id JOIN units u ON u.series_id = s.id \
+                   LEFT JOIN progress p ON p.unit_id = u.id \
+                   LEFT JOIN files f ON f.unit_id = u.id AND f.missing_at IS NULL AND f.superseded_by IS NULL \
+                   WHERE li.deleted_at IS NULL AND (?1 IS NULL OR s.mode = ?1) AND ",
             $which,
             " \
-             ORDER BY u.series_id, u.kind, u.number"
+                   GROUP BY u.series_id, u.kind, u.number ORDER BY u.series_id, u.kind, u.number) \
+             GROUP BY series_id"
         )
     };
+}
+
+/// The units that `units_sql` marks as hard, with the numbers that JSON would not keep as they are.
+const HARD_SQL: &str = "SELECT u.id, u.number, p.fraction, p.position_s, \
+            (SELECT MAX(f.unit_to) FROM files f WHERE f.unit_id = u.id AND f.missing_at IS NULL AND f.superseded_by IS NULL) AS unit_to \
+     FROM units u LEFT JOIN progress p ON p.unit_id = u.id WHERE u.id IN (SELECT value FROM json_each(?1))";
+
+/// A unit the way `units_sql` packs it.
+#[derive(Deserialize)]
+struct Packed {
+    id: i64,
+    kind: String,
+    /// `None` when it is not a whole number.
+    number: Option<i64>,
+    volume: Option<i64>,
+    title: Option<String>,
+    duration_s: Option<i64>,
+    aired_at: Option<i64>,
+    completed: i64,
+    touched_at: Option<i64>,
+    file: Option<i64>,
+    /// `None` also when it is not a whole number.
+    file_to: Option<i64>,
+    skipped: i64,
+    hard: i64,
+}
+
+/// What `HARD_SQL` says of a unit.
+struct Exact {
+    number: f64,
+    fraction: Option<f64>,
+    position_s: Option<f64>,
+    file_to: Option<f64>,
 }
 
 /// What is shared of them. The same rule as `is_shared` in the engine.
@@ -416,16 +462,15 @@ async fn read(
     .fetch_all(&mut *tx)
     .await?;
     let units = sqlx::query(match only {
-        Some(_) => units_sql!(
-            "unit_id IN (SELECT id FROM units WHERE series_id = ?2) AND ",
-            "s.id = ?2"
-        ),
-        None => units_sql!("", "?2 IS NULL"),
+        Some(_) => units_sql!("s.id = ?2"),
+        None => units_sql!("?2 IS NULL"),
     })
     .bind(mode)
     .bind(only)
     .fetch_all(&mut *tx)
     .await?;
+    let main = db.main();
+    let mut by_series = unpacked(&mut tx, &units, main).await?;
     let shared: Vec<(i64, i64, String, bool, bool, i64)> = sqlx::query_as(match only {
         Some(_) => shared_sql!("s.id = ?2"),
         None => shared_sql!("?2 IS NULL"),
@@ -449,18 +494,11 @@ async fn read(
     let mut waiting = placing::waiting(&mut tx, only, hide18).await?;
     tx.commit().await?;
 
-    let main = db.main();
     let now = now_ms();
     // Trap: every date that `item` holds against `now` has to be named here too, or the list is kept past it.
     let mut until = i64::MAX;
-    let mut by_series: HashMap<i64, Vec<Unit>> = HashMap::new();
-    for row in &units {
-        let unit = unit(row, main)?;
+    for unit in by_series.values().flatten() {
         sooner(&mut until, unit.aired_at, now);
-        by_series
-            .entry(row.try_get("series_id")?)
-            .or_default()
-            .push(unit);
     }
     let mut shares = shares_by_series(shared);
     let items = rows
@@ -540,27 +578,86 @@ fn shares_by_series(rows: Vec<(i64, i64, String, bool, bool, i64)>) -> HashMap<i
     out
 }
 
-fn unit(row: &SqliteRow, main: Main) -> Result<Unit, sqlx::Error> {
+/// The units of each series from the rows of `units_sql`, in the order of their kind and number.
+async fn unpacked(
+    conn: &mut SqliteConnection,
+    rows: &[SqliteRow],
+    main: Main,
+) -> Result<HashMap<i64, Vec<Unit>>, sqlx::Error> {
+    let mut packed: Vec<(i64, Vec<Packed>)> = Vec::with_capacity(rows.len());
+    let mut hard: Vec<i64> = Vec::new();
+    for row in rows {
+        let units: Vec<Packed> =
+            serde_json::from_str(row.try_get(1)?).map_err(|e| sqlx::Error::Decode(Box::new(e)))?;
+        hard.extend(
+            units
+                .iter()
+                .filter(|unit| unit.hard != 0)
+                .map(|unit| unit.id),
+        );
+        packed.push((row.try_get(0)?, units));
+    }
+    let mut exact: HashMap<i64, Exact> = HashMap::with_capacity(hard.len());
+    if !hard.is_empty() {
+        let rows = sqlx::query(HARD_SQL)
+            .bind(json_ids(&hard))
+            .fetch_all(&mut *conn)
+            .await?;
+        for row in &rows {
+            let unit = Exact {
+                number: row.try_get("number")?,
+                fraction: row.try_get("fraction")?,
+                position_s: row.try_get("position_s")?,
+                file_to: row.try_get("unit_to")?,
+            };
+            exact.insert(row.try_get("id")?, unit);
+        }
+    }
+    packed
+        .into_iter()
+        .map(|(series, units)| {
+            let mut units = units
+                .into_iter()
+                .map(|unit| unit_of(unit, &exact, main))
+                .collect::<Result<Vec<_>, _>>()?;
+            // The statement puts them in this order too, but a list that is put together does not have to keep it.
+            units.sort_by(|a, b| a.kind.cmp(&b.kind).then(a.number.total_cmp(&b.number)));
+            Ok((series, units))
+        })
+        .collect()
+}
+
+fn unit_of(unit: Packed, exact: &HashMap<i64, Exact>, main: Main) -> Result<Unit, sqlx::Error> {
+    // Read in the same transaction, so a hard one is there, and one that is not hard has a whole number.
+    let exact = match unit.hard {
+        0 => None,
+        _ => Some(exact.get(&unit.id).ok_or(sqlx::Error::RowNotFound)?),
+    };
+    let (number, file_to) = match exact {
+        Some(exact) => (exact.number, exact.file_to),
+        None => {
+            let number = unit.number.ok_or(sqlx::Error::RowNotFound)?;
+            (number as f64, unit.file_to.map(|to| to as f64))
+        }
+    };
+    let completed = unit.completed != 0;
+    let seen = exact.filter(|_| !completed);
     Ok(Unit {
-        id: row.try_get("id")?,
-        kind: row.try_get("kind")?,
-        number: row.try_get("number")?,
-        volume: row.try_get("volume")?,
-        title: row.try_get("title")?,
-        duration_s: row.try_get("duration_s")?,
+        id: unit.id,
+        kind: unit.kind,
+        number,
+        volume: unit.volume.map(|volume| volume as f64),
+        title: unit.title,
+        duration_s: unit.duration_s,
         // In Local no date of a tracker counts, also not one from before.
-        aired_at: row
-            .try_get::<Option<i64>, _>("aired_at")?
-            .filter(|_| main != Main::Local),
-        fraction: row.try_get::<Option<f64>, _>("fraction")?.unwrap_or(0.0),
-        completed: row
-            .try_get::<Option<bool>, _>("completed")?
-            .unwrap_or(false),
-        position_s: row.try_get("position_s")?,
-        touched_at: row.try_get("updated_at")?,
-        file: row.try_get("file_id")?,
-        file_to: row.try_get("unit_to")?,
-        skipped: row.try_get("skipped")?,
+        aired_at: unit.aired_at.filter(|_| main != Main::Local),
+        fraction: seen.and_then(|seen| seen.fraction).unwrap_or(0.0),
+        completed,
+        position_s: seen.and_then(|seen| seen.position_s),
+        touched_at: unit.touched_at,
+        file: unit.file,
+        file_to,
+        skipped: unit.skipped != 0,
     })
 }
 
@@ -864,6 +961,132 @@ mod tests {
         .await
         .unwrap();
         (dir, db)
+    }
+
+    /// The units the way they were read before they came packed: a row for each, and every number as it is.
+    async fn unit_rows(db: &Db, only: Option<i64>) -> HashMap<i64, Vec<Unit>> {
+        let rows = sqlx::query(
+            "SELECT u.id, u.series_id, u.kind, u.number, CAST(u.volume AS REAL) AS volume, u.title, u.duration_s, u.aired_at, \
+                    p.fraction, p.completed, p.position_s, p.updated_at, f.file_id, f.unit_to, \
+                    COALESCE(p.fraction, 0) = 0 AND COALESCE(p.completed, 0) = 0 AND u.id IN (SELECT unit_id FROM skipped) AS skipped \
+             FROM library_items li JOIN series s ON s.id = li.series_id JOIN units u ON u.series_id = s.id \
+             LEFT JOIN progress p ON p.unit_id = u.id \
+             LEFT JOIN (SELECT unit_id, MIN(id) AS file_id, MAX(unit_to) AS unit_to FROM files \
+                        WHERE unit_id IS NOT NULL AND missing_at IS NULL AND superseded_by IS NULL GROUP BY unit_id) f ON f.unit_id = u.id \
+             WHERE li.deleted_at IS NULL AND (?1 IS NULL OR s.id = ?1) \
+             ORDER BY u.series_id, u.kind, u.number",
+        )
+        .bind(only)
+        .fetch_all(&db.reader)
+        .await
+        .unwrap();
+        let mut out: HashMap<i64, Vec<Unit>> = HashMap::new();
+        for row in &rows {
+            let completed = row.get::<Option<bool>, _>("completed").unwrap_or(false);
+            let unit = Unit {
+                id: row.get("id"),
+                kind: row.get("kind"),
+                number: row.get("number"),
+                volume: row.get("volume"),
+                title: row.get("title"),
+                duration_s: row.get("duration_s"),
+                aired_at: row.get("aired_at"),
+                // Of one that is done, what was seen of it is left out.
+                fraction: match completed {
+                    true => 0.0,
+                    false => row.get::<Option<f64>, _>("fraction").unwrap_or(0.0),
+                },
+                completed,
+                position_s: row
+                    .get::<Option<f64>, _>("position_s")
+                    .filter(|_| !completed),
+                touched_at: row.get("updated_at"),
+                file: row.get("file_id"),
+                file_to: row.get("unit_to"),
+                skipped: row.get("skipped"),
+            };
+            out.entry(row.get("series_id")).or_default().push(unit);
+        }
+        out
+    }
+
+    async fn unit_lists(db: &Db, only: Option<i64>) -> HashMap<i64, Vec<Unit>> {
+        let mut conn = db.reader.acquire().await.unwrap();
+        let rows = sqlx::query(match only {
+            Some(_) => units_sql!("s.id = ?2"),
+            None => units_sql!("?2 IS NULL"),
+        })
+        .bind(None::<&str>)
+        .bind(only)
+        .fetch_all(&mut *conn)
+        .await
+        .unwrap();
+        unpacked(&mut conn, &rows, db.main()).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn packed_units_are_the_units_with_every_number_as_it_is() {
+        let (_dir, db) = library(&[
+            "INSERT INTO series (id, mode, title_romaji, created_at, updated_at) VALUES \
+             (1, 'anime', 'Anime', 0, 0), (2, 'manga', 'Manga', 0, 0), (3, 'anime', 'Removed', 0, 0), (4, 'anime', 'Not here', 0, 0)",
+            "INSERT INTO library_items (series_id, tags, on_disk_bytes, added_at, updated_at, deleted_at) VALUES \
+             (1, '[]', 0, 5, 0, NULL), (2, '[]', 0, 5, 0, NULL), (3, '[]', 0, 5, 0, 7)",
+            "INSERT INTO app_state (key, value, updated_at) VALUES ('filler.skip', '1', 0)",
+            // Numbers that are whole, halves, and one that no short decimal says: 0.30000000000000004.
+            "INSERT INTO units (id, series_id, kind, number, title, duration_s, aired_at, marker) VALUES \
+             (1, 1, 'episode', 0, NULL, 1440, 5, NULL), (2, 1, 'episode', 1, 'One \"quoted\"\n\u{846c}\\', 1440, NULL, NULL), \
+             (3, 1, 'episode', 2, 'Two', NULL, 9, 'filler'), (4, 1, 'episode', 2.5, NULL, 1440, NULL, 'recap'), \
+             (5, 1, 'episode', 0.1 + 0.2, NULL, 1440, NULL, NULL), (6, 1, 'episode', 3, NULL, 1440, NULL, NULL), \
+             (7, 1, 'episode', 4, NULL, 1440, NULL, NULL), (8, 1, 'episode', 5, NULL, 1440, NULL, NULL), \
+             (9, 1, 'special', 1, 'Extra', 300, NULL, NULL), (10, 1, 'episode', 12345678901234567, NULL, NULL, NULL, NULL), \
+             (20, 3, 'episode', 1, NULL, NULL, NULL, NULL), (21, 4, 'episode', 1, NULL, NULL, NULL, NULL)",
+            "INSERT INTO units (id, series_id, kind, number, volume) VALUES \
+             (11, 2, 'chapter', 1, 1), (12, 2, 'chapter', 10.5, 1), (13, 2, 'chapter', 11, NULL), (14, 2, 'volume', 1, NULL), \
+             (15, 2, 'volume', 2, NULL), (16, 2, 'chapter', 100.1, 2)",
+            // Done, begun at a third, opened and not begun, and done without having been seen to the end.
+            "INSERT INTO progress (unit_id, position_s, fraction, completed, updated_at) VALUES \
+             (2, 1300.123, 1, 1, 100), (4, 734.2839999999999, 1.0 / 3, 0, 300), (6, 12.5, 0, 0, 200), (7, NULL, 0, 0, 150), \
+             (8, 1.0 / 7, 0.97, 1, 120), (5, NULL, 0.1 + 0.2, 0, 90), (12, NULL, 0.5, 0, 80), (14, NULL, 1, 1, 70)",
+            // Two files of one unit, one that is gone, one that a better one took the place of, and files with several units.
+            "INSERT INTO files (id, path, size_bytes, mtime, series_id, unit_id, unit_to, seen_at, missing_at, superseded_by) VALUES \
+             (1, 'a', 1, 0, 1, 2, NULL, 0, NULL, NULL), (2, 'b', 1, 0, 1, 2, 2, 0, NULL, NULL), (3, 'c', 1, 0, 1, 3, 9, 0, 9, NULL), \
+             (4, 'd', 1, 0, 1, 3, 2.5, 0, NULL, NULL), (5, 'e', 1, 0, 1, 6, 7, 0, NULL, 6), (6, 'f', 1, 0, 1, 6, 0.1 + 0.2 + 4, 0, NULL, NULL), \
+             (7, 'g', 1, 0, 1, 6, 4, 0, NULL, NULL), (8, 'h', 1, 0, 2, 11, NULL, 0, NULL, NULL), (9, 'i', 1, 0, 2, 12, 11, 0, NULL, NULL), \
+             (10, 'j', 1, 0, 2, 14, NULL, 0, NULL, NULL), (11, 'k', 1, 0, 1, 1, NULL, 0, NULL, NULL), (12, 'l', 1, 0, 1, 10, NULL, 0, NULL, NULL)",
+        ])
+        .await;
+        for only in [None, Some(1), Some(2), Some(3), Some(4)] {
+            let rows = unit_rows(&db, only).await;
+            assert_eq!(unit_lists(&db, only).await, rows, "{only:?}");
+            assert_eq!(rows.len(), only.map_or(2, |id| usize::from(id < 3)));
+        }
+
+        // The other way of reading them is not wrong in the same way: these are the numbers that were written.
+        let all = unit_lists(&db, None).await;
+        let unit = |id: i64| all.values().flatten().find(|unit| unit.id == id).unwrap();
+        assert_eq!(unit(5).number, 0.1 + 0.2);
+        assert_eq!(unit(5).fraction, 0.1 + 0.2);
+        assert_eq!(unit(16).number, 100.1);
+        assert_eq!(unit(10).number, 12_345_678_901_234_568.0);
+        assert_eq!(
+            (unit(4).fraction, unit(4).position_s),
+            (1.0 / 3.0, Some(734.283_999_999_999_9))
+        );
+        assert_eq!((unit(6).fraction, unit(6).position_s), (0.0, Some(12.5)));
+        assert_eq!(
+            (unit(6).file, unit(6).file_to),
+            (Some(6), Some(0.1 + 0.2 + 4.0))
+        );
+        assert_eq!((unit(2).file, unit(2).file_to), (Some(1), Some(2.0)));
+        assert_eq!(
+            (unit(3).file, unit(3).file_to, unit(3).skipped),
+            (Some(4), Some(2.5), true)
+        );
+        assert_eq!(unit(2).title.as_deref(), Some("One \"quoted\"\n\u{846c}\\"));
+        // In the order of their kind and number.
+        let order = |series: i64| all[&series].iter().map(|unit| unit.id).collect::<Vec<_>>();
+        assert_eq!(order(1), [1, 5, 2, 3, 4, 6, 7, 8, 10, 9]);
+        assert_eq!(order(2), [11, 12, 13, 16, 14, 15]);
     }
 
     #[tokio::test]
