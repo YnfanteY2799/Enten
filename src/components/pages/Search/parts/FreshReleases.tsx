@@ -2,12 +2,9 @@ import { freshReleasesOptions, narrowedFilters, type SearchFilters, type SearchH
 import { hitInLibrary, hitKey, type GetPhase } from "../utils/index.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
-import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
-import { CaretDownIcon, SparkleIcon } from "@phosphor-icons/react";
-import RefreshIcon from "@/components/ui/dither/RefreshIcon.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { SparkleIcon } from "@phosphor-icons/react";
 import SectionTitle from "@/components/ui/SectionTitle.tsx";
-import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
-import { SEARCH_FACES } from "../utils/emptyFaces.ts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import useParsedTitles from "../utils/useParsedTitles.ts";
 import useSigns from "../utils/useSigns.ts";
@@ -15,9 +12,10 @@ import { PAGE_VARIANTS } from "../utils/motion.ts";
 import SearchResultRow from "./SearchResultRow.tsx";
 import PresenceShield from "./PresenceShield.tsx";
 import FollowHeight from "./FollowHeight.tsx";
-import Pager from "./Pager.tsx";
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
+import FreshEmpty from "./FreshEmpty.tsx";
+import FreshFoot from "./FreshFoot.tsx";
 import type { Mode } from "@/types/common.ts";
 
 type FreshReleasesProps = {
@@ -49,6 +47,63 @@ const lastView = new Map<Mode, { all: boolean; page: number }>();
 /** Keys of these rows, apart from the results' keys. */
 function freshKey(hit: SearchHit, index: number): string {
 	return `fresh:${hitKey(hit, index)}`;
+}
+
+type View = "asking" | "list" | "none-match" | "empty";
+
+function viewOf({ isPending, count, narrowed }: { isPending: boolean; count: number; narrowed: boolean }): View {
+	if (isPending) return "asking";
+	if (count > 0) return "list";
+	return narrowed ? "none-match" : "empty";
+}
+
+/** Nothing in the newest pages fits the filters, or the sources picked have nothing new. */
+function NoneMatch({ busy, narrowing }: { busy: boolean; narrowing: boolean }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<p
+			aria-busy={busy}
+			className={cn(
+				"rounded-[24px] border border-border/60 bg-card/70 px-5 py-6 text-[14px] text-foreground/80 transition-opacity dark:bg-card/55",
+				busy && "opacity-60",
+			)}
+		>
+			{t(narrowing ? "search.fresh.noneMatch" : "search.fresh.nonePicked")}
+		</p>
+	);
+}
+
+type TurningPageProps = {
+	page: number;
+	/** Which way it was turned. 0: not turned, it opens in place. */
+	direction: number;
+	children: ReactNode;
+};
+
+/** One page of rows. The next one slides in from the side it was turned to. */
+function TurningPage({ page, direction, children }: TurningPageProps): ReactNode {
+	// Hooks
+	const reduced = Boolean(useReducedMotion());
+
+	return (
+		<AnimatePresence mode="wait" custom={direction} initial={false}>
+			<m.ul
+				key={page}
+				custom={direction}
+				variants={PAGE_VARIANTS}
+				initial={reduced ? false : "hidden"}
+				animate="shown"
+				exit={reduced ? undefined : "gone"}
+				className="relative m-0 flex list-none flex-col p-0"
+			>
+				<AnimatePresence initial={false} mode="popLayout">
+					{children}
+				</AnimatePresence>
+			</m.ul>
+		</AnimatePresence>
+	);
 }
 
 /**
@@ -91,7 +146,6 @@ export default function FreshReleases({
 
 	// Hooks
 	const t = useT();
-	const { intl } = useIntl();
 	const reduced = Boolean(useReducedMotion());
 	// Other filters keep the last rows up, dimmed, until the sources answer again, so the section does not collapse at every chip.
 	const { data, isPending, isError, isFetching, isPlaceholderData, dataUpdatedAt, refetch } = useQuery({
@@ -108,14 +162,12 @@ export default function FreshReleases({
 	const current = all ? Math.min(page, pages - 1) : 0;
 	const from = all ? current * PAGE_SIZE : 0;
 	const shown = newest.slice(from, from + (all ? PAGE_SIZE : SHOWN)).map((hit, at) => ({ hit, index: from + at }));
-	const more = newest.length > SHOWN;
 	// Parsed by their place in the whole list, so a row keeps its parse from one page to the next. Memoized: the hook parses again on
 	// every new array.
 	const parsing = useMemo(() => (all ? newest : newest.slice(0, SHOWN)), [all, newest]);
 	const parsedByKey = useParsedTitles(parsing, mode);
 	const signsByKey = useSigns(parsing, mode, `fresh:${String(dataUpdatedAt)}`);
-	const total = intl.formatNumber(newest.length);
-	const view = isPending ? "asking" : newest.length > 0 ? "list" : (picked || narrowing) && !isError ? "none-match" : "empty";
+	const view = viewOf({ isPending, count: newest.length, narrowed: (picked || narrowing) && !isError });
 
 	// Functions
 	function keep(nextAll: boolean, nextPage: number): void {
@@ -164,43 +216,8 @@ export default function FreshReleases({
 						{t("search.fresh.asking")}
 					</p>
 				)}
-				{view === "none-match" && (
-					<p
-						key="none-match"
-						aria-busy={isPlaceholderData}
-						className={cn(
-							"rounded-[24px] border border-border/60 bg-card/70 px-5 py-6 text-[14px] text-foreground/80 transition-opacity dark:bg-card/55",
-							isPlaceholderData && "opacity-60",
-						)}
-					>
-						{t(narrowing ? "search.fresh.noneMatch" : "search.fresh.nonePicked")}
-					</p>
-				)}
-				{view === "empty" && (
-					<div key="empty" className="rounded-[24px] border border-border/60 bg-card/70 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55">
-						<KaomojiEmpty
-							key={`${mode}-${isError ? "failed" : "empty"}`}
-							kind={`search-fresh-${isError ? "failed" : "empty"}`}
-							faces={isError ? SEARCH_FACES.failed : SEARCH_FACES.fresh}
-							line={t(isError ? "search.fresh.failed" : "search.fresh.empty")}
-							hint={t(isError ? "search.fresh.failedHint" : "search.fresh.emptyHint")}
-							className="py-10"
-							action={
-								isError && (
-									<button
-										type="button"
-										disabled={isFetching}
-										onClick={(): void => void refetch()}
-										className="inline-flex h-9 items-center gap-2 rounded-full border border-border px-4 text-[13px] font-medium transition-colors hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-60"
-									>
-										<RefreshIcon busy={isFetching} />
-										{t("search.fresh.retry")}
-									</button>
-								)
-							}
-						/>
-					</div>
-				)}
+				{view === "none-match" && <NoneMatch key="none-match" busy={isPlaceholderData} narrowing={narrowing} />}
+				{view === "empty" && <FreshEmpty key="empty" mode={mode} failed={isError} busy={isFetching} onRetry={(): void => void refetch()} />}
 				{view === "list" && (
 					<m.div key="list" initial={false} animate={{ opacity: 1 }} exit={reduced ? undefined : { opacity: 0 }} transition={{ duration: 0.16 }}>
 						{/* Shielded: the card's own height must not fold as it leaves. */}
@@ -214,78 +231,42 @@ export default function FreshReleases({
 							>
 								<FollowHeight appear={false} className="[overflow-clip-margin:8px]">
 									{/* The first page keeps the five's place: opening all lets the rest in under them, and a turn slides the page aside. */}
-									<AnimatePresence mode="wait" custom={direction} initial={false}>
-										<m.ul
-											key={current}
-											custom={direction}
-											variants={PAGE_VARIANTS}
-											initial={reduced ? false : "hidden"}
-											animate="shown"
-											exit={reduced ? undefined : "gone"}
-											className="relative m-0 flex list-none flex-col p-0"
-										>
-											<AnimatePresence initial={false} mode="popLayout">
-												{shown.map(({ hit, index }) => {
-													const parsed = parsedByKey[hitKey(hit, index)] ?? null;
-													const key = freshKey(hit, index);
-													return (
-														<SearchResultRow
-															key={key}
-															hit={hit}
-															mode={mode}
-															terms={[]}
-															sourceNames={sourceNames}
-															sourceFilter={sourceFilter}
-															expanded={expandedKey === key}
-															parsed={parsed}
-															getPhase={getPhases[key] ?? "idle"}
-															getError={getErrors[key] ?? null}
-															getNote={getNotes[key] ?? null}
-															inLibrary={hitInLibrary(hit, parsed, libraryKeys)}
-															signs={signsByKey[hitKey(hit, index)] ?? null}
-															onToggle={(): void => setExpandedKey((prev) => (prev === key ? null : key))}
-															onGet={(): void => onGet(hit, key)}
-														/>
-													);
-												})}
-											</AnimatePresence>
-										</m.ul>
-									</AnimatePresence>
-									{all ? (
-										<Pager
-											page={current}
-											pages={pages}
-											total={newest.length}
-											size={PAGE_SIZE}
-											label={t("search.fresh.title")}
-											onPage={turn}
-											extra={
-												<button
-													type="button"
-													onClick={showNewest}
-													className="rounded-sm text-[12.5px] font-medium text-foreground underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-												>
-													{t("search.fresh.fewer")}
-												</button>
-											}
-										/>
-									) : (
-										more && (
-											<div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/50 px-1 pt-3 pb-2">
-												<p className="text-[12.5px] text-muted-foreground tabular-nums">
-													{t("search.fresh.newest", { shown: intl.formatNumber(SHOWN), total })}
-												</p>
-												<button
-													type="button"
-													onClick={showAll}
-													className="-my-1 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium text-foreground transition-colors hover:bg-foreground/6 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-												>
-													{t("search.fresh.all", { total })}
-													<CaretDownIcon aria-hidden weight="bold" className="size-3.5" />
-												</button>
-											</div>
-										)
-									)}
+									<TurningPage page={current} direction={direction}>
+										{shown.map(({ hit, index }) => {
+											const parsed = parsedByKey[hitKey(hit, index)] ?? null;
+											const key = freshKey(hit, index);
+											return (
+												<SearchResultRow
+													key={key}
+													hit={hit}
+													mode={mode}
+													terms={[]}
+													sourceNames={sourceNames}
+													sourceFilter={sourceFilter}
+													expanded={expandedKey === key}
+													parsed={parsed}
+													getPhase={getPhases[key] ?? "idle"}
+													getError={getErrors[key] ?? null}
+													getNote={getNotes[key] ?? null}
+													inLibrary={hitInLibrary(hit, parsed, libraryKeys)}
+													signs={signsByKey[hitKey(hit, index)] ?? null}
+													onToggle={(): void => setExpandedKey((prev) => (prev === key ? null : key))}
+													onGet={(): void => onGet(hit, key)}
+												/>
+											);
+										})}
+									</TurningPage>
+									<FreshFoot
+										all={all}
+										page={current}
+										pages={pages}
+										size={PAGE_SIZE}
+										newest={SHOWN}
+										total={newest.length}
+										onPage={turn}
+										onAll={showAll}
+										onNewest={showNewest}
+									/>
 								</FollowHeight>
 							</div>
 						</PresenceShield>
