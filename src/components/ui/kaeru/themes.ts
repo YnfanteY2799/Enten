@@ -1,4 +1,26 @@
-import { crow, forge, frozen, goldfish, bath, bubbles, inkCut, leafCut, lotus, polishing, souls, spiderLily, storm, wings } from "./specials/blades.ts";
+import {
+	crow,
+	forge,
+	frozen,
+	goldfish,
+	bath,
+	bubbles,
+	inkCut,
+	leafCut,
+	lotus,
+	polishing,
+	souls,
+	spiderLily,
+	storm,
+	wings,
+	showFeather,
+	showForge,
+	showKoi,
+	showLily,
+	showLotus,
+	showSteam,
+	showStorm,
+} from "./specials/blades.ts";
 import { dyeing, enso, fireworks, koiLeap, mending, moonViewing, petalStorm, sneeze, swallow, tea } from "./specials/ink.ts";
 import { campfire, dandelion, flowerField, grimoire, lantern, map, noseButterfly, seasons, staff } from "./specials/road.ts";
 import { bike, graffiti, neonSign, onigiri, ride, searchlight, umbrella, vending } from "./specials/city.ts";
@@ -134,6 +156,7 @@ export const THEMES: Record<EntenPalette, KaeruTheme> = {
 	enten: {
 		wear: WEAR.patches,
 		outfit: OUTFITS.koi,
+		always: showKoi,
 		fixed: true,
 		drift: DRIFT.bubbles,
 		day: goldfish,
@@ -143,6 +166,7 @@ export const THEMES: Record<EntenPalette, KaeruTheme> = {
 	magatsumi: {
 		wear: WEAR.spiderLily,
 		outfit: OUTFITS.lily,
+		always: showLily,
 		drift: DRIFT.redPetals,
 		day: spiderLily,
 		night: souls,
@@ -151,6 +175,7 @@ export const THEMES: Record<EntenPalette, KaeruTheme> = {
 	tobimune: {
 		wear: WEAR.feather,
 		outfit: OUTFITS.feather,
+		always: showFeather,
 		drift: DRIFT.embers,
 		day: crow,
 		night: wings,
@@ -159,6 +184,7 @@ export const THEMES: Record<EntenPalette, KaeruTheme> = {
 	koyoi: {
 		wear: WEAR.lilypad,
 		outfit: OUTFITS.lotus,
+		always: showLotus,
 		drift: DRIFT.bubbles,
 		day: bubbles,
 		night: lotus,
@@ -167,6 +193,7 @@ export const THEMES: Record<EntenPalette, KaeruTheme> = {
 	kuregumo: {
 		wear: WEAR.cloud,
 		outfit: OUTFITS.storm,
+		always: showStorm,
 		drift: DRIFT.rain,
 		day: storm,
 		night: frozen,
@@ -175,6 +202,7 @@ export const THEMES: Record<EntenPalette, KaeruTheme> = {
 	mumei: {
 		wear: WEAR.hachimaki,
 		outfit: OUTFITS.forge,
+		always: showForge,
 		drift: DRIFT.embers,
 		day: forge,
 		night: leafCut,
@@ -183,6 +211,7 @@ export const THEMES: Record<EntenPalette, KaeruTheme> = {
 	"mumei-night": {
 		wear: WEAR.towel,
 		outfit: OUTFITS.steam,
+		always: showSteam,
 		drift: DRIFT.steam,
 		day: polishing,
 		night: bath,

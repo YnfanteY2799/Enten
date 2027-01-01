@@ -1,8 +1,127 @@
-import { AHEAD, breathe, burst, flip, glints, hopAt, picture, progress, rays, rise, standing, toward, between, type Act } from "../acting.ts";
-import { dots, line, stamp, type Ink, type Layer, type Pixel } from "../sprites.ts";
+import { AHEAD, breathe, burst, flip, glints, hopAt, picture, progress, rays, rise, standing, wisps, toward, between, type Act } from "../acting.ts";
+import { dots, line, stamp, type Ink, type Layer, type Pixel, type Sword } from "../sprites.ts";
 
-/** A sword in his raised right hand (on the left), pointing up. */
-const RAISED: ReadonlyArray<Layer> = [line("V", [-3, 6], [-9, -8]), line("U", [-2, 6], [-8, -8]), ...stamp(["SSSS"], -4, 7), line("K", [-2, 8], [-1, 11])];
+/** His sword in his raised right hand (on the left), pointing up. */
+const raised = (sword: Sword | undefined): Array<Layer> =>
+	sword
+		? [
+				...stamp(sword.blade, -5, 7 - sword.blade.length),
+				line(sword.guard, [-5, 7], [-1, 7]),
+				line(sword.grip, [-3, 8], [-3, 12]),
+				line(sword.grip, [-2, 8], [-2, 12]),
+				line(sword.pommel, [-3, 13], [-2, 13]),
+			]
+		: [];
+
+/** What comes off a drawn blade, `age` frames after it left the sheath. Its point is around column -3, row -7. */
+type Flourish = (age: number) => Array<Layer>;
+
+/** He draws it, holds it up, and puts it back. */
+const showing = (flourish: Flourish): Act => ({
+	length: 80,
+	play: (at, { sword }) => {
+		if (at < 10) return { pose: "hold", eyes: "closed", mouth: "flat", sink: at > 6 ? 2 : 1, look: AHEAD, busy: true };
+		if (at >= 66)
+			return {
+				pose: at < 70 ? "hold" : "sit",
+				eyes: at < 70 ? "closed" : "happy",
+				mouth: at < 70 ? "flat" : "smirk",
+				sink: at < 68 ? 1 : 0,
+				look: AHEAD,
+				busy: true,
+			};
+		const age = at - 10;
+		return {
+			pose: "wave",
+			mirror: true,
+			beat: 0,
+			drawn: true,
+			look: age < 40 ? [-1, -1] : AHEAD,
+			eyes: age < 6 ? "fierce" : age < 40 ? "open" : "calm",
+			mouth: age < 6 ? "grit" : "smirk",
+			held: [...raised(sword), ...(age < 8 ? glints([-3, -5], age * 2, 4, "E") : [])],
+			props: age > 4 ? flourish(age - 4) : [],
+			busy: true,
+		};
+	},
+});
+
+/** 淵天: rings of water run out from the blade. */
+export const showKoi = showing((age) =>
+	[0, 12, 24].flatMap((late): Array<Layer> => {
+		const reach = (age - late) * 0.9;
+		if (reach <= 2 || reach > 16) return [];
+		return [
+			dots(
+				"A",
+				Array.from({ length: 16 }, (_, index): Pixel => [-3 + reach * Math.cos(index * 0.393), 1 + reach * 0.45 * Math.sin(index * 0.393)]),
+			),
+		];
+	}),
+);
+
+/** 勾罪: petals wind down around it. */
+export const showLily = showing((age) => [
+	dots(
+		"H",
+		Array.from({ length: 9 }, (_, index): ReadonlyArray<Pixel> => {
+			const fall = (age + index * 5) % 30;
+			const x = -3 + 8 * Math.cos(fall * 0.35 + index);
+			return [
+				[x, -9 + fall],
+				[x + 1, -9 + fall],
+			];
+		}).flat(),
+	),
+]);
+
+/** 飛宗: feathers come loose and sail off. */
+export const showFeather = showing((age) =>
+	[0, 7, 14, 21].flatMap((late, index): Array<Layer> => {
+		const flown = age - late;
+		return flown < 0 || flown > 28
+			? []
+			: stamp([".KK", "KU.", "S.."], Math.round(-6 - flown * 0.5), Math.round(-6 + index * 3 + 3 * Math.sin(flown * 0.3) + flown * 0.3));
+	}),
+);
+
+/** 枯夜: lotus flowers open on the ground under it. */
+export const showLotus = showing((age) =>
+	[-16, -9, -2].flatMap((x, index): Array<Layer> => {
+		const open = Math.min(3, Math.floor((age - index * 6) / 4));
+		const bloom = [["..G.."], ["..T..", ".GGG."], [".T.T.", "TTSTT", ".GGG."]][open - 1];
+		return bloom ? standing(bloom, x) : [];
+	}),
+);
+
+/** 刳雲: lightning finds the point. */
+export const showStorm = showing((age) => {
+	const beat = age % 16;
+	if (beat > 5) return [];
+	const side = Math.floor(age / 16) % 2 ? 1 : -1;
+	return [
+		line("Y", [-2 + side * 6, -20], [-2 + side * 2, -14]),
+		line("Y", [-2 + side * 2, -14], [-2 + side * 5, -13]),
+		line("Y", [-2 + side * 5, -13], [-2, -8]),
+		...(beat < 3 ? rays([-2, -6], 4, 7, "Y", 7) : []),
+	];
+});
+
+/** 無銘: it still throws sparks. */
+export const showForge = showing((age) => [
+	...burst("S", [-3, -6], age % 10, age - (age % 10), 7),
+	...burst("C", [-3, -4], (age + 5) % 10, age - (age % 10) + 9, 4),
+]);
+
+/** 夜無銘: straight out of the hot water. */
+export const showSteam = showing((age) => [
+	...wisps([-5, -5], age, 3),
+	...wisps([0, -3], age + 9, 2),
+	dots(
+		"A",
+		[0, 1, 2].map((index): Pixel => [-4 + index * 2, 4 + ((age + index * 6) % 16)]),
+	),
+]);
 
 /** 淵天: a goldfish swims a lap around him, through the air. */
 const GOLDFISH = [
@@ -36,7 +155,7 @@ const INK_FISH = [
 ];
 export const inkCut: Act = {
 	length: 96,
-	play: (at) => {
+	play: (at, { sword }) => {
 		if (at < 24)
 			return {
 				pose: "wave",
@@ -47,7 +166,7 @@ export const inkCut: Act = {
 				mouth: "flat",
 				sink: at > 18 ? 2 : 0,
 				drawn: true,
-				held: [...RAISED, ...(at > 12 && at < 18 ? glints([-8, -6], at * 2, 3, "E") : [])],
+				held: [...raised(sword), ...(at > 12 && at < 18 ? glints([-8, -6], at * 2, 3, "E") : [])],
 				busy: true,
 			};
 		const age = at - 24;
@@ -72,7 +191,7 @@ export const inkCut: Act = {
 			eyes: age < 10 ? "fierce" : age < 50 ? "open" : "happy",
 			mouth: age < 6 ? "grit" : age < 50 ? "smirk" : "laugh",
 			drawn: age < 40,
-			held: age < 40 ? [line("V", [29, 8], [38, 1]), line("U", [29, 9], [38, 2]), ...stamp([".S", "S."], 28, 8)] : [],
+			held: age < 40 ? [line("V", [29, 8], [38, 1]), line("C", [29, 9], [38, 2]), ...stamp([".S", "S."], 28, 8)] : [],
 			props: [
 				dots("K", cut),
 				dots(
@@ -520,7 +639,7 @@ export const forge: Act = {
 /** 無銘, after dark: a leaf comes down, and then two halves of it do. */
 export const leafCut: Act = {
 	length: 92,
-	play: (at) => {
+	play: (at, { sword }) => {
 		const leaf: Pixel = [Math.round(-10 + 4 * Math.sin(at * 0.22)), Math.round(-14 + at * 0.52)];
 		const cut = at - 40;
 		if (cut < 0)
@@ -528,6 +647,7 @@ export const leafCut: Act = {
 				eyes: at < 34 ? "closed" : "fierce",
 				mouth: "flat",
 				sink: at < 34 ? breathe(at, 28) : 2,
+				drawn: true,
 				held: [line("K", [-3, 14], [6, 17]), line("K", [-4, 14], [5, 17]), ...stamp(["S", "S", "S"], 6, 15), line("W", [7, 17], [11, 18])],
 				props: stamp(at % 12 < 6 ? ["..CC.", "CCCCC", ".CSCC", "..C.."] : [".CC..", "CCCCC", "CCSC.", "..C.."], leaf[0] - 2, leaf[1]),
 				busy: true,
@@ -540,7 +660,7 @@ export const leafCut: Act = {
 			eyes: cut < 6 ? "fierce" : cut < 26 ? "closed" : cut < 40 ? "calm" : "wink",
 			mouth: cut < 6 ? "grit" : cut < 40 ? "flat" : "smirk",
 			drawn: cut < 26,
-			held: cut < 26 ? RAISED : [],
+			held: cut < 26 ? raised(sword) : [],
 			props: [
 				...(cut < 3 ? [line("E", [-24, 14], [6, 0]), line("Y", [-24, 15], [6, 1])] : cut < 6 ? [line("V", [-20, 12], [-2, 4])] : []),
 				...(half < 13

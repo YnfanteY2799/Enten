@@ -1,4 +1,4 @@
-import { dots, line, stamp, type Ink, type KaeruBody, type KaeruLook, type Layer, type Outfit, type Pixel } from "./sprites.ts";
+import { dots, line, stamp, type Ink, type KaeruBody, type KaeruLook, type Layer, type Outfit, type Pixel, type Sword } from "./sprites.ts";
 import { scatter } from "@/components/ui/dither/dither.ts";
 
 import type { Cast, Rows } from "./casts.ts";
@@ -37,7 +37,17 @@ export type SceneFrame = KaeruBody & {
 };
 
 /** What an act can know about the moment: the clock, his own seed, a dark page, and what the palette puts into his stories. */
-export type Stage = { frame: number; seed: number; night: boolean; token: Rows; cast: Cast; timer: Timer; worn: ReadonlyArray<Layer>; paint?: BikePaint };
+export type Stage = {
+	frame: number;
+	seed: number;
+	night: boolean;
+	token: Rows;
+	cast: Cast;
+	timer: Timer;
+	worn: ReadonlyArray<Layer>;
+	paint?: BikePaint;
+	sword?: Sword;
+};
 
 /** Something he does once, `length` frames long. `at` counts from its start. `when` keeps it to a light or a dark page. */
 export type Act = { length: number; when?: "day" | "night"; play: (at: number, stage: Stage) => Partial<SceneFrame> };

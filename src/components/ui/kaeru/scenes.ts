@@ -174,6 +174,7 @@ function compose(scene: KaeruScene, { frame, seed, night, palette }: Moment): Sc
 		timer: TIMERS[palette],
 		worn: theme.wear,
 		paint: theme.bike,
+		sword: theme.outfit?.sword,
 	};
 	const special = night ? theme.night : theme.day;
 	const resting: SceneFrame = { ...base(stage), outfit: theme.outfit, slung: theme.slung ?? [], ...rest(stage) };

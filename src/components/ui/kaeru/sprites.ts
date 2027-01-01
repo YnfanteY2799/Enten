@@ -230,7 +230,15 @@ export type KaeruBody = {
 };
 
 /** The inks of a sword in its sheath, from the end of the grip to the end of the sheath. */
-export type Sword = { pommel: Ink; grip: Ink; guard: Ink; sheath: Ink; cord: Ink; tip: Ink };
+export type Sword = {
+	pommel: Ink;
+	grip: Ink;
+	guard: Ink;
+	sheath: Ink;
+	cord: Ink;
+	tip: Ink /** Out of its sheath, the point up and five wide. */;
+	blade: ReadonlyArray<string>;
+};
 
 /** Clothes. They are cut from the pose he is in, so they fit every one of them. */
 export type Outfit = {
