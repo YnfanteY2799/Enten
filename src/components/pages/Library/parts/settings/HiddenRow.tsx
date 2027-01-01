@@ -1,4 +1,4 @@
-import { LIBRARY_KEY, hiddenHide, hiddenOptions, hiddenShow } from "@/api/Library/index.ts";
+import { LIBRARY_KEY, hiddenHide, hiddenOptions, hiddenShow, type HiddenStatus } from "@/api/Library/index.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -14,8 +14,15 @@ import { EASE_OUT_STRONG } from "@/utils/consts/ease.ts";
 import { Link } from "react-router";
 
 import type { Mode } from "@/types/common.ts";
+import type { IntlState } from "@/utils/i18n/types.ts";
 
 const ASKS = { duration: 0.26, ease: EASE_OUT_STRONG } as const;
+
+/** What there is to say about them now. */
+function hintOf(status: HiddenStatus | undefined, t: IntlState["t"]): string {
+	if (!status?.pin) return t("library.hidden.hint.noPin");
+	return status.shown ? t("library.hidden.hint.shown", { count: status.count ?? 0 }) : t("library.hidden.hint.hidden");
+}
 
 /**
  * Shows the hidden categories with the PIN or Windows Hello, and hides them again (D-93).
@@ -39,11 +46,7 @@ export default function HiddenRow({ mode }: { mode: Mode }): ReactNode {
 	const { data: status } = useQuery({ ...hiddenOptions(mode), enabled: isTauriRuntime() });
 
 	// Constants
-	const hint = !status?.pin
-		? t("library.hidden.hint.noPin")
-		: status.shown
-			? t("library.hidden.hint.shown", { count: status.count ?? 0 })
-			: t("library.hidden.hint.hidden");
+	const hint = hintOf(status, t);
 
 	// Functions
 	async function again(): Promise<void> {
