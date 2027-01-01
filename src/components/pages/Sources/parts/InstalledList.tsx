@@ -2,7 +2,6 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import useDropOrder from "@/utils/hooks/useDropOrder.ts";
-import { suggestOrder } from "../utils/suggestOrder.ts";
 import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SourceRow, { ROW_GRID } from "./SourceRow.tsx";
@@ -13,7 +12,6 @@ import InstalledHead from "./InstalledHead.tsx";
 import OrderSuggestion from "./OrderSuggestion.tsx";
 import { LANE_SLOTS } from "../utils/healthLane.ts";
 import useListKeys from "../utils/useListKeys.ts";
-import { showToast } from "@/stores/undoStore.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import Key from "@/components/ui/Key.tsx";
 import { Reorder } from "motion/react-m";
@@ -27,6 +25,7 @@ import {
 	type InstalledFilter,
 	type InstalledSort,
 } from "../utils/index.ts";
+import useOrderSuggestion from "../utils/useOrderSuggestion.ts";
 
 import type { Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
 
@@ -96,9 +95,6 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	// State
 	const [sort, setSort] = useState<InstalledSort>("order");
 	const [selected, setSelected] = useState<Set<string>>(new Set());
-	/** *Not now* on a suggestion: the order it proposed. Another suggestion shows again.
-	 * ponytail: it lasts until the page unmounts, like *Start here*'s Hide this. */
-	const [laterIds, setLaterIds] = useState<string | null>(null);
 
 	// Refs
 	const listRef = useRef<HTMLDivElement>(null);
@@ -145,24 +141,11 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 	// Constants
 	const reorderEnabled = !selectMode && sort === "order" && filter === "all" && query.trim() === "";
 	const listIds = reorderEnabled ? order.ids : rows.map((source) => source.id);
-	// F84: only where the order decides what Search finds, and only where the list shows that order.
-	const suggestion = inOrder && reorderEnabled ? suggestOrder(sources, healthById) : null;
-	const shownSuggestion = suggestion && suggestion.ids.join(" ") !== laterIds ? suggestion : null;
+
+	// Dependant Hooks
+	const suggested = useOrderSuggestion({ enabled: inOrder && reorderEnabled, sources, healthById, orderIds, onReorder });
 
 	// Functions
-	/** *Use this order*: applied at once, with Undo putting the old order back. */
-	function applySuggestion(): void {
-		if (!shownSuggestion) return;
-		const before = orderIds;
-		onReorder(shownSuggestion.ids);
-		showToast({
-			key: "sources-order-suggested",
-			tone: "done",
-			text: t("sources.suggest.applied", { lead: shownSuggestion.lead.source.name, behind: shownSuggestion.behind.source.name }),
-			undo: () => onReorder(before),
-		});
-	}
-
 	function setFilter(next: InstalledFilter): void {
 		patchParams({ filter: next === "all" ? null : next });
 	}
@@ -243,9 +226,7 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 					onShare={(): void => patchParams({ share: "export" })}
 					onSettings={(): void => patchParams({ settings: "1" })}
 				/>
-				{shownSuggestion && (
-					<OrderSuggestion suggestion={shownSuggestion} onUse={applySuggestion} onLater={(): void => setLaterIds(shownSuggestion.ids.join(" "))} />
-				)}
+				{suggested.suggestion && <OrderSuggestion suggestion={suggested.suggestion} onUse={suggested.use} onLater={suggested.later} />}
 
 				<div aria-hidden className={cn(ROW_GRID, "hidden px-3 pt-1.5 pb-3 text-[13px] font-medium text-foreground/65 @3xl:grid")}>
 					<span>{t("sources.installed.col.order")}</span>
