@@ -20,7 +20,6 @@ import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import useSeason from "./utils/useSeason.ts";
 
-import CalendarTabs from "./parts/CalendarTabs.tsx";
 import SeasonStep from "./parts/SeasonStep.tsx";
 import ChartCard from "./parts/ChartCard.tsx";
 
@@ -86,10 +85,9 @@ export default function ChartPage(): ReactNode {
 	return (
 		<PageShell data-page="chart">
 			<PageShell.Item>
-				<PageHeader mark="季節" title={t("chart.title")} eyebrow={t("chart.eyebrow", { mode })} className="flex-wrap gap-y-4 pb-4">
+				<PageHeader mark="季節" title={t("chart.title")} eyebrow={t("chart.eyebrow", { mode })} className="flex-wrap gap-y-4">
 					<SeasonStep now={now} step={step} reach={REACH} onStep={(next): void => patchParams({ step: next === 0 ? null : String(next) })} />
 				</PageHeader>
-				<CalendarTabs mode={mode} />
 			</PageShell.Item>
 			<PageShell.Item className="@container">
 				{!told && <EmptyNote>{t("home.widget.season.untold")}</EmptyNote>}

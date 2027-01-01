@@ -206,9 +206,9 @@ They have the frame of every page: `PageHeader`, one Koi Ink hero, quiet tabs. T
 - **Each view has an arrangement of its own** (D-122). Timeline and Season: the three cards in a row under the days. Week and Month: the three cards in a column beside the days, under the filters, which stay as wide as both. The day that is pressed in a month is under the month. Where the page is narrower than 68 rem the column is under the days.
 - **Every part under the title can be moved** (D-121, D-122): the hero, the days and the three cards. The handle is always there, inside the part, in its top right corner (the days: at the end of the filters). Drag it, or focus it and press the arrow keys. The others stay where they are and a line shows where it lands, as in the preview of Home, whose drag it is (`usePreviewDrag`). A card can go into the column and out of it; while the column is empty it shows as a dashed place when a card is held. The column goes along with the days. Saved in `calendar.layouts` by view, one for both modes; a part that a mode does not have keeps its place.
 
-**The pages of the calendar** (D-124)
+**The pages of the calendar** (D-124, D-126)
 
-- *Schedule* (`#/Calendar`), *Season planner*, *Seasonal chart* and *Season recap*: rows under Calendar in the sidebar and in ⌘K, and one line of tabs under the title of each.
+- *Schedule* (`#/Calendar`), *Season planner*, *Seasonal chart* and *Season recap*: rows under Calendar in the sidebar and in ⌘K. The pages have no tabs of their own.
 - The planner and the recap are of anime, so in manga only *Schedule* and *Seasonal chart* are listed. One that is open when the mode changes stays open.
 
 **Season planner** (`#/Calendar/Planner`, F74, D-120)

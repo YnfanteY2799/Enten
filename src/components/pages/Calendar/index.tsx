@@ -17,7 +17,6 @@ import useGetNow from "./utils/useGetNow.ts";
 
 import CalendarFilters from "./parts/CalendarFilters.tsx";
 import CalendarHeader from "./parts/CalendarHeader.tsx";
-import CalendarTabs from "./parts/CalendarTabs.tsx";
 import TodayHero from "./parts/TodayHero.tsx";
 import CalendarSections from "./parts/CalendarSections.tsx";
 import PlannerTeaser from "./parts/PlannerTeaser.tsx";
@@ -77,7 +76,6 @@ export default function CalendarPage(): ReactNode {
 		<PageShell data-page="calendar">
 			<PageShell.Item>
 				<CalendarHeader mode={mode} now={now} />
-				<CalendarTabs mode={mode} />
 			</PageShell.Item>
 			<PageShell.Item>
 				<CalendarSections

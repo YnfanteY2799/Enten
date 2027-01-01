@@ -10,7 +10,6 @@ import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import PageHeader from "@/components/ui/Shell/PageHeader.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { seriesKey } from "@/utils/functions/seriesRef.ts";
-import { useLayout } from "@/utils/hooks/useLayout.ts";
 import useNow from "@/components/pages/Home/utils/useNow.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import FormError from "@/components/ui/FormError.tsx";
@@ -18,7 +17,6 @@ import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import usePlanner from "./utils/usePlanner.ts";
 
-import CalendarTabs from "./parts/CalendarTabs.tsx";
 import PlannerSummary from "./parts/PlannerSummary.tsx";
 import PlannerCard from "./parts/PlannerCard.tsx";
 
@@ -40,7 +38,6 @@ export default function PlannerPage(): ReactNode {
 	// Hooks
 	const t = useT();
 	const now = useNow(MINUTE);
-	const { mode } = useLayout();
 	const { open, opening } = useOpenSeries();
 	const [params, patchParams] = useUrlParams();
 	const { main } = useSettingsSlice("trackers").value;
@@ -68,7 +65,7 @@ export default function PlannerPage(): ReactNode {
 	return (
 		<PageShell data-page="planner">
 			<PageShell.Item>
-				<PageHeader mark="季節計画" title={t("planner.title")} eyebrow={t("planner.eyebrow")} className="flex-wrap gap-y-4 pb-4">
+				<PageHeader mark="季節計画" title={t("planner.title")} eyebrow={t("planner.eyebrow")} className="flex-wrap gap-y-4">
 					<Segmented<"0" | "1">
 						value={step === 0 ? "0" : "1"}
 						aria-label={t("planner.season")}
@@ -79,7 +76,6 @@ export default function PlannerPage(): ReactNode {
 						onValueChange={(next): void => patchParams({ season: Number(next) === usual ? null : next === "0" ? "this" : "next" })}
 					/>
 				</PageHeader>
-				<CalendarTabs mode={mode} />
 			</PageShell.Item>
 			<PageShell.Item className="@container">
 				{main === "local" && <EmptyNote>{t("home.widget.season.untold")}</EmptyNote>}

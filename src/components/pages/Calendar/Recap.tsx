@@ -8,13 +8,11 @@ import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import useNow from "@/components/pages/Home/utils/useNow.ts";
 import useFollowFrom from "./utils/useFollowFrom.ts";
-import { useLayout } from "@/utils/hooks/useLayout.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import useRecap from "./utils/useRecap.ts";
 
-import CalendarTabs from "./parts/CalendarTabs.tsx";
 import RecapSummary from "./parts/RecapSummary.tsx";
 import SeasonStep from "./parts/SeasonStep.tsx";
 import RecapRow from "./parts/RecapRow.tsx";
@@ -41,7 +39,6 @@ export default function RecapPage(): ReactNode {
 	// Hooks
 	const { t, intl } = useIntl();
 	const now = useNow(MINUTE);
-	const { mode } = useLayout();
 	const { edits } = useLibraryEdits("anime");
 	const follow = useFollowFrom("anime");
 	const { open, opening } = useOpenSeries();
@@ -63,10 +60,9 @@ export default function RecapPage(): ReactNode {
 	return (
 		<PageShell data-page="recap">
 			<PageShell.Item>
-				<PageHeader mark="回顧" title={t("recap.title")} eyebrow={t("recap.eyebrow")} className="flex-wrap gap-y-4 pb-4">
+				<PageHeader mark="回顧" title={t("recap.title")} eyebrow={t("recap.eyebrow")} className="flex-wrap gap-y-4">
 					<SeasonStep now={now} step={step} reach={REACH} onStep={(next): void => patchParams({ step: next === usual ? null : String(next) })} />
 				</PageHeader>
-				<CalendarTabs mode={mode} />
 			</PageShell.Item>
 			<PageShell.Item className="@container">
 				{!recap && <div aria-hidden className="h-80 rounded-3xl bg-foreground/4" />}

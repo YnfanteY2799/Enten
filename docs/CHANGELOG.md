@@ -1,5 +1,10 @@
 # Changelog — Enten docs
 
+## v1.71 · 1 Jan 2027 — Calendar: no tabs on its pages
+
+- The tabs of v1.67 under the title are gone: the sidebar leads to the planner, the chart and the recap (D-126).
+- Changed: `reference/trackers-rules.md` §9, `DECISIONS.md`, `STATUS.md`.
+
 ## v1.67 · 1 Jan 2027 — Calendar: seasonal chart and season recap
 
 **Why:** Yassett asked for three sub routes under the Calendar (D-124).
