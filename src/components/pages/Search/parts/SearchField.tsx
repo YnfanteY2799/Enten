@@ -24,6 +24,48 @@ type SearchFieldProps = {
 	action?: string;
 };
 
+type SubmitButtonProps = Pick<SearchFieldProps, "busy" | "action" | "onSubmit"> & {
+	/** There is something to search, and no search is running. */
+	ready: boolean;
+};
+
+/** *Search*, or what the link in the box asks for. It turns while the sources are out. */
+function SubmitButton({ busy, ready, action, onSubmit }: SubmitButtonProps): ReactNode {
+	// Hooks
+	const t = useT();
+	const reduce = Boolean(useReducedMotion());
+
+	// Constants
+	const label = action ?? t("search.query.submit");
+
+	return (
+		<button
+			type="button"
+			aria-disabled={!ready}
+			aria-label={busy ? t("search.query.searching") : label}
+			onClick={(): void => {
+				if (ready) onSubmit();
+			}}
+			className={cn(
+				"inline-flex h-12 shrink-0 items-center gap-2 rounded-full px-5 text-[14px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:outline-none",
+				ready ? "bg-primary text-primary-foreground hover:bg-primary/90" : "cursor-default bg-foreground/7 text-foreground/60",
+			)}
+		>
+			{busy ? (
+				<>
+					<Spinner size={15} speed={0.8} reduce={reduce} />
+					{t("search.query.searching")}
+				</>
+			) : (
+				<>
+					{label}
+					<KeyReturnIcon aria-hidden weight="bold" className="size-4 opacity-75" />
+				</>
+			)}
+		</button>
+	);
+}
+
 /**
  * The hero's search box: the strongest thing in it. A tall filled pill: the glass turns koi red once there are words, and the Search
  * button fills with it when Enter would run. While the sources are out the button spins and a stroke of ink runs along the pill's foot.
@@ -140,30 +182,7 @@ export default function SearchField({ query, busy, disabled, onQueryChange, onSu
 						<XIcon aria-hidden weight="bold" className="size-4" />
 					</button>
 				)}
-				<button
-					type="button"
-					aria-disabled={!ready}
-					aria-label={busy ? t("search.query.searching") : (action ?? t("search.query.submit"))}
-					onClick={(): void => {
-						if (ready) onSubmit();
-					}}
-					className={cn(
-						"inline-flex h-12 shrink-0 items-center gap-2 rounded-full px-5 text-[14px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:outline-none",
-						ready ? "bg-primary text-primary-foreground hover:bg-primary/90" : "cursor-default bg-foreground/7 text-foreground/60",
-					)}
-				>
-					{busy ? (
-						<>
-							<Spinner size={15} speed={0.8} reduce={reduce} />
-							{t("search.query.searching")}
-						</>
-					) : (
-						<>
-							{action ?? t("search.query.submit")}
-							<KeyReturnIcon aria-hidden weight="bold" className="size-4 opacity-75" />
-						</>
-					)}
-				</button>
+				<SubmitButton busy={busy} ready={ready} action={action} onSubmit={onSubmit} />
 				{/* While the sources are out, a stroke of ink runs along the bottom of the pill. */}
 				{busy && (
 					<span aria-hidden className="pointer-events-none absolute inset-x-8 bottom-0 -z-1 h-0.5 overflow-hidden">
