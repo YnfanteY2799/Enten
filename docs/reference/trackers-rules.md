@@ -1,6 +1,6 @@
 # Trackers, following and rules (M09)
 
-> **Contract for Milestone 09. Approved by Yassett on 31 Dec 2026 (D-115).** Steps 1–6 of §12 are built. **Step 7, For you (F57), was added on 1 Jan 2027 (D-116) and is not started** (§15). Trackers can be exchanged (D-103), and MyAnimeList works with one client ID of Enten's own (D-114). Where this file differs from `build/09-rules-scheduling.md`, `sync.md`, `library-following.md` or `people.md`, this one wins (§13). What was chosen where there was a choice is in §14.
+> **Contract for Milestone 09. Approved by Yassett on 31 Dec 2026 (D-115).** Steps 1–7 of §12 are built. Step 7, For you (F57), was added on 1 Jan 2027 (D-116, D-118; §15). Trackers can be exchanged (D-103), and MyAnimeList works with one client ID of Enten's own (D-114). Where this file differs from `build/09-rules-scheduling.md`, `sync.md`, `library-following.md` or `people.md`, this one wins (§13). What was chosen where there was a choice is in §14.
 
 **In one sentence:** the user picks who tells Enten about series, follows a series once, and the next episode or chapter is there by itself, checked and filed.
 
@@ -424,7 +424,7 @@ Each step is finished, tested and committed before the next one. After each, the
 4. **Following, Calendar and Radar. Built 31 Dec 2026.** `src-tauri/src/rules/agenda.rs` and `dates.rs`, 0050, `pages/Following/` and `pages/Calendar/`. The sidebar and Home have real data. The tab *Groups and people* comes with step 5, because until then it would be empty.
 5. **Groups, people, the next ones ready, speed by the hour. Built 31 Dec 2026.** `rules/groups.rs`, `rules/ahead.rs`, `series/people/follow.rs`, `engine/week.rs`. The tab *Groups and people*, *Follow* on a release in Search and on a profile, Settings → Network → *Speed by the hour*, and the schedule line on Downloads. No migration.
 6. **Sources that fail, and Search. Built 1 Jan 2027.** `rules/standby.rs`, `rules/signs.rs`, `series/also.rs`. The second list of sources in the rule and its line on Following and on the Series page; the chips, the pasted links, the other names and the signs in Search. No migration, one new command (`search_signs`).
-7. **For you (F57). Not started.** Added on 1 Jan 2027 (D-116). §15.
+7. **For you (F57). Built 1 Jan 2027** (D-116, D-118). `src-tauri/src/foryou/`, `series/tips.rs`, 0051, `pages/ForYou/`. Three new commands. §15.
 
 Rust is written in a copy of the tree, as always: the app of `bun td` runs on the real library. Migration 0048 is tried on a copy of a real database first.
 
@@ -471,11 +471,11 @@ Yassett took every suggestion on 31 Dec 2026 (D-115).
 
 ## 15. Step 7: For you (F57)
 
-> Added in docs v1.60 (1 Jan 2027, D-116). Yassett asked for For you to be part of M09. **Not started.** The design is RC-09, and `AGENTS.md` §10 rule 12 applies: story first, controls quiet (`polished-features.md` §2.10).
+> Added in docs v1.60 (1 Jan 2027, D-116). Yassett asked for For you to be part of M09. **Built 1 Jan 2027**; what was chosen is in D-118. The design is RC-09, and `AGENTS.md` §10 rule 12 applies: story first, controls quiet (`polished-features.md` §2.10).
 
 **In one sentence:** one pick for tonight and a few quiet shelves, each card saying why it is there, worked out on this computer from what the user already has.
 
-**What exists today.** The sidebar's *More* group lists *For you* (推薦, `nav.foryou`, "Local picks, each with the reason it was picked."), but there is no `ForYou` folder in `src/components/pages/` and no `/Foryou` route, so it falls through to `SoonPage`. `#/Discover` is not For you: it leads to Home. The Series page already has *If you liked this, you would like* (`library.md`), which is about one series and says itself that it is not F57.
+**Not to be confused with.** `#/Discover` is not For you: it leads to Home. The Series page already has *If you liked this, you would like* (`library.md`), which is about one series and says itself that it is not F57.
 
 ### The screen
 
@@ -483,7 +483,7 @@ Yassett took every suggestion on 31 Dec 2026 (D-115).
 - **Tonight's pick** hero: banner and cover, the reason in one sentence ("Because you finished Goodnight Punpun."), 3–4 reason chips (shared genres with the seed, share of your time in that genre, length, studio or author), *Watch E1 / Read Ch1*, *Plan to Watch / Read* (the plan of F67, `plan_order` and `list_status = 'planning'`; shows *In your plan* when it is there already) and *Not for me*.
 - **Shelves,** each with its kanji mark and a plain heading: 縁 *Because you finished X* (up to two seeds, each card with its reason), 静 / 烈 / 笑 *By mood* (Quiet evenings / Edge of your seat / Something light; moods are groups of genres and tags, not a model), 匠 *The people behind it* (studios or authors: what you have seen, what is next from them), 再 *Worth a rewatch / re-read*, 待 *Waiting in Plan to Watch / Read*, 仕 *How picks are made* (plain words, weights on demand, *Reset "not interested"*).
 - **Every card:** Plan and *Not interested*, with Undo. A dismissed pick leaves every shelf at once.
-- **Empty state** with fewer than 5 finished series in the mode, saying why.
+- **Empty state** with fewer than 5 finished series in the mode, saying why and how many are missing. The plan is there too.
 - SeaDex never appears (it is not built).
 
 ### Where the picks come from
@@ -502,15 +502,34 @@ Also used, in every mode: the people and groups the user follows, and what is in
 - Single user (D-55).
 - 18+ is left out while `security.hide18` is on.
 - Incognito series are never an input and never shown as a pick.
-- Left out: what is already in the library, dropped, or dismissed.
+- Left out: what was begun, paused, finished, dropped or dismissed. What is in the library and was not begun can be a pick (D-118).
+- A later season waits until the one before it is finished.
+- Tonight's pick is the same one until the day is over.
 - Nothing about taste is sent anywhere. Requests go only to the main tracker, only for the user's own series, and never in Local.
 - Reasons are sentences and small chips, never scores.
 
-### Data and commands (proposal, to settle when step 7 starts)
+### How it is worked out
 
-- `reco_dismissals`, keyed by the series reference and the mode instead of `anilist_id` (the draft in `schema-v4-polished-draft.sql` uses `anilist_id`). Next free migration number at build time (`0051` on 1 Jan 2027, while M09 screen work goes on).
-- Settings already in the schema: `recommendations.enabled` (on), `recommendations.useScores` (on).
-- Commands such as `foryou_get { mode }` and `reco_dismiss_set { mode; ref; on }`, named in `ipc.md` when built.
+Each thing that speaks for a series gives points, and the one with the most is the reason on its card (`foryou/points.rs`):
+
+| What | At most |
+|---|---|
+| It goes on with a finished one | 5 × how much that one was liked |
+| People on AniList who liked one of the user's liked it | 4 |
+| Its genres, by what was finished, scored, loved and dropped. Genres the user drops count against it | 3 |
+| A studio or author the user follows or has a heart for, or finished two or more series of | 2.5 |
+| The first episode or chapter is on this computer | 1.5 |
+| It is in the plan | 1 |
+| Something of it came out this week | 0.5 |
+
+Tonight's pick is one of the best five, those with at least 75 % of the points of the first, and another one each day. Moods are groups of genres in `foryou/arrange.rs`. *Worth a rewatch* leaves out what was finished in the last 30 days, unless more of it comes soon, and what has a score below 7.
+
+### Data and commands
+
+- `reco_dismissals` (`0051`, `schema-v24-reco-dismissals.sql`): the mode, the tracker and its ID; `local` and the number of the series for one that no tracker knows.
+- `$.tips` in `series.metadata_json`: what AniList recommends after a series, for 7 days. `app_state`: `foryou.asked` counts the series of a day, `foryou.tonight.<mode>` keeps the pick of the day.
+- Settings: `recommendations.enabled` (on) and `recommendations.useScores` (on), both in *How picks are made*.
+- Commands: `foryou_get`, `reco_dismiss_set`, `reco_dismiss_clear` (`ipc.md`).
 - *Plan to Watch / Read* writes only the local plan.
 
 ### Not in step 7

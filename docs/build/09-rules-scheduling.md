@@ -44,9 +44,9 @@
 
 ### Step 7 — For you (F57, added in docs v1.60, D-116)
 
-> Added 1 Jan 2027: Yassett asked for For you to be part of M09. Steps 1–6 are built; **step 7 is not started.** Contract: `docs/reference/trackers-rules.md` §15.
+> Added 1 Jan 2027: Yassett asked for For you to be part of M09. **All steps are built.** Contract: `docs/reference/trackers-rules.md` §15.
 
-11. **For you (F57, RC-09 design):** the screen `#/Foryou`, reached from the sidebar's *For you* (推薦), which today falls through to `SoonPage`. Design: RC-09, `AGENTS.md` §10 rule 12 (story first, controls quiet), `polished-features.md` §2.10 *F57 · For you as an editorial shelf* and the F57 section, and the visual rules in `design-system.md`.
+11. **For you (F57, RC-09 design):** the screen `#/Foryou`, reached from the sidebar's *For you* (推薦). Design: RC-09, `AGENTS.md` §10 rule 12 (story first, controls quiet), `polished-features.md` §2.10 *F57 · For you as an editorial shelf* and the F57 section, and the visual rules in `design-system.md`.
     - **Tonight's pick** hero with the reason in one sentence and 3–4 reason chips; *Watch E1 / Read Ch1*, *Plan to Watch / Read* (the existing plan, F67, `plan_order`) and *Not for me*.
     - **Shelves:** 縁 *Because you finished X*, 静 / 烈 / 笑 *By mood*, 匠 *The people behind it*, 再 *Worth a rewatch / re-read*, 待 *Waiting in Plan to Watch / Read*, 仕 *How picks are made*. Every card has Plan and *Not interested* (Undo).
     - **Built on M09:** recommendations and relations through the tracker layer (`src-tauri/src/trackers/`), the relations already kept by M08, genres and scores already stored, the people and groups the user follows, and the radar. Only the main tracker is asked, as in M09.

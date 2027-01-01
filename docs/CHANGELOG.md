@@ -1,5 +1,20 @@
 # Changelog — Enten docs
 
+## v1.62 · 1 Jan 2027 — M09 step 7: For you
+
+**Why:** step 7 of M09 (D-116). What was chosen while building it is D-118. All steps of M09 are built now.
+
+### What changed
+
+- **For you** (`#/Foryou`): tonight's pick, *Because you finished X*, *By mood*, *The people behind it*, *Worth a rewatch*, *Waiting in Plan to Watch* and *How picks are made*, in both modes. Each card shows the reason that counted most, with *Plan* and *Not interested*, each with Undo.
+- **With fewer than 5 finished series** the page says how many are missing and why, and shows the plan. Kaeru has a scene of his own there (`tasting`).
+- **AniList** is asked what people liked after a series the user finished or scored: 25 in one request, at most 50 series a day, each once in 7 days, never while a game runs in Gaming mode, and not at all with another main tracker.
+- **Added to the contract:** the commands `foryou_get`, `reco_dismiss_set` and `reco_dismiss_clear`, and migration `0051_reco_dismissals.sql` (`schema-v24-reco-dismissals.sql`). The settings `recommendations.enabled` and `recommendations.useScores` were in the schema already and are on the page.
+
+Checked: all Rust tests (1043 passed, 20 that are only run by hand skipped), with 16 new ones, one of which counts zero requests in Local; clippy, TypeScript and Biome. The page was looked at in a browser with made-up data: both modes, light and dark, English and Spanish, wide and narrow, with many series, few and none, switched off, and with an error. One question with 50 public IDs was sent to AniList by hand, to see that it answers many series at once. Not tried: the real app with a library that has 5 finished series.
+
+---
+
 ## v1.61 · 1 Jan 2027 — Calendar: a timeline, a month and filters
 
 **Why:** Yassett asked for the parts of the prototype's Calendar that were missing (D-117).

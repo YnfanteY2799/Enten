@@ -684,6 +684,11 @@ Contract and types: [`trackers-rules.md`](trackers-rules.md) §5–§7 and §11.
 | `group_follow_set` | `{ mode: Mode; name: string; follow: boolean; download?: boolean; newSeries?: boolean }` | `FollowedGroup[]`. What is left out stays as it is; a new one is looked at right away. Error: `invalid_args` | 09 |
 | `people_follows` | `{ mode: Mode }` | `PersonFollow[]`, by name, each with the works that are new | 09 |
 | `people_follow_set` | `{ id: number; on: boolean; alerts?: boolean; seen?: boolean }` | `null`. Errors: `needs_anilist`, `not_found` | 09 |
+| `foryou_get` | `{ mode: Mode }` | `ForYou`, from what is stored. What AniList did not say this week is asked in the background and comes with `enten:library-changed` | 09 (F57) |
+| `reco_dismiss_set` | `{ mode: Mode; series: { seriesRef: SeriesRef \| null; seriesId: number \| null }; on: boolean }` | `null`. `on: false` is the Undo. Error: `invalid_args` | 09 (F57) |
+| `reco_dismiss_clear` | `{ mode: Mode }` | `null`: everything of the mode counts again | 09 (F57) |
+
+`ForYou` is `{ on; finished; needed; tonight: Pick \| null; because: { series: SeriesCard; picks: Pick[] }[]; moods: { mood: "quiet" \| "tense" \| "light"; picks: Pick[] }[]; makers: Maker[]; again: Pick[]; plan: Pick[]; dismissed; weights }`. A `Pick` is `{ series: SeriesCard; status; reason: Reason; more: Reason[]; start: { fileId; kind; number } \| null }`. `Reason.kind` is `after`, `liked`, `shares`, `genre`, `maker`, `here`, `planned`, `week`, `length`, `score`, `loved`, `finished` or `coming`; the fields of each are in `src/api/ForYou/index.ts`.
 
 ### Sync
 

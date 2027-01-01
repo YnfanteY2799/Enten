@@ -113,7 +113,7 @@ A hero answers the question someone opens that screen with, from real data, and 
 | Series, People | What is this one? | Is about that one alone, with its own actions |
 | Settings | – | None |
 
-Not built yet; each one follows its design: Following, what comes next and when (F5). Calendar, what airs today. History, how the week went and where to resume (F19). Stats, the story of the numbers (F78). For you, one pick and why (F57). Music, what plays (F80).
+Not built yet; each one follows its design: Following, what comes next and when (F5). Calendar, what airs today. History, how the week went and where to resume (F19). Stats, the story of the numbers (F78). Music, what plays (F80).
 
 ## RC-14 screen index
 
