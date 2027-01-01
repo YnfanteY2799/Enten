@@ -1,4 +1,6 @@
-import type { Unit, UnitMarker } from "@/api/Library/index.ts";
+import { CheckIcon, ClockIcon, HardDriveIcon, type Icon } from "@phosphor-icons/react";
+
+import type { Unit, UnitMarker, UnitState } from "@/api/Library/index.ts";
 
 /** In the order of the legend. */
 export const MARKERS: ReadonlyArray<UnitMarker> = ["canon", "mixed", "filler", "recap"];
@@ -13,6 +15,18 @@ export const MARK_TONE: Record<UnitMarker, { tag: string; bar: string }> = {
 	filler: { tag: "bg-rose-500/12 text-rose-700 dark:text-rose-300", bar: "bg-rose-500" },
 	recap: { tag: "bg-sky-500/12 text-sky-800 dark:text-sky-300", bar: "bg-sky-500" },
 };
+
+/** Each state looks different without its colour too. */
+export const TILE_TONE: Record<UnitState, string> = {
+	watched: "bg-primary/18 text-foreground/75 hover:bg-primary/30",
+	in_progress: "bg-foreground/12 hover:bg-foreground/20",
+	on_disk: "bg-foreground/12 hover:bg-foreground/20",
+	downloading: "bg-foreground/6 hover:bg-foreground/14",
+	missing: "border border-dashed border-foreground/30 text-muted-foreground hover:border-foreground/60 hover:text-foreground",
+	upcoming: "text-muted-foreground hover:bg-foreground/6",
+};
+
+export const TILE_GLYPH: Partial<Record<UnitState, Icon>> = { watched: CheckIcon, on_disk: HardDriveIcon, upcoming: ClockIcon };
 
 /** Filler and recaps: what can be passed over. */
 export const isAside = ({ marker }: Unit): boolean => marker === "filler" || marker === "recap";

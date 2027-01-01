@@ -1,27 +1,14 @@
-import { CheckIcon, ClockIcon, HardDriveIcon, type Icon } from "@phosphor-icons/react";
 import Tooltip from "@/components/ui/animated/overlay/tooltip/index.tsx";
 import useUnitFraction from "../utils/useUnitFraction.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { MARK_TONE } from "../utils/marks.ts";
+import { MARK_TONE, TILE_GLYPH, TILE_TONE } from "../utils/marks.ts";
 import { unitLabel } from "../utils/words.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
-import type { Unit, UnitState } from "@/api/Library/index.ts";
+import type { Unit } from "@/api/Library/index.ts";
 import type { MouseEvent, ReactNode } from "react";
-
-/** Each state looks different without its colour too. */
-export const TILE_TONE: Record<UnitState, string> = {
-	watched: "bg-primary/18 text-foreground/75 hover:bg-primary/30",
-	in_progress: "bg-foreground/12 hover:bg-foreground/20",
-	on_disk: "bg-foreground/12 hover:bg-foreground/20",
-	downloading: "bg-foreground/6 hover:bg-foreground/14",
-	missing: "border border-dashed border-foreground/30 text-muted-foreground hover:border-foreground/60 hover:text-foreground",
-	upcoming: "text-muted-foreground hover:bg-foreground/6",
-};
-
-export const TILE_GLYPH: Partial<Record<UnitState, Icon>> = { watched: CheckIcon, on_disk: HardDriveIcon, upcoming: ClockIcon };
 
 type UnitTileProps = {
 	page: SeriesPageModel;
