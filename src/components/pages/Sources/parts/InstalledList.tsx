@@ -1,9 +1,5 @@
-import { GearSixIcon, ListNumbersIcon, MagnifyingGlassIcon, ShareNetworkIcon } from "@phosphor-icons/react";
-import Button from "@/components/ui/animated/form/button/index.tsx";
-import Input from "@/components/ui/animated/form/input/index.tsx";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
-import SectionTitle from "@/components/ui/SectionTitle.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import useDropOrder from "@/utils/hooks/useDropOrder.ts";
 import { suggestOrder } from "../utils/suggestOrder.ts";
@@ -11,15 +7,16 @@ import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import SourceRow, { ROW_GRID } from "./SourceRow.tsx";
 import LegalNote from "@/components/ui/LegalNote.tsx";
+import InstalledBulkBar from "./InstalledBulkBar.tsx";
+import InstalledFilters from "./InstalledFilters.tsx";
+import InstalledHead from "./InstalledHead.tsx";
 import OrderSuggestion from "./OrderSuggestion.tsx";
 import { LANE_SLOTS } from "../utils/healthLane.ts";
 import useListKeys from "../utils/useListKeys.ts";
 import { showToast } from "@/stores/undoStore.ts";
 import { cn } from "@/utils/functions/helpers.ts";
-import Select from "@/components/ui/Select.tsx";
 import Key from "@/components/ui/Key.tsx";
 import { Reorder } from "motion/react-m";
-import HealthDot from "./HealthDot.tsx";
 import {
 	isAsked,
 	needsALook,
@@ -51,9 +48,6 @@ type InstalledListProps = {
 	/** Rows from `sources_health` by source id. */
 	healthById: Readonly<Record<string, SourceHealthSnapshot>>;
 };
-
-const FILTERS: ReadonlyArray<InstalledFilter> = ["all", "on", "resting", "look"];
-const SORTS: ReadonlyArray<InstalledSort> = ["order", "name", "health", "speed", "found", "brings"];
 
 /** The list's keys (`useListKeys`), said once under it. Hidden on narrow windows and touch screens, where a keyboard is less likely. */
 function ListKeysHint({ selectMode }: { selectMode: boolean }): ReactNode {
@@ -173,36 +167,6 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 		patchParams({ filter: next === "all" ? null : next });
 	}
 
-	function filterLabel(id: InstalledFilter): string {
-		switch (id) {
-			case "on":
-				return t("sources.installed.filter.on");
-			case "resting":
-				return t("sources.installed.filter.resting");
-			case "look":
-				return t("sources.installed.filter.look");
-			default:
-				return t("sources.installed.filter.all");
-		}
-	}
-
-	function sortLabel(id: InstalledSort): string {
-		switch (id) {
-			case "name":
-				return t("sources.installed.sort.name");
-			case "health":
-				return t("sources.installed.sort.health");
-			case "speed":
-				return t("sources.installed.sort.speed");
-			case "found":
-				return t("sources.installed.sort.found");
-			case "brings":
-				return t("sources.installed.sort.brings");
-			default:
-				return t("sources.installed.sort.order");
-		}
-	}
-
 	function setQuery(next: string): void {
 		patchParams({ q: next === "" ? null : next });
 	}
@@ -264,98 +228,21 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 
 	return (
 		<div className="pt-3">
-			<div className="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2.5">
-				<fieldset className="m-0 flex flex-wrap gap-1.5 border-0 p-0">
-					<legend className="sr-only">{t("sources.installed.filterLegend")}</legend>
-					{FILTERS.map((chip) => {
-						const count = chip === "look" ? lookCount : chip === "all" ? sources.length : undefined;
-						const active = filter === chip;
-						return (
-							<button
-								key={chip}
-								type="button"
-								aria-pressed={active}
-								onClick={(): void => setFilter(chip)}
-								className={cn(
-									"inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[14px] transition-colors",
-									active
-										? "bg-foreground font-semibold text-background"
-										: "font-medium text-foreground/75 ring-1 ring-border hover:bg-foreground/5 hover:text-foreground",
-								)}
-							>
-								{chip === "look" && count !== undefined && count > 0 && <HealthDot tone="failing" />}
-								{filterLabel(chip)}
-								{count !== undefined && count > 0 && <span className="tabular-nums opacity-75">{count}</span>}
-							</button>
-						);
-					})}
-				</fieldset>
-
-				<div ref={filterRef} className="ms-auto w-[min(100%,21rem)] max-md:w-full">
-					<Input
-						isClearable
-						value={query}
-						onValueChange={setQuery}
-						className="[&_input]:h-10 [&_input]:text-[14px]"
-						aria-label={t("sources.installed.filterPlaceholder")}
-						placeholder={t("sources.installed.filterPlaceholder")}
-						startContent={<MagnifyingGlassIcon className="size-4 text-muted-foreground" />}
-					/>
-				</div>
-			</div>
+			<InstalledFilters query={query} filter={filter} boxRef={filterRef} onQuery={setQuery} onFilter={setFilter} lookCount={lookCount} total={sources.length} />
 
 			<section aria-labelledby="sources-order" className="@container rounded-3xl bg-card/70 p-2 pt-3 ring-1 ring-border/70 sm:p-3 sm:pt-4">
-				<div className="mb-1 flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-border/60 px-3 pt-1 pb-4">
-					<div className="min-w-0 flex-1 basis-72">
-						<SectionTitle id="sources-order" icon={ListNumbersIcon} mark="順番" size="sm">
-							{t("sources.installed.title")}
-						</SectionTitle>
-						<p className="m-0 mt-1.5 ps-12 text-[14px] text-foreground/75">
-							{selectMode
-								? t("sources.bulk.selected", { n: selectedIds.length })
-								: sources.length > 1 &&
-									(reorderEnabled
-										? t(inOrder ? "sources.installed.reorderHintOrdered" : "sources.installed.reorderHint")
-										: t("sources.installed.reorderLocked"))}
-						</p>
-					</div>
-					<div className="flex flex-wrap items-center gap-2">
-						<label className="flex items-center gap-2 text-[14px] text-foreground/70">
-							{t("sources.installed.sort")}
-							<Select size="md" value={sort} onChange={setSort} options={SORTS.map((value) => ({ value, label: sortLabel(value) }))} />
-						</label>
-						<Button
-							type="button"
-							variant={selectMode ? "default" : "outline"}
-							size="sm"
-							className="h-10 rounded-full px-4 text-[14px]"
-							onClick={toggleSelectMode}
-						>
-							{selectMode ? t("sources.bulk.cancel") : t("sources.installed.select")}
-						</Button>
-						<Button
-							type="button"
-							variant="outline"
-							size="sm"
-							className="h-10 rounded-full bg-transparent px-4 text-[14px]"
-							onClick={(): void => patchParams({ share: "export" })}
-						>
-							<ShareNetworkIcon className="size-4" />
-							{t("sources.installed.share")}
-						</Button>
-						<Button
-							size="sm"
-							type="button"
-							variant="outline"
-							title={t("sources.installed.settings")}
-							aria-label={t("sources.installed.settings")}
-							className="size-10 rounded-full bg-transparent p-0"
-							onClick={(): void => patchParams({ settings: "1" })}
-						>
-							<GearSixIcon className="size-4.5" />
-						</Button>
-					</div>
-				</div>
+				<InstalledHead
+					sort={sort}
+					onSort={setSort}
+					inOrder={inOrder}
+					total={sources.length}
+					selectMode={selectMode}
+					onSelectMode={toggleSelectMode}
+					reorderEnabled={reorderEnabled}
+					selectedCount={selectedIds.length}
+					onShare={(): void => patchParams({ share: "export" })}
+					onSettings={(): void => patchParams({ settings: "1" })}
+				/>
 				{shownSuggestion && (
 					<OrderSuggestion suggestion={shownSuggestion} onUse={applySuggestion} onLater={(): void => setLaterIds(shownSuggestion.ids.join(" "))} />
 				)}
@@ -386,49 +273,15 @@ export default function InstalledList(props: InstalledListProps): ReactNode {
 			<LegalNote tone="plain" className="mt-5 px-1 text-[13px]" />
 
 			{selectMode && selectedIds.length > 0 && (
-				<div className="sticky bottom-4 z-10 mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-border/70 bg-card/95 px-3 py-2.5 shadow-lg backdrop-blur">
-					<span className="me-1 text-[14px] font-medium">{t("sources.bulk.selected", { n: selectedIds.length })}</span>
-					<Button type="button" size="sm" variant="outline" className="rounded-full" onClick={selectAllVisible}>
-						{t("sources.bulk.all")}
-					</Button>
-					<Button type="button" size="sm" variant="outline" className="rounded-full" onClick={clearSelection}>
-						{t("sources.bulk.none")}
-					</Button>
-					<Button type="button" size="sm" variant="outline" className="rounded-full" onClick={(): void => onBulkEnable?.(selectedIds, true)}>
-						{t("sources.bulk.turnOn")}
-					</Button>
-					<Button type="button" size="sm" variant="outline" className="rounded-full" onClick={(): void => onBulkEnable?.(selectedIds, false)}>
-						{t("sources.bulk.rest")}
-					</Button>
-					<Button type="button" size="sm" variant="outline" className="rounded-full" onClick={(): void => onBulkCheck?.(selectedIds)}>
-						{t("sources.bulk.check")}
-					</Button>
-					{onMoveTitles && selectedIds.length === 1 && selectedIds[0] !== undefined && (
-						<Button
-							type="button"
-							size="sm"
-							variant="outline"
-							className="rounded-full"
-							onClick={(): void => {
-								if (selectedIds[0] !== undefined) onMoveTitles(selectedIds[0]);
-							}}
-						>
-							{t("sources.move.open")}
-						</Button>
-					)}
-					<Button
-						type="button"
-						size="sm"
-						variant="ghost"
-						className="rounded-full text-destructive"
-						onClick={(): void => {
-							onBulkRemove?.(selectedIds);
-							clearSelection();
-						}}
-					>
-						{t("sources.bulk.remove")}
-					</Button>
-				</div>
+				<InstalledBulkBar
+					ids={selectedIds}
+					onAll={selectAllVisible}
+					onNone={clearSelection}
+					onEnable={onBulkEnable}
+					onCheck={onBulkCheck}
+					onRemove={onBulkRemove}
+					onMoveTitles={onMoveTitles}
+				/>
 			)}
 		</div>
 	);
