@@ -69,7 +69,16 @@ export default function useDuplicates(mode: Mode, items: ReadonlyArray<LibraryIt
 	const client = useQueryClient();
 	const { value: prefs } = useSettingsSlice("storage");
 	const { data, error, isPending } = useQuery({ ...duplicatesOptions(mode), enabled: isTauriRuntime() });
-	const { mutateAsync, isPending: busy, data: cleaned, reset } = useMutation({ mutationFn: duplicatesClean });
+	const {
+		mutateAsync,
+		isPending: busy,
+		data: cleaned,
+		reset,
+	} = useMutation({
+		mutationFn: duplicatesClean,
+		// Also when it failed: some of the files can be gone.
+		onSettled: () => client.invalidateQueries({ queryKey: [LIBRARY_KEY, mode] }),
+	});
 
 	// Memoized Constants
 	const [offered, kept] = useMemo(() => {
@@ -144,7 +153,6 @@ export default function useDuplicates(mode: Mode, items: ReadonlyArray<LibraryIt
 			// A file is not where it was. The list follows once that is known, with `enten:library-changed`.
 			if (code === "last_copy") void libraryScan(mode).catch(() => undefined);
 		}
-		await client.invalidateQueries({ queryKey: [LIBRARY_KEY, mode] });
 	}
 
 	return {
