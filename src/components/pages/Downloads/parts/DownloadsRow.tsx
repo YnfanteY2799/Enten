@@ -75,6 +75,24 @@ function RowInk({ torrent, stats, state, label }: { torrent: Torrent; stats: Tor
 	);
 }
 
+/** The numbers under it. In a series the waiting rows are one line of text and nothing else, so twelve episodes still fit on the screen. */
+function RowStats({
+	torrent,
+	stats,
+	state,
+	inSeries,
+}: Pick<DownloadsRowProps, "torrent" | "inSeries"> & { stats: TorrentStats | undefined; state: TorrentState }): ReactNode {
+	// Hooks
+	const { t, locale } = useIntl();
+
+	// Constants
+	const isShared = state === "seeding" || (state === "paused" && torrent.completedAt !== null);
+
+	if (inSeries && INK_MOTION[state] === undefined && !isShared && state !== "error") return null;
+
+	return <p className="text-[12.5px] leading-snug text-muted-foreground tabular-nums">{statsLine(torrent, state, stats, { t, locale }).join(" · ")}</p>;
+}
+
 /** The end of a row: one number to look at, and what it means. */
 function RowFigure({ figure, status, state }: { figure: string | null; status: string; state: TorrentState }): ReactNode {
 	// Constants
@@ -133,9 +151,6 @@ function DownloadsRow(props: DownloadsRowProps): ReactNode {
 	const fullName = fullTitle(name, torrent.name);
 	const { sentence, figure, status } = rowCopy({ torrent, stats, ahead, locale, t });
 	const opens = stats?.watchable === true ? canWatch(torrent, state) : null;
-	// In a series the waiting rows are one line of text and nothing else, so twelve episodes still fit on the screen.
-	const isShared = state === "seeding" || (state === "paused" && torrent.completedAt !== null);
-	const hasStats = !inSeries || INK_MOTION[state] !== undefined || isShared || state === "error";
 
 	return (
 		<RowContextMenu
@@ -176,9 +191,7 @@ function DownloadsRow(props: DownloadsRowProps): ReactNode {
 				</div>
 				{!inSeries && <p className="text-[13.5px] leading-snug text-foreground/85">{sentence}</p>}
 				<RowInk torrent={torrent} stats={stats} state={state} label={fullName} />
-				{hasStats && (
-					<p className="text-[12.5px] leading-snug text-muted-foreground tabular-nums">{statsLine(torrent, state, stats, { t, locale }).join(" · ")}</p>
-				)}
+				<RowStats torrent={torrent} stats={stats} state={state} inSeries={inSeries} />
 			</div>
 			<RowFigure figure={figure} status={status} state={state} />
 			<RowActions torrent={torrent} state={state} name={fullName} busy={busy} commands={commands}>

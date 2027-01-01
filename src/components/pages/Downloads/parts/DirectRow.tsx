@@ -78,6 +78,27 @@ function DirectMenuItems({ transfer, title, ahead, commands }: Pick<DirectRowPro
 	);
 }
 
+/** The line of ink, while not all of it is here. One that waits and has nothing yet gets none. */
+function DirectInk({ transfer, fraction, label }: { transfer: DirectTransfer; fraction: number | null; label: string }): ReactNode {
+	// Constants
+	const { state } = transfer;
+	const isArriving = state === "downloading" || state === "scanning";
+	const moving: InkMotion = state === "downloading" && fraction !== null ? "flow" : "scan";
+	const motion = isArriving ? moving : "still";
+
+	if (state === "completed" || isHeld(transfer, state) || (!isArriving && (fraction ?? 0) <= 0)) return null;
+
+	return (
+		<DitherProgress
+			label={label}
+			motion={motion}
+			fraction={fraction}
+			rows={motion === "still" ? 5 : 8}
+			className={cn("my-0.5", motion === "still" ? "text-muted-foreground" : "text-primary")}
+		/>
+	);
+}
+
 /**
  * One file that comes straight from a host: what it is, which host, and its line of ink.
  *
@@ -97,8 +118,6 @@ export default function DirectRow({ transfer, name, ahead, held, perHost, comman
 	const title = fullTitle(name, transfer.name);
 	const { fraction } = directProgress(transfer, stats);
 	const { sentence, facts } = directCopy({ transfer, stats, ahead, held, perHost, t });
-	const motion: InkMotion = state === "downloading" && fraction !== null ? "flow" : state === "downloading" || state === "scanning" ? "scan" : "still";
-	const hasInk = state !== "completed" && !isHeld(transfer, state) && (motion !== "still" || (fraction ?? 0) > 0);
 	const items = <DirectMenuItems transfer={transfer} title={title} ahead={ahead} commands={commands} />;
 
 	return (
@@ -134,15 +153,7 @@ export default function DirectRow({ transfer, name, ahead, held, perHost, comman
 					)}
 				</div>
 				<p className="text-[13.5px] leading-snug text-foreground/85">{sentence}</p>
-				{hasInk && (
-					<DitherProgress
-						label={title}
-						motion={motion}
-						fraction={fraction}
-						rows={motion === "still" ? 5 : 8}
-						className={cn("my-0.5", motion === "still" ? "text-muted-foreground" : "text-primary")}
-					/>
-				)}
+				<DirectInk transfer={transfer} fraction={fraction} label={title} />
 				{facts.length > 0 && <p className="text-[12.5px] leading-snug text-muted-foreground tabular-nums">{facts.join(" · ")}</p>}
 			</div>
 			{state === "completed" && <CheckCircleIcon aria-hidden weight="fill" className="size-5.5 shrink-0 text-emerald-700 dark:text-emerald-400" />}
