@@ -49,9 +49,10 @@ export function ruleText(want: ReleasePrefs, mode: Mode, next: { kind: UnitKind;
 }
 
 /** Why, in words. A code this version has no words for is shown as it is, not hidden. */
-export function whyText({ reason, decision, until, group }: RuleDecision, { t, intl }: Pick<IntlState, "t" | "intl">): string {
+export function whyText({ reason, decision, until, group, origin }: RuleDecision, { t, intl }: Pick<IntlState, "t" | "intl">): string {
 	if (decision === "wait" && until !== null) return t("rules.why.until", { when: momentText(until, intl) });
-	const id = `rules.why.${reason}`;
+	// What no rule took was not asked for by one.
+	const id = reason === "match" && origin !== "rule" ? `rules.why.match_${origin}` : `rules.why.${reason}`;
 	return id in intl.messages ? t(id, { group: group ?? t("rules.noGroup") }) : reason;
 }
 

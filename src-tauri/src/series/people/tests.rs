@@ -1,7 +1,10 @@
 use serde_json::json;
 
+use super::follow::{Change, NewWork, follows, set};
 use super::keep::{bare_role, chosen, readable, staff_kind};
 use super::*;
+
+const DAY: i64 = 24 * 60 * 60 * 1000;
 use crate::series::upsert_series;
 use crate::trackers::anilist::people::{AniCredits, AniProfile};
 use crate::trackers::media::{Media, MediaTitle};
@@ -494,4 +497,112 @@ async fn hearts_for_people_keep_their_order_and_outlive_the_series() {
         .await
         .unwrap();
     assert_eq!(names(Mode::Anime, true).await, ["Director", "Madhouse"]);
+}
+
+/// A work of a studio: ID, name, first day (year 0 is unknown) and state.
+type Work<'a> = (i64, &'a str, (i32, u32, u32), &'a str);
+
+/// What AniList says of Madhouse, with these works.
+fn studio(works: &[Work]) -> String {
+    let edges: Vec<_> = works
+        .iter()
+        .map(|(id, title, (year, month, day), status)| {
+            let date = if *year == 0 {
+                json!(null)
+            } else {
+                json!({ "year": year, "month": month, "day": day })
+            };
+            json!({ "isMainStudio": true, "node": { "id": id, "title": { "romaji": title }, "status": status, "startDate": date } })
+        })
+        .collect();
+    json!({ "data": { "found": { "name": "Madhouse", "newest": { "edges": edges }, "known": { "edges": [] } } } }).to_string()
+}
+
+#[tokio::test]
+async fn a_new_work_of_someone_who_is_followed_is_said_once_a_day_and_once() {
+    let (_dir, db) = open().await;
+    let series = add(&db, Mode::Anime, 1, false, true).await;
+    keep(&db, Mode::Anime, series, anime(1)).await;
+    let all = list(&db, Mode::Anime, None, None, true).await.unwrap();
+    let id = |kind| all.iter().find(|one| one.kind == kind).unwrap().id;
+    let (madhouse, frieren) = (id(PersonKind::Studio), id(PersonKind::Character));
+    let on = Change {
+        on: true,
+        ..Change::default()
+    };
+    assert!(set(&db, frieren, on).await.is_err());
+    assert!(set(&db, 9999, on).await.is_err());
+    set(&db, madhouse, on).await.unwrap();
+
+    let matcher = SeriesMatcher::default();
+    let script = matcher
+        .trackers()
+        .script(crate::trackers::Provider::Anilist);
+    let (client, now) = (offline(), now_ms());
+    let old = (1, "Old", (2020, 1, 1), "FINISHED");
+    script.answers("Studio", 200, &studio(&[old]));
+    let look = |at| matcher.look_at_people(&db, &client, at);
+    assert!(look(now).await.unwrap().is_empty(), "what is there is old");
+    let fresh = || async {
+        let all = follows(&db, Mode::Anime, true).await.unwrap();
+        let of = |one: &SeriesCard| one.title.clone();
+        all[0].fresh.iter().map(of).collect::<Vec<_>>()
+    };
+    assert!(fresh().await.is_empty());
+
+    script.answers(
+        "Studio",
+        200,
+        &studio(&[
+            (5, "Later", (0, 0, 0), "NOT_YET_RELEASED"),
+            (6, "Soon", (2099, 4, 0), "NOT_YET_RELEASED"),
+            (7, "Only popular now", (2001, 1, 1), "FINISHED"),
+            old,
+        ]),
+    );
+    look(now + DAY / 2).await.unwrap();
+    assert_eq!(script.asked().len(), 1, "once a day");
+    let said = look(now + DAY).await.unwrap();
+    let work = |title: &str| NewWork {
+        person: "Madhouse".into(),
+        title: title.into(),
+    };
+    assert_eq!(said, [work("Later"), work("Soon")]);
+    assert_eq!(fresh().await, ["Soon", "Later"]);
+    // Still new on the page, and not said again.
+    assert!(look(now + 2 * DAY).await.unwrap().is_empty());
+    assert_eq!(fresh().await.len(), 2);
+    set(
+        &db,
+        madhouse,
+        Change {
+            on: true,
+            seen: true,
+            alerts: Some(false),
+        },
+    )
+    .await
+    .unwrap();
+    assert!(fresh().await.is_empty());
+
+    // Without alerts it is only on the page.
+    script.answers(
+        "Studio",
+        200,
+        &studio(&[(8, "Third", (2099, 1, 1), "NOT_YET_RELEASED")]),
+    );
+    assert!(look(now + 3 * DAY).await.unwrap().is_empty());
+    assert_eq!(fresh().await, ["Third"]);
+    let one = follows(&db, Mode::Anime, true).await.unwrap().remove(0);
+    assert_eq!((one.alerts, one.in_library), (false, 1));
+    assert!(follows(&db, Mode::Manga, true).await.unwrap().is_empty());
+
+    // Another main tracker knows no people: nobody is asked.
+    db.set_main(crate::trackers::Main::Local);
+    let asked = script.asked().len();
+    look(now + 9 * DAY).await.unwrap();
+    assert_eq!(script.asked().len(), asked);
+    assert!(!matcher.knows_people(&db));
+    set(&db, madhouse, Change::default()).await.unwrap();
+    assert!(follows(&db, Mode::Anime, true).await.unwrap().is_empty());
 }

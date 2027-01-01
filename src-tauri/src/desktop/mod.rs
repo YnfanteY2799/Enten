@@ -23,6 +23,7 @@ use crate::engine::{DirectEngine, GAMES_SUPPORTED, TorrentEngine};
 use crate::error::IpcError;
 use crate::lock::{LockService, LockTrigger};
 use crate::quiet;
+use crate::series::people::follow::NewWork;
 use crate::settings::{Desktop, GamingMode, SettingsStore, WhenDoneAction};
 
 const TRAY_ID: &str = "enten-main";
@@ -612,6 +613,38 @@ pub async fn notify_finished(app: &AppHandle, name: &str, series_id: Option<i64>
     let _ = app.notification().builder().title(title).body(body).show();
 }
 
+/// Someone who is followed has a new work (F149). Also while Enten is in front, where only one page says it. Locked, it
+/// names nobody.
+pub async fn notify_new_works(app: &AppHandle, news: &[NewWork]) {
+    let Ok(settings) = app.state::<SettingsStore>().get().await else {
+        return;
+    };
+    let is_open = crate::lock::library_events_allowed(app);
+    let (title, body) = new_works_text(&settings.locale, news, is_open);
+    let _ = app.notification().builder().title(title).body(body).show();
+}
+
+fn new_works_text(locale: &str, news: &[NewWork], is_open: bool) -> (String, String) {
+    let es = locale == "es";
+    let (title, hidden) = if es {
+        ("Obra nueva", "Alguien a quien sigues tiene una obra nueva")
+    } else {
+        ("New work", "Someone you follow has a new work")
+    };
+    let body = match news {
+        [one, rest @ ..] if is_open => {
+            let more = match (rest.len(), es) {
+                (0, _) => String::new(),
+                (more, true) => format!(" y {more} más"),
+                (more, false) => format!(" and {more} more"),
+            };
+            format!("{}: {}{more}", one.person, one.title)
+        }
+        _ => hidden.to_string(),
+    };
+    (title.to_string(), body)
+}
+
 /// Not of a series in a hidden category, nor of an adult one while those are hidden. When it cannot be told: no.
 async fn may_name(db: &Db, series_id: Option<i64>, hide18: bool) -> bool {
     let Some(series_id) = series_id else {
@@ -742,6 +775,22 @@ fn autostart_enabled(app: &AppHandle) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_new_work_is_named_only_while_enten_is_open() {
+        let work = |title: &str| NewWork {
+            person: "Madhouse".into(),
+            title: title.into(),
+        };
+        let news = [work("Umi"), work("Kawa"), work("Yama")];
+        let text = |locale, many, open| super::new_works_text(locale, &news[..many], open).1;
+        assert_eq!(text("en", 1, true), "Madhouse: Umi");
+        assert_eq!(text("en", 3, true), "Madhouse: Umi and 2 more");
+        assert_eq!(text("es", 2, true), "Madhouse: Umi y 1 más");
+        for locale in ["en", "es"] {
+            assert!(!text(locale, 3, false).contains("Madhouse"));
+        }
+    }
 
     #[test]
     fn closing_the_window_does_not_wait_for_the_tray() {

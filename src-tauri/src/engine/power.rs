@@ -7,7 +7,10 @@ use std::collections::HashSet;
 use serde::Serialize;
 
 use super::games;
+use super::week::{self, Speed};
+use crate::clock::now_ms;
 use crate::settings::{BandwidthRules, GamingAction, GamingMode, Power, PowerAction, Settings};
+use chrono::{Local, TimeZone};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -25,6 +28,8 @@ pub enum PowerReason {
     Gaming,
     /// *Only download while idle* is on and someone is using the computer.
     Away,
+    /// This hour of the week (F29).
+    Week,
     Metered,
     Battery,
 }
@@ -36,8 +41,9 @@ pub struct PowerRuntime {
     /// Torrent ids paused in the backend by a `Pause` decision (DB state left alone).
     pub held: HashSet<i64>,
     pub reason: Option<PowerReason>,
-    /// KiB/s ceiling for downloads and uploads (Gaming mode).
+    /// KiB/s ceiling for downloads, and the one for uploads (Gaming mode, and the slow hours of the week).
     pub cap_kbps: Option<u64>,
+    pub cap_up_kbps: Option<u64>,
     /// Whether the last pause resumes on its own when it ends.
     pub resume: bool,
 }
@@ -49,6 +55,7 @@ impl Default for PowerRuntime {
             held: HashSet::new(),
             reason: None,
             cap_kbps: None,
+            cap_up_kbps: None,
             resume: true,
         }
     }
@@ -76,6 +83,14 @@ pub struct PowerStatus {
     pub idle_supported: bool,
     /// *Only download while idle* is on and nobody has touched the computer for long enough.
     pub away: bool,
+    /// What this hour of the week says, also while something stricter counts. `None`: it is switched off.
+    pub week: Option<Speed>,
+    /// When another speed begins, in milliseconds. `None`: the whole week is the same.
+    pub week_until: Option<i64>,
+    /// The user said *Full speed*, and until then the week does not count.
+    pub week_skipped_until: Option<i64>,
+    #[serde(skip)]
+    pub cap_up_kbps: Option<u64>,
     #[serde(skip)]
     pub resume: bool,
 }
@@ -89,6 +104,8 @@ pub struct Signals {
     pub game: bool,
     /// Seconds since the last keyboard or mouse input; `None` where the OS cannot say.
     pub idle_secs: Option<u64>,
+    /// What this hour of the week says.
+    pub week: Speed,
 }
 
 /// What the engine should do.
@@ -98,6 +115,7 @@ pub struct Decision {
     pub applied: AppliedPower,
     pub reason: Option<PowerReason>,
     pub cap_kbps: Option<u64>,
+    pub cap_up_kbps: Option<u64>,
     /// False only when a battery or metered pause should wait for the user (`power.resumeOnPower` off).
     pub resume: bool,
 }
@@ -123,8 +141,16 @@ pub fn decide(power: &Power, rules: &BandwidthRules, signals: Signals) -> Decisi
         GamingMode::Auto => signals.game,
     };
     let gaming_pause = gaming && rules.gaming_action == GamingAction::Pause;
-    let cap_kbps =
+    let game_cap =
         (gaming && rules.gaming_action == GamingAction::Limit).then_some(rules.gaming_limit_kbps);
+    let slow = signals.week == Speed::Slow;
+    // Whatever is stricter counts.
+    let lower = |of_week: u64| {
+        let of_week = slow.then_some(of_week);
+        game_cap.into_iter().chain(of_week).min()
+    };
+    let cap_kbps = lower(rules.slow_down_kbps);
+    let cap_up_kbps = lower(rules.slow_up_kbps);
     let busy = rules.idle_only
         && signals
             .idle_secs
@@ -135,6 +161,8 @@ pub fn decide(power: &Power, rules: &BandwidthRules, signals: Signals) -> Decisi
         (AppliedPower::Pause, Some(PowerReason::Gaming))
     } else if busy {
         (AppliedPower::Pause, Some(PowerReason::Away))
+    } else if signals.week == Speed::Paused {
+        (AppliedPower::Pause, Some(PowerReason::Week))
     } else if meter == PowerAction::Pause {
         (AppliedPower::Pause, Some(PowerReason::Metered))
     } else if battery == PowerAction::Pause {
@@ -145,8 +173,10 @@ pub fn decide(power: &Power, rules: &BandwidthRules, signals: Signals) -> Decisi
         } else {
             AppliedPower::None
         };
-        let reason = if cap_kbps.is_some() {
+        let reason = if game_cap.is_some() {
             Some(PowerReason::Gaming)
+        } else if slow {
+            Some(PowerReason::Week)
         } else if meter == PowerAction::Throttle {
             Some(PowerReason::Metered)
         } else if battery == PowerAction::Throttle {
@@ -161,8 +191,14 @@ pub fn decide(power: &Power, rules: &BandwidthRules, signals: Signals) -> Decisi
         applied,
         reason,
         cap_kbps,
+        cap_up_kbps,
         resume: !power_pause || power.resume_on_power,
     }
+}
+
+/// Whether the network costs by the megabyte.
+pub fn metered() -> bool {
+    is_metered()
 }
 
 /// Whether the computer runs on its battery now.
@@ -182,6 +218,12 @@ pub fn status(settings: &Settings) -> PowerStatus {
     } else {
         None
     };
+    let now = now_ms();
+    let hour = settings.week().and_then(|cells| {
+        let here = Local.timestamp_millis_opt(now).earliest()?;
+        Some(week::now(cells, &here))
+    });
+    let week_skipped_until = settings.week_skipped_until(now);
     let signals = Signals {
         on_battery,
         metered: is_metered(),
@@ -191,6 +233,9 @@ pub fn status(settings: &Settings) -> PowerStatus {
         } else {
             None
         },
+        week: hour
+            .filter(|_| week_skipped_until.is_none())
+            .map_or(Speed::Full, |hour| hour.speed),
     };
     let decision = decide(&settings.power, &rules, signals);
     PowerStatus {
@@ -209,6 +254,10 @@ pub fn status(settings: &Settings) -> PowerStatus {
             && signals
                 .idle_secs
                 .is_some_and(|secs| secs >= rules.idle_after_min * 60),
+        week: hour.map(|hour| hour.speed),
+        week_until: hour.and_then(|hour| hour.until),
+        week_skipped_until,
+        cap_up_kbps: decision.cap_up_kbps,
         resume: decision.resume,
     }
 }
@@ -355,6 +404,7 @@ mod tests {
             metered,
             game: false,
             idle_secs,
+            week: Speed::Full,
         }
     }
 
@@ -420,6 +470,7 @@ mod tests {
                 applied: AppliedPower::None,
                 reason: None,
                 cap_kbps: None,
+                cap_up_kbps: None,
                 resume: true
             }
         );
@@ -460,6 +511,95 @@ mod tests {
         // No idle reading: nothing is paused for it.
         let unknown = decide(&power, &rules, signals(false, false, None));
         assert_eq!(unknown.applied, AppliedPower::None);
+    }
+
+    #[test]
+    fn the_hour_slows_or_pauses_and_what_is_stricter_counts() {
+        let rules = BandwidthRules {
+            slow_down_kbps: 3000,
+            slow_up_kbps: 200,
+            ..BandwidthRules::default()
+        };
+        let at = |rules: &BandwidthRules, week, metered| {
+            let signals = Signals {
+                week,
+                metered,
+                ..Signals::default()
+            };
+            let power = Power {
+                on_metered: PowerAction::Pause,
+                resume_on_power: false,
+                ..Power::default()
+            };
+            decide(&power, rules, signals)
+        };
+        let slow = at(&rules, Speed::Slow, false);
+        assert_eq!(
+            (slow.applied, slow.reason),
+            (AppliedPower::None, Some(PowerReason::Week))
+        );
+        assert_eq!((slow.cap_kbps, slow.cap_up_kbps), (Some(3000), Some(200)));
+
+        // The game allows less down, and the hour less up.
+        let gaming = BandwidthRules {
+            gaming_mode: GamingMode::On,
+            ..rules
+        };
+        let both = at(&gaming, Speed::Slow, false);
+        assert_eq!((both.cap_kbps, both.cap_up_kbps), (Some(1024), Some(200)));
+        assert_eq!(both.reason, Some(PowerReason::Gaming));
+        // Paused is stricter than slow, whoever says it.
+        let paused = at(&gaming, Speed::Paused, false);
+        assert_eq!(paused.applied, AppliedPower::Pause);
+        assert_eq!(paused.reason, Some(PowerReason::Week));
+        assert!(paused.resume, "the hour ends by itself");
+        let metered = at(&rules, Speed::Slow, true);
+        assert_eq!(metered.applied, AppliedPower::Pause);
+        assert_eq!(metered.reason, Some(PowerReason::Metered));
+        assert!(!metered.resume);
+        assert_eq!(at(&rules, Speed::Full, false).cap_kbps, None);
+    }
+
+    #[test]
+    fn full_speed_for_an_hour_skips_only_the_week() {
+        let mut settings = Settings::fresh();
+        settings.power = Power {
+            on_battery: PowerAction::None,
+            on_metered: PowerAction::None,
+            ..Power::default()
+        };
+        settings
+            .bandwidth
+            .insert("week".into(), "p".repeat(336).into());
+        let paused = status(&settings);
+        assert_eq!(paused.applied, AppliedPower::Pause);
+        assert_eq!(
+            (paused.week, paused.week_until),
+            (Some(Speed::Paused), None)
+        );
+
+        let until = now_ms() + 60_000;
+        settings.bandwidth.insert(
+            "override".into(),
+            serde_json::json!({ "kind": "full", "until": until }),
+        );
+        let skipped = status(&settings);
+        assert_eq!(skipped.applied, AppliedPower::None);
+        assert_eq!(skipped.week_skipped_until, Some(until));
+        assert_eq!(skipped.week, Some(Speed::Paused), "what it goes back to");
+        settings
+            .bandwidth
+            .insert("gamingMode".into(), serde_json::json!("on"));
+        assert_eq!(status(&settings).cap_kbps, Some(1024));
+
+        // Over, or switched off.
+        settings.bandwidth["override"]["until"] = (now_ms() - 1).into();
+        assert_eq!(status(&settings).applied, AppliedPower::Pause);
+        settings
+            .bandwidth
+            .insert("scheduleEnabled".into(), false.into());
+        let off = status(&settings);
+        assert_eq!((off.applied, off.week), (AppliedPower::None, None));
     }
 
     #[test]

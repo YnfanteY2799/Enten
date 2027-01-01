@@ -5,7 +5,8 @@ use std::collections::{HashMap, HashSet};
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection};
 
-use super::judge::DAY;
+use super::judge::{DAY, group_key};
+use super::plan::Key;
 use super::types::{
     Audio, Batches, Decision, FollowRule, GroupWait, NextUnit, Origin, ReleasePrefs, RuleDecision,
     RuleRow, UnitName,
@@ -135,7 +136,7 @@ fn tidy(mut prefs: ReleasePrefs) -> ReleasePrefs {
         one.name = one.name.trim().to_string();
         // A month: longer is never.
         one.after_min = one.after_min.clamp(0, 30 * 24 * 60);
-        !one.name.is_empty() && seen.insert(super::judge::group_key(&one.name) + &star(&one.name))
+        !one.name.is_empty() && seen.insert(group_key(&one.name) + &star(&one.name))
     });
     prefs
 }
@@ -226,19 +227,70 @@ pub async fn mode_of(db: &Db, series_id: i64) -> Result<Mode, IpcError> {
 
 // ── the rules ───────────────────────────────────────────────────────────
 
-/// A rule as a look needs it.
+/// Why the releases of a series are looked at.
+#[derive(Debug, Clone)]
+pub enum By {
+    Rule,
+    /// Groups that are fetched from, by key. `ask`: why the user is asked first.
+    Groups {
+        ids: HashMap<String, i64>,
+        ask: Option<&'static str>,
+    },
+    /// The next ones, and nothing else.
+    Ahead(HashSet<Key>),
+}
+
+/// A rule as a look needs it, or what stands for one where there is none.
 #[derive(Debug, Clone)]
 pub struct Ruled {
-    pub id: i64,
+    /// `None`: there is no rule.
+    pub id: Option<i64>,
     pub rule: FollowRule,
     pub created_at: i64,
     /// `None`: it was never looked at, or it was changed since.
     pub last_poll_at: Option<i64>,
+    pub by: By,
+}
+
+impl Ruled {
+    /// For a series that is fetched without a rule.
+    pub fn without(series_id: i64, prefs: Option<ReleasePrefs>, by: By) -> Self {
+        Self {
+            id: None,
+            rule: FollowRule {
+                series_id,
+                enabled: true,
+                names: Vec::new(),
+                source_ids: Vec::new(),
+                backup_source_ids: Vec::new(),
+                start_from: Some(0.0),
+                prefs,
+            },
+            created_at: 0,
+            last_poll_at: Some(0),
+            by,
+        }
+    }
+
+    pub fn origin(&self) -> Origin {
+        match self.by {
+            By::Rule => Origin::Rule,
+            By::Groups { .. } => Origin::Group,
+            By::Ahead(_) => Origin::Prefetch,
+        }
+    }
+
+    pub fn group_id(&self, group: Option<&str>) -> Option<i64> {
+        match &self.by {
+            By::Groups { ids, .. } => ids.get(&group_key(group?)).copied(),
+            _ => None,
+        }
+    }
 }
 
 fn read_rule(row: &SqliteRow) -> Result<Ruled, sqlx::Error> {
     Ok(Ruled {
-        id: row.try_get("id")?,
+        id: Some(row.try_get("id")?),
         rule: FollowRule {
             series_id: row.try_get("series_id")?,
             enabled: row.try_get("enabled")?,
@@ -250,6 +302,7 @@ fn read_rule(row: &SqliteRow) -> Result<Ruled, sqlx::Error> {
         },
         created_at: row.try_get("created_at")?,
         last_poll_at: row.try_get("last_poll_at")?,
+        by: By::Rule,
     })
 }
 
@@ -660,7 +713,9 @@ pub struct Refused {
     /// The name it had at the source.
     pub title: String,
     pub source_id: Option<String>,
+    pub picked_by: String,
     pub rule_id: Option<i64>,
+    pub group_id: Option<i64>,
     /// The one before it is still on the disk.
     pub has_file: bool,
 }
@@ -670,7 +725,10 @@ pub async fn refused(db: &Db, mode: Mode) -> Result<Vec<Refused>, IpcError> {
         "SELECT a.series_id, a.kind, a.number, a.tries, a.release_group, t.infohash, t.source_id, \
                 COALESCE((SELECT d.title FROM rule_decisions d WHERE d.series_id = a.series_id AND d.kind = a.kind \
                   AND d.number = a.number AND d.decision IN ('grab', 'upgrade') ORDER BY d.id DESC LIMIT 1), t.name) AS title, \
-                t.rule_id, EXISTS (SELECT 1 FROM files f JOIN units u ON u.id = f.unit_id WHERE u.series_id = a.series_id \
+                t.picked_by, t.rule_id, \
+                (SELECT d.group_id FROM rule_decisions d WHERE d.series_id = a.series_id AND d.kind = a.kind \
+                  AND d.number = a.number AND d.decision IN ('grab', 'upgrade') ORDER BY d.id DESC LIMIT 1) AS group_id, \
+                EXISTS (SELECT 1 FROM files f JOIN units u ON u.id = f.unit_id WHERE u.series_id = a.series_id \
                   AND u.kind = a.kind AND u.number = a.number AND f.missing_at IS NULL) AS has_file \
          FROM auto_units a JOIN torrents t ON t.infohash = a.infohash \
          WHERE a.state = 'taken' AND t.mode = ?1 AND t.picked_by IS NOT NULL AND t.state = 'error' AND t.error LIKE 'safety:%' \
@@ -687,8 +745,11 @@ pub async fn refused(db: &Db, mode: Mode) -> Result<Vec<Refused>, IpcError> {
 #[derive(Debug, Clone)]
 pub struct Note {
     pub mode: Mode,
+    pub origin: Origin,
     pub rule_id: Option<i64>,
-    pub series_id: i64,
+    pub group_id: Option<i64>,
+    /// `None`: a group brought out something that is not in the library.
+    pub series_id: Option<i64>,
     pub unit: Option<(String, f64)>,
     pub source_id: Option<String>,
     pub infohash: Option<String>,
@@ -709,10 +770,11 @@ pub async fn note(db: &Db, notes: Vec<Note>, at: i64) -> Result<(), IpcError> {
             for one in notes {
                 let (kind, number) = one.unit.unzip();
                 sqlx::query(
-                    "INSERT INTO rule_decisions (mode, origin, rule_id, series_id, kind, number, source_id, infohash, release_group, \
-                       title, decision, reason, published_at, at) \
-                     SELECT ?1, 'rule', (SELECT id FROM follow_rules WHERE id = ?2), ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13 \
-                     WHERE NOT EXISTS (SELECT 1 FROM rule_decisions WHERE series_id = ?3 AND kind IS ?4 AND number IS ?5 \
+                    "INSERT INTO rule_decisions (mode, origin, rule_id, group_id, series_id, kind, number, source_id, infohash, \
+                       release_group, title, decision, reason, published_at, at) \
+                     SELECT ?1, ?14, (SELECT id FROM follow_rules WHERE id = ?2), (SELECT id FROM followed_groups WHERE id = ?15), \
+                       ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13 \
+                     WHERE NOT EXISTS (SELECT 1 FROM rule_decisions WHERE series_id IS ?3 AND kind IS ?4 AND number IS ?5 \
                        AND title = ?9 AND decision = ?10 AND reason = ?11)",
                 )
                 .bind(one.mode.as_str())
@@ -728,6 +790,8 @@ pub async fn note(db: &Db, notes: Vec<Note>, at: i64) -> Result<(), IpcError> {
                 .bind(one.reason)
                 .bind(one.published_at)
                 .bind(at)
+                .bind(one.origin.as_str())
+                .bind(one.group_id)
                 .execute(&mut *conn)
                 .await?;
             }
@@ -750,13 +814,27 @@ pub async fn prune(db: &Db, now: i64) -> Result<(), IpcError> {
     Ok(())
 }
 
-macro_rules! decisions {
-    ($rest:literal) => {
+/// Not of a series that is out of sight. What is not in the library is judged by its source. `$hide` leaves out 18+.
+macro_rules! in_sight {
+    ($hide:literal) => {
         concat!(
-            "SELECT d.id, d.origin, d.series_id, d.kind, d.number, d.title, d.release_group, d.source_id, d.decision, \
+            "NOT (",
+            $hide,
+            " AND (COALESCE(json_extract(s.metadata_json, '$.adult'), 0) OR d.series_id IS NULL AND d.source_id IN \
+               (SELECT id FROM sources WHERE json_extract(manifest_json, '$.nsfw') = 1 \
+                  OR json_extract(manifest_json, '$.contentWarning') = 'adult'))) \
+             AND (d.series_id IS NULL OR d.series_id NOT IN (SELECT series_id FROM veiled)) "
+        )
+    };
+}
+
+macro_rules! decisions {
+    ($($rest:expr),+) => {
+        concat!(
+            "SELECT d.id, d.origin, d.group_id, d.series_id, d.kind, d.number, d.title, d.release_group, d.source_id, d.decision, \
                     d.reason, d.published_at, d.at, d.infohash, EXISTS (SELECT 1 FROM auto_units a WHERE a.series_id = d.series_id \
                       AND a.kind = d.kind AND a.number = d.number AND a.state = 'waiting') AS open FROM rule_decisions d ",
-            $rest
+            $($rest),+
         )
     };
 }
@@ -792,10 +870,9 @@ pub async fn log(
 ) -> Result<Vec<RuleDecision>, IpcError> {
     let rows = sqlx::query(decisions!(
         "LEFT JOIN series s ON s.id = d.series_id \
-         WHERE d.mode = ?1 AND (?2 IS NULL OR d.series_id = ?2) AND (?3 IS NULL OR d.id < ?3) \
-           AND NOT (?4 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) \
-           AND (d.series_id IS NULL OR d.series_id NOT IN (SELECT series_id FROM veiled)) \
-         ORDER BY d.id DESC LIMIT ?5"
+         WHERE d.mode = ?1 AND (?2 IS NULL OR d.series_id = ?2) AND (?3 IS NULL OR d.id < ?3) AND ",
+        in_sight!("?4"),
+        "ORDER BY d.id DESC LIMIT ?5"
     ))
     .bind(mode.as_str())
     .bind(series_id)
@@ -808,7 +885,8 @@ pub async fn log(
 }
 
 /// What came out of what is followed, the newest first: one decision for each episode, the last that says something. With
-/// `before`, the page after the decision with that ID. With `since`, only what nothing was known of before that time.
+/// `before`, the page after the decision with that ID. With `since`, only what nothing was known of before that time, and
+/// not what a group brought out that is only shown.
 pub async fn came_out(
     db: &Db,
     mode: Mode,
@@ -817,16 +895,16 @@ pub async fn came_out(
     hide18: bool,
 ) -> Result<Vec<RuleDecision>, IpcError> {
     let rows = sqlx::query(decisions!(
-        "JOIN (SELECT id, ROW_NUMBER() OVER (PARTITION BY series_id, kind, number \
-                        ORDER BY decision = 'skip' AND reason <> 'refused', id DESC) AS place, \
-                      MIN(at) OVER (PARTITION BY series_id, kind, number) AS first_at \
-               FROM rule_decisions WHERE mode = ?1 AND series_id IS NOT NULL AND number IS NOT NULL) one ON one.id = d.id \
-         JOIN series s ON s.id = d.series_id \
+        "JOIN (SELECT id, ROW_NUMBER() OVER (PARTITION BY series_id, kind, number, CASE WHEN series_id IS NULL THEN title END \
+                        ORDER BY decision IN ('skip', 'seen') AND reason <> 'refused', id DESC) AS place, \
+                      MIN(at) OVER (PARTITION BY series_id, kind, number, CASE WHEN series_id IS NULL THEN title END) AS first_at \
+               FROM rule_decisions WHERE mode = ?1 AND (decision = 'seen' OR series_id IS NOT NULL AND number IS NOT NULL)) one \
+           ON one.id = d.id \
+         LEFT JOIN series s ON s.id = d.series_id \
          WHERE one.place = 1 AND (?2 IS NULL OR d.id < ?2) \
-           AND (?3 IS NULL OR (one.first_at > ?3 AND d.reason <> 'refused')) \
-           AND NOT (?4 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) \
-           AND d.series_id NOT IN (SELECT series_id FROM veiled) \
-         ORDER BY d.id DESC LIMIT ?5"
+           AND (?3 IS NULL OR (one.first_at > ?3 AND d.reason <> 'refused' AND d.decision <> 'seen')) AND ",
+        in_sight!("?4"),
+        "ORDER BY d.id DESC LIMIT ?5"
     ))
     .bind(mode.as_str())
     .bind(before)
@@ -867,11 +945,16 @@ async fn last_decision(db: &Db, series_id: i64) -> Result<Option<RuleDecision>, 
     Ok(row.as_ref().map(read_decision).transpose()?)
 }
 
-/// The one with this ID, its infohash, and whether it still waits for an answer.
-pub async fn decision(
-    db: &Db,
-    id: i64,
-) -> Result<Option<(RuleDecision, Option<String>, bool)>, IpcError> {
+/// A decision, with what the page does not need.
+pub struct Kept {
+    pub said: RuleDecision,
+    pub infohash: Option<String>,
+    pub group_id: Option<i64>,
+    /// It still waits for an answer.
+    pub open: bool,
+}
+
+pub async fn decision(db: &Db, id: i64) -> Result<Option<Kept>, IpcError> {
     let row = sqlx::query(decisions!("WHERE d.id = ?1"))
         .bind(id)
         .fetch_optional(&db.reader)
@@ -879,9 +962,13 @@ pub async fn decision(
     let Some(row) = row else {
         return Ok(None);
     };
-    let found = read_decision(&row)?;
-    let open = found.decision == Decision::Ask && row.try_get::<bool, _>("open")?;
-    Ok(Some((found, row.try_get("infohash")?, open)))
+    let said = read_decision(&row)?;
+    Ok(Some(Kept {
+        open: said.decision == Decision::Ask && row.try_get::<bool, _>("open")?,
+        infohash: row.try_get("infohash")?,
+        group_id: row.try_get("group_id")?,
+        said,
+    }))
 }
 
 /// The releases that were held back, by infohash and by name: they are not tried again.

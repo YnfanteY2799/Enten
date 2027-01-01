@@ -665,6 +665,7 @@ impl DirectEngine {
         Some(match self.torrents.power_reason() {
             Some(PowerReason::Gaming) => Hold::Gaming,
             Some(PowerReason::Away) => Hold::Away,
+            Some(PowerReason::Week) => Hold::Week,
             _ => Hold::Power,
         })
     }

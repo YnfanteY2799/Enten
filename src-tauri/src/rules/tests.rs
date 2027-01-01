@@ -74,8 +74,11 @@ struct Rig {
     mock: MockBackend,
     engine: TorrentEngine,
     rules: Rules,
+    matcher: SeriesMatcher,
     now: i64,
     auto_grab: bool,
+    hide18: bool,
+    ready: (usize, usize),
     names: Vec<&'static str>,
 }
 
@@ -95,8 +98,11 @@ impl Rig {
             mock,
             engine,
             rules: Rules::default(),
+            matcher: SeriesMatcher::default(),
             now: NOW,
             auto_grab: true,
+            hide18: true,
+            ready: (0, 0),
             names: vec!["Kage Post", "Kage no Post"],
         };
         rig.source("test.a", HOST).await;
@@ -111,7 +117,7 @@ impl Rig {
     async fn source(&self, id: &str, base: &str) {
         let manifest = serde_json::json!({
             "schema": 1, "id": id, "name": id, "version": "1.0.0", "mode": "both", "lang": "en", "type": "rss",
-            "endpoints": { "base": base, "search": format!("{base}/?q={{query}}"), "rss": format!("{base}/new") },
+            "endpoints": { "base": base, "search": format!("{base}/?q={{query}}") },
             "permissions": { "hosts": [url::Url::parse(base).unwrap().host_str().unwrap()] },
             "capabilities": ["search", "rss", "infohash", "seeders", "trusted"],
             "categories": [
@@ -160,7 +166,7 @@ impl Rig {
 
     fn lists_at(&self, base: &str, page: &[Item], found: &[Item]) {
         let http = self.sources.http();
-        http.set_fixture(&format!("{base}/new"), feed(page));
+        http.set_fixture(&format!("{base}/?q="), feed(page));
         for name in &self.names {
             let query: String = url::form_urlencoded::byte_serialize(name.as_bytes()).collect();
             for query in [query.clone(), query.replace('+', "%20")] {
@@ -202,11 +208,13 @@ impl Rig {
             db: &self.db,
             sources: &self.sources,
             engine: &self.engine,
+            matcher: Some(&self.matcher),
             means: Means {
-                hide18: true,
+                hide18: self.hide18,
                 auto_grab: self.auto_grab,
                 max_active: 9,
                 prefer_volumes: false,
+                ready: self.ready,
                 app_data: self.dir.path().to_path_buf(),
             },
             now: self.now,
@@ -302,6 +310,9 @@ fn asking(change: impl FnOnce(&mut ReleasePrefs)) -> Option<ReleasePrefs> {
     change(&mut prefs);
     Some(prefs)
 }
+
+mod ahead;
+mod groups;
 
 const EP4: &str = "[Aki] Kage Post - 04 (1080p)";
 const EP5: &str = "[Aki] Kage Post - 05 (1080p)";

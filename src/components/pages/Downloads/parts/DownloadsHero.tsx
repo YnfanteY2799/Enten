@@ -5,7 +5,7 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import DownloadsControls from "./DownloadsControls.tsx";
 import useDiskLabel from "../utils/useDiskLabel.ts";
 import ThroughputStats from "./ThroughputStats.tsx";
-import PowerLine from "./PowerLine.tsx";
+import ScheduleChips from "./ScheduleChips.tsx";
 import useHeroStage from "../utils/useHeroStage.ts";
 import RiverSky, { type RiverWeather } from "./RiverSky.tsx";
 import SpeedRiver from "./SpeedRiver.tsx";
@@ -81,7 +81,7 @@ export default function DownloadsHero({ activeCount, queuedCount, quarantineCoun
 									{t("downloads.hero.quarantine", { count: quarantineCount })}
 								</span>
 							)}
-							<PowerLine />
+							<ScheduleChips />
 						</div>
 					</div>
 					<div className="grid grid-cols-1 gap-x-12 gap-y-4 @min-[58rem]:grid-cols-[minmax(0,1fr)_auto]">

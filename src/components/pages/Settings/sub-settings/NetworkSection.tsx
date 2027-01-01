@@ -1,6 +1,7 @@
 import ConnectionCheckGroup from "../parts/network/ConnectionCheckGroup.tsx";
 import BlocklistsGroup from "../parts/network/BlocklistsGroup.tsx";
 import VpnGuardGroup from "../parts/network/VpnGuardGroup.tsx";
+import WeekGroup from "../parts/network/WeekGroup.tsx";
 import PowerGroup from "../parts/network/PowerGroup.tsx";
 import ProxyGroup from "../parts/network/ProxyGroup.tsx";
 import SettingSection from "../parts/SettingSection.tsx";
@@ -16,7 +17,7 @@ type NetworkSectionProps = {
 };
 
 /**
- * Network: connection check, peers and port, VPN guard, proxy, peer blocklists and laptop / metered rules.
+ * Network: speed by the hour, connection check, peers and port, VPN guard, proxy, peer blocklists and laptop / metered rules.
  *
  * Trap: each group loads and patches its own slice, so a write only sends the keys it changed.
  * A zero inbound count on the connection check is a warning, never "closed".
@@ -32,6 +33,7 @@ export default function NetworkSection({ title, mark }: NetworkSectionProps): Re
 
 	return (
 		<SettingSection title={title} mark={mark}>
+			<WeekGroup />
 			<ConnectionCheckGroup />
 			<SettingGroupTitle>{t("settings.network.group.peers")}</SettingGroupTitle>
 			<DownloadSettingRows show={["port", "upnp", "dht", "maxPeers"]} />

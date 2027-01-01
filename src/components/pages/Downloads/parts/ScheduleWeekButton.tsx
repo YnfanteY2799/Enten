@@ -40,7 +40,7 @@ export default function ScheduleWeekButton(): ReactNode {
 						aria-label={label}
 						onFocus={turnPage}
 						onPointerEnter={turnPage}
-						to="/Settings?g=downloads"
+						to="/Settings?g=network"
 						className={cn(
 							FOCUS_RING,
 							"inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-foreground/8 transition-colors hover:bg-foreground/15",

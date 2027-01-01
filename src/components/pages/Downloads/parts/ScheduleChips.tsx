@@ -1,87 +1,73 @@
-import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
-import { cn } from "@/utils/functions/helpers.ts";
+import { useSettingsSlice, type BandwidthPrefs } from "@/stores/settingsStore.ts";
 import ScheduleWeekButton from "./ScheduleWeekButton.tsx";
+import usePowerStatus from "../utils/usePowerStatus.ts";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
+import PowerLine from "./PowerLine.tsx";
 
-import type { BandwidthRule } from "../utils/useBandwidthRule.ts";
-import type { ScheduleCell } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
-const BUTTON =
-	"inline-flex h-7 shrink-0 items-center rounded-full bg-foreground/8 px-3 text-[12.5px] font-medium transition-colors hover:bg-foreground/15 disabled:pointer-events-none disabled:opacity-50";
+type Skip = NonNullable<BandwidthPrefs["override"]>["kind"];
 
-const RULE_KEY: Record<ScheduleCell, string> = {
-	0: "downloads.schedule.full",
-	1: "downloads.schedule.limited",
-	2: "downloads.schedule.gaming",
-};
+const HOUR_MS = 60 * 60 * 1000;
+const BUTTON = cn(
+	FOCUS_RING,
+	"inline-flex h-7 shrink-0 items-center rounded-full bg-foreground/8 px-3 text-[12.5px] font-medium transition-colors hover:bg-foreground/15 disabled:pointer-events-none disabled:opacity-50",
+);
 
-const RULE_DOT: Record<ScheduleCell, string> = {
-	0: "bg-emerald-600 dark:bg-emerald-500",
-	1: "bg-sky-600 dark:bg-sky-400",
-	2: "bg-amber-600 dark:bg-amber-400",
-};
+function endOf(kind: Skip): number {
+	if (kind === "hour") return Date.now() + HOUR_MS;
+	const next = new Date();
+	next.setDate(next.getDate() + 1);
+	return next.setHours(6, 0, 0, 0);
+}
 
 /**
- * The schedule as one sentence, with "not now" beside it.
+ * What decides the speed, with "not now" beside it while that is the week, and the way to the week (F29).
  *
- * Trap: not on the page until the week editor lands (M09, F29); `PowerLine` stands in its place meanwhile.
+ * Trap: *Full speed* skips only the week. Battery, a metered network and Gaming mode still count, so the buttons are not there for those.
  *
  * @example
  * ```tsx
- * <ScheduleChips rule={useBandwidthRule()} />
+ * <ScheduleChips />
  * ```
  */
-export default function ScheduleChips({ rule }: { rule: BandwidthRule }): ReactNode {
+export default function ScheduleChips(): ReactNode {
 	// Hooks
-	const { t, locale } = useIntl();
+	const t = useT();
+	const power = usePowerStatus();
+	const { ready, patch } = useSettingsSlice("bandwidth");
 
 	// Constants
-	const { override, enabled, ready } = rule;
-	const { cell, until } = rule.window;
-	const sentence = override
-		? t("downloads.schedule.override", { until: untilPhrase(new Date(override.until)) })
-		: !enabled
-			? t("downloads.schedule.off")
-			: `${t(RULE_KEY[cell])} ${until === null ? t("downloads.schedule.allWeek") : untilPhrase(until)}`;
-	const dot = override ? RULE_DOT[0] : enabled ? RULE_DOT[cell] : "bg-foreground/35";
+	const skipped = power !== null && power.weekSkippedUntil !== null;
 
 	// Functions
-	function untilPhrase(date: Date): string {
-		const time = date.toLocaleTimeString(locale, { hour: "numeric", minute: date.getMinutes() === 0 && locale === "en" ? undefined : "2-digit" });
-		const days = calendarDaysAhead(date);
-		if (days === 0) return t("downloads.schedule.untilTime", { time });
-		if (days === 1) return t("downloads.schedule.untilTomorrow", { time });
-		return t("downloads.schedule.untilDay", { time, day: date.toLocaleDateString(locale, { weekday: "short" }) });
+	function renderSkip(kind: Skip, labelKey: string): ReactNode {
+		return (
+			<button type="button" disabled={!ready} className={BUTTON} onClick={(): void => patch({ override: { kind, until: endOf(kind) } })}>
+				{t(labelKey)}
+			</button>
+		);
 	}
 
 	return (
-		<div className="flex flex-wrap items-center gap-1.5">
-			<span role="status" className="mr-1.5 inline-flex items-center gap-2 text-[13px] font-medium">
-				<span aria-hidden className={cn("size-1.5 rounded-full", dot)} />
-				{sentence}
+		<div data-schedule className="flex flex-wrap items-center gap-1.5">
+			<span className="mr-1.5">
+				<PowerLine />
 			</span>
-			{override ? (
-				<button type="button" className={BUTTON} onClick={rule.clearOverride}>
+			{skipped && (
+				<button type="button" disabled={!ready} className={BUTTON} onClick={(): void => patch({ override: null })}>
 					{t("downloads.controls.backToSchedule")}
 				</button>
-			) : (
-				enabled && (
-					<>
-						<button type="button" disabled={!ready} className={BUTTON} onClick={(): void => rule.startOverride("hour")}>
-							{t(cell === 0 ? "downloads.schedule.ignoreHour" : "downloads.controls.overrideHour")}
-						</button>
-						<button type="button" disabled={!ready} className={BUTTON} onClick={(): void => rule.startOverride("tomorrow")}>
-							{t("downloads.controls.overrideTomorrow")}
-						</button>
-					</>
-				)
+			)}
+			{!skipped && power?.reason === "week" && (
+				<>
+					{renderSkip("hour", "downloads.controls.overrideHour")}
+					{renderSkip("tomorrow", "downloads.controls.overrideTomorrow")}
+				</>
 			)}
 			<ScheduleWeekButton />
 		</div>
 	);
-}
-
-function calendarDaysAhead(date: Date): number {
-	const today = new Date().setHours(0, 0, 0, 0);
-	return Math.round((new Date(date).setHours(0, 0, 0, 0) - today) / 86_400_000);
 }

@@ -1,11 +1,10 @@
 import { lockCheck, lockNow, lockOsVerify, lockStatus, type AutoLock, type LockFlags } from "@/api/Lock/index.ts";
-import { defaultSchedule } from "@/utils/functions/schedule.ts";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { usePlayerStore } from "@/stores/playerStore.ts";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 
-import type { ScheduleCell, SidebarNotice } from "@/types/common.ts";
+import type { SidebarNotice } from "@/types/common.ts";
 
 function readPasskey(flags: LockFlags | undefined): boolean {
 	return flags?.passkey !== false;
@@ -61,12 +60,10 @@ type SessionState = {
 	panelOpen: boolean;
 	setPanelOpen: (open: boolean) => void;
 	markAllRead: () => void;
-	/** 336 half-hour cells, Monday first. A placeholder that nothing shows until the week editor (F29, M09). */
-	schedule: Array<ScheduleCell>;
 };
 
 /**
- * Session chrome: lock is backed by `lock_*` IPC; notices stay empty and the schedule a placeholder until those screens land.
+ * Session chrome: lock is backed by `lock_*` IPC; notices stay empty until their screen lands.
  *
  * Trap: `unlock` is async — PinPad awaits it. Browser / no-backend keeps the lock off.
  */
@@ -152,7 +149,6 @@ export const useSessionStore = create<SessionState>((set, get) => ({
 	},
 	notices: [],
 	panelOpen: false,
-	schedule: defaultSchedule(),
 	setPanelOpen: (panelOpen: boolean): void => set({ panelOpen }),
 	markAllRead: (): void => set((state) => ({ notices: state.notices.map((notice) => ({ ...notice, read: true })) })),
 }));

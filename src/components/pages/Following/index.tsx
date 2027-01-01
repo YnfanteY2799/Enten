@@ -3,7 +3,7 @@ import Tabs from "@/components/ui/animated/layout/tabs/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
-import { CalendarPlusIcon, MagnifyingGlassIcon } from "@phosphor-icons/react";
+import { CalendarPlusIcon, MagnifyingGlassIcon, UsersThreeIcon } from "@phosphor-icons/react";
 import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
@@ -14,10 +14,13 @@ import { cn } from "@/utils/functions/helpers.ts";
 import useNow from "@/components/pages/Home/utils/useNow.ts";
 import { useState, type ReactNode } from "react";
 import useFollowing from "./utils/useFollowing.ts";
+import usePersonFollows from "./utils/usePersonFollows.ts";
+import useGroups from "./utils/useGroups.ts";
 import { MINUTE } from "./utils/agenda.ts";
 import { Link } from "react-router";
 
 import RuleEditor, { type Edited } from "./parts/rule/RuleEditor.tsx";
+import PeopleTab from "./parts/people/PeopleTab.tsx";
 import FollowingHeader from "./parts/FollowingHeader.tsx";
 import FollowingHero from "./parts/FollowingHero.tsx";
 import LogDialog from "./parts/rule/LogDialog.tsx";
@@ -27,7 +30,9 @@ import RadarTab from "./parts/RadarTab.tsx";
 import RuleRows from "./parts/RuleRows.tsx";
 import WeekInk from "./parts/WeekInk.tsx";
 
-const TABS = ["week", "rules", "radar"] as const;
+const TABS = ["week", "rules", "radar", "people"] as const;
+/** Without a rule there is no week and no list of them. */
+const TABS_WITHOUT_RULES: ReadonlyArray<(typeof TABS)[number]> = ["people", "radar"];
 const TRIGGER_CLASS = "rounded-full px-3 py-2 text-[15px] font-medium aria-selected:font-semibold";
 const ACTION = cn(
 	FOCUS_RING,
@@ -37,8 +42,8 @@ const ACTION = cn(
 type Open<T> = { one: T; open: boolean };
 
 /**
- * Following (F10, F25, F116): what comes out next of the series that are followed, what waits for the user, what is new, the week, the rules and
- * the radar. Contract: `docs/reference/trackers-rules.md` §9.
+ * Following (F10, F25, F116): what comes out next of the series that are followed, what waits for the user, what is new, the week, the rules,
+ * the radar, and the groups and people. Contract: `docs/reference/trackers-rules.md` §9.
  *
  * Trap: the tab lives in the address (`?tab=`), so Back and links keep it.
  *
@@ -59,6 +64,8 @@ export default function FollowingPage(): ReactNode {
 	const now = useNow(MINUTE);
 	const following = useFollowing(mode);
 	const { main } = useSettingsSlice("trackers").value;
+	const { groups } = useGroups(mode);
+	const { people } = usePersonFollows(mode);
 	const [params, patchParams] = useUrlParams();
 	useAmbientFocus(null, "calm");
 
@@ -66,8 +73,12 @@ export default function FollowingPage(): ReactNode {
 	/** Of manga, and in Local, the Calendar only has what is the user's already. */
 	const offers = mode === "anime" && main !== "local";
 	const { overview, rows, base, error } = following;
-	const tab = TABS.find((one) => one === params.get("tab")) ?? "week";
-	const known = overview && rows;
+	const known = overview && rows && groups && people;
+	const hasRules = Boolean(rows?.length);
+	const hasGroups = Boolean(groups?.length);
+	const tabs = hasRules ? TABS : TABS_WITHOUT_RULES;
+	const tab = tabs.find((one) => one === params.get("tab")) ?? tabs[0] ?? "week";
+	const nothing = !hasRules && !hasGroups && !people?.length && params.get("tab") !== "people";
 	const fresh = new Set((overview?.fresh ?? []).map(({ decision: { seriesId, unit } }) => `${String(seriesId)}:${String(unit?.number ?? null)}`));
 
 	return (
@@ -79,6 +90,7 @@ export default function FollowingPage(): ReactNode {
 					count={rows?.length ?? null}
 					onRun={following.runNow}
 					offers={offers}
+					looks={hasRules || hasGroups}
 					looking={following.looking}
 					lastLookAt={overview?.lastLookAt ?? null}
 				/>
@@ -93,7 +105,7 @@ export default function FollowingPage(): ReactNode {
 					</div>
 				)}
 				{!known && !error && <div aria-hidden className="h-76 rounded-3xl bg-foreground/4" />}
-				{known && rows.length === 0 && (
+				{known && nothing && (
 					<KaomojiEmpty
 						key={mode}
 						kind="following"
@@ -112,18 +124,22 @@ export default function FollowingPage(): ReactNode {
 									<MagnifyingGlassIcon aria-hidden weight="bold" className="size-3.5" />
 									{t("following.empty.search")}
 								</Link>
+								<Link to="/Following?tab=people" className={ACTION}>
+									<UsersThreeIcon aria-hidden weight="bold" className="size-3.5" />
+									{t("following.tab.people")}
+								</Link>
 							</div>
 						}
 					/>
 				)}
-				{known && rows.length > 0 && (
+				{known && !nothing && (
 					<>
-						<FollowingHero key={mode} mode={mode} now={now} rows={rows} first={overview.next} base={base} />
+						{hasRules && <FollowingHero key={mode} mode={mode} now={now} rows={rows} first={overview.next} base={base} />}
 						{overview.waiting.length > 0 && <WaitingBand waiting={overview.waiting} rows={rows} answering={following.answering} onAnswer={following.answer} />}
 						{overview.fresh.length > 0 && <FreshBand mode={mode} fresh={overview.fresh} onSeen={following.markSeen} />}
-						<Tabs lazy variant="underline" size="sm" value={tab} onValueChange={(next): void => patchParams({ tab: next === "week" ? null : next })}>
-							<Tabs.List aria-label={t("nav.following")} className="gap-1 border-b-0">
-								{TABS.map((one) => (
+						<Tabs lazy variant="underline" size="sm" value={tab} onValueChange={(next): void => patchParams({ tab: next === tabs[0] ? null : next })}>
+							<Tabs.List aria-label={t("nav.following")} className="max-w-full [scrollbar-width:none] gap-1 overflow-x-auto border-b-0">
+								{tabs.map((one) => (
 									<Tabs.Trigger key={one} value={one} indicatorClassName="h-[3px] rounded-full bg-primary" className={TRIGGER_CLASS}>
 										{t(`following.tab.${one}`)}
 										{one === "rules" && <span className="ml-1.5 text-[13px] text-muted-foreground tabular-nums">{rows.length}</span>}
@@ -149,6 +165,9 @@ export default function FollowingPage(): ReactNode {
 							</Tabs.Content>
 							<Tabs.Content value="radar" className="pt-4">
 								<RadarTab key={mode} mode={mode} now={now} />
+							</Tabs.Content>
+							<Tabs.Content value="people" className="pt-4">
+								<PeopleTab key={mode} mode={mode} now={now} />
 							</Tabs.Content>
 						</Tabs>
 					</>

@@ -88,6 +88,8 @@ struct Entry {
 pub struct Book {
     names: HashMap<String, Vec<Name>>,
     entries: HashMap<i64, Entry>,
+    /// The other names of series in the library that are not followed. Too loose to say that a release is one of them.
+    loose: HashMap<String, Vec<i64>>,
     /// What the user said a name is.
     picks: HashMap<String, i64>,
     parts: Parts,
@@ -256,6 +258,14 @@ impl Book {
             }
             if is_mine {
                 names.extend(one.synonyms.iter().cloned());
+            } else {
+                for synonym in &one.synonyms {
+                    let of = book
+                        .loose
+                        .entry(bare(&normalize_title(synonym)))
+                        .or_default();
+                    of.push(one.id);
+                }
             }
             for title in &names {
                 book.name(one.id, title, mode, serial);
@@ -392,20 +402,42 @@ impl Book {
         })
     }
 
+    fn picked(&self, keys: &[String], season: Option<u32>) -> Option<i64> {
+        keys.iter().find_map(|key| {
+            let whole = season_key(key, season.unwrap_or(1));
+            self.picks.get(&bare(&whole)).copied()
+        })
+    }
+
+    /// The series in the library that a release could be of, also when it is not certain.
+    pub fn could_be(&self, parsed: &ParsedRelease, mode: Mode) -> Vec<i64> {
+        let season = parsed.season.filter(|_| mode == Mode::Anime);
+        let keys = keys_of(parsed);
+        let mut out: Vec<i64> = match self.picked(&keys, season) {
+            Some(entry) => vec![entry],
+            None => {
+                let named = keys.iter().filter_map(|key| self.names.get(&bare(key)));
+                let named = named
+                    .flatten()
+                    .filter(|name| season.is_none_or(|season| season == name.season))
+                    .map(|name| name.entry);
+                let loose = keys.iter().filter_map(|key| self.loose.get(&bare(key)));
+                named.chain(loose.flatten().copied()).collect()
+            }
+        };
+        for id in &mut out {
+            *id = self.parts.whole(*id);
+        }
+        out.sort_unstable();
+        out.dedup();
+        out
+    }
+
     /// `title` is the name of the release as the source has it.
     pub fn read(&self, title: &str, parsed: &ParsedRelease, mode: Mode) -> Read {
         let season = parsed.season.filter(|_| mode == Mode::Anime);
-        let mut keys: Vec<String> = Vec::new();
-        for title in std::iter::once(&parsed.title).chain(&parsed.alt_titles) {
-            let key = normalize_title(title);
-            if !key.is_empty() && !keys.contains(&key) {
-                keys.push(key);
-            }
-        }
-        let picked = keys.iter().find_map(|key| {
-            let whole = season_key(key, season.unwrap_or(1));
-            self.picks.get(&bare(&whole)).copied()
-        });
+        let keys = keys_of(parsed);
+        let picked = self.picked(&keys, season);
         let names: Vec<Name> = match picked {
             Some(entry) if self.entries.contains_key(&entry) => vec![Name {
                 entry,
@@ -471,6 +503,18 @@ impl Book {
     }
 }
 
+/// The names a release has, as they are compared.
+fn keys_of(parsed: &ParsedRelease) -> Vec<String> {
+    let mut keys: Vec<String> = Vec::new();
+    for title in std::iter::once(&parsed.title).chain(&parsed.alt_titles) {
+        let key = normalize_title(title);
+        if !key.is_empty() && !keys.contains(&key) {
+            keys.push(key);
+        }
+    }
+    keys
+}
+
 pub fn main_kind(mode: Mode) -> &'static str {
     match mode {
         Mode::Anime => "episode",
@@ -479,7 +523,7 @@ pub fn main_kind(mode: Mode) -> &'static str {
 }
 
 /// Novels and their manga have the same names.
-fn is_novel(title: &str) -> bool {
+pub fn is_novel(title: &str) -> bool {
     static NOVEL: LazyLock<Option<Regex>> =
         LazyLock::new(|| Regex::new(r"(?i)\b(?:novels?|ln|wn|epub)\b").ok());
     NOVEL.as_ref().is_some_and(|novel| novel.is_match(title))

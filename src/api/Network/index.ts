@@ -68,10 +68,10 @@ export function netCheckRun(): Promise<{ handle: string }> {
 	return invoke<{ handle: string }>("net_check_run");
 }
 
-/** Why transfers are paused or slower than the user's own limit (F82, F101). */
-export type PowerReason = "gaming" | "away" | "metered" | "battery";
+/** Why transfers are paused or slower than the user's own limit (F82, F101, F29). */
+export type PowerReason = "gaming" | "away" | "metered" | "battery" | "week";
 
-/** What the power loop does now: battery and metered rules, Gaming mode and *Only download while idle*. Also the `enten:power` event. */
+/** What the power loop does now: battery and metered rules, Gaming mode, *Only download while idle* and the week. Also the `enten:power` event. */
 export type PowerStatus = {
 	onBattery: boolean;
 	batteryPct: number | null;
@@ -80,7 +80,7 @@ export type PowerStatus = {
 	metered: boolean;
 	applied: "none" | "throttle" | "pause";
 	reason: PowerReason | null;
-	/** KiB/s ceiling for downloads and uploads while Gaming mode slows them. */
+	/** KiB/s ceiling for downloads while Gaming mode or a slow hour of the week slows them. */
 	capKbps: number | null;
 	/** Gaming mode is on now, by hand or because a game runs, whatever `reason` names first. */
 	gaming: boolean;
@@ -92,6 +92,12 @@ export type PowerStatus = {
 	idleSupported: boolean;
 	/** *Only download while idle* is on and nobody has used the computer for long enough. */
 	away: boolean;
+	/** What this hour of the week says, also while something stricter counts. `null`: the week is switched off. */
+	week: "full" | "slow" | "paused" | null;
+	/** When another speed begins, in Unix milliseconds. `null`: the whole week is the same. */
+	weekUntil: number | null;
+	/** The user said *Full speed*: the week does not count until then. */
+	weekSkippedUntil: number | null;
 };
 
 export function powerStatus(): Promise<PowerStatus> {

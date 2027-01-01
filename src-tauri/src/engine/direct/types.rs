@@ -15,6 +15,8 @@ pub enum Hold {
     Gaming,
     /// *Only download while idle*, and someone is using the computer (F82).
     Away,
+    /// A paused hour of the week (F29).
+    Week,
 }
 
 /// One file that comes straight from a host.

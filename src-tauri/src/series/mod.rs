@@ -237,7 +237,7 @@ pub(crate) fn title_key(title: &str, mode: Mode) -> Option<(String, u32)> {
 }
 
 /// What the files are whose name is asked about. A novel and its manga often have the same one, and for AniList both are manga.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Form {
     Anime,
     Manga,

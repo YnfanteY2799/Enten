@@ -329,6 +329,7 @@ impl TorrentEngine {
             let mut runtime = self.power.lock();
             runtime.reason = status.reason;
             runtime.cap_kbps = status.cap_kbps;
+            runtime.cap_up_kbps = status.cap_up_kbps;
             if status.applied == AppliedPower::Pause {
                 runtime.resume = status.resume;
             }
@@ -387,13 +388,13 @@ impl TorrentEngine {
         self.release(app, db, max_active, ids, resume).await
     }
 
-    /// Applies the speed limits, scaled by `throttlePct` while the power loop is throttling and kept under
-    /// Gaming mode's limit while it slows things down.
+    /// Applies the speed limits, scaled by `throttlePct` while the power loop is throttling and kept under the limits
+    /// of Gaming mode and of the hour while they slow things down.
     pub(super) fn apply_rates(&self, settings: &Settings) {
         let mut downloads = settings.downloads.clone();
-        let (applied, cap) = {
+        let (applied, cap, cap_up) = {
             let runtime = self.power.lock();
-            (runtime.applied, runtime.cap_kbps)
+            (runtime.applied, runtime.cap_kbps, runtime.cap_up_kbps)
         };
         if applied == AppliedPower::Throttle {
             let pct = settings.power.throttle_pct;
@@ -402,6 +403,8 @@ impl TorrentEngine {
         }
         if let Some(cap) = cap {
             downloads.limit_down_kbps = capped_kbps(downloads.limit_down_kbps, cap);
+        }
+        if let Some(cap) = cap_up {
             downloads.limit_up_kbps = capped_kbps(downloads.limit_up_kbps, cap);
         }
         self.backend.set_rate_limits(&downloads);

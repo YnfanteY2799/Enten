@@ -4,8 +4,8 @@ use std::collections::{HashMap, HashSet};
 
 use tokio::task::JoinSet;
 
-use super::judge::Candidate;
-use super::names::{Book, Read};
+use super::judge::{Candidate, group_key};
+use super::names::{Book, Found, Read};
 use crate::db::Db;
 use crate::error::IpcError;
 use crate::parse::{ParsedRelease, normalize_title, parse};
@@ -34,8 +34,37 @@ pub fn id_of(hit: &SearchHit) -> String {
 #[derive(Debug, Default)]
 pub struct Pool(HashMap<String, Release>);
 
+impl Release {
+    pub fn published(&self) -> Option<i64> {
+        self.hit.published_unix.map(|at| at * 1000)
+    }
+
+    pub fn group(&self) -> Option<String> {
+        self.parsed.group.as_deref().map(group_key)
+    }
+
+    pub fn at(&self, found: Found) -> Candidate {
+        Candidate {
+            hit: self.hit.clone(),
+            sources: self.sources.clone(),
+            lang: self.lang.clone(),
+            parsed: self.parsed.clone(),
+            found,
+            seen_at: self.seen_at,
+        }
+    }
+}
+
+/// What is worth remembering: releases of these series, and of these groups, by key.
+#[derive(Clone, Copy)]
+pub struct Keeps<'a> {
+    pub mode: Mode,
+    pub book: &'a Book,
+    pub groups: &'a HashSet<String>,
+}
+
 impl Pool {
-    pub fn put(&mut self, hit: SearchHit, lang: &str, mode: Mode, book: &Book, now: i64) {
+    pub fn put(&mut self, hit: SearchHit, lang: &str, keeps: Keeps<'_>, now: i64) {
         let id = id_of(&hit);
         if let Some(known) = self.0.get_mut(&id) {
             if !known.sources.contains(&hit.source_id) {
@@ -48,8 +77,12 @@ impl Pool {
             known.hit.torrent_url = known.hit.torrent_url.take().or(hit.torrent_url);
             return;
         }
+        let Keeps { mode, book, groups } = keeps;
         let parsed = parse(&hit.title, mode);
-        if book.read(&hit.title, &parsed, mode) == Read::Other {
+        let of_group = |group: &str| groups.contains(&group_key(group));
+        if !parsed.group.as_deref().is_some_and(of_group)
+            && book.read(&hit.title, &parsed, mode) == Read::Other
+        {
             return;
         }
         self.0.insert(
@@ -68,6 +101,20 @@ impl Pool {
         self.0.retain(|_, one| one.seen_at >= at);
     }
 
+    /// The releases of these groups, the oldest first.
+    pub fn of_groups(&self, groups: &HashSet<String>) -> Vec<Release> {
+        let mut out: Vec<Release> = self
+            .0
+            .values()
+            .filter(|one| one.group().is_some_and(|group| groups.contains(&group)))
+            .cloned()
+            .collect();
+        out.sort_by(|a, b| {
+            (a.hit.published_unix, &a.hit.title).cmp(&(b.hit.published_unix, &b.hit.title))
+        });
+        out
+    }
+
     /// What each of them is by now: the names can have changed since.
     pub fn read(
         &self,
@@ -77,14 +124,7 @@ impl Pool {
         let (mut found, mut missed) = (Vec::new(), Vec::new());
         for one in self.0.values() {
             match book.read(&one.hit.title, &one.parsed, mode) {
-                Read::Found(place) => found.push(Candidate {
-                    hit: one.hit.clone(),
-                    sources: one.sources.clone(),
-                    lang: one.lang.clone(),
-                    parsed: one.parsed.clone(),
-                    found: place,
-                    seen_at: one.seen_at,
-                }),
+                Read::Found(place) => found.push(one.at(place)),
                 Read::Miss(series, reason) => missed.push((series, one.clone(), reason)),
                 Read::Other => {}
             }
@@ -97,7 +137,8 @@ impl Pool {
 /// What one source is asked besides its newest page.
 #[derive(Debug, Clone)]
 pub struct Titles {
-    pub series_id: i64,
+    /// `None`: the name of a group.
+    pub series_id: Option<i64>,
     pub queries: Vec<String>,
     /// Also when the page reaches back to the last look.
     pub always: bool,
@@ -190,7 +231,7 @@ async fn ask_one(
             }
         }
         if all {
-            out.searched.insert(one.series_id);
+            out.searched.extend(one.series_id);
         }
     }
     out

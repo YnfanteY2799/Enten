@@ -200,6 +200,20 @@ pub struct PickedBy {
     pub rule_id: Option<i64>,
 }
 
+/// A group whose releases are shown, and fetched where the user said so (F25).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FollowedGroup {
+    pub id: i64,
+    pub mode: Mode,
+    pub name: String,
+    pub download: bool,
+    /// Counts only with `download`.
+    pub new_series: bool,
+    /// Its newest release of the last two weeks.
+    pub last_drop_at: Option<i64>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Decision {

@@ -29,6 +29,7 @@ mod sent;
 mod shared;
 mod stalled;
 mod types;
+mod week;
 mod whole;
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -67,7 +68,7 @@ pub use self::filed::ShareLink;
 pub use self::games::SUPPORTED as GAMES_SUPPORTED;
 pub use self::guard::{GuardStatus, NetInterface};
 pub use self::intake::IntakeItem;
-pub use self::power::{PowerStatus, on_battery};
+pub use self::power::{PowerStatus, metered, on_battery};
 pub use self::proxy::ProxyTestResult;
 pub use self::qb::{
     QbDetect, QbImportResult, QbItem, QbSkip, detect as qb_detect_backup,
@@ -2372,6 +2373,34 @@ mod tests {
             TorrentState::Downloading
         );
         assert_eq!(mock.is_paused(ih), Some(false));
+    }
+
+    #[tokio::test]
+    async fn a_paused_half_hour_stops_what_runs_and_start_now_does_not_get_past_it() {
+        let (db, _dir, mock, engine, rows) = added(1, "a").await;
+        let (id, infohash) = (rows[0].id, rows[0].infohash.as_str());
+        let mut settings = crate::settings::Settings::fresh();
+        settings
+            .bandwidth
+            .insert("week".into(), "p".repeat(336).into());
+        let status = engine.power_step(None, &db, &settings).await;
+        assert_eq!(status.reason, Some(power::PowerReason::Week));
+        assert_eq!(mock.is_paused(infohash), Some(true));
+
+        let _ = engine.start_now(None, &db, MAX_THREE, id).await;
+        engine.power_step(None, &db, &settings).await;
+        assert_eq!(mock.is_paused(infohash), Some(true));
+
+        settings
+            .bandwidth
+            .insert("week".into(), "s".repeat(336).into());
+        let status = engine.power_step(None, &db, &settings).await;
+        assert_eq!(
+            (status.cap_kbps, status.cap_up_kbps),
+            (Some(1024), Some(256))
+        );
+        assert_eq!(mock.is_paused(infohash), Some(false));
+        assert_eq!(state_of(&db, &rows[0]).await, TorrentState::Downloading);
     }
 
     #[tokio::test]

@@ -180,6 +180,7 @@ pub async fn facts(
         takes_volumes: mode == Mode::Manga
             && (only_volumes || want.prefer_volumes.unwrap_or(prefer_volumes)),
         only_volumes,
+        only: None,
         held,
     })
 }

@@ -22,6 +22,15 @@ const PAGE = 50;
 /** After these there is nothing to get. */
 const GOT: ReadonlySet<string> = new Set(["grab", "upgrade"]);
 
+/** What a release is called, without its group, its quality and its ending: what a search finds it by. */
+function plainName(title: string): string {
+	return title
+		.replace(/\.\w{2,4}$/, "")
+		.replace(/\[[^\]]*\]|\([^)]*\)/g, " ")
+		.replace(/\s+/g, " ")
+		.trim();
+}
+
 const isOut = (one: RadarItem): one is RadarOut => one.kind === "out";
 
 function Row({ series, title, line, note, get }: { series: SeriesCard | null; title: string; line: ReactNode; note?: string; get?: string }): ReactNode {
@@ -113,7 +122,7 @@ export default function RadarTab({ mode, now }: { mode: Mode; now: number }): Re
 				title={series?.title ?? title}
 				note={whyText(decision, words)}
 				line={[tag, t(`rules.did.${decision.decision}`), group, relative(Math.min(publishedAt ?? at, now), intl, now)].filter(Boolean).join(" · ")}
-				get={GOT.has(decision.decision) || !series ? undefined : releasesPath(series, unit?.number ?? null)}
+				get={GOT.has(decision.decision) ? undefined : series ? releasesPath(series, unit?.number ?? null) : `/Search?q=${encodeURIComponent(plainName(title))}`}
 			/>
 		);
 	}

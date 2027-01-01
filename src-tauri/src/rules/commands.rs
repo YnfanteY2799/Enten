@@ -4,8 +4,8 @@ use tauri::{AppHandle, State};
 
 use super::agenda::{self, Span};
 use super::{
-    CalendarItem, CalendarList, FollowRule, FollowingOverview, RadarItem, ReleasePrefs,
-    RuleDecision, RuleRow, Rules, Started, hands,
+    CalendarItem, CalendarList, FollowRule, FollowedGroup, FollowingOverview, RadarItem,
+    ReleasePrefs, RuleDecision, RuleRow, Rules, Started, groups, hands,
 };
 use crate::clock::now_ms;
 use crate::db::Db;
@@ -13,6 +13,7 @@ use crate::engine::TorrentEngine;
 use crate::error::IpcError;
 use crate::library;
 use crate::lock::LockService;
+use crate::series::people::{self, PersonFollow};
 use crate::series::{SeriesMatcher, covers};
 use crate::settings::{Mode, SettingsStore};
 use crate::sources::SourceEngine;
@@ -248,4 +249,86 @@ pub async fn calendar_list(
     let mut out = agenda::calendar(&db, mode, span, list, others, hide18, now).await?;
     covers::dress(&db, mode, out.iter_mut().map(|one| &mut one.series)).await?;
     Ok(out)
+}
+
+#[tauri::command]
+pub async fn groups_followed(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<FollowedGroup>, IpcError> {
+    lock.require_unlocked()?;
+    groups::followed(&db, mode).await
+}
+
+/// What is left out stays as it is. A new one is looked at right away.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn group_follow_set(
+    db: State<'_, Db>,
+    rules: State<'_, Rules>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    name: String,
+    follow: bool,
+    download: Option<bool>,
+    new_series: Option<bool>,
+) -> Result<Vec<FollowedGroup>, IpcError> {
+    lock.require_unlocked()?;
+    let before = groups::groups(&db, mode).await?.len();
+    let change = groups::Change {
+        follow,
+        download,
+        new_series,
+    };
+    groups::set(&db, mode, &name, change).await?;
+    let all = groups::followed(&db, mode).await?;
+    if all.len() > before {
+        rules.look_soon(mode, None);
+    }
+    Ok(all)
+}
+
+#[tauri::command]
+pub async fn people_follows(
+    db: State<'_, Db>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<Vec<PersonFollow>, IpcError> {
+    lock.require_unlocked()?;
+    let hide18 = settings.get().await?.hide18();
+    people::follows(&db, mode, hide18).await
+}
+
+/// `seen`: the new works are no news any more. Somebody new needs AniList as the main tracker.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn people_follow_set(
+    db: State<'_, Db>,
+    rules: State<'_, Rules>,
+    matcher: State<'_, SeriesMatcher>,
+    lock: State<'_, LockService>,
+    id: i64,
+    on: bool,
+    alerts: Option<bool>,
+    seen: Option<bool>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    if on && !matcher.knows_people(&db) {
+        return Err(IpcError::new(
+            "needs_anilist",
+            "only AniList knows who made what",
+        ));
+    }
+    let change = people::follow::Change {
+        on,
+        alerts,
+        seen: seen.unwrap_or(false),
+    };
+    people::follow::set(&db, id, change).await?;
+    if on {
+        rules.people_soon();
+    }
+    Ok(())
 }

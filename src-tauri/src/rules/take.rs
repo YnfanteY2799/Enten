@@ -3,7 +3,7 @@
 use super::judge::Candidate;
 use super::plan::Plan;
 use super::store::{self, Note, Ruled, Taking};
-use super::types::{Decision, Origin, PickedBy};
+use super::types::{Decision, PickedBy};
 use super::{Hands, Inner, ask};
 use crate::engine::{Purpose, Torrent, stalled_magnet};
 use crate::error::IpcError;
@@ -60,8 +60,10 @@ pub fn note_of(
 ) -> Note {
     Note {
         mode,
-        rule_id: Some(one.id),
-        series_id: one.rule.series_id,
+        origin: one.origin(),
+        rule_id: one.id,
+        group_id: one.group_id(release.parsed.group.as_deref()),
+        series_id: Some(one.rule.series_id),
         unit: Some(unit),
         source_id: Some(release.hit.source_id.clone()),
         infohash: release.hit.infohash.clone(),
@@ -220,8 +222,8 @@ impl Inner {
             series_id: Some(release.found.entry),
             share: None,
             by: Some(PickedBy {
-                origin: Origin::Rule,
-                rule_id: Some(one.id),
+                origin: one.origin(),
+                rule_id: one.id,
             }),
         };
         let torrent = hands

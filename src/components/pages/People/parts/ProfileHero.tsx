@@ -5,6 +5,7 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { personRole } from "../utils/words.ts";
 import HeartButton from "@/components/pages/Library/parts/HeartButton.tsx";
+import FollowPerson from "./FollowPerson.tsx";
 import PersonAvatar from "./PersonAvatar.tsx";
 import useLoved from "../utils/useLoved.ts";
 
@@ -125,6 +126,9 @@ export default function ProfileHero({ detail, art }: { detail: PersonDetail; art
 							/>
 						</h1>
 					</div>
+				</div>
+				<div className="mt-5">
+					<FollowPerson person={person} />
 				</div>
 				{bio && <Bio text={bio} />}
 				{anilist === "failed" && <p className="mt-6 text-[14.5px] text-muted-foreground">{t("people.anilist.failed")}</p>}

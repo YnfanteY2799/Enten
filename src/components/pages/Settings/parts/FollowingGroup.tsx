@@ -18,7 +18,7 @@ const MODES: ReadonlyArray<Mode> = ["anime", "manga"];
 
 /**
  * What a followed series does by itself: whether it downloads or asks, how often Enten looks, and what a rule takes when the series does not
- * say it (`trackers-rules.md` §5–§6).
+ * say it, and how many of the next ones are kept ready (`trackers-rules.md` §5–§6).
  *
  * @example
  * ```tsx
@@ -33,6 +33,7 @@ export default function FollowingGroup(): ReactNode {
 	const t = useT();
 	const { value: downloads, ready, patch: patchDownloads } = useSettingsSlice("downloads");
 	const { value: following, patch } = useSettingsSlice("following");
+	const { value: prefetch, patch: patchPrefetch } = useSettingsSlice("prefetch");
 	const defaults = useQueries({ queries: MODES.map((mode) => ({ ...releasePrefsOptions(mode, null), enabled: isTauriRuntime() })) });
 
 	return (
@@ -74,6 +75,42 @@ export default function FollowingGroup(): ReactNode {
 					</SettingRow>
 				);
 			})}
+			<SwitchRow
+				disabled={!ready}
+				checked={prefetch.enabled}
+				title={t("rules.settings.ahead")}
+				hint={t("rules.settings.ahead.hint")}
+				onChange={(enabled): void => patchPrefetch({ enabled })}
+			/>
+			{prefetch.enabled && (
+				<>
+					<StepperRow
+						min={1}
+						max={3}
+						step={1}
+						disabled={!ready}
+						value={prefetch.animeNext}
+						title={t("rules.settings.ahead.anime")}
+						onChange={(animeNext): void => patchPrefetch({ animeNext })}
+					/>
+					<StepperRow
+						min={1}
+						max={10}
+						step={1}
+						disabled={!ready}
+						value={prefetch.mangaNext}
+						title={t("rules.settings.ahead.manga")}
+						onChange={(mangaNext): void => patchPrefetch({ mangaNext })}
+					/>
+					<SwitchRow
+						disabled={!ready}
+						checked={prefetch.unmeteredOnly}
+						title={t("rules.settings.ahead.unmetered")}
+						hint={t("rules.settings.ahead.unmetered.hint")}
+						onChange={(unmeteredOnly): void => patchPrefetch({ unmeteredOnly })}
+					/>
+				</>
+			)}
 			{MODES.map((mode) => (
 				<DefaultsDialog key={mode} mode={mode} open={editing === mode} onClose={(): void => setEditing(null)} />
 			))}

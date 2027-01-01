@@ -5,11 +5,13 @@
 //! added, so nothing comes twice, also when Enten closes in the middle.
 
 mod agenda;
+mod ahead;
 mod ask;
 mod better;
 pub mod commands;
 mod dates;
 mod facts;
+mod groups;
 mod judge;
 mod names;
 mod plan;
@@ -32,15 +34,17 @@ use tokio::sync::Notify;
 pub(crate) use self::dates::{Rhythm, rhythms};
 pub use self::store::{mode_of, remove_rule, restore_rule, save_prefs};
 pub use self::types::{
-    CalendarItem, CalendarList, FollowRule, FollowingOverview, Origin, PickedBy, RadarItem,
-    ReleasePrefs, RuleDecision, RuleRow, RulesEvent, Started,
+    CalendarItem, CalendarList, FollowRule, FollowedGroup, FollowingOverview, Origin, PickedBy,
+    RadarItem, ReleasePrefs, RuleDecision, RuleRow, RulesEvent, Started,
 };
 
-use self::ask::{Before, Pool, Titles};
-use self::judge::{Candidate, DAY, MINUTE};
+use self::ahead::{Searched, Target};
+use self::ask::{Before, Keeps, Pool, Titles};
+use self::groups::Group;
+use self::judge::{Candidate, DAY, MINUTE, group_key};
 use self::names::Book;
 use self::plan::{Facts, Key, Plan, key};
-use self::store::{Note, Ruled};
+use self::store::{AutoUnit, By, Note, Ruled};
 use self::take::{MOST_TRIES, Took, note_of};
 use self::types::{Decision, UnitName};
 use crate::clock::now_ms;
@@ -49,6 +53,7 @@ use crate::engine::TorrentEngine;
 use crate::error::IpcError;
 use crate::lock::library_events_allowed;
 use crate::quiet;
+use crate::series::{Form, SeriesMatcher};
 use crate::settings::{Mode, SettingsStore};
 use crate::sources::SourceEngine;
 
@@ -69,7 +74,18 @@ pub struct Means {
     pub max_active: u32,
     /// `library.preferVolumes`.
     pub prefer_volumes: bool,
+    /// How many of the next episodes, and of the next chapters, are kept ready. 0: none are.
+    pub ready: (usize, usize),
     pub app_data: PathBuf,
+}
+
+impl Means {
+    fn ready(&self, mode: Mode) -> usize {
+        match mode {
+            Mode::Anime => self.ready.0,
+            Mode::Manga => self.ready.1,
+        }
+    }
 }
 
 /// What a look works with. `now` stands still while it runs, and in tests.
@@ -78,6 +94,8 @@ pub struct Hands<'a> {
     pub db: &'a Db,
     pub sources: &'a SourceEngine,
     pub engine: &'a TorrentEngine,
+    /// Says which series a new name is. Without it a group brings in no new series.
+    pub matcher: Option<&'a SeriesMatcher>,
     pub means: Means,
     pub now: i64,
 }
@@ -88,6 +106,8 @@ struct Asked {
     modes: HashSet<Mode>,
     /// The series whose names are searched also when nothing is new.
     by_name: HashSet<i64>,
+    /// Somebody is followed now.
+    people: bool,
     /// The user wants it, so it does not wait for the game to end.
     by_user: bool,
 }
@@ -103,6 +123,12 @@ struct Inner {
     resting: Mutex<HashMap<String, i64>>,
     /// Until when an episode waits for a better group, by series.
     waits: Mutex<HashMap<(i64, Key), i64>>,
+    /// The followed groups whose name was searched since Enten started.
+    met: Mutex<HashSet<(Mode, String)>>,
+    /// Which series the names are that groups brought out. `None`: nobody is sure.
+    named: Mutex<HashMap<(Form, String), Option<i64>>>,
+    /// What the sources had of the next ones, by series.
+    ahead: Mutex<HashMap<(Mode, i64), Searched>>,
     asked: Mutex<Asked>,
     wake: Notify,
     /// When all sources are asked next. 0: not known yet.
@@ -140,16 +166,26 @@ async fn hands<'a>(
         .path()
         .app_data_dir()
         .map_err(|e| IpcError::new("path", e.to_string()))?;
+    let ready = if settings.readies_unmetered_only() && crate::engine::metered() {
+        (0, 0)
+    } else {
+        (
+            settings.keeps_ready(Mode::Anime),
+            settings.keeps_ready(Mode::Manga),
+        )
+    };
     Ok(Hands {
         app: Some(app),
         db,
         sources,
         engine,
+        matcher: Some(app.state::<SeriesMatcher>().inner()),
         means: Means {
             hide18: settings.hide18(),
             auto_grab: settings.downloads.auto_grab,
             max_active: settings.downloads.max_active.get(),
             prefer_volumes: settings.library.prefer_volumes,
+            ready,
             app_data,
         },
         now: now_ms(),
@@ -202,6 +238,10 @@ impl Rules {
                 }
                 let asked = std::mem::take(&mut *rules.0.asked.lock());
                 let all = now_ms() >= due;
+                // First: the page reads what is new of them when the looks are done.
+                if all || asked.people {
+                    look_at_people(&app, &db).await;
+                }
                 for mode in [Mode::Anime, Mode::Manga] {
                     if !all && !asked.modes.contains(&mode) {
                         continue;
@@ -259,6 +299,12 @@ impl Rules {
             asked.by_name.extend(series_id);
             asked.by_user = true;
         }
+        self.0.wake.notify_one();
+    }
+
+    /// Someone is followed now: what they made until now is known soon.
+    pub fn people_soon(&self) {
+        self.0.asked.lock().people = true;
         self.0.wake.notify_one();
     }
 
@@ -393,6 +439,19 @@ impl Rules {
     }
 }
 
+/// Says what is new of the people who are followed. It is with the looks at the sources, so that it rests when they do.
+async fn look_at_people(app: &AppHandle, db: &Db) {
+    let client = app.state::<SourceEngine>().http().client();
+    let matcher = app.state::<SeriesMatcher>();
+    match matcher.look_at_people(db, &client, now_ms()).await {
+        Ok(news) if news.is_empty() => {}
+        Ok(news) => {
+            crate::desktop::notify_new_works(app, &news).await;
+        }
+        Err(e) => tracing::warn!(error = %e.message, "looking at who is followed failed"),
+    }
+}
+
 /// `rules_get`.
 pub async fn get(db: &Db, series_id: i64) -> Result<Option<FollowRule>, IpcError> {
     Ok(store::rule(db, series_id)
@@ -434,21 +493,48 @@ fn wanted(rule: &FollowRule, base: &ReleasePrefs) -> ReleasePrefs {
     }
 }
 
+/// An old episode does not wait for a better group as a new one does: everybody who makes it was there long ago.
+fn began_when_out(facts: &mut Facts, units: &HashSet<Key>, all: &[&Candidate]) {
+    for unit in units {
+        let number = f64::from_bits(unit.1);
+        let of = all.iter().filter(|one| one.found.has(&unit.0, number));
+        if let Some(out) = of.filter_map(|one| one.published()).min() {
+            let auto = facts.autos.entry(unit.clone()).or_insert_with(|| AutoUnit {
+                first_seen_at: out,
+                state: "seen".into(),
+                ..AutoUnit::default()
+            });
+            auto.first_seen_at = auto.first_seen_at.min(out);
+        }
+    }
+}
+
 fn asks_source(rule: &FollowRule, sources: &[String]) -> bool {
     rule.source_ids.is_empty() || rule.source_ids.iter().any(|id| sources.contains(id))
 }
 
 impl Inner {
-    /// Asks the sources and puts what is of these rules in memory. Answers with the series whose names were searched
-    /// everywhere they are asked.
+    /// Asks the sources and puts what is of these rules and groups in memory. Answers with the series whose names were
+    /// searched everywhere they are asked, and `None` when nobody answered.
     async fn gather(
         &self,
         hands: &Hands<'_>,
         mode: Mode,
         book: &Book,
         rules: &[Ruled],
+        groups: &[Group],
         by_name: &HashSet<i64>,
-    ) -> Result<HashSet<i64>, IpcError> {
+    ) -> Result<Option<HashSet<i64>>, IpcError> {
+        let met = |one: &Group| self.met.lock().contains(&(mode, one.key.clone()));
+        let of_groups: Vec<Titles> = groups
+            .iter()
+            .map(|one| Titles {
+                series_id: None,
+                queries: vec![one.name.clone()],
+                always: !met(one),
+            })
+            .collect();
+        let keys: HashSet<String> = groups.iter().map(|one| one.key.clone()).collect();
         let sources = hands
             .sources
             .automatic(hands.db, mode, hands.means.hide18)
@@ -461,10 +547,11 @@ impl Inner {
                 .iter()
                 .filter(|one| asks_source(&one.rule, std::slice::from_ref(&id)))
                 .map(|one| Titles {
-                    series_id: one.rule.series_id,
+                    series_id: Some(one.rule.series_id),
                     queries: book.queries(one.rule.series_id).to_vec(),
                     always: one.last_poll_at.is_none() || by_name.contains(&one.rule.series_id),
                 })
+                .chain(of_groups.iter().cloned())
                 .collect();
             if titles.is_empty() {
                 continue;
@@ -477,8 +564,11 @@ impl Inner {
         }
         let answers = ask::ask(hands.sources, hands.db, mode, asks).await?;
         if !answers.iter().any(|answer| answer.answered) {
-            return Ok(HashSet::new());
+            return Ok(None);
         }
+        self.met
+            .lock()
+            .extend(groups.iter().map(|one| (mode, one.key.clone())));
         let mut searched = HashSet::new();
         for one in rules {
             let mut asked = answers.iter().filter(|answer| {
@@ -509,15 +599,20 @@ impl Inner {
             }
             let mut pools = self.pools.lock();
             let pool = pools.entry(mode).or_default();
+            let keeps = Keeps {
+                mode,
+                book,
+                groups: &keys,
+            };
             for hit in answer.hits {
-                pool.put(hit, &answer.lang, mode, book, hands.now);
+                pool.put(hit, &answer.lang, keeps, hands.now);
             }
         }
         if let Some(pool) = self.pools.lock().get_mut(&mode) {
             pool.forget_before(hands.now - REMEMBER);
         }
         store::keep_looks(hands.db, &looks, hands.now).await?;
-        Ok(searched)
+        Ok(Some(searched))
     }
 
     async fn look(
@@ -535,26 +630,45 @@ impl Inner {
         self.waits.lock().retain(|_, at| *at > hands.now);
 
         let mut rules = store::rules(hands.db, mode).await?;
+        let ahead = ahead::targets(hands, mode, &rules).await?;
         rules.retain(|one| one.rule.enabled);
-        self.keep_waits(&rules, mode, hands.db).await?;
-        if rules.is_empty() {
-            return Ok(Looked {
-                queued: 0,
-                waiting: store::waiting(hands.db, mode).await?,
-            });
+        self.keep_waits(&rules, &ahead, mode, hands.db).await?;
+        let groups = groups::groups(hands.db, mode).await?;
+        let (mut queued, mut full) = (0, false);
+        if !rules.is_empty() || !groups.is_empty() {
+            (queued, full) = self
+                .look_at_news(hands, mode, &rules, &groups, by_name)
+                .await?;
         }
+        if !full {
+            queued += self.look_ahead(hands, mode, &ahead).await?.0;
+        }
+        Ok(Looked {
+            queued,
+            waiting: store::waiting(hands.db, mode).await?,
+        })
+    }
+
+    /// What is new of these rules and groups. Answers like [`Self::look_at`].
+    async fn look_at_news(
+        &self,
+        hands: &Hands<'_>,
+        mode: Mode,
+        rules: &[Ruled],
+        groups: &[Group],
+        by_name: &HashSet<i64>,
+    ) -> Result<(usize, bool), IpcError> {
         let named: Vec<FollowRule> = rules.iter().map(|one| one.rule.clone()).collect();
         let book = Book::load(hands.db, mode, &named).await?;
         let mut by_name = by_name.clone();
-        by_name.extend(self.pending(hands, mode, &book, &rules).await?);
-        let searched = self.gather(hands, mode, &book, &rules, &by_name).await?;
-        if searched.is_empty() {
+        by_name.extend(self.pending(hands, mode, &book, rules).await?);
+        let searched = self
+            .gather(hands, mode, &book, rules, groups, &by_name)
+            .await?;
+        let Some(searched) = searched else {
             // Nobody answered: what is in memory was looked at before.
-            return Ok(Looked {
-                queued: 0,
-                waiting: store::waiting(hands.db, mode).await?,
-            });
-        }
+            return Ok((0, false));
+        };
         let (found, missed) = {
             let pools = self.pools.lock();
             pools
@@ -568,8 +682,10 @@ impl Inner {
             if let Some(one) = rule.filter(|one| asks_source(&one.rule, &release.sources)) {
                 notes.push(Note {
                     mode,
-                    rule_id: Some(one.id),
-                    series_id: series,
+                    origin: Origin::Rule,
+                    rule_id: one.id,
+                    group_id: None,
+                    series_id: Some(series),
                     unit: None,
                     source_id: Some(release.hit.source_id.clone()),
                     infohash: release.hit.infohash.clone(),
@@ -584,7 +700,7 @@ impl Inner {
         store::note(hands.db, notes, hands.now).await?;
 
         let (base, _) = store::all_prefs(hands.db, mode).await?;
-        let mut queued = 0;
+        let (mut queued, mut full) = (0, false);
         let mut polled = Vec::new();
         for one in rules
             .iter()
@@ -595,19 +711,25 @@ impl Inner {
                 .filter(|release| release.found.series_id == one.rule.series_id)
                 .filter(|release| asks_source(&one.rule, &release.sources))
                 .collect();
-            polled.push(one.id);
+            polled.extend(one.id);
             let took = self.look_at(hands, mode, one, &base, &mine).await?;
             queued += took.0;
-            if took.1 {
+            full = took.1;
+            if full {
                 // Nothing more fits: the others wait too.
                 break;
             }
         }
         store::polled(hands.db, &polled, hands.now).await?;
-        Ok(Looked {
-            queued,
-            waiting: store::waiting(hands.db, mode).await?,
-        })
+        if !full && !groups.is_empty() {
+            let ruled = rules.iter().map(|one| one.rule.series_id).collect();
+            let took = self
+                .look_at_groups(hands, mode, groups, &book, &ruled)
+                .await?;
+            queued += took.0;
+            full = took.1;
+        }
+        Ok((queued, full))
     }
 
     /// The series of which an episode waits for a release, and none of its releases is in memory: Enten was started again.
@@ -644,8 +766,18 @@ impl Inner {
     }
 
     /// Forgets the waits of rules that rest or are gone.
-    async fn keep_waits(&self, rules: &[Ruled], mode: Mode, db: &Db) -> Result<(), IpcError> {
-        let ids: HashSet<i64> = rules.iter().map(|one| one.rule.series_id).collect();
+    async fn keep_waits(
+        &self,
+        rules: &[Ruled],
+        ahead: &[Target],
+        mode: Mode,
+        db: &Db,
+    ) -> Result<(), IpcError> {
+        let ids: HashSet<i64> = rules
+            .iter()
+            .chain(ahead.iter().map(|one| &one.one))
+            .map(|one| one.rule.series_id)
+            .collect();
         let waiting: HashSet<i64> = self.waits.lock().keys().map(|(id, _)| *id).collect();
         for id in waiting {
             if !ids.contains(&id) && mode_of(db, id).await.is_ok_and(|one| one != mode) {
@@ -677,18 +809,32 @@ impl Inner {
             Some(from) => from,
             None => {
                 let from = facts::floor(hands.db, mode, one, all).await? + 0.01;
-                store::begin_at(hands.db, one.id, from).await?;
+                if let Some(rule) = one.id {
+                    store::begin_at(hands.db, rule, from).await?;
+                }
                 from
             }
         };
         if facts.only_volumes && one.rule.start_from.is_some() {
             facts.volumes_from = facts.start;
         }
+        if let By::Ahead(units) = &one.by {
+            facts.volumes_from = 0.0;
+            began_when_out(&mut facts, units, all);
+            facts.only = Some(units.clone());
+        }
         let thought = plan::think(mode, &facts, &want, all, hands.now);
         store::first_seen(hands.db, id, thought.seen.clone(), hands.now).await?;
         {
             let mut waits = self.waits.lock();
-            waits.retain(|(series, _), _| *series != id);
+            // The others of the series are not looked at now.
+            waits.retain(|(series, unit), _| {
+                *series != id
+                    || match &one.by {
+                        By::Ahead(units) => !units.contains(unit),
+                        _ => f64::from_bits(unit.1) < facts.start,
+                    }
+            });
             for verdict in &thought.verdicts {
                 if let Some(until) = verdict.until {
                     waits.insert((id, key(&verdict.unit.0, verdict.unit.1)), until);
@@ -700,6 +846,8 @@ impl Inner {
             .iter()
             // What came out before the rule is no news, and neither is what waits for the user or was let go.
             .filter(|verdict| !matches!(verdict.reason, "before_start" | "waiting" | "refused"))
+            // Every old season of it is no news either.
+            .filter(|verdict| !matches!(one.by, By::Ahead(_)) || verdict.one.found.is_one())
             .map(|verdict| {
                 note_of(
                     mode,
@@ -714,10 +862,15 @@ impl Inner {
         store::note(hands.db, notes, hands.now).await?;
 
         let news = thought.plans.iter().filter(|plan| plan.upgrade.is_none());
-        let too_many = news.count() > plan::MOST_AT_ONCE;
+        let too_many = news.count() > plan::MOST_AT_ONCE && !matches!(one.by, By::Ahead(_));
+        let first = match &one.by {
+            By::Groups { ask, .. } => *ask,
+            _ => None,
+        };
         let mut queued = 0;
         for plan in &thought.plans {
             let asks = match plan.upgrade {
+                None if first.is_some() => first,
                 None if too_many => Some("too_many"),
                 None if !hands.means.auto_grab => Some("auto_off"),
                 // The one that is there is good enough to ask nothing.
@@ -730,7 +883,9 @@ impl Inner {
                 }
                 continue;
             }
-            match self.take(hands, mode, one, plan).await? {
+            let took = self.take(hands, mode, one, plan).await?;
+            self.joins(hands, mode, one, took).await?;
+            match took {
                 Took::Yes => queued += 1,
                 Took::NoSpace => return Ok((queued, true)),
                 Took::No | Took::Asked => {}
@@ -747,8 +902,10 @@ impl Inner {
             let unit = (one.kind.clone(), one.number);
             let note = |decision, reason: &str| Note {
                 mode,
+                origin: Origin::of(&one.picked_by).unwrap_or(Origin::Rule),
                 rule_id: one.rule_id,
-                series_id: one.series_id,
+                group_id: one.group_id,
+                series_id: Some(one.series_id),
                 unit: Some(unit.clone()),
                 source_id: one.source_id.clone(),
                 infohash: Some(one.infohash.clone()),
@@ -790,7 +947,7 @@ impl Inner {
         rule: &FollowRule,
     ) -> Result<(Pool, bool), IpcError> {
         let titles = Titles {
-            series_id: rule.series_id,
+            series_id: Some(rule.series_id),
             queries: book.queries(rule.series_id).to_vec(),
             always: true,
         };
@@ -806,9 +963,14 @@ impl Inner {
         let answers = ask::ask(hands.sources, hands.db, mode, asks).await?;
         let answered = answers.iter().any(|answer| answer.answered);
         let mut pool = Pool::default();
+        let keeps = Keeps {
+            mode,
+            book,
+            groups: &HashSet::new(),
+        };
         for answer in answers {
             for hit in answer.hits {
-                pool.put(hit, &answer.lang, mode, book, hands.now);
+                pool.put(hit, &answer.lang, keeps, hands.now);
             }
         }
         Ok((pool, answered))
@@ -894,21 +1056,40 @@ impl Inner {
         take: bool,
     ) -> Result<(), IpcError> {
         let gone = || IpcError::new("not_found", "that does not wait any more");
-        let (asked, infohash, open) = store::decision(hands.db, decision_id)
+        let kept = store::decision(hands.db, decision_id)
             .await?
             .ok_or_else(gone)?;
+        let store::Kept {
+            said: asked,
+            infohash,
+            group_id,
+            open,
+        } = kept;
         let (Some(id), Some(unit)) = (asked.series_id.filter(|_| open), asked.unit.clone()) else {
             return Err(gone());
         };
         let mode = mode_of(hands.db, id).await?;
-        let one = store::rule(hands.db, id).await?.ok_or_else(gone)?;
+        let one = match asked.origin {
+            Origin::Rule => store::rule(hands.db, id).await?.ok_or_else(gone)?,
+            Origin::Group => {
+                let key = asked.group.as_deref().map(group_key);
+                let by = By::Groups {
+                    ids: key.zip(group_id).into_iter().collect(),
+                    ask: None,
+                };
+                Ruled::without(id, None, by)
+            }
+            Origin::Prefetch => Ruled::without(id, None, By::Ahead(HashSet::new())),
+        };
         let units = vec![(unit.kind.clone(), unit.number)];
         if !take {
             store::put_back(hands.db, id, units.clone(), "refused", false).await?;
             let note = Note {
                 mode,
-                rule_id: Some(one.id),
-                series_id: id,
+                origin: asked.origin,
+                rule_id: one.id,
+                group_id,
+                series_id: Some(id),
                 unit: units.into_iter().next(),
                 source_id: asked.source_id,
                 infohash,
@@ -969,6 +1150,7 @@ impl Inner {
         store::reset_tries(hands.db, id, plan.units.clone()).await?;
         self.resting.lock().remove(&ask::id_of(&release.hit));
         let took = self.take(hands, mode, &one, &plan).await?;
+        self.joins(hands, mode, &one, took).await?;
         if took == Took::Yes {
             return Ok(());
         }

@@ -13,8 +13,11 @@ import type { ReactNode } from "react";
 
 type FollowingHeaderProps = {
 	mode: Mode;
-	now: number /** `null` until it is known. */;
+	now: number;
+	/** `null` until it is known. */
 	count: number | null;
+	/** There are rules or groups to look for. */
+	looks: boolean;
 	/** The Calendar also has series that are not the user's. */
 	offers: boolean;
 	lastLookAt: number | null;
@@ -27,10 +30,10 @@ type FollowingHeaderProps = {
  *
  * @example
  * ```tsx
- * <FollowingHeader mode="anime" now={now} count={5} offers lastLookAt={at} looking={false} onRun={run} />
+ * <FollowingHeader mode="anime" now={now} count={5} looks offers lastLookAt={at} looking={false} onRun={run} />
  * ```
  */
-export default function FollowingHeader({ mode, now, count, offers, lastLookAt, looking, onRun }: FollowingHeaderProps): ReactNode {
+export default function FollowingHeader({ mode, now, count, looks, offers, lastLookAt, looking, onRun }: FollowingHeaderProps): ReactNode {
 	// Hooks
 	const { t, intl } = useIntl();
 
@@ -42,10 +45,10 @@ export default function FollowingHeader({ mode, now, count, offers, lastLookAt, 
 			mark="追跡"
 			title={t("nav.following")}
 			className="flex-wrap gap-y-4"
-			eyebrow={[count !== null && t("following.eyebrow", { mode, count }), count && checked].filter(Boolean).join(" · ")}
+			eyebrow={[count !== null && t("following.eyebrow", { mode, count }), looks && checked].filter(Boolean).join(" · ")}
 		>
 			<div className="flex flex-wrap gap-2">
-				{Boolean(count) && (
+				{looks && (
 					<Button size="lg" data-run-now onClick={onRun} disabled={looking} className="h-10 shrink-0 rounded-full px-5 text-[13.5px]">
 						<RefreshIcon icon={ArrowsClockwiseIcon} busy={looking} className="size-4" />
 						{t(looking ? "following.running" : "following.run")}

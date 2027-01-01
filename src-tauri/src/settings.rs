@@ -904,6 +904,25 @@ impl Settings {
         minutes.unwrap_or(15).clamp(5, 120)
     }
 
+    /// `prefetch`: how many of the next ones are kept ready (F43). 0 while it is off, as it is at first.
+    pub fn keeps_ready(&self, mode: Mode) -> usize {
+        if self.prefetch.get("enabled").and_then(Value::as_bool) != Some(true) {
+            return 0;
+        }
+        let (key, most) = match mode {
+            Mode::Anime => ("animeNext", 3),
+            Mode::Manga => ("mangaNext", 10),
+        };
+        let wanted = self.prefetch.get(key).and_then(Value::as_u64);
+        wanted.unwrap_or(1).min(most) as usize
+    }
+
+    /// `prefetch.unmeteredOnly`, on at first.
+    pub fn readies_unmetered_only(&self) -> bool {
+        let only = self.prefetch.get("unmeteredOnly");
+        only.and_then(Value::as_bool).unwrap_or(true)
+    }
+
     /// `following.lastSeen`: when the user said they saw what came out, in milliseconds.
     pub fn followed_seen_at(&self, mode: Mode) -> Option<i64> {
         let at = self
@@ -935,6 +954,10 @@ impl Settings {
     pub fn bandwidth_rules(&self) -> BandwidthRules {
         let get = |key: &str| self.bandwidth.get(key);
         let defaults = BandwidthRules::default();
+        let slow = |key: &str, default: u64| {
+            let kbps = get(key).and_then(Value::as_u64);
+            kbps.map_or(default, |kbps| kbps.clamp(SLOW_KBPS.0, SLOW_KBPS.1))
+        };
         BandwidthRules {
             gaming_mode: get("gamingMode")
                 .and_then(|v| serde_json::from_value(v.clone()).ok())
@@ -953,7 +976,24 @@ impl Settings {
                 .and_then(Value::as_u64)
                 .map(|min| min.clamp(1, 60))
                 .unwrap_or(defaults.idle_after_min),
+            slow_down_kbps: slow("slowDownKbps", defaults.slow_down_kbps),
+            slow_up_kbps: slow("slowUpKbps", defaults.slow_up_kbps),
         }
+    }
+
+    /// `bandwidth.week`, when it is switched on. What is in it is read by `engine/week.rs`.
+    pub fn week(&self) -> Option<&str> {
+        let on = self.bandwidth.get("scheduleEnabled");
+        if on.and_then(Value::as_bool) == Some(false) {
+            return None;
+        }
+        self.bandwidth.get("week").and_then(Value::as_str)
+    }
+
+    /// Until when the week does not count, because the user said *Full speed for 1 h* (`bandwidth.override`).
+    pub fn week_skipped_until(&self, now: i64) -> Option<i64> {
+        let until = self.bandwidth.get("override")?.get("until")?.as_i64();
+        until.filter(|until| *until > now)
     }
 
     /// `bandwidth.notGames`: the programs that Gaming mode on *Auto* took for a game and the user said are none.
@@ -970,6 +1010,8 @@ impl Settings {
 
 /// Range of `bandwidth.gamingLimitKbps`, as in `settings.schema.json`.
 const GAMING_LIMIT_KBPS: (u64, u64) = (32, 100_000);
+/// Range of `bandwidth.slowDownKbps` and `slowUpKbps`.
+const SLOW_KBPS: (u64, u64) = (16, 1_000_000);
 
 /// The F82 switches on the Downloads page that the engine obeys.
 ///
@@ -984,6 +1026,9 @@ pub struct BandwidthRules {
     /// Transfers run only after `idle_after_min` minutes without keyboard or mouse input.
     pub idle_only: bool,
     pub idle_after_min: u64,
+    /// KiB/s in the slow hours of the week (F29).
+    pub slow_down_kbps: u64,
+    pub slow_up_kbps: u64,
 }
 
 impl Default for BandwidthRules {
@@ -994,6 +1039,8 @@ impl Default for BandwidthRules {
             gaming_limit_kbps: 1024,
             idle_only: false,
             idle_after_min: 5,
+            slow_down_kbps: 1024,
+            slow_up_kbps: 256,
         }
     }
 }
@@ -1519,6 +1566,19 @@ fn defaults(folders: &Folders) -> Value {
 }
 
 /// Validates by deserialising into `Settings`, then checks the schema version.
+#[cfg(test)]
+impl Settings {
+    /// As a new install has them.
+    pub fn fresh() -> Self {
+        let folders = Folders {
+            anime: "a".into(),
+            manga: "m".into(),
+            more: Default::default(),
+        };
+        parse(defaults(&folders)).unwrap()
+    }
+}
+
 fn parse(value: Value) -> Result<Settings, IpcError> {
     let value = name_gaming_mode(drop_retired(migrate_power_from_bandwidth(value)));
     let mut settings: Settings =

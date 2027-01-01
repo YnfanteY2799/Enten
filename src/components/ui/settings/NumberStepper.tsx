@@ -70,7 +70,7 @@ export default function NumberStepper({ value, onChange, min, max, step, ariaLab
 					aria-label={ariaLabel}
 					value={draft ?? String(value)}
 					onChange={(event): void => setDraft(event.target.value)}
-					className={cn(FIELD_CLASS, "w-20 px-2 text-center tabular-nums", unit && "pe-8")}
+					className={cn(FIELD_CLASS, "w-20 px-2 text-center tabular-nums", unit && (unit.length > 3 ? "w-26 pe-12" : "pe-8"))}
 					onKeyDown={(event): void => {
 						if (event.key === "Enter") event.currentTarget.blur();
 					}}

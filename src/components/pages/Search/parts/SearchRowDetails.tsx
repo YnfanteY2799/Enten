@@ -1,12 +1,14 @@
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
 import { fileKind, KIND_ICON, type FileKind } from "@/utils/functions/fileKind.ts";
-import { CheckIcon, CopyIcon, FolderSimpleIcon } from "@phosphor-icons/react";
+import { BellIcon, BellRingingIcon, CheckIcon, CopyIcon, FolderSimpleIcon } from "@phosphor-icons/react";
 import { useMemo, useRef, type ReactNode } from "react";
 import { fileLinks, torrentFilesOptions } from "../utils/torrentFiles.ts";
 import { cn, formatSizeBytes, sourceMonogram } from "@/utils/functions/helpers.ts";
 import { formatUnitTag } from "../utils/index.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { m, useReducedMotion } from "motion/react";
+import useGroups from "@/components/pages/Following/utils/useGroups.ts";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import LanguageBadges from "./LanguageBadges.tsx";
 import useCopied from "../utils/useCopied.ts";
 import { useQuery } from "@tanstack/react-query";
@@ -70,6 +72,36 @@ function CopyButton({ value, label, done }: { value: string; label: string; done
 			<span role="status" className="sr-only">
 				{copied ? done : ""}
 			</span>
+		</button>
+	);
+}
+
+/** Follows who made the release, or stops: what they bring out then shows on Following (F25). */
+function FollowGroup({ name, mode }: { name: string; mode: Mode }): ReactNode {
+	// Hooks
+	const t = useT();
+	const { groups, follows, follow, unfollow } = useGroups(mode);
+
+	// Constants
+	const on = follows(name);
+	const Glyph = on ? BellRingingIcon : BellIcon;
+	if (!groups) return null;
+
+	return (
+		<button
+			type="button"
+			data-follow-group
+			aria-pressed={on}
+			title={t("following.groups.hint", { mode })}
+			onClick={(): void => (on ? unfollow({ name }) : follow(name))}
+			className={cn(
+				FOCUS_RING,
+				"inline-flex h-8 items-center gap-1.5 rounded-full border border-border px-3.5 text-[13px] font-medium transition-colors hover:bg-foreground/5",
+				on && "border-transparent bg-primary/12 text-primary hover:bg-primary/18",
+			)}
+		>
+			<Glyph aria-hidden weight={on ? "fill" : "bold"} className="size-3.5" />
+			{t(on ? "search.row.followingGroup" : "search.row.followGroup", { name })}
 		</button>
 	);
 }
@@ -300,6 +332,11 @@ export default function SearchRowDetails({ hit, mode, parsed, sources }: SearchR
 							</div>
 						)}
 					</dl>
+					{parsed?.group && (
+						<div>
+							<FollowGroup name={parsed.group} mode={mode} />
+						</div>
+					)}
 				</div>
 
 				<TorrentFileList hit={hit} />

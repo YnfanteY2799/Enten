@@ -40,6 +40,8 @@ pub struct Facts {
     pub takes_volumes: bool,
     /// A manga that is only counted in volumes.
     pub only_volumes: bool,
+    /// Nothing but these.
+    pub only: Option<HashSet<Key>>,
 }
 
 pub fn within(spans: &[(String, f64, f64)], kind: &str, number: f64) -> bool {
@@ -52,6 +54,10 @@ impl Facts {
     /// Why one is not wanted, whoever made the release. Better versions are another question.
     fn why_not(&self, mode: Mode, kind: &str, number: f64) -> Option<&'static str> {
         let is_volume = kind == "volume";
+        let one = key(kind, number);
+        if self.only.as_ref().is_some_and(|only| !only.contains(&one)) {
+            return Some("before_start");
+        }
         if is_volume && !self.takes_volumes {
             return Some("volume");
         }
@@ -66,7 +72,6 @@ impl Facts {
         if number < first {
             return Some("before_start");
         }
-        let one = key(kind, number);
         let auto = self.autos.get(&one).map(|auto| auto.state.as_str());
         match auto {
             Some("taken" | "adding") => return Some("taken"),

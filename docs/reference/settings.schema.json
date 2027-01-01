@@ -350,8 +350,28 @@
   },
   "bandwidth": {
    "type": "object",
-   "description": "F29. The weekly grid is stored with the schedule (SPEC §14); these keys are the presets added in docs v1.0.",
+   "description": "F29 speed by the hour, F82 Gaming mode and idle.",
    "properties": {
+    "week": {
+     "type": "string",
+     "pattern": "^([fsp]{336})?$",
+     "default": "",
+     "description": "F29. 336 half hours, Monday 00:00 first, by this computer's clock: f full, s slow, p paused. Empty, or anything that cannot be read, is full speed all week."
+    },
+    "slowDownKbps": {
+     "type": "integer",
+     "minimum": 16,
+     "maximum": 1000000,
+     "default": 1024,
+     "description": "F29. KiB/s down in a slow half hour. A lower limit of the user still counts."
+    },
+    "slowUpKbps": {
+     "type": "integer",
+     "minimum": 16,
+     "maximum": 1000000,
+     "default": 256,
+     "description": "F29. KiB/s up in a slow half hour."
+    },
     "pauseOnMetered": {
      "type": "boolean",
      "default": false,
@@ -381,7 +401,7 @@
     "nightWindow": {
      "type": "object",
      "additionalProperties": false,
-     "description": "F29 (v1.0) 'Night only' preset: outside the window downloads pause or run at alt speeds.",
+     "description": "Not used: 'Only at night' fills week. F29 (v1.0) 'Night only' preset: outside the window downloads pause or run at alt speeds.",
      "properties": {
       "enabled": {
        "type": "boolean",
@@ -461,13 +481,14 @@
      ],
      "additionalProperties": false,
      "default": null,
-     "description": "F82. A temporary 'ignore the schedule' set from the Downloads page; Rust clears it at 'until'.",
+     "description": "F82. A temporary 'ignore the schedule' set from the Downloads page; past 'until' it does not count.",
      "properties": {
       "kind": {
        "enum": [
-        "full"
+        "hour",
+        "tomorrow"
        ],
-       "default": "full"
+       "default": "hour"
       },
       "until": {
        "type": "integer",
@@ -1379,11 +1400,11 @@
   "prefetch": {
    "type": "object",
    "additionalProperties": false,
-   "description": "F43 pre-fetch of the next units.",
+   "description": "F43. Keeps the next ones ready, for what is being watched or read.",
    "properties": {
     "enabled": {
      "type": "boolean",
-     "default": true
+     "default": false
     },
     "animeNext": {
      "type": "integer",
@@ -1395,17 +1416,11 @@
      "type": "integer",
      "minimum": 0,
      "maximum": 10,
-     "default": 3
+     "default": 1
     },
     "unmeteredOnly": {
      "type": "boolean",
      "default": true
-    },
-    "minFreeGb": {
-     "type": "number",
-     "minimum": 0,
-     "maximum": 2000,
-     "default": 10
     }
    }
   },

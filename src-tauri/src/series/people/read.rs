@@ -271,7 +271,7 @@ pub(super) async fn profile(
     })
 }
 
-async fn local_cards(
+pub(super) async fn local_cards(
     db: &Db,
     mode: Mode,
     works: &[AniWork],

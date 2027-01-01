@@ -10,10 +10,10 @@ use sqlx::sqlite::SqliteRow;
 use super::dates::{self, Rhythm};
 use super::judge::DAY;
 use super::names::main_kind;
-use super::store;
 use super::types::{
     CalendarItem, CalendarList, FollowingOverview, NextUnit, RadarItem, RuleDecision, UnitState,
 };
+use super::{groups, store};
 use crate::db::{Db, json_ids};
 use crate::error::IpcError;
 use crate::home::{day_bounds, slots};
@@ -465,13 +465,20 @@ pub async fn overview(
     let followed = followed(db, mode, hide18).await?;
     let coming = expected(db, mode, &followed, now).await?;
     let fresh = store::came_out(db, mode, None, Some(seen.unwrap_or(0)), hide18).await?;
-    let last_look_at = sqlx::query_scalar(
+    let last_look_at: Option<i64> = sqlx::query_scalar(
         "SELECT MAX(fr.last_poll_at) FROM follow_rules fr JOIN series s ON s.id = fr.series_id \
          WHERE s.mode = ?1 AND fr.deleted_at IS NULL",
     )
     .bind(mode.as_str())
     .fetch_one(&db.reader)
     .await?;
+    // Without a rule the sources are asked for the groups.
+    let last_look_at = match last_look_at {
+        None if !groups::groups(db, mode).await?.is_empty() => {
+            store::looks(db).await?.into_values().max()
+        }
+        known => known,
+    };
     Ok(FollowingOverview {
         next: coming
             .into_iter()

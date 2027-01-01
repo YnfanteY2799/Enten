@@ -231,10 +231,15 @@ export type GamingMode = "off" | "on" | "auto";
 /** What Gaming mode does while it is on (F82): slow transfers to `gamingLimitKbps`, or pause them. */
 export type GamingAction = "limit" | "pause";
 
-/** F82 / F29 bandwidth door. Stored as an untyped Map on the Rust side until the weekly grid lands. */
+/** F82 / F29 bandwidth door. Stored as an untyped Map on the Rust side. */
 export type BandwidthPrefs = {
+	/** The week does not count until then. */
 	override: { kind: "hour" | "tomorrow"; until: number } | null;
 	scheduleEnabled: boolean;
+	/** 336 half hours, Monday 00:00 first: `f`ull, `s`low or `p`aused. Read it with `readWeek`. */
+	week: string;
+	slowDownKbps: number;
+	slowUpKbps: number;
 	idleAfterMin: number;
 	idleOnly: boolean;
 	gamingMode: GamingMode;
@@ -242,6 +247,16 @@ export type BandwidthPrefs = {
 	gamingLimitKbps: number;
 	/** File names that `auto` took for a game and the user said are none. */
 	notGames: Array<string>;
+};
+
+/** F43: how many of the next ones are fetched before the user gets there. */
+export type PrefetchPrefs = {
+	enabled: boolean;
+	/** 1–3. */
+	animeNext: number;
+	/** Chapters, 1–10. */
+	mangaNext: number;
+	unmeteredOnly: boolean;
 };
 
 export type FoldersPrefs = {
@@ -403,6 +418,7 @@ export type SliceMap = {
 	downloads: DownloadsPrefs;
 	desktop: DesktopPrefs;
 	bandwidth: BandwidthPrefs;
+	prefetch: PrefetchPrefs;
 	folders: FoldersPrefs;
 	notifications: NotificationsPrefs;
 	player: PlayerPrefs;
@@ -525,6 +541,9 @@ const SLICE_DEFAULTS: SliceMap = {
 	"network.blocklists": { enabled: true },
 	bandwidth: {
 		scheduleEnabled: true,
+		week: "",
+		slowDownKbps: 1024,
+		slowUpKbps: 256,
 		idleOnly: false,
 		idleAfterMin: 5,
 		override: null,
@@ -533,6 +552,7 @@ const SLICE_DEFAULTS: SliceMap = {
 		gamingLimitKbps: 1024,
 		notGames: [],
 	},
+	prefetch: { enabled: false, animeNext: 1, mangaNext: 1, unmeteredOnly: true },
 	folders: { anime: "", manga: "" },
 	notifications: { onDownloadFinished: true },
 	trackers: { main: "anilist" },

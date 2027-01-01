@@ -2,6 +2,7 @@ import { queryOptions } from "@tanstack/react-query";
 import { invoke } from "@tauri-apps/api/core";
 
 import type { UnitKind } from "@/api/Library/index.ts";
+import type { PersonKind } from "@/api/People/index.ts";
 import type { SeriesCard } from "@/api/Search/index.ts";
 import type { Mode } from "@/types/common.ts";
 
@@ -107,6 +108,37 @@ export type RuleRow = {
 	onBackup: boolean;
 };
 
+/** A group whose releases are in the Radar, and fetched where the user said so (F25). */
+export type FollowedGroup = {
+	id: number;
+	mode: Mode;
+	name: string;
+	/** Takes them for the series in the library. */
+	download: boolean;
+	/** Also takes series that are not in the library. Counts only with `download`. */
+	newSeries: boolean;
+	/** Its newest release of the last two weeks. */
+	lastDropAt: number | null;
+};
+
+/** What is left out stays as it is. */
+export type GroupChange = { follow: boolean; download?: boolean; newSeries?: boolean };
+
+/** A studio, an author or a voice whose new works are told (F149). */
+export type PersonFollow = {
+	id: number;
+	name: string;
+	nameNative: string | null;
+	kind: PersonKind;
+	/** A notification for each new work. */
+	alerts: boolean;
+	/** How many series of the library they are in. */
+	inLibrary: number;
+	followedAt: number;
+	/** New since the user followed them, or since they said they saw it. */
+	fresh: Array<SeriesCard>;
+};
+
 /** `enten:rules`. `queued`: how many downloads this look added. `waiting`: how many wait for the user. */
 export type RulesEvent = { mode: Mode; state: "looking" | "done"; queued: number; waiting: number };
 
@@ -154,6 +186,28 @@ export const calendarListOptions = (mode: Mode, from: number, to: number, list: 
 		queryFn: () => invoke<Array<CalendarItem>>("calendar_list", { mode, from, to, list }),
 		retry: false,
 	});
+
+export const groupsFollowedOptions = (mode: Mode) =>
+	queryOptions({
+		queryKey: [RULES_KEY, mode, "groups"] as const,
+		queryFn: () => invoke<ReadonlyArray<FollowedGroup>>("groups_followed", { mode }),
+	});
+
+/** Answers with all of them. A new one is looked at right away. */
+export function groupFollowSet(mode: Mode, name: string, change: GroupChange): Promise<ReadonlyArray<FollowedGroup>> {
+	return invoke("group_follow_set", { mode, name, ...change });
+}
+
+export const peopleFollowsOptions = (mode: Mode) =>
+	queryOptions({
+		queryKey: [RULES_KEY, mode, "people"] as const,
+		queryFn: () => invoke<ReadonlyArray<PersonFollow>>("people_follows", { mode }),
+	});
+
+/** `seen`: the new works are no news any more. Errors: `needs_anilist`, and `not_found` for a character. */
+export function peopleFollowSet(id: number, change: { on: boolean; alerts?: boolean; seen?: boolean }): Promise<null> {
+	return invoke("people_follow_set", { id, ...change });
+}
 
 /** What came out until now is not new any more. */
 export function followingSeen(mode: Mode): Promise<void> {
