@@ -1,10 +1,11 @@
 import { failWords, latencyText, READING_TONE, sentenceStart, sourceTone } from "../utils/index.ts";
-import { cn, formatSizeBytes, sourceMonogram } from "@/utils/functions/helpers.ts";
+import { cn, formatSizeBytes, sourceMonogram, withKeys } from "@/utils/functions/helpers.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { CaretDownIcon } from "@phosphor-icons/react";
 import { useId, useState, type ReactNode } from "react";
 import SourceSeal from "./SourceSeal.tsx";
 
+import type { TrySearchItem } from "@/api/Sources/index.ts";
 import type { AskedRow } from "../utils/askAll.ts";
 
 type AskAllRowProps = {
@@ -16,6 +17,11 @@ type AskAllRowProps = {
 
 /** Resolutions said at most; the first is the highest. */
 const MAX_RESOLUTIONS = 3;
+
+/** A release here has no ID, and a source may list one name twice. */
+function contentOf({ name, sizeBytes }: TrySearchItem): string {
+	return JSON.stringify([name, sizeBytes]);
+}
 
 /**
  * One source's answer to *Ask them all*: how many releases it has as a bar (the solid part is what only it has), the sharpest qualities, its
@@ -103,9 +109,8 @@ export default function AskAllRow({ row, most, onOpen }: AskAllRowProps): ReactN
 
 			{open && result?.ok && (
 				<ul id={listId} className="m-0 mt-3 list-none space-y-1.5 rounded-xl bg-foreground/[0.035] px-4 py-3 @min-[48rem]:ms-13">
-					{result.items.map((item, index) => (
-						// biome-ignore lint/suspicious/noArrayIndexKey: a source may list one name twice, and the list never changes order.
-						<li key={index} className="flex min-w-0 items-baseline gap-3 text-[13.5px]">
+					{withKeys(result.items, contentOf).map(({ item, key }) => (
+						<li key={key} className="flex min-w-0 items-baseline gap-3 text-[13.5px]">
 							<span title={item.name} className="min-w-0 flex-1 truncate text-foreground/90">
 								{item.name}
 							</span>
