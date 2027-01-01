@@ -155,7 +155,9 @@ impl TorrentEngine {
         Ok(())
     }
 
-    /// Starts the 1 s VPN guard watcher, the power loop and the session retry.
+    /// Starts the two loops of the VPN guard, the power loop and the session retry.
+    ///
+    /// The guard looks every second while downloads are bound to an adapter, and not at all while they are not.
     pub fn start_network_loops(&self, app: AppHandle, db: Db) {
         // Its own task: the guard loop can wait on the queue lock, and this must not.
         #[cfg(windows)]
@@ -166,6 +168,7 @@ impl TorrentEngine {
                     tracing::warn!(error = %e, "no route events; the adapter is only polled");
                 }
                 loop {
+                    guard::bound().await;
                     // The timeout is a fallback for an event that came before the adapter went.
                     let _ = tokio::time::timeout(GUARD_POLL, guard::ROUTE_CHANGED.notified()).await;
                     if engine.backend.close_if_adapter_lost().await {
@@ -204,6 +207,7 @@ impl TorrentEngine {
             let mut interval = tokio::time::interval(GUARD_POLL);
             interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
+                guard::bound().await;
                 interval.tick().await;
                 if engine.backend.adapter_changed() {
                     // Before the guard step, which resumes torrents on this session.
@@ -277,6 +281,8 @@ impl TorrentEngine {
     /// resumes the ones the guard paused (release). Also called right after settings change.
     pub async fn guard_step(&self, app: Option<&AppHandle>, db: &Db, settings: &Settings) {
         let downloads = &settings.downloads;
+        // Before the look: the loops that wait for a bound adapter go on from here.
+        guard::set_bound(downloads.bound_interface().is_some());
         let iface_up = downloads.bound_interface().is_none_or(guard::interface_up);
         let (flip, status) = {
             let mut guard = self.guard.lock().await;

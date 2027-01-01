@@ -3,10 +3,11 @@
 use std::collections::HashSet;
 use std::net::IpAddr;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
+use tokio::sync::watch;
 
 use crate::clock::now_ms;
 use crate::settings::Downloads;
@@ -91,6 +92,28 @@ impl VpnGuard {
         self.since_ms = if should_hold { now_ms() } else { 0 };
         Some(should_hold)
     }
+}
+
+/// Whether downloads are bound to an adapter.
+static BOUND: LazyLock<watch::Sender<bool>> = LazyLock::new(|| watch::Sender::new(false));
+
+/// Takes over whether the settings bind downloads to an adapter. The guard step says it at every look.
+pub fn set_bound(on: bool) {
+    BOUND.send_if_modified(|bound| std::mem::replace(bound, on) != on);
+}
+
+/// Waits while downloads are bound to no adapter: there is none to lose then, and none to come back. At once when
+/// they are bound.
+///
+/// Trap: only the settings bind one, and whoever saves them runs the guard step. A loop that waits here sees nothing
+/// else.
+pub async fn bound() {
+    until_bound(BOUND.subscribe()).await;
+}
+
+async fn until_bound(mut bound: watch::Receiver<bool>) {
+    // The sender lives as long as the app.
+    let _ = bound.wait_for(|on| *on).await;
 }
 
 /// Lists adapters for the bind picker. `vpnLikely` is a name heuristic only.
@@ -254,6 +277,18 @@ mod tests {
             per_transfer_limits: true,
             get_from: Default::default(),
         }
+    }
+
+    #[tokio::test]
+    async fn waits_until_an_adapter_is_bound() {
+        let bound = watch::Sender::new(false);
+        let mut waits = std::pin::pin!(until_bound(bound.subscribe()));
+        let soon = Duration::from_millis(20);
+        assert!(tokio::time::timeout(soon, &mut waits).await.is_err());
+        bound.send_replace(true);
+        waits.await;
+        // Bound already: nothing to wait for.
+        until_bound(bound.subscribe()).await;
     }
 
     #[test]
