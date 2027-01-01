@@ -392,6 +392,13 @@ pub fn run() {
             }
             if let tauri::WindowEvent::Resized(size) = event
                 && let Some(watching) = window.try_state::<player::watch::Watching>()
+            // Minimized, brought back, or in front again.
+            if matches!(
+                event,
+                tauri::WindowEvent::Resized(_) | tauri::WindowEvent::Focused(true)
+            ) {
+                desktop::page::settle(window.app_handle());
+            }
             {
                 watching.resized(size.width, size.height);
             }
@@ -515,6 +522,7 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
     Ok(())
 }
+        desktop::page::settle(app.handle());
 
 /// The last write of how much was shared. Enten does not wait long for it.
 fn keep_totals(app: &tauri::AppHandle) {

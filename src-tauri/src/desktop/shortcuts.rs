@@ -192,6 +192,7 @@ fn toggle_visibility(app: &AppHandle) {
         let visible = window.is_visible().unwrap_or(false);
         if visible {
             let _ = window.hide();
+            super::page::settle(app);
         } else {
             show_main(app);
         }

@@ -881,6 +881,7 @@ impl Watching {
         session.shape_sound();
         session.upscale(asked);
         *self.0.now.lock() = Some(Arc::clone(&session));
+        crate::desktop::page::settle(app);
         self.run(&session, signals, &settings, mark, start);
         // From here on the lock finds it. Before, it did not.
         if library_events_allowed(app) {
@@ -934,6 +935,7 @@ impl Watching {
             jumps.abort();
             session.surface.close(&session.app).await;
             own.0.now.lock().take();
+            crate::desktop::page::settle(&session.app);
             let _ = session.app.emit(EVENT, Value::Null);
             session.over.send_replace(true);
         });

@@ -4,6 +4,7 @@ pub mod autostart;
 pub mod clipboard;
 pub mod media_session;
 pub mod open_with;
+pub mod page;
 pub mod shortcuts;
 pub mod when_done;
 
@@ -306,6 +307,7 @@ pub fn show_main(app: &AppHandle) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+        page::settle(app);
     }
 }
 
@@ -575,6 +577,7 @@ async fn hide_to_tray(app: &AppHandle, first_close: bool) {
     }
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.hide();
+        page::settle(app);
     }
     // lockOnMinimize also covers hide-to-tray (F97 / F33).
     if let (Some(lock), Some(settings)) = (
