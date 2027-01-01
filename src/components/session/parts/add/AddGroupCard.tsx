@@ -28,6 +28,45 @@ const PILL = cn(
 	"h-8 shrink-0 rounded-full border border-border px-3.5 text-[13px] font-medium transition-colors hover:bg-foreground/6 disabled:opacity-45",
 );
 
+/** It goes in, or it stays out. */
+function Tick({ on, busy, label, onToggle }: { on: boolean; busy: boolean; label: string; onToggle: () => void }): ReactNode {
+	// Constants
+	const Box = on ? CheckSquareIcon : SquareIcon;
+
+	return (
+		<button
+			type="button"
+			disabled={busy}
+			onClick={onToggle}
+			aria-pressed={on}
+			aria-label={label}
+			className={cn(FOCUS_RING, "-m-1.5 mt-3.5 grid size-8 shrink-0 place-items-center rounded-lg transition-colors hover:bg-foreground/6")}
+		>
+			<Box aria-hidden weight={on ? "fill" : "regular"} className={cn("size-5", on ? "text-primary" : "text-muted-foreground")} />
+		</button>
+	);
+}
+
+/** The cover, or a question while nobody knows what it is. */
+function GroupCover({ series }: Pick<AddGroupCardProps, "series">): ReactNode {
+	return series?.cover ? (
+		<img
+			alt=""
+			decoding="async"
+			src={series.cover}
+			referrerPolicy="no-referrer"
+			className="h-[68px] w-12 shrink-0 rounded-[10px] object-cover outline-1 -outline-offset-1 outline-foreground/10"
+		/>
+	) : (
+		<span
+			aria-hidden
+			className="grid h-[68px] w-12 shrink-0 place-items-center rounded-[10px] border border-dashed border-foreground/25 text-[18px] text-muted-foreground"
+		>
+			?
+		</span>
+	);
+}
+
 /**
  * One series of a drop: what it is, what is in it, and another series when Enten is wrong.
  *
@@ -50,7 +89,6 @@ export default function AddGroupCard({ mode, group, series, ticked, busy, onTogg
 	const names = group.paths.slice(0, files).map(nameOf);
 	const facts = [unitsText(units, { t, intl }), t("library.add.files", { count: files }), formatSizeBytes(bytes)].filter(Boolean);
 	const others = candidates.filter((one) => !series || seriesKey(one.series) !== seriesKey(series));
-	const Box = ticked ? CheckSquareIcon : SquareIcon;
 
 	// Functions
 	function choose(next: SeriesCard | null): void {
@@ -61,35 +99,9 @@ export default function AddGroupCard({ mode, group, series, ticked, busy, onTogg
 	return (
 		<li data-add-group={title} className="border-b border-border/60 px-3 py-4 last:border-0">
 			<div className="flex items-start gap-3">
-				{!inLibrary && (
-					<button
-						type="button"
-						disabled={busy}
-						onClick={onToggle}
-						aria-pressed={ticked}
-						aria-label={t("library.add.tick", { name })}
-						className={cn(FOCUS_RING, "-m-1.5 mt-3.5 grid size-8 shrink-0 place-items-center rounded-lg transition-colors hover:bg-foreground/6")}
-					>
-						<Box aria-hidden weight={ticked ? "fill" : "regular"} className={cn("size-5", ticked ? "text-primary" : "text-muted-foreground")} />
-					</button>
-				)}
+				{!inLibrary && <Tick on={ticked} busy={busy} label={t("library.add.tick", { name })} onToggle={onToggle} />}
 				<div className={cn("flex min-w-0 flex-1 items-start gap-3.5 transition-opacity", !ticked && !inLibrary && "opacity-55")}>
-					{series?.cover ? (
-						<img
-							alt=""
-							decoding="async"
-							src={series.cover}
-							referrerPolicy="no-referrer"
-							className="h-[68px] w-12 shrink-0 rounded-[10px] object-cover outline-1 -outline-offset-1 outline-foreground/10"
-						/>
-					) : (
-						<span
-							aria-hidden
-							className="grid h-[68px] w-12 shrink-0 place-items-center rounded-[10px] border border-dashed border-foreground/25 text-[18px] text-muted-foreground"
-						>
-							?
-						</span>
-					)}
+					<GroupCover series={series} />
 					<div className="min-w-0 flex-1">
 						<h3 className="text-[15px] leading-snug font-semibold text-pretty">{name}</h3>
 						{!series && (
