@@ -9,6 +9,7 @@ use tauri_plugin_clipboard_manager::ClipboardExt;
 
 use crate::engine::magnet::infohash_from_magnet;
 use crate::error::IpcError;
+use crate::lock::LockService;
 use crate::percent;
 use crate::quiet;
 use crate::settings::SettingsStore;
@@ -57,8 +58,10 @@ pub async fn clipboard_watch(
     app: AppHandle,
     settings: State<'_, SettingsStore>,
     desktop: State<'_, DesktopService>,
+    lock: State<'_, LockService>,
     enabled: bool,
 ) -> Result<crate::commands::OkTrue, IpcError> {
+    lock.require_unlocked()?;
     settings
         .set(serde_json::json!({ "intake": { "clipboard": enabled } }))
         .await?;

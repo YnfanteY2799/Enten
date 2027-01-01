@@ -3,6 +3,7 @@
 use tauri::{AppHandle, State};
 
 use crate::error::IpcError;
+use crate::lock::LockService;
 use crate::settings::SettingsStore;
 
 use super::{DesktopService, DesktopStatus, status_of};
@@ -12,9 +13,11 @@ pub async fn desktop_set_autostart(
     app: AppHandle,
     settings: State<'_, SettingsStore>,
     desktop: State<'_, DesktopService>,
+    lock: State<'_, LockService>,
     enabled: bool,
     hidden: bool,
 ) -> Result<DesktopStatus, IpcError> {
+    lock.require_unlocked()?;
     #[cfg(desktop)]
     {
         use tauri_plugin_autostart::ManagerExt;

@@ -9,6 +9,7 @@ use crate::clock;
 use crate::db::Db;
 use crate::engine::{DirectEngine, TorrentEngine};
 use crate::error::IpcError;
+use crate::lock::LockService;
 use crate::settings::{SettingsStore, WhenDoneAction};
 
 use super::DesktopService;
@@ -120,9 +121,11 @@ pub async fn when_done_set(
     app: AppHandle,
     settings: State<'_, SettingsStore>,
     desktop: State<'_, DesktopService>,
+    lock: State<'_, LockService>,
     action: WhenDoneAction,
     once: bool,
 ) -> Result<crate::commands::OkTrue, IpcError> {
+    lock.require_unlocked()?;
     settings
         .set(serde_json::json!({
             "desktop": {
