@@ -4757,6 +4757,7 @@
 	"reader.end.missing": "{kind, select, volume {{count, plural, one {En medio falta el tomo {list}.} other {En medio faltan los tomos {list}.}}} other {{count, plural, one {En medio falta el capítulo {list}.} other {En medio faltan los capítulos {list}.}}}}",
 	"reader.end.find": "Buscarlo",
 	"reader.end.back": "Volver",
+	"reader.end.close": "Volver a la página (Esc)",
 	"reader.keys.pages": "Páginas",
 	"reader.keys.sides": "Pasar hacia ese lado",
 	"reader.keys.forward": "Avanzar",

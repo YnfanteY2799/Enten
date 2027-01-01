@@ -4757,6 +4757,7 @@
 	"reader.end.missing": "{kind, select, volume {{count, plural, one {Volume {list} is missing in between.} other {Volumes {list} are missing in between.}}} other {{count, plural, one {Chapter {list} is missing in between.} other {Chapters {list} are missing in between.}}}}",
 	"reader.end.find": "Find it",
 	"reader.end.back": "Back",
+	"reader.end.close": "Back to the page (Esc)",
 	"reader.keys.pages": "Pages",
 	"reader.keys.sides": "Turn to that side",
 	"reader.keys.forward": "Forward",

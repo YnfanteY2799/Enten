@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
 /**
  * The card of what comes next, over the pages or the text. The place under it stays: whoever only looks what comes next has not read this one.
@@ -11,17 +12,22 @@ import type { ReactNode } from "react";
  * ```
  */
 export default function EndCover({ children, onClose }: { children: ReactNode; onClose: () => void }): ReactNode {
+	// Hooks
+	const t = useT();
+
 	return (
-		// biome-ignore lint/a11y/noStaticElementInteractions: a click beside the card only puts it away, and so does Esc.
-		// biome-ignore lint/a11y/useKeyWithClickEvents: Esc and the arrows do it, too.
-		<div
-			data-read-cover
-			onClick={({ target, currentTarget }): void => {
-				if (target === currentTarget) onClose();
-			}}
-			className="absolute inset-0 grid place-items-center overflow-auto p-6"
-		>
-			{children}
+		<div data-read-cover className="absolute inset-0 overflow-auto">
+			<div className="relative isolate grid min-h-full place-items-center p-6">
+				{/* All the room beside the card puts it away. Tab passes it by: Esc does the same. */}
+				<button
+					type="button"
+					tabIndex={-1}
+					onClick={onClose}
+					aria-label={t("reader.end.close")}
+					className="absolute inset-0 -z-1 cursor-[inherit] outline-none"
+				/>
+				{children}
+			</div>
 		</div>
 	);
 }
