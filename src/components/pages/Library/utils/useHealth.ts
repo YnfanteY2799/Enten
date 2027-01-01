@@ -86,8 +86,11 @@ export default function useHealth(mode: Mode): UseHealth {
 		} catch (cause) {
 			setProblem(ERRORS.has(ipcCode(cause) ?? "") ? t(`library.health.error.${ipcCode(cause) ?? ""}`) : ipcMessage(cause, t("undo.failed")));
 		}
-		await client.invalidateQueries({ queryKey: [LIBRARY_KEY, mode] });
-		setBusy(false);
+		try {
+			await client.invalidateQueries({ queryKey: [LIBRARY_KEY, mode] });
+		} finally {
+			setBusy(false);
+		}
 	}
 
 	return {
