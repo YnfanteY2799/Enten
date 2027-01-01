@@ -1,5 +1,5 @@
 import { Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
-import { CAPTURES_KEY, captureNote, captureRemove, type Capture } from "@/api/Player/captures.ts";
+import { CAPTURES_KEY, captureNote, captureRemove, hiddenCaptureKey, type Capture } from "@/api/Player/captures.ts";
 import { FolderOpenIcon, PlayIcon, TelevisionIcon, TrashIcon } from "@phosphor-icons/react";
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
 import useOpenVideo from "@/components/session/utils/useOpenVideo.ts";
@@ -10,7 +10,6 @@ import { ipcMessage } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQueryClient } from "@tanstack/react-query";
 import { showToast } from "@/stores/undoStore.ts";
-import { hiddenKey } from "./CapturesRow.tsx";
 import { targetOf } from "../utils/play.ts";
 
 import type { SeriesDetail } from "@/api/Library/index.ts";
@@ -60,7 +59,7 @@ export default function CaptureDialog({ detail, capture, name, onClose }: Captur
 	function remove(id: number): void {
 		onClose();
 		showToast({
-			hides: [hiddenKey(id)],
+			hides: [hiddenCaptureKey(id)],
 			key: `capture-remove-${String(id)}`,
 			text: t("series.captures.removed"),
 			undo: () => undefined,

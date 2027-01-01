@@ -1,7 +1,7 @@
 import { clockText } from "@/components/session/utils/players.ts";
 import useShelfKeys from "@/components/pages/Library/utils/useShelfKeys.ts";
 import { isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
-import { capturesOptions, type Capture } from "@/api/Player/captures.ts";
+import { capturesOptions, hiddenCaptureKey, type Capture } from "@/api/Player/captures.ts";
 import SectionTitle from "@/components/ui/SectionTitle.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useHiddenKeys } from "@/stores/undoStore.ts";
@@ -13,11 +13,6 @@ import { useState, type ReactNode } from "react";
 import { unitLabel } from "../utils/words.ts";
 
 import type { SeriesDetail } from "@/api/Library/index.ts";
-
-/** Lists leave it out while its removal can be undone. */
-export function hiddenKey(id: number | null): string {
-	return `capture-${String(id)}`;
-}
 
 /**
  * *Captures* (F45): the stills, clips and GIFs taken of this series, the newest first. Nothing until there is one.
@@ -39,7 +34,7 @@ export default function CapturesRow({ detail }: { detail: SeriesDetail }): React
 	const { data } = useQuery({ ...capturesOptions(id), enabled: detail.mode === "anime" && id > 0 && isTauriRuntime() });
 
 	// Constants
-	const captures = (data ?? []).filter((capture) => !hidden.has(hiddenKey(capture.id)));
+	const captures = (data ?? []).filter((capture) => !hidden.has(hiddenCaptureKey(capture.id)));
 	const open = captures.find((capture) => capture.id === openId) ?? null;
 
 	// Dependant Hooks

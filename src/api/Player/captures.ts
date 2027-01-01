@@ -24,6 +24,11 @@ export type Capture = {
 
 export const CAPTURES_KEY = "captures";
 
+/** Lists leave it out while its removal can be undone. */
+export function hiddenCaptureKey(id: number | null): string {
+	return `capture-${String(id)}`;
+}
+
 /** What was captured of a series, the newest first. */
 export function capturesOptions(seriesId: number) {
 	return queryOptions({
