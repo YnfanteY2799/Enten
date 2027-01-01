@@ -51,6 +51,7 @@ export default function useSkip({ state, position, seek }: Live, leaveEnding = f
 	// Constants
 	const { durationS, marks = [], paused = true, unitId = null } = state ?? {};
 	const asks = prefs.aniskip && !incognito;
+	const skipped = new Set(prefs.types);
 	const looks = prefs.mode !== "off" && (prefs.detect || asks);
 
 	// Functions
@@ -73,7 +74,7 @@ export default function useSkip({ state, position, seek }: Live, leaveEnding = f
 		const here =
 			prefs.mode === "off"
 				? undefined
-				: marks.find(({ type, startS, endS }) => !(leaveEnding && type === "ed") && prefs.types.includes(type) && now >= startS && now < endS - WORTH_S);
+				: marks.find(({ type, startS, endS }) => !(leaveEnding && type === "ed") && skipped.has(type) && now >= startS && now < endS - WORTH_S);
 		if (!here) {
 			if (mark) setMark(null);
 			return;

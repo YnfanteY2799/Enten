@@ -75,7 +75,13 @@ export default function LinesPanel({ state, position, reached, shielded, onSeek,
 	const covers = shielded && !uncovered;
 	const known = covers ? lines.slice(0, clear) : lines;
 	const wanted = fold(query.trim());
-	const found = known.map((line, at) => ({ ...line, at })).filter(({ text }) => wanted === "" || fold(text).includes(wanted));
+	const found = known
+		.map((line, at) => ({ ...line, at }))
+		.filter(({ text }) => {
+			if (wanted === "") return true;
+			const said: string = fold(text);
+			return said.includes(wanted);
+		});
 	const hidden = lines.length - known.length;
 	const code = subs === null ? "no_subtitles" : error ? ipcCode(error) : null;
 
