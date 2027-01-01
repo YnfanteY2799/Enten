@@ -18,9 +18,9 @@ export const WEAR = {
 	fedora: stamp(["...KK.KK....", "..KKKKKKKK..", "..KKKKKKKK..", "..CCCCCCCC..", "KKKKKKKKKKKK"], 7, -1),
 	cap: stamp(["...CCCCCC...", "..CCCEECCC..", "..CCCCCCCC..", "..XXXXXXXXXX", "........XXXX"], 7, -1),
 	headphones: [
-		...stamp(["......KKKKKKKKKKKKKK......", "..KKKK..............KKKK..", "KK......................KK"], 0, -2),
-		...stamp(["...", "K..", "K..", "K..", "K..", "CCC", "CCC", "CCX", "CCX", "CCC"], -1, 0),
-		...stamp(["...", "..K", "..K", "..K", "..K", "CCC", "CCC", "XCC", "XCC", "CCC"], 24, 0),
+		...stamp(["......KKKKKKKKKKKKKK......", "...KKK..............KKK...", "..KK..................KK.."], 0, -2),
+		...stamp(["...", "K..", "K..", "K..", "K..", "CCC", "CCC", "CCX", "CCX", "CCC"], 1, 0),
+		...stamp(["...", "..K", "..K", "..K", "..K", "CCC", "CCC", "XCC", "XCC", "CCC"], 22, 0),
 	],
 	/** A walker's felt hat with a bent tip, and whatever grew by the road stuck in its band. */
 	meadowHat: stamp(
@@ -108,32 +108,32 @@ const braided = (flower: Ink, tie: Ink): NonNullable<Outfit["hair"]> => {
 				".UUVUUVVVVVVVVVVV",
 				"...U.UUV.........",
 			],
-			-4,
-			3,
+			-2,
+			2,
 		),
 		front: [
 			...stamp(["VVVVVVVV", "VVUVVUVV", ".VV.VVU.", ".V...V.."], 9, 2),
-			...stamp(["VV.", "VVV", "VVU", "VVU", "VV.", "VU.", "VU.", "V.."], 0, 4),
+			...stamp(["VV.", "VVV", "VVU", "VVU", "VV.", "VU.", "VU.", "V.."], 2, 3),
 			// Plait over plait, each with its own shade under it.
-			...stamp(ink([".UVVU.", "UVVVVU", "UVVUVU", ".UUVVU", "UVVVUU", "UVfVVU", ".UUVVU", "UVVVUU", "UVVVfU", ".UUVU.", "..tt..", ".UVVU."]), 21, 4),
+			...stamp(ink([".UVVU.", "UVVVVU", "UVVUVU", ".UUVVU", "UVVVUU", "UVfVVU", ".UUVVU", "UVVVUU", "UVVVfU", ".UUVU.", "..tt..", ".UVVU."]), 20, 3),
 		],
 		away: stamp(
 			ink([
 				"....VVVVVVVVVVVVVVVVVV....",
-				"..VVVVVVVVVVVVVVVVVVVVVV..",
-				".VVVVUVVVVVVVVVVVVVUVVVVV.",
-				".VVVVUVVVVVVVVVVVVVUVVVVV.",
-				".VVVUVVVVUVVVVVVVVVVUVVVV.",
-				".VVVUVVVVUVVVVUVVVVVUVVVV.",
-				".VVVVUVVVVUVVVUVVVVUVVVVV.",
-				".VVVVUVVVVUVVVUVVVVUVVVVV.",
-				".VVVVVVVVVUVVUVVVVVVVVVVV.",
-				"..VVVVVUVVVVVVVVVVUVVVVV..",
-				"...VVVVVVVVfVVVVVVVVVVV...",
-				".......VVVtttttVV.........",
-				".........VVVVVVV..........",
+				"...VVVVVVVVVVVVVVVVVVVV...",
+				"...VVUVVVVVVVVVVVVVVUVV...",
+				"..VVVUVVVVVVVVVVVVVVUVVV..",
+				"..VVUVVVVUVVVVVVVVVVUVVV..",
+				"..VVUVVVVUVVVVUVVVVVUVVV..",
+				"..VVVUVVVVUVVVUVVVVUVVVV..",
+				"..VVVUVVVVUVVVUVVVVUVVVV..",
+				"...VVVVVVVUVVUVVVVVVVVV...",
+				"...VVVVUVVVVVVVVVVUVVVV...",
+				"....VVVVVVVfVVVVVVVVVV....",
+				"........VVtttttVV.........",
+				"..........VVVVVV..........",
 				"..........VVfVV...........",
-				"..........VVVVV...........",
+				"...........VVVV...........",
 				"...........VVV............",
 			]),
 			0,
@@ -145,19 +145,19 @@ const braided = (flower: Ink, tie: Ink): NonNullable<Outfit["hair"]> => {
 /** A padded collar. His chin and his throat stay free. */
 const collar = (pad: Ink, seam: Ink): Array<Layer> =>
 	stamp(
-		["pp......................pp", "ppp....................ppp", "psppp................pppsp", ".pssspp............ppsssp."].map((row) =>
+		["..pp..................pp..", "..ppp................ppp..", "..psppp............pppsp..", "...psspp..........ppssp..."].map((row) =>
 			row.replace(/p/g, pad).replace(/s/g, seam),
 		),
 		0,
-		10,
+		9,
 	);
 
 /** Clothes, for the palettes that have them: a cloak to walk far in, and a jacket or a suit to ride fast in. */
 export const OUTFITS = {
-	meadowMage: { hair: braided("T", "G"), cloth: "C", shade: "X", trim: "V", front: 4, clasp: "G", emblem: ["......", "..TT..", ".TSST.", "..TT..", "..G..."] },
-	moonMage: { hair: braided("A", "S"), cloth: "C", shade: "X", trim: "S", front: 4, clasp: "S", emblem: ["......", "..SS..", ".SS...", ".SS...", "..SS.."] },
-	racer: { cloth: "C", shade: "X", trim: "S", front: 6, clasp: "X", band: "S", emblem: LILY_PAD, patch: LILY_PATCH, collar: collar("X", "S") },
-	neonRacer: { cloth: "K", shade: "P", trim: "C", front: 7, clasp: "P", band: "C", emblem: LILY_PAD, patch: LILY_PATCH, boots: "C", collar: collar("P", "C") },
+	meadowMage: { hair: braided("T", "G"), cloth: "C", shade: "X", trim: "V", front: 3, clasp: "G", emblem: ["......", "..TT..", ".TSST.", "..TT..", "..G..."] },
+	moonMage: { hair: braided("A", "S"), cloth: "C", shade: "X", trim: "S", front: 3, clasp: "S", emblem: ["......", "..SS..", ".SS...", ".SS...", "..SS.."] },
+	racer: { cloth: "C", shade: "X", trim: "S", front: 4, clasp: "X", band: "S", emblem: LILY_PAD, patch: LILY_PATCH, collar: collar("X", "S") },
+	neonRacer: { cloth: "K", shade: "P", trim: "C", front: 5, clasp: "P", band: "C", emblem: LILY_PAD, patch: LILY_PATCH, boots: "C", collar: collar("P", "C") },
 } satisfies Record<string, Outfit>;
 
 /** A living branch across his back: it forks into a ring of twigs with leaves on it, and a lit bellflower hangs inside. */

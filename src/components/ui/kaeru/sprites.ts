@@ -1,5 +1,5 @@
 /**
- * Kaeru's pixels, front view: a wide block of a frog, two eyes on top of it, short legs. Flat colour, no outline.
+ * Kaeru's pixels, front view: a small block of a frog, two eyes on top of it, short legs. Flat colour, no outline.
  *
  * H skin, I skin in the light, B skin in shade, F hands and feet, O the skin's darkest, L belly, E white, P eye, M mouth, '.' empty.
  * His things: W wood, D dark wood, G leaf, S gold, A water, C the palette's second colour, X that colour in shade, T pink, N the text's grey,
@@ -22,110 +22,109 @@ export const KAERU_ROWS = 21;
 export const SCALE = 3;
 
 const HEAD = [
-	"...IIIIH..........IIIIH...",
-	"..IHHHHHH........IHHHHHH..",
-	"..HHHHHHH........HHHHHHH..",
-	"..HHHHHHHHHHHHHHHHHHHHHH..",
-	"..HHHHHHHHHHHHHHHHHHHHHH..",
-	".HHHHHHHHHHHHHHHHHHHHHHHH.",
-	".HHHHHHHHHHHHHHHHHHHHHHHH.",
-	".HHHHHHHHHHHHHHHHHHHHHHHH.",
-	".HHHHHHHHHHHHHHHHHHHHHHHH.",
-	".HHHHHHHHHHHHHHHHHHHHHHHH.",
-	".HHHHHHHHHHHHHHHHHHHHHHHH.",
-	".BHHHHHHHHHHHHHHHHHHHHHHB.",
-	"..BBBBBBBBBBBBBBBBBBBBBB..",
+	"....IIIIH........IIIIH....",
+	"...IHHHHHH......IHHHHHH...",
+	"...HHHHHHH......HHHHHHH...",
+	"...HHHHHHHHHHHHHHHHHHHH...",
+	"...HHHHHHHHHHHHHHHHHHHH...",
+	"...HHHHHHHHHHHHHHHHHHHH...",
+	"...HHHHHHHHHHHHHHHHHHHH...",
+	"...HHHHHHHHHHHHHHHHHHHH...",
+	"...HHHHHHHHHHHHHHHHHHHH...",
+	"...HHHHHHHHHHHHHHHHHHHH...",
+	"...BHHHHHHHHHHHHHHHHHHB...",
+	"....BBBBBBBBBBBBBBBBBB....",
 ];
 
 const mirrored = (rows: ReadonlyArray<string>): Array<string> => rows.map((row) => [...row].reverse().join(""));
 
 const HANG_LEFT = [
-	"....HLLLLLLLLLLLLLLLLH....",
-	"...HHLLLLLLLLLLLLLLLLHH...",
-	"..HHBLLLLLLLLLLLLLLLBHH...",
-	"..HH.BLLLLLLLLLLLLLBHH....",
-	"..FF.HBLLLLLLLLLLLBHFF....",
-	"..F.HHHBBBBBBBBBBHHH.F....",
-	"...HHH.......HHH..........",
-	"..FFF.......FFF...........",
-	".FF.FF.....FF.FF..........",
+	".....HLLLLLLLLLLLLLLH.....",
+	"....HHLLLLLLLLLLLLLLHH....",
+	"...HHBLLLLLLLLLLLLLBHH....",
+	"...HH.BLLLLLLLLLLLBHH.....",
+	"...FF.HBLLLLLLLLLBHFF.....",
+	"...F.HHHBBBBBBBBHHH.F.....",
+	"....HHH......HHH..........",
+	"...FFF......FFF...........",
+	"..FF.FF....FF.FF..........",
 ];
 
 /** From the neck down. The head is laid over the top row when he breathes out. */
 const BODIES: Record<KaeruPose, ReadonlyArray<string>> = {
 	sit: [
-		"...HHLLLLLLLLLLLLLLLLHH...",
-		"..HHBLLLLLLLLLLLLLLLLBHH..",
-		".HHHBLLLLLLLLLLLLLLLLBHHH.",
-		".HHHBBLLLLLLLLLLLLLLBBHHH.",
-		".HHHHBLLLLLLLLLLLLLLBHHHH.",
-		".FFFFBHHBBBBBBBBBBHHBFFFF.",
-		".FF.FF.FF........FF.FF.FF.",
+		"....HHBLLLLLLLLLLLLBHH....",
+		"...HHHBLLLLLLLLLLLLBHHH...",
+		"...HHHBLLLLLLLLLLLLBHHH...",
+		"...HHHBBLLLLLLLLLLBBHHH...",
+		"...HHHHBLLLLLLLLLLBHHHH...",
+		"...FFFBHHBBBBBBBBHHBFFF...",
+		"...FF.FFF........FFF.FF...",
 	],
 	// His left arm is up, on the right of the picture. The arm itself is `WAVING`.
 	wave: [
-		"...HHLLLLLLLLLLLLLLLLHH...",
-		"..HHBLLLLLLLLLLLLLLLLLHH..",
-		".HHHBLLLLLLLLLLLLLLLLLH...",
-		".HHHBBLLLLLLLLLLLLLLBHH...",
-		".HHHHBLLLLLLLLLLLLLLBHHHH.",
-		".FFFFBHHBBBBBBBBBBHHBFFFF.",
-		".FF.FF.FF........FF.FF.FF.",
+		"....HHBLLLLLLLLLLLLLHH....",
+		"...HHHBLLLLLLLLLLLLLHH....",
+		"...HHHBLLLLLLLLLLLLLH.....",
+		"...HHHBBLLLLLLLLLLBHH.....",
+		"...HHHHBLLLLLLLLLLBHHHH...",
+		"...FFFBHHBBBBBBBBHHBFFF...",
+		"...FF.FFF........FFF.FF...",
 	],
 	// Both arms up.
 	cheer: [
-		"...HHLLLLLLLLLLLLLLLLHH...",
-		"..HHLLLLLLLLLLLLLLLLLLHH..",
-		"...HLLLLLLLLLLLLLLLLLLH...",
-		"...HHBLLLLLLLLLLLLLLBHH...",
-		".HHHHBLLLLLLLLLLLLLLBHHHH.",
-		".FFFFBHHBBBBBBBBBBHHBFFFF.",
-		".FF.FF.FF........FF.FF.FF.",
+		"....HHLLLLLLLLLLLLLLHH....",
+		"....HHLLLLLLLLLLLLLLHH....",
+		".....HLLLLLLLLLLLLLLH.....",
+		".....HHBLLLLLLLLLLBHH.....",
+		"...HHHHBLLLLLLLLLLBHHHH...",
+		"...FFFBHHBBBBBBBBHHBFFF...",
+		"...FF.FFF........FFF.FF...",
 	],
 	// Both hands in front of the belly, around whatever `held` puts there.
 	hold: [
-		"...HHLLLLLLLLLLLLLLLLHH...",
-		"..HHHBLLLLLLLLLLLLLLBHHH..",
-		"..HHHHBLLLLLLLLLLLLBHHHH..",
-		".HHBHHFFLLLLLLLLLLFFHHBHH.",
-		".HHBBBBFLLLLLLLLLLFBBBBHH.",
-		".FFFFBHHBBBBBBBBBBHHBFFFF.",
-		".FF.FF.FF........FF.FF.FF.",
+		"....HHBLLLLLLLLLLLLBHH....",
+		"...HHHHBLLLLLLLLLLBHHHH...",
+		"...HHHHBLLLLLLLLLLBHHHH...",
+		"...HBHHFFLLLLLLLLFFHHBH...",
+		"...HBBBBFLLLLLLLLFBBBBH...",
+		"...FFFBHHBBBBBBBBHHBFFF...",
+		"...FF.FFF........FFF.FF...",
 	],
 	// In the air: arms out, the hind legs hang down.
 	hop: [
-		".HHHBLLLLLLLLLLLLLLLLBHHH.",
-		"FHHHBLLLLLLLLLLLLLLLLBHHHF",
-		"FF..HLLLLLLLLLLLLLLLLH..FF",
-		"....HHBLLLLLLLLLLLLBHH....",
-		"....HHHBBBBBBBBBBBBHHH....",
-		"...HHH..............HHH...",
-		"...FFF..............FFF...",
-		"..FF.FF............FF.FF..",
+		"..HHHBLLLLLLLLLLLLLLBHHH..",
+		".FHHHBLLLLLLLLLLLLLLBHHHF.",
+		".FF..HLLLLLLLLLLLLLLH..FF.",
+		".....HHBLLLLLLLLLLBHH.....",
+		".....HHHBBBBBBBBBBHHH.....",
+		"....HHH............HHH....",
+		"....FFF............FFF....",
+		"...FF.FF..........FF.FF...",
 	],
 	// Flat on the floor, legs out to the sides.
-	flop: [".HHHBLLLLLLLLLLLLLLLLBHHH.", "FFHHHHBLLLLLLLLLLLLBHHHHFF", "FF.FFBBBBBBBBBBBBBBBBFF.FF"],
+	flop: ["..HHHBLLLLLLLLLLLLLLBHHH..", ".FFHHHBLLLLLLLLLLLLBHHHFF.", ".FF.FFBBBBBBBBBBBBBBFF.FF."],
 	// From behind, looking at something far away.
 	back: [
-		"...HHHHHHHHHHHHHHHHHHHH...",
-		"..HHBHHHHBBHHHHHHHHHHBHH..",
-		".HHHBHHHHBBHHHHHBBHHHBHHH.",
-		".HHHBBHHHHHHHHHHBBHHBBHHH.",
-		".HHHHBHHHHHHBBHHHHHHBHHHH.",
-		".FFFFBHHBBBBBBBBBBHHBFFFF.",
-		".FF.FF.FF........FF.FF.FF.",
+		"....HHHHHHHHHHHHHHHHHH....",
+		"...HHBHHHHBBHHHHHHHHBHH...",
+		"...HHBHHHHBBHHHHBBHHBHH...",
+		"...HHHBHHHHHHHHHBBHBHHH...",
+		"...HHHBHHHHHBBHHHHHBHHH...",
+		"...FFFBHHBBBBBBBBHHBFFF...",
+		"...FF.FFF........FFF.FF...",
 	],
 	// Held up by the head, legs dangling. In the other two they swing out to a side.
 	hang: [
-		"....HLLLLLLLLLLLLLLLLH....",
-		"...HHLLLLLLLLLLLLLLLLHH...",
-		"...HHBLLLLLLLLLLLLLLBHH...",
-		"...HHBLLLLLLLLLLLLLLBHH...",
-		"...FFHBLLLLLLLLLLLLBHFF...",
-		"....F.HHBBBBBBBBBBHH.F....",
-		"......HHH........HHH......",
-		".....FFF..........FFF.....",
-		"....FF.FF........FF.FF....",
+		".....HLLLLLLLLLLLLLLH.....",
+		"....HHLLLLLLLLLLLLLLHH....",
+		"....HHBLLLLLLLLLLLLBHH....",
+		"....HHBLLLLLLLLLLLLBHH....",
+		"....FFHBLLLLLLLLLLBHFF....",
+		".....F.HHBBBBBBBBHH.F.....",
+		".......HHH......HHH.......",
+		"......FFF........FFF......",
+		".....FF.FF......FF.FF.....",
 	],
 	hangLeft: HANG_LEFT,
 	hangRight: mirrored(HANG_LEFT),
@@ -133,8 +132,8 @@ const BODIES: Record<KaeruPose, ReadonlyArray<string>> = {
 
 /** The raised arm, swung out and swung in, from his shoulder to past his cheek. The hand is around column 28, row 9. */
 const WAVING = [
-	["....F.F", "...FFFF", "...FHH.", "..BHH..", ".BHHH..", "HHHH...", "HHH...."],
-	["..F.F..", "..FFFF.", "...FHH.", "...BHH.", "..BHHH.", "HHHHH..", "HHH...."],
+	["......F.F", ".....FFFF", ".....FHH.", "....BHH..", "...BHHH..", ".HHHHH...", "HHHH....."],
+	["....F.F..", "....FFFF.", ".....FHH.", ".....BHH.", "....BHHH.", "..HHHHH..", "HHHHH...."],
 ];
 
 /** The throat, filled up for a croak. It hangs from the chin over the body. */
@@ -149,7 +148,7 @@ const THROAT = [
 ];
 
 /** Left column of each eye, 6 × 6 from row 1. */
-const EYE_COLUMNS = [3, 17] as const;
+const EYE_COLUMNS = [4, 16] as const;
 const EYE_ROW = 1;
 
 /** The left eye. The right one is its mirror image. */
@@ -173,7 +172,7 @@ function openEye([x, y]: KaeruLook, calm: boolean): ReadonlyArray<string> {
 	});
 }
 
-/** Each with its top left corner at column 7, row 8 of the head. */
+/** Each with its top left corner at column 7, row 7 of the head. */
 const MOUTHS: Record<KaeruMouth, ReadonlyArray<string>> = {
 	smile: ["..M......M..", "...MMMMMM..."],
 	smirk: [".........M..", "...MMMMMM..."],
@@ -280,7 +279,7 @@ function dressed(pose: KaeruPose, outfit: Outfit): ReadonlyArray<string> {
 					if (y === 0 && inside >= front) return clasp;
 					return inside < front ? outfit.cloth : inside === front ? trim : ink;
 				}
-				return band && y === BAND_ROW && (x < 4 || x > 21) && ink === "H" ? band : sleeve(ink, outfit);
+				return band && y === BAND_ROW && (x < 6 || x > 19) && ink === "H" ? band : sleeve(ink, outfit);
 			})
 			.join("");
 	});
@@ -301,9 +300,9 @@ export function drawBody({ pose, beat, outfit }: Pick<KaeruBody, "pose" | "beat"
 	const arm = outfit ? raised(skin, outfit) : skin;
 	return [
 		...stamp(outfit ? dressed(pose, outfit) : BODIES[pose], 0, top),
-		...(outfit?.patch && pose !== "back" && pose !== "flop" ? stamp(outfit.patch, 5, top + 1) : []),
+		...(outfit?.patch && pose !== "back" && pose !== "flop" ? stamp(outfit.patch, 6, top + 1) : []),
 		...(outfit && pose === "back" ? stamp(outfit.emblem, 13 - Math.floor((outfit.emblem[0]?.length ?? 0) / 2), top) : []),
-		...(pose === "wave" || pose === "cheer" ? stamp(arm, 23, top - 5) : []),
+		...(pose === "wave" || pose === "cheer" ? stamp(arm, 21, top - 5) : []),
 		...(pose === "cheer" ? stamp(mirrored(arm), -4, top - 5) : []),
 	];
 }
@@ -316,5 +315,5 @@ export function drawHead({ pose, eyes, look, mouth, puffed }: Pick<KaeruBody, "p
 		const rows = open ? openEye(look, eyes !== "open") : EYES[eyes === "wink" ? "closed" : (eyes as keyof typeof EYES)];
 		return stamp(side === 1 && !open ? mirrored(rows) : rows, EYE_COLUMNS[side], EYE_ROW);
 	};
-	return [...stamp(HEAD, 0, 0), ...eye(0), ...eye(1), ...stamp(MOUTHS[mouth], 7, 8), ...(puffed ? stamp(THROAT, 4, 11) : [])];
+	return [...stamp(HEAD, 0, 0), ...eye(0), ...eye(1), ...stamp(MOUTHS[mouth], 7, 7), ...(puffed ? stamp(THROAT, 4, 10) : [])];
 }
