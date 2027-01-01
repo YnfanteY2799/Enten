@@ -432,6 +432,26 @@ async fn a_page_is_only_given_for_what_is_open_and_never_while_locked() {
 }
 
 #[tokio::test]
+async fn the_reader_is_open_from_when_a_chapter_opens_until_that_one_is_closed() {
+    let rig = Rig::new(&[SERIES, CHAPTERS]).await;
+    rig.put(1, "c001.cbz", 2, Some(1), None).await;
+    rig.put(2, "c002.cbz", 2, Some(2), None).await;
+    // The cleanup rules ask this before they take a file.
+    assert!(!rig.reading.is_open());
+    let first = rig.open(1).await;
+    assert!(rig.reading.is_open());
+    let second = rig.open(2).await;
+    // The first one is over: closing it again closes nothing.
+    rig.reading.end(Some(&first.session));
+    assert!(rig.reading.is_open());
+    rig.reading.end(Some(&second.session));
+    assert!(!rig.reading.is_open());
+    rig.open(1).await;
+    rig.reading.end(None);
+    assert!(!rig.reading.is_open());
+}
+
+#[tokio::test]
 async fn whose_copy_is_read_is_remembered() {
     let rig = Rig::new(&[SERIES, CHAPTERS]).await;
     for (id, name, unit) in [

@@ -744,6 +744,11 @@ impl Reading {
 
     /// `reader_stop`. `None` closes whatever is open.
     pub fn close(&self, app: &AppHandle, session: Option<&str>) {
+        tell_begun(app, self.end(session));
+    }
+
+    /// Closes this sitting, or whatever is open, and gives it back. One that is over already closes nothing.
+    fn end(&self, session: Option<&str>) -> Option<Arc<Sitting>> {
         if session.is_none() {
             self.turns.send_modify(|turn| *turn += 1);
         }
@@ -759,7 +764,7 @@ impl Reading {
         if let Some(sitting) = &closed {
             sitting.finish();
         }
-        tell_begun(app, closed);
+        closed
     }
 
     /// `/<session>/<page>`.
