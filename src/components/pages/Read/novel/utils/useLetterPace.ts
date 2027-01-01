@@ -34,7 +34,8 @@ export default function useLetterPace({ on, reads, at, left }: LetterPaceProps):
 		since.current = reads && on && !document.hidden ? { at, time: performance.now() } : null;
 	}
 
-	function learn(): void {
+	// Memoized Functions
+	const onMove = useEffectEvent((): void => {
 		if (since.current === null) {
 			begin();
 			return;
@@ -45,10 +46,7 @@ export default function useLetterPace({ on, reads, at, left }: LetterPaceProps):
 		if (next === "skip") return;
 		keepPace("novel", next);
 		setPaces((prev) => ({ ...prev, novel: next }));
-	}
-
-	// Memoized Functions
-	const onMove = useEffectEvent(learn);
+	});
 	const onBegin = useEffectEvent(begin);
 
 	// Effects
