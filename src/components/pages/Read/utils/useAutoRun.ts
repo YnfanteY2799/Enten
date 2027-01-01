@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { isControl } from "./view.ts";
 
 type AutoRunProps = {
@@ -21,6 +21,9 @@ type AutoRunProps = {
 /** These only stop it. Every other key also does what it always does. */
 const STOPS: ReadonlySet<string> = new Set([" ", "Escape", "Enter"]);
 
+/** How long after a press that stopped it the click of that press can still come, in milliseconds. */
+const CLICK_WAIT = 400;
+
 /**
  * The strip moves, or the pages turn, by themselves (F125). A click on the page, the wheel or any key stops it, and so do the end of the chapter,
  * the lock and a window that is not seen. It never opens the next chapter. The screen stays on as long as it runs.
@@ -33,6 +36,9 @@ const STOPS: ReadonlySet<string> = new Set([" ", "Escape", "Enter"]);
 export default function useAutoRun(props: AutoRunProps): { running: boolean; toggle: () => void } {
 	// Props
 	const { waits, over, speed, seconds, page } = props;
+
+	// Refs
+	const swallowUntil = useRef<number>(0);
 
 	// State
 	const [on, setOn] = useState<boolean>(false);
@@ -52,13 +58,21 @@ export default function useAutoRun(props: AutoRunProps): { running: boolean; tog
 		if (over) setOn(false);
 	}, [over]);
 
+	// Not in the effect below: the click of the press that stopped it only comes once that one is cleaned up.
+	useEffect(() => {
+		const onClick = (event: MouseEvent): void => {
+			if (performance.now() < swallowUntil.current) event.stopPropagation();
+		};
+		window.addEventListener("click", onClick, true);
+		return (): void => window.removeEventListener("click", onClick, true);
+	}, []);
+
 	useEffect(() => {
 		if (!running) return;
 		const stop = (): void => setOn(false);
 		const onHidden = (): void => {
 			if (document.hidden) stop();
 		};
-		let swallow = false;
 		const onKey = (event: KeyboardEvent): void => {
 			// `A` is its own switch, and Tab and the like only look around.
 			if (event.key.toLowerCase() === "a" || ["Tab", "Shift", "Control", "Alt", "Meta"].includes(event.key)) return;
@@ -74,11 +88,7 @@ export default function useAutoRun(props: AutoRunProps): { running: boolean; tog
 			if (!isPage(event)) return;
 			stop();
 			// It does not turn the page as well.
-			swallow = true;
-			event.stopPropagation();
-		};
-		const onClick = (event: MouseEvent): void => {
-			if (!swallow) return;
+			swallowUntil.current = performance.now() + CLICK_WAIT;
 			event.stopPropagation();
 		};
 		const onWheel = (event: WheelEvent): void => {
@@ -88,14 +98,11 @@ export default function useAutoRun(props: AutoRunProps): { running: boolean; tog
 		window.addEventListener("pointerdown", onPointer, true);
 		window.addEventListener("wheel", onWheel, { capture: true, passive: true });
 		document.addEventListener("visibilitychange", onHidden);
-		window.addEventListener("click", onClick, true);
 		return (): void => {
 			window.removeEventListener("keydown", onKey, true);
 			window.removeEventListener("pointerdown", onPointer, true);
 			window.removeEventListener("wheel", onWheel, { capture: true });
 			document.removeEventListener("visibilitychange", onHidden);
-			// The click of the press that stopped it is still to come.
-			window.setTimeout(() => window.removeEventListener("click", onClick, true), swallow ? 400 : 0);
 		};
 	}, [running]);
 
