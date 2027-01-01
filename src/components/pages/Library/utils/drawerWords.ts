@@ -67,3 +67,10 @@ export function filterName(filter: ShelfFilter, mode: Mode, t: T, names: Names):
 	const text = [filter.query.trim(), ...picked(filter, PICK_KEYS, mode, t, names), ...years, ...least].filter(Boolean).join(", ");
 	return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+export type PickState = boolean | null;
+
+/** What a choice says to screen readers: its name, what it would leave, and whether it is on. */
+export function pickLabel(state: PickState): string {
+	return state === null ? "library.pick.any" : state ? "library.pick.with" : "library.pick.without";
+}

@@ -1,10 +1,9 @@
+import { pickLabel, type PickState } from "../../utils/drawerWords.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 
 import type { ReactNode } from "react";
-
-export type PickState = boolean | null;
 
 type PickChipProps = {
 	name: string;
@@ -13,11 +12,6 @@ type PickChipProps = {
 	state: PickState;
 	onPress: () => void;
 };
-
-/** What a choice says to screen readers: its name, what it would leave, and whether it is on. */
-export function pickLabel(state: PickState): string {
-	return state === null ? "library.pick.any" : state ? "library.pick.with" : "library.pick.without";
-}
 
 /**
  * A choice of a drawer. A press is *with*, a second one *without*, a third one takes it away.

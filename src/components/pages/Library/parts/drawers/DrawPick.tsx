@@ -1,9 +1,8 @@
 import { pickState, pressed } from "../../utils/filter.ts";
-import { pickName } from "../../utils/drawerWords.ts";
+import { pickLabel, pickName } from "../../utils/drawerWords.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
-import { pickLabel } from "./PickChip.tsx";
 
 import type { TrayProps } from "./Tray.tsx";
 import type { ReactNode } from "react";
