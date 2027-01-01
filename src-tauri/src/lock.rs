@@ -6,6 +6,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use argon2::password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash};
 use argon2::{Algorithm, Argon2, Params, Version};
@@ -72,13 +73,16 @@ fn validate_pin(pin: &str) -> Result<(), IpcError> {
     Err(IpcError::new("invalid_pin", "PIN must be exactly 4 digits"))
 }
 
+/// The longest wait after wrong PINs.
+const MOST_WAIT_S: u64 = 900;
+
 /// Wait after the Nth wrong try (N ≥ 5): 30 s × 2^(N-5), capped at 15 min.
 fn wait_secs_for_try(wrong_tries: u32) -> u64 {
     if wrong_tries < 5 {
         return 0;
     }
     let exp = (wrong_tries - 5).min(5);
-    (30u64 << exp).min(900)
+    (30u64 << exp).min(MOST_WAIT_S)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -177,6 +181,9 @@ struct LockFile {
     wrong_tries: u32,
     #[serde(default)]
     wait_until_ms: Option<u64>,
+    /// The same end, on a clock that nobody can set. It is not written: after a restart the time above is all there is.
+    #[serde(skip)]
+    wait_until: Option<Instant>,
 }
 
 struct Inner {
@@ -352,6 +359,7 @@ impl LockService {
             let mut inner = self.inner.lock().expect("lock poisoned");
             inner.file.wrong_tries = 0;
             inner.file.wait_until_ms = None;
+            inner.file.wait_until = None;
             inner.file.clone()
         };
         if let Err(e) = Self::persist_blocking(&self.path, &snapshot).await {
@@ -366,6 +374,7 @@ impl LockService {
             let previous = inner.file.clone();
             inner.file.wrong_tries = 0;
             inner.file.wait_until_ms = None;
+            inner.file.wait_until = None;
             (previous, inner.file.clone())
         };
         if let Err(e) = Self::persist_blocking(&self.path, &snapshot).await {
@@ -387,15 +396,19 @@ impl LockService {
         crate::library::settle_hidden_soon(app);
     }
 
+    /// The wait that is left after wrong PINs. The file says when it ends by the clock of the computer, and anybody
+    /// can set that one forward. So while Enten runs the wait is also counted on a clock that cannot be set, and the
+    /// longer of the two holds. A clock that was set back cannot make it longer than the longest wait there is.
     fn wait_remaining_s(file: &LockFile) -> u32 {
-        let Some(until) = file.wait_until_ms else {
-            return 0;
-        };
-        let now = now_ms();
-        if until <= now {
-            return 0;
-        }
-        (until - now).div_ceil(1000) as u32
+        let by_the_clock = file.wait_until_ms.map_or(0, |until| {
+            let left = until.saturating_sub(now_ms()).div_ceil(1000);
+            left.min(MOST_WAIT_S)
+        });
+        let counted = file.wait_until.map_or(0, |until| {
+            let left = until.saturating_duration_since(Instant::now());
+            (left.as_millis() as u64).div_ceil(1000)
+        });
+        by_the_clock.max(counted) as u32
     }
 
     fn wrong_secret(tries_left: u32) -> IpcError {
@@ -736,6 +749,7 @@ impl LockService {
             let wait = wait_secs_for_try(tries);
             if wait > 0 {
                 inner.file.wait_until_ms = Some(now_ms() + wait * 1000);
+                inner.file.wait_until = Some(Instant::now() + Duration::from_secs(wait));
             }
             (previous, inner.file.clone(), tries, wait)
         };
@@ -957,7 +971,7 @@ mod tests {
         let path = dir.path().join("gone").join("lock.json");
         let tried = LockFile {
             wrong_tries: 3,
-            wait_until_ms: None,
+            ..LockFile::default()
         };
         let lock = LockService::with(path, tried, true, true);
         // A new PIN still asks for it, and leaves the count as it was.
@@ -965,6 +979,28 @@ mod tests {
         assert_eq!(lock.inner.lock().unwrap().file.wrong_tries, 3);
         lock.clear_tries().await;
         assert_eq!(lock.inner.lock().unwrap().file.wrong_tries, 0);
+    }
+
+    #[test]
+    fn a_clock_that_was_set_does_not_change_the_wait() {
+        let waits = |by_the_clock: Option<u64>, counted: Option<Duration>| {
+            LockService::wait_remaining_s(&LockFile {
+                wrong_tries: 5,
+                wait_until_ms: by_the_clock,
+                wait_until: counted.map(|left| Instant::now() + left),
+            })
+        };
+        assert_eq!(waits(None, None), 0);
+        // Set forward: the time of the file is over, the counted one is not.
+        let past = now_ms() - 1000;
+        let counted = waits(Some(past), Some(Duration::from_secs(30)));
+        assert!((29..=30).contains(&counted), "{counted}");
+        // Set back by a day: never longer than the longest wait.
+        let far = now_ms() + 86_400_000;
+        assert_eq!(waits(Some(far), Some(Duration::from_secs(30))), 900);
+        // After a restart the file is all there is.
+        let after = waits(Some(now_ms() + 60_000), None);
+        assert!((59..=60).contains(&after), "{after}");
     }
 
     #[test]
