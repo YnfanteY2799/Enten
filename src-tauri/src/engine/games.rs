@@ -1,7 +1,8 @@
 //! Which game runs now, for Gaming mode on *Auto* (F82).
 //!
 //! Windows keeps its own list of the games that ran on this computer (Game Bar does), so a program on it counts from the
-//! moment it is in front, in a window too, until it closes. Anything else counts only while it fills a whole screen.
+//! moment it has a window, behind the others or minimized too, until it closes. Anything else counts only while it fills a
+//! whole screen.
 //!
 //! Trap: a video in full screen fills the screen as well. Browsers and players never count (`NEVER`), and the user can say
 //! the same of any other program (`bandwidth.notGames`).
@@ -91,10 +92,12 @@ struct Watch {
 }
 
 impl Watch {
-    /// One look. `lives` says whether that program still runs.
+    /// One look. `open` are the games of the list of Windows that have a window, asked only while none is followed.
+    /// `lives` says whether that program still runs.
     fn step(
         &mut self,
         front: Option<Front>,
+        open: impl FnOnce() -> Vec<Front>,
         lives: impl Fn(&Front) -> bool,
         not_games: &[String],
         now: Instant,
@@ -110,7 +113,20 @@ impl Watch {
                     Sign::Fills => in_front == Some(game.front.pid),
                 }
         });
-        if let Some(front) = front {
+        let knows = |one: &Option<Front>| one.as_ref().is_some_and(|one| one.sign == Sign::Known);
+        let followed = self
+            .game
+            .as_ref()
+            .is_some_and(|game| game.front.sign == Sign::Known);
+        let found = if followed || knows(&front) {
+            front
+        } else {
+            open()
+                .into_iter()
+                .find(|game| may_be_game(&game.name, not_games) && lives(game))
+                .or(front)
+        };
+        if let Some(front) = found {
             match &mut self.game {
                 Some(game) if game.front.pid == front.pid => {
                     game.seen = now;
@@ -152,6 +168,7 @@ pub fn running(not_games: &[String]) -> Option<String> {
         .lock()
         .step(
             windows_only::front(),
+            windows_only::open,
             windows_only::lives,
             not_games,
             Instant::now(),
@@ -169,7 +186,7 @@ pub fn running(_not_games: &[String]) -> Option<String> {
 mod windows_only {
     use std::path::Path;
 
-    use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, RECT, STILL_ACTIVE};
+    use windows::Win32::Foundation::{CloseHandle, HANDLE, HWND, LPARAM, RECT, STILL_ACTIVE};
     use windows::Win32::Graphics::Gdi::{
         GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
     };
@@ -179,10 +196,10 @@ mod windows_only {
     };
     use windows::Win32::UI::Shell::{QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState};
     use windows::Win32::UI::WindowsAndMessaging::{
-        GWL_STYLE, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect, GetWindowThreadProcessId,
-        IsZoomed, WS_CAPTION,
+        EnumWindows, GWL_STYLE, GetForegroundWindow, GetWindowLongPtrW, GetWindowRect,
+        GetWindowThreadProcessId, IsWindowVisible, IsZoomed, WS_CAPTION,
     };
-    use windows::core::PWSTR;
+    use windows::core::{BOOL, PWSTR};
     use windows_registry::CURRENT_USER;
 
     use super::{Front, Sign};
@@ -258,7 +275,7 @@ mod windows_only {
         }
         let path = Process::open(pid)?.path()?;
         let name = name_of(&path)?.to_owned();
-        let sign = if owns_the_screen() || is_known(&path) {
+        let sign = if owns_the_screen() || is_known(&path, &known()) {
             Sign::Known
         } else if fills_a_screen(window) {
             Sign::Fills
@@ -275,15 +292,63 @@ mod windows_only {
             .is_ok_and(|state| state == QUNS_RUNNING_D3D_FULL_SCREEN)
     }
 
-    fn is_known(path: &str) -> bool {
+    /// The games of the list of Windows that have a window, wherever it is.
+    ///
+    /// Trap: the list has `java.exe` on many computers, so a program without a window does not count.
+    pub fn open() -> Vec<Front> {
+        let games = known();
+        if games.is_empty() {
+            return Vec::new();
+        }
+        with_a_window()
+            .into_iter()
+            .filter_map(|pid| {
+                let path = Process::open(pid)?.path()?;
+                is_known(&path, &games).then_some(Front {
+                    pid,
+                    name: name_of(&path)?.to_owned(),
+                    sign: Sign::Known,
+                })
+            })
+            .collect()
+    }
+
+    /// The programs with a window, those in front first. A minimized one counts as well.
+    fn with_a_window() -> Vec<u32> {
+        unsafe extern "system" fn add(window: HWND, pids: LPARAM) -> BOOL {
+            // SAFETY: `EnumWindows` hands over the list below, which outlives the call and nothing else uses.
+            let pids = unsafe { &mut *(pids.0 as *mut Vec<u32>) };
+            // SAFETY: no pointers.
+            if unsafe { IsWindowVisible(window) }.as_bool() {
+                let mut pid = 0;
+                // SAFETY: `pid` is ours.
+                unsafe { GetWindowThreadProcessId(window, Some(&mut pid)) };
+                if pid != 0 && !pids.contains(&pid) {
+                    pids.push(pid);
+                }
+            }
+            true.into()
+        }
+        let mut pids: Vec<u32> = Vec::new();
+        // SAFETY: `add` runs only during this call, on this thread. What it found before an error still counts.
+        let _ = unsafe { EnumWindows(Some(add), LPARAM(&raw mut pids as isize)) };
+        pids
+    }
+
+    /// The paths on the list of Windows.
+    fn known() -> Vec<String> {
         let Ok(games) = CURRENT_USER.open(GAMES) else {
-            return false;
+            return Vec::new();
         };
         let Ok(keys) = games.keys() else {
-            return false;
+            return Vec::new();
         };
         keys.filter_map(|key| games.open(key).ok()?.get_string("MatchedExeFullPath").ok())
-            .any(|known| known.eq_ignore_ascii_case(path))
+            .collect()
+    }
+
+    fn is_known(path: &str, games: &[String]) -> bool {
+        games.iter().any(|known| known.eq_ignore_ascii_case(path))
     }
 
     /// The whole screen, taskbar and all, without a title bar.
@@ -356,14 +421,19 @@ mod windows_only {
 
         #[test]
         fn a_game_of_the_list_is_known_in_any_case() {
-            assert!(!is_known(r"C:\nowhere\enten-test.exe"));
-            let first = CURRENT_USER.open(GAMES).ok().and_then(|games| {
-                let mut keys = games.keys().ok()?;
-                keys.find_map(|key| games.open(key).ok()?.get_string("MatchedExeFullPath").ok())
-            });
-            // Nobody played here yet: nothing to find.
-            if let Some(path) = first {
-                assert!(is_known(&path.to_uppercase()));
+            let games = [r"C:\Games\Witcher3.exe".to_owned()];
+            assert!(is_known(r"c:\games\WITCHER3.EXE", &games));
+            assert!(!is_known(r"C:\nowhere\Witcher3.exe", &games));
+        }
+
+        #[test]
+        fn only_games_of_the_list_are_found_open() {
+            let games = known();
+            for game in open() {
+                // One that closed meanwhile has no path any more.
+                if let Some(path) = Process::open(game.pid).and_then(|process| process.path()) {
+                    assert!(is_known(&path, &games), "{path}");
+                }
             }
         }
 
@@ -400,7 +470,40 @@ mod tests {
         closed: &[u32],
     ) -> Option<&'a str> {
         let now = start + Duration::from_secs(second);
-        watch.step(front, |game| !closed.contains(&game.pid), &[], now)
+        watch.step(
+            front,
+            Vec::new,
+            |game| !closed.contains(&game.pid),
+            &[],
+            now,
+        )
+    }
+
+    #[test]
+    fn a_game_that_is_open_behind_counts_at_once() {
+        let (mut watch, now) = (Watch::default(), Instant::now());
+        let open = || {
+            vec![
+                front(1, "java.exe", Sign::Known).unwrap(),
+                front(2, "closing.exe", Sign::Known).unwrap(),
+                front(3, "game.exe", Sign::Known).unwrap(),
+            ]
+        };
+        let lives = |one: &Front| one.pid != 2;
+        let taken_out = ["java.exe".to_owned()];
+        // It wins over what only fills the screen.
+        let slides = front(4, "slides.exe", Sign::Fills);
+        assert_eq!(
+            watch.step(slides, open, lives, &taken_out, now),
+            Some("game.exe")
+        );
+        // Followed now: the windows are not gone through again.
+        let never = || panic!("asked for the open windows");
+        assert_eq!(
+            watch.step(None, never, lives, &taken_out, now),
+            Some("game.exe")
+        );
+        assert_eq!(watch.step(None, Vec::new, |_| false, &taken_out, now), None);
     }
 
     #[test]
@@ -447,12 +550,19 @@ mod tests {
         let (mut watch, now) = (Watch::default(), Instant::now());
         for name in ["chrome.exe", "VLC.exe"] {
             let one = front(1, name, Sign::Known);
-            assert_eq!(watch.step(one, |_| true, &[], now), None, "{name}");
+            assert_eq!(
+                watch.step(one, Vec::new, |_| true, &[], now),
+                None,
+                "{name}"
+            );
         }
         let one = || front(2, "Studio.exe", Sign::Known);
-        assert_eq!(watch.step(one(), |_| true, &[], now), Some("Studio.exe"));
+        assert_eq!(
+            watch.step(one(), Vec::new, |_| true, &[], now),
+            Some("Studio.exe")
+        );
         let taken_out = ["studio.exe".to_owned()];
-        assert_eq!(watch.step(one(), |_| true, &taken_out, now), None);
+        assert_eq!(watch.step(one(), Vec::new, |_| true, &taken_out, now), None);
     }
 
     #[test]
