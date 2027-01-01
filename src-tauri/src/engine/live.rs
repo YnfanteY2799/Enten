@@ -397,18 +397,10 @@ impl LiveBackend {
     pub async fn pause(&self, infohash: &str) -> Result<(), IpcError> {
         let _op = self.op.lock().await;
         let handle = self.handle(infohash)?;
-        if handle.with_state(|state| {
-            matches!(
-                state,
-                ManagedTorrentState::Paused(_) | ManagedTorrentState::Error(_)
-            )
-        }) {
+        if is_stopped(&handle) {
             return Ok(());
         }
-        self.session()?
-            .pause(&handle)
-            .await
-            .map_err(|e| IpcError::new("torrent_pause", e.to_string()))
+        stop(&self.session()?, &handle).await
     }
 
     /// Resuming a torrent that already runs is fine; librqbit calls it an error.
@@ -751,6 +743,26 @@ fn is_live(handle: &Handle) -> bool {
 async fn start(session: &Arc<Session>, handle: &Handle) -> Result<(), IpcError> {
     match session.unpause(handle).await {
         Err(e) if !is_live(handle) => Err(IpcError::new("torrent_resume", e.to_string())),
+        _ => Ok(()),
+    }
+}
+
+fn is_stopped(handle: &Handle) -> bool {
+    handle.with_state(|state| {
+        matches!(
+            state,
+            ManagedTorrentState::Paused(_) | ManagedTorrentState::Error(_)
+        )
+    })
+}
+
+/// Stops a torrent that a look just before found running, or in its file check.
+///
+/// Trap: a torrent added paused parks itself when its file check ends, also between that look and this
+/// call. It is stopped then, and librqbit calls the stop an error.
+async fn stop(session: &Arc<Session>, handle: &Handle) -> Result<(), IpcError> {
+    match session.pause(handle).await {
+        Err(e) if !is_stopped(handle) => Err(IpcError::new("torrent_pause", e.to_string())),
         _ => Ok(()),
     }
 }
@@ -1288,6 +1300,19 @@ mod tests {
         .await;
         start(&backend.session().unwrap(), &handle).await.unwrap();
         assert!(is_live(&handle) && !handle.is_paused());
+    }
+
+    #[tokio::test]
+    async fn a_torrent_that_parked_by_itself_is_not_an_error_to_stop() {
+        let dir = tempfile::tempdir().unwrap();
+        let (backend, handle) = with_one(dir.path(), true).await;
+        // As if the file check ended right after `pause` looked.
+        until(&handle, |state| {
+            matches!(state, ManagedTorrentState::Paused(_))
+        })
+        .await;
+        stop(&backend.session().unwrap(), &handle).await.unwrap();
+        assert!(is_stopped(&handle) && handle.is_paused());
     }
 
     #[tokio::test]
