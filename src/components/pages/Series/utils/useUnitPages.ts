@@ -100,7 +100,12 @@ export default function useUnitPages({ detail, units, selected, done, titleOf, s
 	const words = plain(query.trim());
 	// "26-" is on its way to be "26-38".
 	const numbered = new Set(words === "" ? [] : readSpans(words.replace(/[\s,;–—~-]+$/, ""), units).units);
-	const narrowed = units.filter((unit) => fits(unit, show) && (words === "" || numbered.has(unit) || plain(titleOf(unit) ?? "").includes(words)));
+	const narrowed = units.filter((unit) => {
+		if (!fits(unit, show)) return false;
+		if (words === "" || numbered.has(unit)) return true;
+		const title: string = plain(titleOf(unit) ?? "");
+		return title.includes(words);
+	});
 	const list = sort === "fresh" ? byFresh(narrowed, dates, newest) : newest ? [...narrowed].reverse() : narrowed;
 	const pages = Math.max(1, Math.ceil(list.length / size));
 	// Until a page is turned, the one with the picked unit shows. By what is new, the news is on the first page.

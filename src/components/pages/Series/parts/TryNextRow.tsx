@@ -32,6 +32,8 @@ export default function TryNextRow({ detail }: { detail: SeriesDetail }): ReactN
 	const { open, opening } = useOpenSeries();
 	const { plan, busy } = usePlanSeries(detail);
 
+	// Constants
+	const own = new Set(from.genres);
 	if (recommended.length === 0) return null;
 
 	return (
@@ -44,7 +46,7 @@ export default function TryNextRow({ detail }: { detail: SeriesDetail }): ReactN
 					const { series, votes, status } = next;
 					const { title, year, genres } = series;
 					const key = seriesKey(series);
-					const shared = genres.filter((genre) => from.genres.includes(genre)).slice(0, 2);
+					const shared = genres.filter((genre) => own.has(genre)).slice(0, 2);
 					const votesText = t("series.recommended.votes", { count: votes });
 					const asking = busy === key;
 					return (

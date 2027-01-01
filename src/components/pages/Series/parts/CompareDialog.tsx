@@ -35,6 +35,7 @@ export default function CompareDialog({ page, comparison }: CompareDialogProps):
 	// Constants
 	const { mode, series } = detail;
 	const rows = comparedRows(mode, picked, { t, intl });
+	const compared = new Set(picked);
 	const best = all.find((one) => one.best);
 	const yours = all.filter((one) => one.file !== null);
 	const shown = open && releasesState !== "off" && selected !== null;
@@ -74,7 +75,7 @@ export default function CompareDialog({ page, comparison }: CompareDialogProps):
 						<fieldset className="m-0 flex flex-wrap gap-1.5 border-0 p-0">
 							<legend className="mb-2 text-[12.5px] text-muted-foreground">{t("series.compare.pick")}</legend>
 							{all.map((one) => {
-								const on = picked.includes(one);
+								const on = compared.has(one);
 								return (
 									<button
 										key={one.key}

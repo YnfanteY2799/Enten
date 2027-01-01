@@ -116,8 +116,9 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 		shared[0];
 	const Hero = mode === "anime" ? AnimeHero : MangaHero;
 	// The Library sends here for files that are gone (F60), and for numbers left out in the middle (D-93).
-	const wanted = params.get("get")?.split(",");
-	const only = wanted?.includes("gaps") ? page.gaps : wanted ? units.filter(({ id }) => wanted.includes(String(id))).sort((a, b) => a.number - b.number) : null;
+	const asked = params.get("get");
+	const wanted = asked === null ? null : new Set(asked.split(","));
+	const only = wanted?.has("gaps") ? page.gaps : wanted ? units.filter(({ id }) => wanted.has(String(id))).sort((a, b) => a.number - b.number) : null;
 
 	// Functions
 	function closeGetting(): void {

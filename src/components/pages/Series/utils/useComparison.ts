@@ -89,6 +89,7 @@ export default function useComparison({ detail, selected, allReleases, mine }: S
 			: [];
 	const all = [...own, ...listed.filter((one) => one.file !== null), ...listed.filter((one) => one.file === null)];
 	const keys = choice?.of === of ? choice.keys : all.slice(0, MOST).map(({ key }) => key);
+	const compared = new Set(keys);
 
 	// Functions
 	function toggle(key: string): void {
@@ -105,7 +106,7 @@ export default function useComparison({ detail, selected, allReleases, mine }: S
 		all,
 		open,
 		toggle,
-		picked: all.filter(({ key }) => keys.includes(key)),
+		picked: all.filter(({ key }) => compared.has(key)),
 		setOpen: (next) => patchParams({ compare: next ? "1" : null }),
 	};
 }

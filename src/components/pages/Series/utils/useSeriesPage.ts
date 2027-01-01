@@ -220,7 +220,8 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 	const between = item && waits === undefined && item.next?.of ? item : null;
 	const missing = units.filter((unit) => unit.state === "missing" && !unit.skipped);
 	const aside = units.filter((unit) => unit.state === "missing" && isAside(unit));
-	const gaps = missing.filter((unit) => inLibrary?.gaps.includes(unit.number));
+	const gapNumbers = new Set(inLibrary?.gaps);
+	const gaps = missing.filter((unit) => gapNumbers.has(unit.number));
 	const kind = params.get("kind") ?? counted;
 	const number = params.get("u");
 	const picked = number === null ? undefined : [...units, ...volumes, ...specials].find((unit) => unit.kind === kind && unit.number === Number(number));
