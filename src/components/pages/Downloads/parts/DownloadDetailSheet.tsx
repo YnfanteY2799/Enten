@@ -1,9 +1,7 @@
-import { Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
-import { canPause, canResume, errorText, heldFile, isHeld, liveState, progressOf } from "../utils/index.ts";
-import { BookOpenIcon, FolderOpenIcon, PauseIcon, PlayIcon, ShieldCheckIcon } from "@phosphor-icons/react";
+import { Content, Description, Dialog, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
+import { errorText, heldFile, isHeld, liveState, progressOf } from "../utils/index.ts";
 import { cn, formatSizeBytes, formatSpeed } from "@/utils/functions/helpers.ts";
 import Tabs from "@/components/ui/animated/layout/tabs/index.tsx";
-import Button from "@/components/ui/animated/form/button/index.tsx";
 import useTorrentDetails from "../utils/useTorrentDetails.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import FormError from "@/components/ui/FormError.tsx";
@@ -17,7 +15,6 @@ import DetailFiles from "./DetailFiles.tsx";
 import DetailPeers from "./DetailPeers.tsx";
 import DetailEmpty from "./DetailEmpty.tsx";
 import { useState, type ReactNode } from "react";
-import useCanWatch from "../utils/useCanWatch.ts";
 import SeriesTile from "./SeriesTile.tsx";
 import RowChips from "./RowChips.tsx";
 
@@ -26,6 +23,8 @@ import type { RowCommands } from "../utils/useRowCommands.ts";
 import { fullTitle, type ReleaseName } from "../utils/queueOrder.ts";
 import type { SafetyReport } from "@/api/Safety/index.ts";
 import type { SafetyBadge } from "@/types/common.ts";
+import type { InkMotion } from "../utils/ditherLine.ts";
+import DetailActions from "./DetailActions.tsx";
 
 type DownloadDetailSheetProps = {
 	torrent: Torrent | null;
@@ -46,8 +45,6 @@ type DownloadDetailSheetProps = {
 type DetailTab = "files" | "options" | "pieces" | "peers" | "trackers";
 
 const DETAIL_TABS: ReadonlyArray<DetailTab> = ["files", "options", "pieces", "peers", "trackers"];
-
-const BUTTON = "h-9 rounded-full px-4 text-[13px]";
 
 function Stat({ label, className, children }: { label: string; className?: string; children: ReactNode }): ReactNode {
 	return (
@@ -80,6 +77,12 @@ function DetailHead({ torrent, title, badge, ahead }: DetailHeadProps): ReactNod
 	);
 }
 
+function DetailInk({ label, motion, fraction }: { label: string; motion: InkMotion; fraction: number | null }): ReactNode {
+	return (
+		<DitherProgress rows={11} label={label} motion={motion} fraction={fraction} className={motion === "still" ? "text-muted-foreground" : "text-primary"} />
+	);
+}
+
 /** How far it is, and the numbers you look for first. */
 function DetailProgress({
 	torrent,
@@ -105,13 +108,7 @@ function DetailProgress({
 				<span className="shrink-0 font-medium tabular-nums">{status}</span>
 			</p>
 			{(fraction < 1 || scanning) && !isHeld(torrent, state) && (
-				<DitherProgress
-					rows={11}
-					label={title}
-					fraction={state === "metadata" ? null : fraction}
-					motion={moving ? "flow" : scanning ? "scan" : "still"}
-					className={moving || scanning ? "text-primary" : "text-muted-foreground"}
-				/>
+				<DetailInk label={title} motion={moving ? "flow" : scanning ? "scan" : "still"} fraction={state === "metadata" ? null : fraction} />
 			)}
 			<dl className="m-0 grid grid-cols-4 gap-4 pt-1 max-[28rem]:grid-cols-2">
 				<Stat label={t("downloads.detail.progress")}>
@@ -152,12 +149,10 @@ export default function DownloadDetailSheet(props: DownloadDetailSheetProps): Re
 	// Hooks
 	const { t } = useIntl();
 	const details = useTorrentDetails(torrent?.id ?? null);
-	const canWatch = useCanWatch();
 
 	// Constants
 	const open = torrent !== null;
 	const state = torrent ? liveState(torrent, stats) : "queued";
-	const opens = torrent && canWatch(torrent, state);
 	const title = fullTitle(name, torrent?.name ?? "");
 	const onOpenChange = (next: boolean): void => {
 		if (!next) onClose();
@@ -237,61 +232,7 @@ export default function DownloadDetailSheet(props: DownloadDetailSheetProps): Re
 								{renderTab(torrent)}
 							</Tabs.Content>
 						</Tabs>
-						<Footer className="flex-row items-center justify-between gap-3 px-1">
-							<Button
-								type="button"
-								variant="ghost"
-								className="-ms-3 h-9 rounded-full px-3 text-[13px] text-destructive"
-								disabled={busy}
-								onClick={(): void => commands.remove(torrent.id)}
-							>
-								{t("downloads.menu.remove")}
-							</Button>
-							<div className="flex gap-2">
-								{torrent.completedAt !== null && !isHeld(torrent, state) && (
-									<Button type="button" variant="outline" className={BUTTON} onClick={(): void => commands.openFolder(torrent.id)}>
-										<FolderOpenIcon weight="fill" />
-										{t("downloads.menu.folder")}
-									</Button>
-								)}
-								{opens && (
-									<Button type="button" variant="outline" className={BUTTON} onClick={(): void => commands.watchNow(torrent.id, opens)}>
-										{opens === "read" ? <BookOpenIcon weight="fill" /> : <PlayIcon weight="fill" />}
-										{t(`downloads.menu.${opens}`)}
-									</Button>
-								)}
-								{isHeld(torrent, state) && (
-									<Button type="button" disabled={busy} className={BUTTON} onClick={(): void => commands.checkAgain(torrent.id)}>
-										<ShieldCheckIcon weight="fill" />
-										{t("downloads.held.again")}
-									</Button>
-								)}
-								{canPause(state) && (
-									<Button
-										type="button"
-										disabled={busy}
-										className={BUTTON}
-										variant={state === "queued" ? "outline" : "default"}
-										onClick={(): void => commands.pause(torrent.id)}
-									>
-										<PauseIcon weight="fill" />
-										{t("downloads.row.pause")}
-									</Button>
-								)}
-								{state === "queued" && (
-									<Button type="button" className={BUTTON} disabled={busy} onClick={(): void => commands.startNow(torrent.id)}>
-										<PlayIcon weight="fill" />
-										{t("downloads.menu.startNow")}
-									</Button>
-								)}
-								{canResume(torrent, state) && (
-									<Button type="button" className={BUTTON} disabled={busy} onClick={(): void => commands.resume(torrent.id)}>
-										<PlayIcon weight="fill" />
-										{t(state === "error" ? "downloads.row.retry" : "downloads.row.resume")}
-									</Button>
-								)}
-							</div>
-						</Footer>
+						<DetailActions torrent={torrent} state={state} busy={busy} commands={commands} />
 					</div>
 				)}
 			</Content>

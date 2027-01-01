@@ -51,6 +51,21 @@ function FileFacts({ file, release, badge }: Pick<DownloadDetailFileProps, "file
 	);
 }
 
+/** The line of ink of a wanted file, while only a part of it is here. */
+function FileInk({ file, label, fraction, moving }: Pick<DownloadDetailFileProps, "file" | "moving"> & { label: string; fraction: number | null }): ReactNode {
+	if (!file.selected || fraction === null || fraction <= 0 || fraction >= 1) return null;
+
+	return (
+		<DitherProgress
+			rows={4}
+			fraction={fraction}
+			label={label}
+			motion={moving ? "flow" : "still"}
+			className={cn("mt-1", moving ? "text-primary" : "text-muted-foreground")}
+		/>
+	);
+}
+
 /**
  * One file of a torrent: pick box, what it is, the Safety verdict, and how much of it is here.
  *
@@ -70,7 +85,6 @@ export default function DownloadDetailFile(props: DownloadDetailFileProps): Reac
 	// Constants
 	const cut = file.path.replace(/\\/g, "/").lastIndexOf("/") + 1;
 	const fraction = doneBytes === null || file.sizeBytes <= 0 ? null : Math.min(1, doneBytes / file.sizeBytes);
-	const arriving = file.selected && fraction !== null && fraction > 0 && fraction < 1;
 
 	return (
 		<li className={cn("relative flex items-start gap-3.5 px-4 py-3.5 transition-colors", !locked && "hover:bg-foreground/3")}>
@@ -87,15 +101,7 @@ export default function DownloadDetailFile(props: DownloadDetailFileProps): Reac
 				{report?.reason && (
 					<p className="text-[12.5px] text-amber-800 dark:text-amber-200/90">{t(`search.get.why.${reasonKey(report.reason)}`, { mode, why: "" })}</p>
 				)}
-				{arriving && (
-					<DitherProgress
-						rows={4}
-						fraction={fraction}
-						label={file.path.slice(cut)}
-						motion={moving ? "flow" : "still"}
-						className={cn("mt-1", moving ? "text-primary" : "text-muted-foreground")}
-					/>
-				)}
+				<FileInk file={file} label={file.path.slice(cut)} fraction={fraction} moving={moving} />
 			</div>
 			<div className="shrink-0 text-end text-[12.5px] tabular-nums">
 				<p className="font-medium">{formatSizeBytes(file.sizeBytes)}</p>
