@@ -1,8 +1,8 @@
 import { ArrowsInLineVerticalIcon, MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
-import { memo, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { clockText } from "@/components/session/utils/players.ts";
 import { ipcCode, cn } from "@/utils/functions/helpers.ts";
-import { useMotionValueEvent, useReducedMotion, type MotionValue } from "motion/react";
+import { useReducedMotion, type MotionValue } from "motion/react";
 import { linesOptions } from "@/api/Player/index.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery } from "@tanstack/react-query";
@@ -52,7 +52,6 @@ export default function LinesPanel({ state, position, reached, shielded, onSeek,
 	const [query, setQuery] = useState<string>("");
 	const [follows, setFollows] = useState<boolean>(true);
 	const [uncovered, setUncovered] = useState<boolean>(false);
-	const [place, setPlace] = useState<{ now: number; clear: number }>({ now: -1, clear: 0 });
 
 	// Hooks
 	const { t, locale } = useIntl();
@@ -62,8 +61,19 @@ export default function LinesPanel({ state, position, reached, shielded, onSeek,
 
 	// Constants
 	const lines = data?.lines.map((line) => ({ ...line, text: whole(line.text) })) ?? [];
+
+	// Memoized Functions
+	const subscribe = useCallback((onChange: () => void): (() => void) => position.on("change", onChange), [position]);
+
+	// Dependant Hooks
+	/** The line that is said now, or -1. */
+	const now = useSyncExternalStore(subscribe, (): number => before(position.get()));
+	/** How many lines have begun in what was played. The page may write down how far that is only after this hears of it. */
+	const clear = useSyncExternalStore(subscribe, (): number => before(Math.max(reached(), position.get())) + 1);
+
+	// Constants
 	const covers = shielded && !uncovered;
-	const known = covers ? lines.slice(0, place.clear) : lines;
+	const known = covers ? lines.slice(0, clear) : lines;
 	const wanted = fold(query.trim());
 	const found = known.map((line, at) => ({ ...line, at })).filter(({ text }) => wanted === "" || fold(text).includes(wanted));
 	const hidden = lines.length - known.length;
@@ -81,39 +91,20 @@ export default function LinesPanel({ state, position, reached, shielded, onSeek,
 		return (later < 0 ? lines.length : later) - 1;
 	}
 
-	function look(): void {
-		const next = { now: before(position.get()), clear: before(reached()) + 1 };
-		if (next.now !== place.now || next.clear !== place.clear) setPlace(next);
-	}
-
 	function search(text: string): void {
 		setQuery(text);
 		if (text.trim() === "") setFollows(true);
 	}
 
-	// Dependant Hooks
-	useMotionValueEvent(position, "change", look);
-
-	// Memoized Functions
-	const onLines = useEffectEvent(look);
-
 	// Effects
-	// The lines came, or come at another time now.
 	useEffect(() => {
-		void data;
-		void delays.subs;
-		void delays.stretch;
-		onLines();
-	}, [data, delays.subs, delays.stretch]);
-
-	useEffect(() => {
-		if (!follows || wanted !== "" || place.now < 0) return;
+		if (!follows || wanted !== "" || now < 0) return;
 		const [list, line] = [listRef.current, nowRef.current];
 		if (!list || !line) return;
 		const by = line.getBoundingClientRect().top - list.getBoundingClientRect().top - (list.clientHeight - line.clientHeight) / 2;
 		// A little further it glides. Far away it is there at once.
 		list.scrollBy({ top: by, behavior: reduce || Math.abs(by) > list.clientHeight ? "instant" : "smooth" });
-	}, [place.now, follows, wanted, reduce]);
+	}, [now, follows, wanted, reduce]);
 
 	if (code !== null || error)
 		return (
@@ -187,12 +178,12 @@ export default function LinesPanel({ state, position, reached, shielded, onSeek,
 					className="m-0 flex h-full [scrollbar-width:thin] [scrollbar-color:rgb(255_255_255/0.3)_transparent] list-none flex-col gap-0.5 overflow-y-auto overscroll-contain p-0 px-2"
 				>
 					{found.map(({ at, startS, text }) => (
-						<li key={at} ref={at === place.now ? nowRef : undefined}>
-							<Row text={text} atS={shownAt(startS)} now={at === place.now} onSeek={onSeek} />
+						<li key={at} ref={at === now ? nowRef : undefined}>
+							<Row text={text} atS={shownAt(startS)} now={at === now} onSeek={onSeek} />
 						</li>
 					))}
 				</ol>
-				{!follows && wanted === "" && place.now >= 0 && (
+				{!follows && wanted === "" && now >= 0 && (
 					<button
 						type="button"
 						onClick={(): void => setFollows(true)}
