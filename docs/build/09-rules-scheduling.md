@@ -42,6 +42,18 @@
 9. **F121 Safety Check integration (D-101):** every auto-queued download (series rule, group follow, or prefetch) MUST pass through `torrent_inspect` + F31 + F121 (`reference/safety-more.md`: magic bytes, ZIP/CBZ/EPUB inspection, Windows Mark-of-the-Web, known-bad memory `0047_safety_known.sql`). Auto-grabs hold back password-protected archives and quarantine suspicious files automatically; every skip/hold is logged in `rule_decisions` with a clear reason.
 10. **Source resilience & Search signals (from RC-22 leftovers):** backup source failover per series (F178) so rules and reading/watching keep working if a primary source dies; absolute ↔ seasonal episode search & provider alias expansion (F187), negative search chips & smart paste (F188), and library-aware / Best Pick row signals (F189).
 
+### Step 7 — For you (F57, added in docs v1.60, D-116)
+
+> Added 1 Jan 2027: Yassett asked for For you to be part of M09. Steps 1–6 are built; **step 7 is not started.** Contract: `docs/reference/trackers-rules.md` §15.
+
+11. **For you (F57, RC-09 design):** the screen `#/Foryou`, reached from the sidebar's *For you* (推薦), which today falls through to `SoonPage`. Design: RC-09, `AGENTS.md` §10 rule 12 (story first, controls quiet), `polished-features.md` §2.10 *F57 · For you as an editorial shelf* and the F57 section, and the visual rules in `design-system.md`.
+    - **Tonight's pick** hero with the reason in one sentence and 3–4 reason chips; *Watch E1 / Read Ch1*, *Plan to Watch / Read* (the existing plan, F67, `plan_order`) and *Not for me*.
+    - **Shelves:** 縁 *Because you finished X*, 静 / 烈 / 笑 *By mood*, 匠 *The people behind it*, 再 *Worth a rewatch / re-read*, 待 *Waiting in Plan to Watch / Read*, 仕 *How picks are made*. Every card has Plan and *Not interested* (Undo).
+    - **Built on M09:** recommendations and relations through the tracker layer (`src-tauri/src/trackers/`), the relations already kept by M08, genres and scores already stored, the people and groups the user follows, and the radar. Only the main tracker is asked, as in M09.
+    - **Local:** zero outbound calls. Picks come only from the user's own library, history, favorites, plan, and followed people and groups, plus what the enabled sources list.
+    - **Rules:** anime and manga never mix; single user; 18+ hidden while `security.hide18` is on; incognito series are never an input and never a pick; nothing about taste is sent anywhere.
+    - **Not here:** signing in, and writing anything back to a tracker (M12).
+
 **Out:** Full two-way OAuth sync & conflict UI (M12 — M09 builds the provider abstraction and read/metadata layer; M12 wires OAuth loopback & two-way write sync); visual polish of Home (M15); bundled filler scrapers (F27 remains user marks + signed user-chosen lists); mixing anime and manga rules.
 
 ## Tasks
@@ -66,6 +78,7 @@
 - Prefetch queues the next N episodes/chapters only when within disk reserve and bandwidth rules.
 - F121 Safety Check deselects disguised executables and holds back password-protected archives on auto-grabs without user intervention.
 - Bandwidth "paused" cells stop active downloads.
+- For you shows a reason on every card that is the reason it was ranked by; *Not interested* removes a pick from every shelf at once and can be undone; anime and manga never mix; with fewer than 5 finished series the empty state says why; in Local mode For you makes no outbound request.
 
 ## Tests
 
@@ -73,6 +86,7 @@
 - Migration `0048` backfill test verifying existing `anilist_id` rows survive intact in `series_external_ids`.
 - Poller, dedup, upgrade window, group-follow, scanlator fallback, prefetch, and F121 safety-hold unit tests with frozen clocks.
 - Dry-run snapshot tests and F187/F188 search parser tests.
+- For you: ranking and reason tests on fixtures, dismissal and undo, mode and 18+ filters, incognito excluded, and zero network calls in Local mode.
 
 ## Verification
 
@@ -83,4 +97,4 @@ bunx tsc --noEmit && bunx biome check .
 
 ## Done when
 
-Enten runs cleanly with any of the four launch tracker providers (including Local-only), following a series or release group with a fixture source queues and prefetches the expected unit once through F121 Safety Check, and the Release Radar + bandwidth schedule work end-to-end.
+Enten runs cleanly with any of the four launch tracker providers (including Local-only), following a series or release group with a fixture source queues and prefetches the expected unit once through F121 Safety Check, and the Release Radar + bandwidth schedule work end-to-end, and For you (step 7) shows picks with their reasons in both modes.

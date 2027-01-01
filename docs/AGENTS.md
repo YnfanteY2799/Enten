@@ -215,7 +215,7 @@ MVP (do in this order):
 | 04b | `docs/build/04b-engine-network.md` | Engine follow-up, done after 06c and before 07: VPN guard, peer blocklists, SOCKS5 proxy, laptop/metered rules, disk guard, seeding end action; Settings → **Network**; F93 F96 F100 F101 F102 F103 (v1.11) |
 | 07 | `docs/build/07-search-downloads.md` | Home (F32) + Search + Downloads UI wired to 03–05, F1 F2 F4; v1.11: connection check F94, stalled swap F95, qBittorrent import F104 |
 | 08 | `docs/build/08-library-series-playback.md` | Library, Series, external player F6 F7 F20 |
-| 09 | `docs/build/09-rules-scheduling.md` | **Rewritten (v1.52, D-103):** Pluggable trackers & metadata (AniList, MAL, Kitsu, Local; generic external IDs + Fribb maps; no separate M08b), follow rules, follow a release group, release radar, scanlator priority + fallback, prefetch (from M19/M10), F121 safety checks, calendar, bandwidth F5 F25 F26 F28 F29 |
+| 09 | `docs/build/09-rules-scheduling.md` | **Rewritten (v1.52, D-103):** Pluggable trackers & metadata (AniList, MAL, Kitsu, Local; generic external IDs + Fribb maps; no separate M08b), follow rules, follow a release group, release radar, scanlator priority + fallback, prefetch (from M19/M10), F121 safety checks, calendar, bandwidth F5 F25 F26 F28 F29 |; **step 7: For you (F57, RC-09), not started (v1.60, D-116)**
 | 10 | `docs/build/10-reader.md` | Manga reader F8 |
 | 11 | `docs/build/11-music.md` | Music: openings, endings and soundtracks from your own files, theme playlists, liked themes (F80, F81, F130, the Music part of F157). Anime only; never bundles, downloads or proxies music (v1.60, D-116). **Not started** |
 | 12 | `docs/build/12-sync.md` | AniList / MAL / Kitsu F15 |

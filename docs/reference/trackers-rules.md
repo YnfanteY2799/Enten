@@ -1,6 +1,6 @@
 # Trackers, following and rules (M09)
 
-> **Contract for Milestone 09. Approved by Yassett on 31 Dec 2026 (D-115).** All six steps of §12 are built. Trackers can be exchanged (D-103), and MyAnimeList works with one client ID of Enten's own (D-114). Where this file differs from `build/09-rules-scheduling.md`, `sync.md`, `library-following.md` or `people.md`, this one wins (§13). What was chosen where there was a choice is in §14.
+> **Contract for Milestone 09. Approved by Yassett on 31 Dec 2026 (D-115).** Steps 1–6 of §12 are built. **Step 7, For you (F57), was added on 1 Jan 2027 (D-116) and is not started** (§15). Trackers can be exchanged (D-103), and MyAnimeList works with one client ID of Enten's own (D-114). Where this file differs from `build/09-rules-scheduling.md`, `sync.md`, `library-following.md` or `people.md`, this one wins (§13). What was chosen where there was a choice is in §14.
 
 **In one sentence:** the user picks who tells Enten about series, follows a series once, and the next episode or chapter is there by itself, checked and filed.
 
@@ -420,6 +420,7 @@ Each step is finished, tested and committed before the next one. After each, the
 4. **Following, Calendar and Radar. Built 31 Dec 2026.** `src-tauri/src/rules/agenda.rs` and `dates.rs`, 0050, `pages/Following/` and `pages/Calendar/`. The sidebar and Home have real data. The tab *Groups and people* comes with step 5, because until then it would be empty.
 5. **Groups, people, the next ones ready, speed by the hour. Built 31 Dec 2026.** `rules/groups.rs`, `rules/ahead.rs`, `series/people/follow.rs`, `engine/week.rs`. The tab *Groups and people*, *Follow* on a release in Search and on a profile, Settings → Network → *Speed by the hour*, and the schedule line on Downloads. No migration.
 6. **Sources that fail, and Search. Built 1 Jan 2027.** `rules/standby.rs`, `rules/signs.rs`, `series/also.rs`. The second list of sources in the rule and its line on Following and on the Series page; the chips, the pasted links, the other names and the signs in Search. No migration, one new command (`search_signs`).
+7. **For you (F57). Not started.** Added on 1 Jan 2027 (D-116). §15.
 
 Rust is written in a copy of the tree, as always: the app of `bun td` runs on the real library. Migration 0048 is tried on a copy of a real database first.
 
@@ -463,3 +464,55 @@ Yassett took every suggestion on 31 Dec 2026 (D-115).
 3. **After a better version arrives, the old file goes to the recycle bin by itself.** SPEC F25 says so. The other way is to keep both and offer it under *Duplicates*.
 4. **More than 5 at once wait for the user.** The number is a guess.
 5. **Changing to Local keeps the titles and covers that a tracker gave before,** and only stops asking. The other way is to put them away and show only what files, sources and the user say, which is what the build doc says word for word. Dates of a tracker are not used either way.
+
+## 15. Step 7: For you (F57)
+
+> Added in docs v1.60 (1 Jan 2027, D-116). Yassett asked for For you to be part of M09. **Not started.** The design is RC-09, and `AGENTS.md` §10 rule 12 applies: story first, controls quiet (`polished-features.md` §2.10).
+
+**In one sentence:** one pick for tonight and a few quiet shelves, each card saying why it is there, worked out on this computer from what the user already has.
+
+**What exists today.** The sidebar's *More* group lists *For you* (推薦, `nav.foryou`, "Local picks, each with the reason it was picked."), but there is no `ForYou` folder in `src/components/pages/` and no `/Foryou` route, so it falls through to `SoonPage`. `#/Discover` is not For you: it leads to Home. The Series page already has *If you liked this, you would like* (`library.md`), which is about one series and says itself that it is not F57.
+
+### The screen
+
+- **Privacy line** under the title: worked out on this device; no account, no server; incognito series never count.
+- **Tonight's pick** hero: banner and cover, the reason in one sentence ("Because you finished Goodnight Punpun."), 3–4 reason chips (shared genres with the seed, share of your time in that genre, length, studio or author), *Watch E1 / Read Ch1*, *Plan to Watch / Read* (the plan of F67, `plan_order` and `list_status = 'planning'`; shows *In your plan* when it is there already) and *Not for me*.
+- **Shelves,** each with its kanji mark and a plain heading: 縁 *Because you finished X* (up to two seeds, each card with its reason), 静 / 烈 / 笑 *By mood* (Quiet evenings / Edge of your seat / Something light; moods are groups of genres and tags, not a model), 匠 *The people behind it* (studios or authors: what you have seen, what is next from them), 再 *Worth a rewatch / re-read*, 待 *Waiting in Plan to Watch / Read*, 仕 *How picks are made* (plain words, weights on demand, *Reset "not interested"*).
+- **Every card:** Plan and *Not interested*, with Undo. A dismissed pick leaves every shelf at once.
+- **Empty state** with fewer than 5 finished series in the mode, saying why.
+- SeaDex never appears (it is not built).
+
+### Where the picks come from
+
+| Main tracker | Candidates |
+|---|---|
+| AniList | Recommendations and relations of series the user finished or scored, through `trackers/`, cached 7 days, asked in batches and only for the user's own library, at most 50 media a day (F57). Plus genre overlap, weighted by the user's scores. The relations M08 already keeps (`relation_nodes`, `relation_edges`) are used first. |
+| MyAnimeList, Kitsu | §2: recommendations and relations stay AniList's, and with another main tracker AniList gets no request. So candidates come from relations and recommendations already stored, from genre overlap of what is known, and from the local signals below. Whether these two may give recommendations of their own is not decided; until it is, they are not asked for them. |
+| Local | Zero outbound calls. Only the user's own library, history, favorites, plan, scores, followed people and groups (M09 step 5), the relations already stored, and what the enabled sources list. |
+
+Also used, in every mode: the people and groups the user follows, and what is in the Release Radar, as reasons ("From a studio you follow", "Out this week"), never as a download.
+
+### Rules
+
+- Anime and manga never mix: manga picks come from manga history only.
+- Single user (D-55).
+- 18+ is left out while `security.hide18` is on.
+- Incognito series are never an input and never shown as a pick.
+- Left out: what is already in the library, dropped, or dismissed.
+- Nothing about taste is sent anywhere. Requests go only to the main tracker, only for the user's own series, and never in Local.
+- Reasons are sentences and small chips, never scores.
+
+### Data and commands (proposal, to settle when step 7 starts)
+
+- `reco_dismissals`, keyed by the series reference and the mode instead of `anilist_id` (the draft in `schema-v4-polished-draft.sql` uses `anilist_id`). Next free migration number at build time (`0051` on 1 Jan 2027, while M09 screen work goes on).
+- Settings already in the schema: `recommendations.enabled` (on), `recommendations.useScores` (on).
+- Commands such as `foryou_get { mode }` and `reco_dismiss_set { mode; ref; on }`, named in `ipc.md` when built.
+- *Plan to Watch / Read* writes only the local plan.
+
+### Not in step 7
+
+Signing in and writing to a tracker (M12), F134 Discover (browse by season, genre, studio and mood), F135 blended suggestions beyond what F57 already mixes, and the Home block `recommended` and a Library tab of F57 unless Yassett adds them.
+
+### Done when (step 7)
+
+*For you* in the sidebar opens the screen in both modes; every card shows the reason it was ranked by; *Not interested* and its Undo work and survive a restart; with fewer than 5 finished series the empty state explains why; and in Local mode a test counts zero outbound requests.
