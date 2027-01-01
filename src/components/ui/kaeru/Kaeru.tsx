@@ -6,8 +6,9 @@ import useKaeru, { type KaeruPhase } from "./useKaeru.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { cn } from "@/utils/functions/helpers.ts";
-import { m, useReducedMotion } from "motion/react";
+import { PresenceContext, m, useReducedMotion } from "motion/react";
 import { croakTo, flightFrame, type KaeruScene } from "./scenes.ts";
+import { THEMES } from "./themes.ts";
 import { inksFor } from "./inks.ts";
 import useFlight from "./useFlight.ts";
 import { createPortal } from "react-dom";
@@ -27,9 +28,23 @@ const MOVES: Record<KaeruPhase, TargetAndTransition> = {
 	away: { x: 112, y: 0, opacity: 0, transition: { duration: 0 } },
 	// From the left. `from` can mirror it.
 	return: { x: [-112, -84, -56, -28, 0], y: [0, -20, 0, -26, 0], opacity: [0, 0.8, 1, 1, 1], transition: HOPS },
+	// On his bike: fast, and then the brake.
+	ride: { x: [-300, 0], y: 0, opacity: [0, 1, 1, 1], transition: { duration: 1.1, ease: [0.16, 0.8, 0.3, 1] } },
+	dismount: { x: 0, y: 0, opacity: 1, transition: { duration: 0 } },
+	mount: { x: 0, y: 0, opacity: 1, transition: { duration: 0 } },
 };
 
+const RIDE_OFF: TargetAndTransition = { x: [0, -8, 240], y: 0, opacity: [1, 1, 0], transition: { duration: 0.8, ease: "easeIn" } };
+const RIDE_FROM_RIGHT: TargetAndTransition = { ...MOVES.ride, x: [140, 0] };
+
 const RETURN_FROM_RIGHT: TargetAndTransition = { ...MOVES.return, x: [112, 84, 56, 28, 0] };
+
+/** What moves him in this phase. `bike`: he has one. */
+function moveOf(phase: KaeruPhase, from: "left" | "right", bike: boolean): TargetAndTransition {
+	if (phase === "leave" && bike) return RIDE_OFF;
+	if (from === "left") return MOVES[phase];
+	return phase === "return" ? RETURN_FROM_RIGHT : phase === "ride" ? RIDE_FROM_RIGHT : MOVES[phase];
+}
 
 type Inks = Record<Ink, string>;
 
@@ -72,7 +87,8 @@ export function KaeruArt({ frame, inks }: { frame: SceneFrame; inks: Inks }): Re
 			viewBox={`0 0 ${KAERU_COLS} ${KAERU_ROWS}`}
 		>
 			<Around layers={frame.behind} inks={inks} />
-			<g transform={`translate(0 ${-frame.lift})`}>
+			{frame.bike && !frame.bike.over && <Pixels layers={frame.bike.layers} inks={inks} />}
+			<g transform={`translate(${frame.shift ?? 0} ${-frame.lift})`}>
 				{frame.outfit?.hair && frame.pose !== "flop" && (
 					<g transform={`translate(${headAt(frame).join(" ")})`}>
 						<Pixels layers={frame.outfit.hair.back} inks={inks} />
@@ -96,6 +112,7 @@ export function KaeruArt({ frame, inks }: { frame: SceneFrame; inks: Inks }): Re
 				</g>
 				<Pixels layers={frame.held} inks={inks} />
 			</g>
+			{frame.bike?.over && <Pixels layers={frame.bike.layers} inks={inks} />}
 			<Around layers={frame.props} inks={inks} />
 		</svg>
 	);
@@ -152,11 +169,25 @@ export default function Kaeru({ scene = "idle", arriving = false, from = "left",
 			aria-label={t("kaeru.poke")}
 			className={cn(FOCUS_RING, "relative cursor-grab touch-none rounded-xl select-none", className)}
 		>
-			<m.span className="block" initial={arriving && { opacity: 0 }} animate={phase === "return" && from === "right" ? RETURN_FROM_RIGHT : MOVES[phase]}>
-				<span className={cn("block", flight && "invisible")}>
-					<KaeruArt frame={frame} inks={inks} />
-				</span>
-			</m.span>
+			{/* On its own: a page that skips its first animation would skip the way he comes in. */}
+			<PresenceContext.Provider value={null}>
+				<m.span className="block" initial={(arriving || phase === "ride") && { opacity: 0 }} animate={moveOf(phase, from, THEMES[palette].bike !== undefined)}>
+					<span className={cn("block", flight && "invisible")}>
+						<KaeruArt frame={frame} inks={inks} />
+					</span>
+					{/* He is in the air. His bike is not. */}
+					{flight && frame.bike && (
+						<svg
+							aria-hidden="true"
+							shapeRendering="crispEdges"
+							viewBox={`0 0 ${KAERU_COLS} ${KAERU_ROWS}`}
+							className="absolute inset-0 size-full overflow-visible"
+						>
+							<Pixels layers={frame.bike.layers} inks={inks} />
+						</svg>
+					)}
+				</m.span>
+			</PresenceContext.Provider>
 			{croaks > 0 && (
 				<m.span
 					key={croaks}

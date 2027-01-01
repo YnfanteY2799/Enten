@@ -1,5 +1,6 @@
-import { AHEAD, beam, breathe, burst, glints, hopAt, progress, type Act } from "../acting.ts";
+import { AHEAD, beam, breathe, burst, glints, hopAt, progress, rise, type Act } from "../acting.ts";
 import { dots, line, stamp, type Layer, type Pixel } from "../sprites.ts";
+import { SEAT, bikeAt } from "../bike.ts";
 
 /** 東京: a rice ball from the corner shop. */
 const ONIGIRI = [
@@ -168,17 +169,17 @@ export const neonSign: Act = {
 	},
 };
 
-/** アキラ: something red goes by, very fast. */
-const BIKE = [
-	"......KKK......",
-	".....KVVKK.....",
-	"...HHHKKHHH....",
-	".HHHHHHHHHHHHE.",
-	"SHHHHHHHHHHHHHE",
-	".KKK..HH..KKK..",
-	"KKUKK....KKUKK.",
-	"KKUKK....KKUKK.",
-	".KKK......KKK..",
+/** アキラ: a courier goes by, very fast. */
+const COURIER = [
+	".....KKK........",
+	".SS..KVVK.A.....",
+	".SS.KKKKKAA.....",
+	".SSKKKKKKKSSS...",
+	"...SSKKSSSSSYS..",
+	".KKK.SSSSSSKKKK.",
+	"KKUKKKKKKKKKUUKK",
+	"KKUKK.....KKUUKK",
+	".KKK.......KKKK.",
 ];
 export const bike: Act = {
 	length: 64,
@@ -188,7 +189,7 @@ export const bike: Act = {
 		const gone = at - 16;
 		const trail =
 			at >= 12 && at < 30
-				? [15, 17].map((y, index): Layer => line(index ? "S" : "H", [Math.min(44, Math.max(-18, -18 + (at - 20) * 7)), y - 1], [Math.min(44, x), y - 1]))
+				? [15, 17].map((y, index): Layer => line(index ? "Y" : "S", [Math.min(44, Math.max(-18, -18 + (at - 20) * 7)), y - 1], [Math.min(44, x), y - 1]))
 				: [];
 		return {
 			look: at < 14 ? [-1, 1] : at < 40 ? [1, 1] : AHEAD,
@@ -197,29 +198,20 @@ export const bike: Act = {
 			sway: gone >= 0 && gone < 6 ? 1 : 0,
 			sink: gone >= 0 && gone < 6 ? 2 : breathe(at),
 			behind: trail,
-			props: passing && x < 44 ? stamp(BIKE, x, 12) : [],
+			props: passing && x < 44 ? stamp(COURIER, x, 12) : [],
 			busy: at < 44,
 		};
 	},
 };
 
-/** アキラ, after dark: his turn. */
-const RIDE = [
-	"...........................HH...",
-	".........................KKHHH..",
-	"HHHHH...................KVVHHHH.",
-	"HHHHHHHHHHHHHHHHHHHHHHHHHHHHHHHE",
-	"SHHHHHHHHHHHHHHVVHHHHHHHHHHHHHHE",
-	"..HHHHHHHHHHHHHVVHHHHHHHHHHH....",
-];
+/** アキラ, after dark: his turn. He takes the bike that is parked behind him. */
 export const ride: Act = {
 	length: 96,
-	play: (at) => {
+	play: (at, { paint }) => {
+		if (!paint) return {};
 		if (at < 6) return { look: AHEAD, eyes: "fierce", sink: 2, mouth: "smirk", busy: true };
 		if (at >= 90) return hopAt(at - 90);
 		const braking = at >= 70;
-		const wheel =
-			at % 4 < 2 || at > 84 ? [".KKKK.", "KKUUKK", "KUEEUK", "KUEEUK", "KKUUKK", ".KKKK."] : [".KKKK.", "KUKKUK", "KKEEKK", "KKEEKK", "KUKKUK", ".KKKK."];
 		const jolt = !braking && at % 6 < 2 ? 1 : 0;
 		const lines = braking
 			? []
@@ -228,20 +220,16 @@ export const ride: Act = {
 					return line("N", [x, y], [x + 8, y]);
 				});
 		return {
-			pose: "sit",
-			lift: 3 + jolt,
+			pose: "hold",
+			lift: SEAT + jolt,
 			look: [1, 1],
 			sway: braking ? -1 : 1,
 			sink: braking && at < 80 ? 2 : 1,
 			eyes: braking ? (at < 82 ? "squeezed" : "open") : "fierce",
 			mouth: braking ? (at < 82 ? "grit" : "smirk") : at % 24 < 16 ? "grit" : "laugh",
-			behind: [...lines, ...(at < 84 ? [...[17, 18].map((y) => line(y === 17 ? "H" : "S", [Math.max(-34, -6 - (at - 6) * 4), y], [-3, y]))] : [])],
-			held: stamp(RIDE, -3, 12),
-			props: [
-				...stamp(wheel, -2, 15),
-				...stamp(wheel, 21, 15),
-				...(braking && at < 84 ? [...burst("Y", [27, 20], at % 5, at, 7), ...burst("N", [30, 19], at % 7, at + 3, 5)] : []),
-			],
+			behind: [...lines, ...(at < 84 ? [17, 18].map((y) => line(y === 17 ? "S" : "Y", [Math.max(-34, -6 - (at - 6) * 4), y], [-3, y])) : [])],
+			bike: { layers: bikeAt(paint, 13, { turn: at > 84 ? 0 : at, up: jolt }), over: true },
+			props: braking && at < 84 ? [...burst("Y", [33, 20], at % 5, at, 7), ...burst("N", [36, 19], at % 7, at + 3, 5)] : [],
 			busy: true,
 		};
 	},
@@ -265,7 +253,13 @@ export const graffiti: Act = {
 			mouth: at < 64 ? (at % 20 < 12 ? "flat" : "smirk") : at < 76 ? "laugh" : at < 88 ? "flat" : "smirk",
 			held: at < 64 ? stamp([".K.", "CCC", "CEC", "CCC"], -4, 6) : [],
 			props: [
-				...stamp(drawn, -18, 4),
+				// The wall, in front of whatever is parked there.
+				...stamp(
+					Array.from({ length: 19 }, (_, row) => (row % 4 === 3 ? "N" : "U").repeat(18)),
+					-22,
+					21 - rise(at, 100, 19, 0.4),
+				),
+				...(at > 8 && at < 92 ? stamp(drawn, -18, 4) : []),
 				...(spraying
 					? [
 							dots(at % 2 ? "C" : "H", [
@@ -276,7 +270,7 @@ export const graffiti: Act = {
 						]
 					: []),
 				...(done && at < 80 ? glints([-13, 8], at, 8, "E") : []),
-				...(done
+				...(done && at < 92
 					? [line("C", [-15, 12], [-15, 12 + Math.min(4, Math.floor((at - 64) / 4))]), line("H", [-11, 12], [-11, 12 + Math.min(6, Math.floor((at - 64) / 5))])]
 					: []),
 			],

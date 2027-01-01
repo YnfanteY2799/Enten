@@ -165,7 +165,16 @@ type Moment = { frame: number; seed: number; night: boolean; palette: EntenPalet
 function compose(scene: KaeruScene, { frame, seed, night, palette }: Moment): SceneFrame {
 	const { rest, acts, solo } = SCENES[scene];
 	const theme = THEMES[palette];
-	const stage: Stage = { frame: frame % LOOP, seed, night, token: theme.token, cast: CASTS[palette], timer: TIMERS[palette], worn: theme.wear };
+	const stage: Stage = {
+		frame: frame % LOOP,
+		seed,
+		night,
+		token: theme.token,
+		cast: CASTS[palette],
+		timer: TIMERS[palette],
+		worn: theme.wear,
+		paint: theme.bike,
+	};
 	const special = night ? theme.night : theme.day;
 	const resting: SceneFrame = { ...base(stage), outfit: theme.outfit, slung: theme.slung ?? [], ...rest(stage) };
 	const playing = actAt(
@@ -356,7 +365,7 @@ const CHUTE_DOWN: ReadonlyArray<Layer> = stamp(
 
 /** The scene's frame, changed to what he does in the air. His things stay behind; his hat does not. */
 export function flightFrame(frame: SceneFrame, { stage, lean, chute }: Flight, palette: EntenPalette): SceneFrame {
-	const air: SceneFrame = { ...hoppingFrame(frame, palette), behind: [], eyes: frame.eyes === "crossed" ? "crossed" : "open" };
+	const air: SceneFrame = { ...hoppingFrame(frame, palette), behind: [], bike: undefined, eyes: frame.eyes === "crossed" ? "crossed" : "open" };
 	const { lights } = THEMES[palette];
 	const hanging = lean < 0 ? "hangLeft" : lean > 0 ? "hangRight" : "hang";
 	switch (stage) {

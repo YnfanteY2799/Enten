@@ -7,6 +7,7 @@ import { DRIFT, OUTFITS, SLUNG, WEAR } from "./wardrobe.ts";
 
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
 import type { Ink, Layer, Outfit } from "./sprites.ts";
+import type { BikePaint } from "./bike.ts";
 import type { Act } from "./acting.ts";
 import type { Rows } from "./casts.ts";
 
@@ -31,6 +32,8 @@ export type KaeruTheme = {
 	night: Act;
 	/** One more that is only his here, on a light and on a dark page. */
 	always?: Act;
+	/** He comes on his bike, and it stays parked behind him. */
+	bike?: BikePaint;
 	/** The lights on his suit. They leave a trail when he hops. */
 	lights?: readonly [outer: Ink, inner: Ink];
 	/** The palette in one small picture. He dreams of it, and it is on his parachute. */
@@ -110,6 +113,7 @@ export const THEMES: Record<EntenPalette, KaeruTheme> = {
 		wear: WEAR.goggles,
 		outfit: OUTFITS.racer,
 		fixed: true,
+		bike: { main: "C", shade: "X", trim: "S" },
 		lights: ["S", "Y"],
 		drift: DRIFT.streaks,
 		day: bike,
@@ -120,6 +124,7 @@ export const THEMES: Record<EntenPalette, KaeruTheme> = {
 		wear: WEAR.goggles,
 		outfit: OUTFITS.neonRacer,
 		fixed: true,
+		bike: { main: "K", shade: "P", trim: "C" },
 		lights: ["C", "T"],
 		drift: DRIFT.neon,
 		day: graffiti,

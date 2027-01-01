@@ -1,13 +1,16 @@
 import { isResting } from "@/utils/functions/rest.ts";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { FIRST_FRAME, hoppingFrame, playScene, pokedFrame, type KaeruScene } from "./scenes.ts";
+import { DISMOUNT, MOUNT, bikeFrame, withBike } from "./bike.ts";
 import { FPS, type SceneFrame } from "./acting.ts";
 import { useReducedMotion } from "motion/react";
+import { THEMES } from "./themes.ts";
 
 import type { KaeruLook } from "./sprites.ts";
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
 
-export type KaeruPhase = "rest" | "croak" | "leave" | "away" | "return";
+/** With a bike he comes in `ride` and `dismount` instead of `return`, and gets on it in `mount` before he leaves. */
+export type KaeruPhase = "rest" | "croak" | "leave" | "away" | "return" | "ride" | "dismount" | "mount";
 
 /** How long each phase lasts and what follows it. `rest` stays until a poke. */
 const NEXT: Record<Exclude<KaeruPhase, "rest">, { to: KaeruPhase; ms: number }> = {
@@ -15,6 +18,9 @@ const NEXT: Record<Exclude<KaeruPhase, "rest">, { to: KaeruPhase; ms: number }> 
 	leave: { to: "away", ms: 800 },
 	away: { to: "return", ms: 1400 },
 	return: { to: "rest", ms: 800 },
+	ride: { to: "dismount", ms: 1100 },
+	dismount: { to: "rest", ms: (DISMOUNT * 1000) / FPS },
+	mount: { to: "leave", ms: (MOUNT * 1000) / FPS },
 };
 
 /** This many pokes inside the window and he hops off. */
@@ -24,6 +30,18 @@ const PATIENCE_MS = 1800;
 /** He notices a cursor this near (px), and forgets one that has been still this long. */
 const NOTICE = 320;
 const FORGET_MS = 2500;
+
+/** Pages he has come to on his bike since the app started. After that it is parked there already. */
+const visited = new Set<string>();
+/** `Downloads` for `#/Downloads?tab=done`: a tab or another series is the same page. */
+const pageNow = (): string => window.location.hash.split(/[/?]/)[1] ?? "";
+
+/** What he does as he mounts. */
+function firstPhase({ reduce, rides, arriving }: { reduce: boolean; rides: boolean; arriving: boolean }): KaeruPhase {
+	if (reduce || (rides && visited.has(pageNow()))) return "rest";
+	if (arriving) return "away";
+	return rides ? "ride" : "rest";
+}
 
 type Kaeru = { phase: KaeruPhase; frame: SceneFrame; croaks: number; poke: () => void };
 
@@ -71,11 +89,18 @@ export default function useKaeru(
 	const reduce = Boolean(useReducedMotion());
 	const cursorSide = useCursorSide(ref, !reduce);
 
+	// Constants
+	const rides = THEMES[palette].bike !== undefined;
+
 	// State
-	const [phase, setPhase] = useState<KaeruPhase>(arriving && !reduce ? "away" : "rest");
+	const [phase, setPhase] = useState<KaeruPhase>(() => firstPhase({ reduce, rides, arriving }));
+	const [step, setStep] = useState<number>(0);
 	const [croaks, setCroaks] = useState(0);
 	const [seed] = useState(() => Math.floor(Math.random() * 1000));
 	const [clock, setClock] = useState<{ frame: number; cursor: KaeruLook | null }>({ frame: FIRST_FRAME[scene], cursor: null });
+
+	// Constants
+	const here = phase === "rest" || phase === "croak";
 
 	// Refs
 	const pokesRef = useRef<Array<number>>([]);
@@ -90,20 +115,26 @@ export default function useKaeru(
 	// biome-ignore lint/correctness/useExhaustiveDependencies: see above
 	useEffect(() => {
 		if (phase === "rest") return;
+		if (phase === "ride") visited.add(pageNow());
 		const { to, ms } = NEXT[phase];
-		const timer = window.setTimeout(() => setPhase(to), ms);
+		const timer = window.setTimeout(() => {
+			setStep(0);
+			setPhase(to === "return" && rides ? "ride" : to);
+		}, ms);
 		return (): void => window.clearTimeout(timer);
-	}, [phase, croaks]);
+	}, [phase, croaks, rides]);
 
 	useEffect(() => {
 		if (reduce) return;
 		const timer = window.setInterval(() => {
 			if (document.hidden || isResting()) return;
 			const cursor = cursorSideRef.current();
-			setClock((last) => ({ frame: last.frame + 1, cursor }));
+			setStep((last) => last + 1);
+			// His scene starts once he is there.
+			setClock((last) => ({ frame: here ? last.frame + 1 : last.frame, cursor }));
 		}, 1000 / FPS);
 		return (): void => window.clearInterval(timer);
-	}, [reduce]);
+	}, [reduce, here]);
 
 	// Functions
 	function poke(): void {
@@ -114,7 +145,8 @@ export default function useKaeru(
 			pokesRef.current = [];
 			// No croak left in the air behind him.
 			setCroaks(0);
-			setPhase("leave");
+			setStep(0);
+			setPhase(rides ? "mount" : "leave");
 			return;
 		}
 		setCroaks((count) => count + 1);
@@ -125,8 +157,12 @@ export default function useKaeru(
 	const played = playScene(scene, { frame: clock.frame, seed, night, palette });
 	const frame: SceneFrame = !played.busy && clock.cursor ? { ...played, look: clock.cursor } : played;
 
+	const heading = from === "right" ? -1 : 1;
+
+	if (rides && (phase === "ride" || phase === "dismount" || phase === "mount" || phase === "leave"))
+		return { phase, croaks, poke, frame: bikeFrame(frame, palette, phase, step, heading) };
 	if (phase === "leave" || phase === "return")
 		return { phase, croaks, poke, frame: hoppingFrame(frame, palette, phase === "return" && from === "right" ? -1 : 1) };
-	if (phase === "croak") return { phase, croaks, poke, frame: pokedFrame(frame, scene, croaks, palette) };
-	return { phase, croaks, poke, frame };
+	if (phase === "croak") return { phase, croaks, poke, frame: withBike(pokedFrame(frame, scene, croaks, palette), palette, heading) };
+	return { phase, croaks, poke, frame: withBike(frame, palette, heading) };
 }

@@ -2,6 +2,7 @@ import { dots, line, stamp, type Ink, type KaeruBody, type KaeruLook, type Layer
 import { scatter } from "@/components/ui/dither/dither.ts";
 
 import type { Cast, Rows } from "./casts.ts";
+import type { Bike, BikePaint } from "./bike.ts";
 import type { Timer } from "./timers.ts";
 
 /** Frames per second of the clock that every act runs on. */
@@ -10,6 +11,9 @@ export const FPS = 8;
 export type SceneFrame = KaeruBody & {
 	/** Rows off the ground. */
 	lift: number;
+	/** Columns from his place, on his way from or to his bike. */
+	shift?: number;
+	bike?: Bike;
 	/** The raised arm of `wave` is the other one. */
 	mirror: boolean;
 	/** Painted behind him. */
@@ -31,7 +35,7 @@ export type SceneFrame = KaeruBody & {
 };
 
 /** What an act can know about the moment: the clock, his own seed, a dark page, and what the palette puts into his stories. */
-export type Stage = { frame: number; seed: number; night: boolean; token: Rows; cast: Cast; timer: Timer; worn: ReadonlyArray<Layer> };
+export type Stage = { frame: number; seed: number; night: boolean; token: Rows; cast: Cast; timer: Timer; worn: ReadonlyArray<Layer>; paint?: BikePaint };
 
 /** Something he does once, `length` frames long. `at` counts from its start. `when` keeps it to a light or a dark page. */
 export type Act = { length: number; when?: "day" | "night"; play: (at: number, stage: Stage) => Partial<SceneFrame> };
