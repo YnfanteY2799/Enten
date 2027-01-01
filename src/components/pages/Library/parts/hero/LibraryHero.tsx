@@ -13,7 +13,7 @@ import TideChart, { type TideColumn } from "./TideChart.tsx";
 import InkCard from "@/components/ui/cards/ink/InkCard.tsx";
 import PondSky from "@/components/ui/dither/PondSky.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
-import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
+import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { arrivalsOf, weekOf } from "../../utils/week.ts";
 import { goalsOf } from "../../utils/finish.ts";
 import { usePointed } from "../../utils/pointed.ts";
@@ -58,6 +58,38 @@ type HeroView = "progress" | "space" | "week";
 /** The koi's water starts a little over the surface, so a back can break it. */
 const KOI_OVER = 20;
 
+/** Only what there is something to show of. */
+function viewsOf(bytes: number, dated: number): ReadonlyArray<HeroView> {
+	return ["progress", ...(bytes > 0 ? (["space"] as const) : []), ...(dated > 0 ? (["week"] as const) : [])];
+}
+
+/** The caret that leaves only the first line. */
+function HeroFold({ folded, onFold }: Pick<LibraryHeroProps, "folded" | "onFold">): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<button
+			type="button"
+			data-hero-fold
+			aria-expanded={!folded}
+			title={t(folded ? "library.hero.unfold" : "library.hero.fold")}
+			aria-label={t("library.hero.label")}
+			onClick={(): void => onFold(!folded)}
+			className={cn(
+				FOCUS_RING,
+				"absolute top-5 right-6 grid size-8 place-items-center rounded-full border border-border/70 bg-card/85 transition-colors hover:border-foreground/30 max-md:right-4",
+			)}
+		>
+			<CaretDownIcon
+				aria-hidden
+				weight="bold"
+				className={cn("size-3.5 transition-transform duration-300 motion-reduce:transition-none", !folded && "rotate-180")}
+			/>
+		</button>
+	);
+}
+
 /**
  * The hero of the Library (D-84, D-85): what is in it, in words on the left and as one dithered water on the right. The switch goes from where the
  * series stand to the room they take and to what comes out this week (`?hero=`). Pointing at a card of the shelf shows that series in place of
@@ -95,11 +127,7 @@ export default function LibraryHero(props: LibraryHeroProps): ReactNode {
 	// Constants
 	const { t } = words;
 	const bytes = sizeOf(items);
-	const views: ReadonlyArray<HeroView> = [
-		"progress",
-		...(bytes > 0 ? (["space"] as const) : []),
-		...(arrivals.length + goals.length > 0 ? (["week"] as const) : []),
-	];
+	const views = viewsOf(bytes, arrivals.length + goals.length);
 	const view = views.find((one) => one === params.get("hero")) ?? "progress";
 	const shown = pointed !== null && (follows || held) ? items.find(({ seriesId }) => seriesId === pointed) : undefined;
 	const filtered = filterText(readFilter(params), params.get("tab"));
@@ -191,24 +219,7 @@ export default function LibraryHero(props: LibraryHeroProps): ReactNode {
 							options={views.map((value) => ({ value, label: t(`library.hero.view.${value}`) }))}
 						/>
 					)}
-					<button
-						type="button"
-						data-hero-fold
-						aria-expanded={!folded}
-						title={t(folded ? "library.hero.unfold" : "library.hero.fold")}
-						aria-label={t("library.hero.label")}
-						onClick={(): void => onFold(!folded)}
-						className={cn(
-							FOCUS_RING,
-							"absolute top-5 right-6 grid size-8 place-items-center rounded-full border border-border/70 bg-card/85 transition-colors hover:border-foreground/30 max-md:right-4",
-						)}
-					>
-						<CaretDownIcon
-							aria-hidden
-							weight="bold"
-							className={cn("size-3.5 transition-transform duration-300 motion-reduce:transition-none", !folded && "rotate-180")}
-						/>
-					</button>
+					<HeroFold folded={folded} onFold={onFold} />
 				</div>
 				<div ref={anchorRef} aria-hidden className="h-0 max-w-[24.5rem] @max-[50rem]:max-w-96" />
 				<Fold open={!folded}>

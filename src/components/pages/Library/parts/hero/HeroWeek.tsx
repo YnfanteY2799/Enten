@@ -30,6 +30,47 @@ const LINES = 3;
 /** Of them, for the series to finish by a date. They also get what the others leave. */
 const DUE_LINES = 2;
 
+/** How many series are to be finished, on the day that is picked or at all. */
+function GoalsTitle({ count, day }: { count: number; day: WeekDay | null }): ReactNode {
+	// Hooks
+	const { t, intl } = useIntl();
+
+	return (
+		<>
+			<span className="block">{t("library.week.goals", { count })}</span>
+			<InkAccent>{day ? t("library.week.goals.on", { when: intl.formatDate(day.at, { weekday: "long" }) }) : t("library.week.goals.any")}</InkAccent>
+		</>
+	);
+}
+
+type WeekTitleProps = {
+	mode: Mode;
+	day: WeekDay | null;
+	/** How many come out on that day, or this week. */
+	count: number;
+	first: Arrival | undefined;
+	/** The first one comes out this week. */
+	near: boolean;
+};
+
+/** How many come out, and when the first one does. */
+function WeekTitle({ mode, day, count, first, near }: WeekTitleProps): ReactNode {
+	// Hooks
+	const { t, intl } = useIntl();
+
+	// Constants
+	const today = first !== undefined && new Date(first.at).toDateString() === new Date().toDateString();
+	const next = today ? "library.week.nextToday" : near ? "library.week.next" : "library.week.later";
+	const when = first ? intl.formatDate(first.at, near ? { weekday: "long" } : { day: "numeric", month: "long" }) : "";
+
+	return (
+		<>
+			<span className="block">{t("library.week.count", { mode, count })}</span>
+			<InkAccent>{t(day ? (today ? "library.week.onToday" : "library.week.on") : next, { when })}</InkAccent>
+		</>
+	);
+}
+
 /**
  * *This week* in words: how many come out, when the next one does, and which ones they are. The series to finish by a date stand first, and have the
  * title to themselves when nothing comes out.
@@ -52,10 +93,7 @@ export default function HeroWeek({ mode, arrivals, goals, week, day }: HeroWeekP
 	const lines = listed.slice(0, LINES - dueLines.length);
 	const onlyGoals = listed.length === 0 && due.length > 0;
 	const near = soon.length > 0;
-	const today = first !== undefined && new Date(first.at).toDateString() === new Date().toDateString();
-	const next = today ? "library.week.nextToday" : near ? "library.week.next" : "library.week.later";
-	const dayText = day ? intl.formatDate(day.at, { weekday: "long" }) : "";
-	const when = first ? intl.formatDate(first.at, near ? { weekday: "long" } : { day: "numeric", month: "long" }) : "";
+	const listedCount = day ? day.arrivals.length : soon.length;
 
 	// Functions
 	function goalText({ by, finish }: Goal): string {
@@ -86,19 +124,7 @@ export default function HeroWeek({ mode, arrivals, goals, week, day }: HeroWeekP
 				titleAs="h2"
 				descriptionOnMobile
 				eyebrow={t("library.hero.view.week")}
-				title={
-					onlyGoals ? (
-						<>
-							<span className="block">{t("library.week.goals", { count: due.length })}</span>
-							<InkAccent>{day ? t("library.week.goals.on", { when: dayText }) : t("library.week.goals.any")}</InkAccent>
-						</>
-					) : (
-						<>
-							<span className="block">{t("library.week.count", { mode, count: day ? day.arrivals.length : soon.length })}</span>
-							<InkAccent>{t(day ? (today ? "library.week.onToday" : "library.week.on") : next, { when })}</InkAccent>
-						</>
-					)
-				}
+				title={onlyGoals ? <GoalsTitle count={due.length} day={day} /> : <WeekTitle mode={mode} day={day} count={listedCount} first={first} near={near} />}
 			/>
 			<ul className="m-0 mt-3 flex list-none flex-col gap-1 p-0">
 				{dueLines.map((goal) => (
