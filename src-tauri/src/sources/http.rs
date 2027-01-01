@@ -46,6 +46,59 @@ pub enum Bind {
     Down,
 }
 
+impl Bind {
+    /// A client of its own for one download from `url` that is not of a source, like a blocklist: out through the
+    /// adapter, and refused while it is down. What is on this computer is asked without the proxy and the adapter,
+    /// and is not followed to another host.
+    pub fn builder_for(
+        self,
+        proxy_url: Option<&str>,
+        url: &Url,
+    ) -> Result<reqwest::ClientBuilder, IpcError> {
+        let address = self.address_for(proxy_url, url)?;
+        let here = is_this_computer(url);
+        let builder = http_client::builder(proxy_url.filter(|_| !here))
+            .map_err(|e| IpcError::new("proxy_failed", e.to_string()))?
+            .local_address(address);
+        Ok(if here {
+            builder.redirect(stays_here())
+        } else {
+            builder
+        })
+    }
+
+    /// The address that such a client leaves from. `None` is any address.
+    fn address_for(self, proxy_url: Option<&str>, url: &Url) -> Result<Option<IpAddr>, IpcError> {
+        match self {
+            Bind::Free => Ok(None),
+            _ if is_this_computer(url) => Ok(None),
+            Bind::To(_) if is_here(proxy_url) => Ok(None),
+            Bind::To(address) => Ok(Some(address)),
+            Bind::Down => Err(adapter_down()),
+        }
+    }
+}
+
+/// Follows a redirect only while it stays on this computer.
+fn stays_here() -> reqwest::redirect::Policy {
+    reqwest::redirect::Policy::custom(|attempt| {
+        if !is_this_computer(attempt.url()) {
+            attempt.error("this computer sent the request on to another host")
+        } else if attempt.previous().len() > 10 {
+            attempt.error("too many redirects")
+        } else {
+            attempt.follow()
+        }
+    })
+}
+
+fn adapter_down() -> IpcError {
+    IpcError::new(
+        "vpn_down",
+        "The network adapter that downloads use is not connected.",
+    )
+}
+
 /// What the clients are made from.
 #[derive(Default)]
 struct Route {
@@ -161,10 +214,7 @@ impl SourceHttp {
     /// Refuses a request that would leave this computer while the adapter for it is down.
     pub(super) fn may_leave(&self, url: &Url) -> Result<(), IpcError> {
         if self.is_down() && !is_this_computer(url) {
-            return Err(IpcError::new(
-                "vpn_down",
-                "The network adapter that downloads use is not connected.",
-            ));
+            return Err(adapter_down());
         }
         Ok(())
     }
@@ -620,13 +670,9 @@ async fn read_body_capped(mut resp: reqwest::Response) -> Result<Vec<u8>, IpcErr
 fn build_clients(route: &Route) -> Result<(Client, Client), IpcError> {
     let proxy = route.proxy_url.as_deref();
     let local = build_client(proxy, None)?;
-    let proxy_is_here = proxy
-        .and_then(|proxy| Url::parse(proxy).ok())
-        .is_some_and(|proxy| is_this_computer(&proxy));
     let bound = match route.bind {
         Bind::Free => local.clone(),
-        // A proxy on this computer is reached from this computer. Where it sends things on is its own matter.
-        Bind::To(_) if proxy_is_here => local.clone(),
+        Bind::To(_) if is_here(proxy) => local.clone(),
         Bind::To(address) => build_client(proxy, Some(address))?,
         Bind::Down => build_client(proxy, Some(NOWHERE))?,
     };
@@ -657,6 +703,14 @@ impl reqwest::dns::Resolve for NoNames {
     fn resolve(&self, _: reqwest::dns::Name) -> reqwest::dns::Resolving {
         Box::pin(async { Err("the network adapter that downloads use is not connected".into()) })
     }
+}
+
+/// Whether the proxy is on this computer. It is reached from this computer then, without the adapter: where it sends
+/// things on is its own matter.
+fn is_here(proxy_url: Option<&str>) -> bool {
+    proxy_url
+        .and_then(|proxy| Url::parse(proxy).ok())
+        .is_some_and(|proxy| is_this_computer(&proxy))
 }
 
 /// Whether a request to `url` stays on this computer.
@@ -960,6 +1014,42 @@ mod tests {
         let (from, answer) = tokio::join!(one_visitor(listener), asked);
         answer.unwrap();
         assert!(from.is_loopback());
+    }
+
+    #[test]
+    fn a_download_of_its_own_leaves_through_the_adapter_too() {
+        let adapter = IpAddr::V4(Ipv4Addr::new(10, 8, 0, 2));
+        let (list, here) = (
+            Url::parse("https://lists.example/level1.gz").unwrap(),
+            Url::parse("http://localhost:8080/mine.p2p").unwrap(),
+        );
+        let local_proxy = Some("socks5://127.0.0.1:1080");
+        assert_eq!(Bind::Free.address_for(None, &list).unwrap(), None);
+        assert_eq!(
+            Bind::To(adapter).address_for(None, &list).unwrap(),
+            Some(adapter)
+        );
+        let far_proxy = Some("http://proxy.example:3128");
+        assert_eq!(
+            Bind::To(adapter).address_for(far_proxy, &list).unwrap(),
+            Some(adapter)
+        );
+        // What stays on this computer, and a proxy on it, are reached without the adapter.
+        assert_eq!(Bind::To(adapter).address_for(None, &here).unwrap(), None);
+        assert_eq!(
+            Bind::To(adapter).address_for(local_proxy, &list).unwrap(),
+            None
+        );
+        // Down: nothing leaves, also not to a proxy on this computer.
+        assert_eq!(
+            Bind::Down.address_for(None, &list).unwrap_err().code,
+            "vpn_down"
+        );
+        assert_eq!(
+            Bind::Down.address_for(local_proxy, &list).unwrap_err().code,
+            "vpn_down"
+        );
+        assert_eq!(Bind::Down.address_for(None, &here).unwrap(), None);
     }
 
     #[test]

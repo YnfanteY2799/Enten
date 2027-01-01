@@ -225,7 +225,12 @@ pub async fn blocklist_add(
     let proxy_url = TorrentEngine::http_proxy_url(&settings).await;
     let entry = engine
         .blocklists()
-        .fetch_new(src, kind, proxy_url.as_deref())
+        .fetch_new(
+            src,
+            kind,
+            proxy_url.as_deref(),
+            TorrentEngine::source_bind(&settings),
+        )
         .await?;
     let id = entry.id.clone();
     let settings = edit_blocklists(&store, &engine, &db, |lists| {
@@ -298,6 +303,7 @@ pub async fn blocklist_refresh(
             &settings.network.blocklists,
             id.as_deref(),
             proxy_url.as_deref(),
+            TorrentEngine::source_bind(&settings),
         )
         .await;
     // Lists that did refresh are loaded even when another one failed. A list can be added, removed or turned off during the download.

@@ -13,10 +13,10 @@ use tokio::sync::{Mutex, MutexGuard};
 use uuid::Uuid;
 
 use crate::error::IpcError;
-use crate::http_client;
 use crate::settings::{
     BlocklistEntry, BlocklistSourceKind, BlocklistsSettings, Settings, SettingsStore,
 };
+use crate::sources::Bind;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(120);
@@ -139,16 +139,17 @@ impl BlocklistStore {
     }
 
     /// Fetches or reads `src`, validates it and writes `blocklists/<id>.p2p`.
-    /// The returned entry is not in the settings yet.
+    /// The returned entry is not in the settings yet. `bind` is the adapter that a download leaves through (F93).
     pub async fn fetch_new(
         &self,
         src: String,
         kind: BlocklistSourceKind,
         proxy_url: Option<&str>,
+        bind: Bind,
     ) -> Result<BlocklistEntry, IpcError> {
         self.ensure_dir()?;
         let id = Uuid::new_v4().to_string();
-        self.store_list(&id, &src, kind, proxy_url).await?;
+        self.store_list(&id, &src, kind, proxy_url, bind).await?;
         Ok(BlocklistEntry {
             id,
             name: Some(guess_name(&src)),
@@ -171,6 +172,7 @@ impl BlocklistStore {
         settings: &BlocklistsSettings,
         id: Option<&str>,
         proxy_url: Option<&str>,
+        bind: Bind,
     ) -> Result<(), IpcError> {
         self.ensure_dir()?;
         let mut failed = Vec::new();
@@ -179,7 +181,7 @@ impl BlocklistStore {
             .iter()
             .filter(|l| id.is_none_or(|want| want == l.id))
         {
-            let stored = self.store_list(&entry.id, &entry.src, entry.kind, proxy_url);
+            let stored = self.store_list(&entry.id, &entry.src, entry.kind, proxy_url, bind);
             if let Err(e) = stored.await {
                 tracing::warn!(id = %entry.id, error = %e.message, "blocklist refresh failed; keeping previous");
                 failed.push(format!("{}: {}", name_of(entry), e.message));
@@ -254,8 +256,9 @@ impl BlocklistStore {
         src: &str,
         kind: BlocklistSourceKind,
         proxy_url: Option<&str>,
+        bind: Bind,
     ) -> Result<(), IpcError> {
-        let bytes = load_bytes(src, kind, proxy_url).await?;
+        let bytes = load_bytes(src, kind, proxy_url, bind).await?;
         let path = self.cache_path(id);
         // A large list has hundreds of thousands of lines: too much work for an async thread.
         let counted = tokio::task::spawn_blocking(move || {
@@ -286,14 +289,17 @@ async fn load_bytes(
     src: &str,
     kind: BlocklistSourceKind,
     proxy_url: Option<&str>,
+    bind: Bind,
 ) -> Result<Vec<u8>, IpcError> {
     match kind {
         BlocklistSourceKind::File => tokio::fs::read(src)
             .await
             .map_err(|e| bad_list(e.to_string())),
         BlocklistSourceKind::Url => {
-            let client = http_client::builder(proxy_url)
-                .map_err(|e| IpcError::new("proxy_failed", e.to_string()))?
+            // F93: out through the adapter that downloads are bound to, or not at all while it is down.
+            let url = url::Url::parse(src).map_err(|e| bad_list(e.to_string()))?;
+            let client = bind
+                .builder_for(proxy_url, &url)?
                 .connect_timeout(CONNECT_TIMEOUT)
                 .timeout(FETCH_TIMEOUT)
                 .build()
@@ -545,7 +551,7 @@ mod tests {
         let store = BlocklistStore::new(dir.path());
         let src = src.to_string_lossy().into_owned();
         let kind = BlocklistSourceKind::File;
-        let entry = store.fetch_new(src, kind, None).await.unwrap();
+        let entry = store.fetch_new(src, kind, None, Bind::Free).await.unwrap();
         // Known from when it was written: the file is not read to count.
         assert_eq!(store.counts.lock().get(&entry.id).map(|one| one.1), Some(2));
         assert_eq!(store.count_ranges(&entry.id), 2);
@@ -620,6 +626,70 @@ mod tests {
         assert_eq!(ids, ["one", "two"]);
     }
 
+    /// Gives `answer` to one request.
+    async fn answer_once(listener: tokio::net::TcpListener, answer: &str) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (mut socket, _) = listener.accept().await.unwrap();
+        let mut request = vec![0; 4096];
+        let _ = socket.read(&mut request).await.unwrap();
+        socket.write_all(answer.as_bytes()).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn a_list_is_not_downloaded_while_the_adapter_is_down() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = BlocklistStore::new(dir.path());
+        let url = BlocklistSourceKind::Url;
+        // Refused before anything is sent, a question to a name server too.
+        let outside = "https://lists.example/level1.gz".to_string();
+        let refused = store
+            .fetch_new(outside.clone(), url, None, Bind::Down)
+            .await;
+        assert_eq!(refused.unwrap_err().code, "vpn_down");
+
+        // A list that is installed keeps the copy it has, and the error says why.
+        store.ensure_dir().unwrap();
+        std::fs::write(store.cache_path("level1"), "r0:9.9.9.0-9.9.9.255\n").unwrap();
+        let lists = BlocklistsSettings {
+            enabled: true,
+            lists: vec![BlocklistEntry {
+                name: Some("level1".into()),
+                src: outside,
+                kind: url,
+                ..entry("level1")
+            }],
+            ..Default::default()
+        };
+        let err = store.refresh(&lists, None, None, Bind::Down).await;
+        assert!(err.unwrap_err().message.contains("not connected"));
+        assert_eq!(store.count_ranges("level1"), 1);
+
+        // A file of the user, and a list that is served on this computer, do not leave it.
+        let file = dir.path().join("mine.p2p");
+        std::fs::write(&file, "Mine:1.2.3.0-1.2.3.255\n").unwrap();
+        let file = file.to_string_lossy().into_owned();
+        let kind = BlocklistSourceKind::File;
+        assert!(store.fetch_new(file, kind, None, Bind::Down).await.is_ok());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let here = format!("http://{}/list.p2p", listener.local_addr().unwrap());
+        let list = "HTTP/1.1 200 OK\r\ncontent-length: 23\r\nconnection: close\r\n\r\nEvil:1.2.3.0-1.2.3.255\n";
+        let (_, fetched) = tokio::join!(
+            answer_once(listener, list),
+            store.fetch_new(here, url, None, Bind::Down)
+        );
+        assert_eq!(store.count_ranges(&fetched.unwrap().id), 1);
+
+        // But it is not followed to a host outside, where the adapter would be needed.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let here = format!("http://{}/list.p2p", listener.local_addr().unwrap());
+        let away = "HTTP/1.1 302 Found\r\nlocation: http://192.0.2.7/list.p2p\r\ncontent-length: 0\r\nconnection: close\r\n\r\n";
+        let (_, sent_on) = tokio::join!(
+            answer_once(listener, away),
+            store.fetch_new(here, url, None, Bind::Down)
+        );
+        assert_eq!(sent_on.unwrap_err().code, "bad_blocklist");
+    }
+
     #[tokio::test]
     async fn refresh_names_the_list_that_failed_and_updates_the_rest() {
         let dir = tempfile::tempdir().unwrap();
@@ -639,7 +709,10 @@ mod tests {
             ],
             ..Default::default()
         };
-        let err = store.refresh(&lists, None, None).await.unwrap_err();
+        let err = store
+            .refresh(&lists, None, None, Bind::Free)
+            .await
+            .unwrap_err();
         assert!(err.message.starts_with("broken: "));
         assert!(!err.message.contains("good: "));
         assert!(store.cache_path("good").exists());
