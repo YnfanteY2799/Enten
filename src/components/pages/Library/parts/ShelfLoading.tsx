@@ -12,6 +12,10 @@ const SHAPE: Partial<Record<LibraryCard, string>> = {
 	catalogue: "aspect-auto h-49 rounded-[16px]",
 };
 
+/** The places on the shelf: all of them for spines, fewer for the wider cards. */
+const PLACES = Array.from({ length: 18 }, (_, place) => place);
+const WIDE_PLACES = PLACES.slice(0, 12);
+
 /**
  * The shelf while the library is read: dithered cards where the real ones will stand.
  *
@@ -26,9 +30,8 @@ export default function ShelfLoading({ look, size }: { look: LibraryCard; size: 
 
 	return (
 		<div role="status" aria-label={t("library.loading")} className={`mt-6 ${gridClass(look, "grid", size)}`}>
-			{Array.from({ length: look === "spine" ? 18 : 12 }, (_, index) => (
-				// biome-ignore lint/suspicious/noArrayIndexKey: placeholders have no identity
-				<DitherCard key={index} index={index} className={SHAPE[look] ?? COVER} />
+			{(look === "spine" ? PLACES : WIDE_PLACES).map((place) => (
+				<DitherCard key={place} index={place} className={SHAPE[look] ?? COVER} />
 			))}
 		</div>
 	);
