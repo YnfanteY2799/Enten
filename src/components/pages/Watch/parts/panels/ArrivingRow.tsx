@@ -2,7 +2,7 @@ import { formatSpeed, ipcMessage } from "@/utils/functions/helpers.ts";
 import { torrentStartNow } from "@/api/Torrents/index.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { showToast } from "@/stores/undoStore.ts";
-import { arrivingWord } from "../ArrivingChip.tsx";
+import { arrivingWord } from "../../utils/words.ts";
 import { PanelRow } from "../WatchPanel.tsx";
 import { RING } from "../RoundButton.tsx";
 

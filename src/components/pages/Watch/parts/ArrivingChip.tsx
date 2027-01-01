@@ -1,17 +1,11 @@
 import { CheckCircleIcon, CloudArrowDownIcon, HourglassMediumIcon, PauseCircleIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
+import { arrivingWord } from "../utils/words.ts";
 import { RING } from "./RoundButton.tsx";
 
 import type { Arriving } from "@/api/Player/index.ts";
 import type { ReactNode } from "react";
-
-/** What to say of a download that plays. The first thing that stands in the way counts. */
-export function arrivingWord({ stage, keepsUp, fraction }: Arriving): "arriving" | "paused" | "checking" | "slow" | "here" {
-	// The rest of a pack still arrives.
-	if (stage !== "checking" && fraction >= 1) return "here";
-	return stage === "arriving" && keepsUp === false ? "slow" : stage;
-}
 
 const ICONS = { arriving: CloudArrowDownIcon, paused: PauseCircleIcon, checking: CheckCircleIcon, here: CheckCircleIcon, slow: HourglassMediumIcon } as const;
 

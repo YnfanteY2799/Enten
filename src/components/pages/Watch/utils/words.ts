@@ -1,4 +1,4 @@
-import type { Chapter, Dialogue, MarkType, WatchTrack } from "@/api/Player/index.ts";
+import type { Arriving, Chapter, Dialogue, MarkType, WatchTrack } from "@/api/Player/index.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
 
 /** What files write (`jpn`), as the browser knows it. */
@@ -65,4 +65,11 @@ const CODECS: Record<string, string> = {
 
 export function codecName(codec: string): string {
 	return CODECS[codec] ?? codec.toUpperCase();
+}
+
+/** What to say of a download that plays. The first thing that stands in the way counts. */
+export function arrivingWord({ stage, keepsUp, fraction }: Arriving): "arriving" | "paused" | "checking" | "slow" | "here" {
+	// The rest of a pack still arrives.
+	if (stage !== "checking" && fraction >= 1) return "here";
+	return stage === "arriving" && keepsUp === false ? "slow" : stage;
 }
