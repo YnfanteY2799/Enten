@@ -10,7 +10,7 @@ import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import StackPlace from "./stacks/StackPlace.tsx";
 import StackTray from "./stacks/StackTray.tsx";
 import ShelfCard from "./ShelfCard.tsx";
-import { useCallback, useMemo, useState, type ReactNode } from "react";
+import { startTransition, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 
 import type { LibraryCard, LibraryGroup, LibraryLayout, LibraryShow, LibrarySize } from "@/stores/settingsStore.ts";
 import type { LibraryEdits } from "../utils/useLibraryEdits.ts";
@@ -44,6 +44,26 @@ type ShelfGridProps = {
 const MOST_MOVING = 80;
 /** Only the first ones come one after the other. */
 const DEALT = 14;
+/** A large shelf draws this many cards first, a few screens of them, and the rest after the page is there. */
+const DRAWN_FIRST = 48;
+
+type DrawnShelf = { key: string | null; count: number; slots: ReadonlyArray<Slot> };
+
+/** How many cards each shelf draws: a card for each slot, and the parts of a story that is open. */
+function cardsIn(shelves: ReadonlyArray<DrawnShelf>, open: number | null): Array<number> {
+	return shelves.map(({ slots }) => slots.reduce((sum, { stack }) => sum + 1 + (stack && isOpen(stack, open) ? stack.parts.length : 0), 0));
+}
+
+/** The shelves up to their first `most` slots. A shelf keeps its `count`: its heading says how many it holds, not how many are drawn yet. */
+function firstOf(shelves: ReadonlyArray<DrawnShelf>, most: number): Array<DrawnShelf> {
+	let left = most;
+	return shelves.flatMap((shelf) => {
+		if (left <= 0) return [];
+		const slots = shelf.slots.slice(0, left);
+		left -= slots.length;
+		return [{ ...shelf, slots }];
+	});
+}
 
 function groupName(key: string | null, by: LibraryGroup, mode: Mode, t: IntlState["t"]): string {
 	if (key === null) return t(`library.group.unknown.${by}`, { mode });
@@ -56,6 +76,10 @@ function groupName(key: string | null, by: LibraryGroup, mode: Mode, t: IntlStat
  * The shelf: every series in the chosen card style and layout. One tab stop, then the arrows, also from one shelf to the next.
  *
  * The parts of one story share a card (D-88). Pressing it opens them under its row (`?franchise=<id>`), and the cards after it fill the row.
+ *
+ * Trap: a large shelf is drawn in two steps. Hundreds of cards in one go hold the page for a fifth of a second before anything shows,
+ * so the first `DRAWN_FIRST` come alone and the rest in a transition, which gives way to typing and clicks. `large` is still said
+ * of the whole shelf, or the first cards would be dealt in and then told to stop.
  *
  * @example
  * ```tsx
@@ -70,17 +94,29 @@ export default function ShelfGrid({ mode, groups, by, franchises, look, layout, 
 	// State
 	/** How many trays have gone. */
 	const [folded, setFolded] = useState<number>(0);
+	/** A large shelf has all of its cards, not only the first ones. */
+	const [whole, setWhole] = useState<boolean>(false);
 
 	// Memoized Constants
-	const shelves = useMemo(() => groups.map(({ key, items }) => ({ key, count: items.length, slots: foldShelf(items, franchises) })), [groups, franchises]);
+	const all = useMemo(
+		(): Array<DrawnShelf> => groups.map(({ key, items }) => ({ key, count: items.length, slots: foldShelf(items, franchises) })),
+		[groups, franchises],
+	);
 
 	// Memoized Functions
 	const onFold = useCallback((): void => setFolded((times) => times + 1), []);
 
 	// Constants
 	const open = Number(params.get("franchise")) || null;
+	const large = cardsIn(all, open).reduce((sum, size) => sum + size, 0) > MOST_MOVING;
+	const partial = large && !whole;
+
+	// Memoized Constants
+	const shelves = useMemo(() => (partial ? firstOf(all, DRAWN_FIRST) : all), [all, partial]);
+
+	// Constants
 	/** What is drawn before each shelf: the arrows go through all of it in this order. */
-	const sizes = shelves.map(({ slots }) => slots.reduce((sum, { stack }) => sum + 1 + (stack && isOpen(stack, open) ? stack.parts.length : 0), 0));
+	const sizes = cardsIn(shelves, open);
 	const count = sizes.reduce((sum, size) => sum + size, 0);
 	const starts = sizes.map((_, place) => sizes.slice(0, place).reduce((sum, size) => sum + size, 0));
 
@@ -91,8 +127,12 @@ export default function ShelfGrid({ mode, groups, by, franchises, look, layout, 
 	useTrayRow(ref, look === "spine" && franchises.length > 0);
 
 	const grid = gridClass(look, layout, size);
-	const large = count > MOST_MOVING;
 	const moves = !reduce && !large;
+
+	// Effects
+	useEffect(() => {
+		if (partial) startTransition(() => setWhole(true));
+	}, [partial]);
 
 	// Functions
 	function renderCard(item: LibraryItem, index: number, stack: Slot["stack"] = null): ReactNode {
