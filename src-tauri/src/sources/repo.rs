@@ -665,12 +665,18 @@ pub async fn update_from_remote(
     Ok(true)
 }
 
-/// Whether `next` may replace `installed` without the user looking: the same id and way of
-/// running, and no host the installed version could not reach.
+/// Whether `next` may replace `installed` without the user looking: what they agreed to when they installed it stays
+/// as it was. The same id, way of running and mode, no host the installed version could not reach, and nothing for
+/// adults when the installed one has none. The rest, like paths and selectors, is what an update is for.
 fn reaches_no_further(installed: &Manifest, next: &Manifest) -> bool {
     let known = installed.allow_hosts();
     let new_host = next.allow_hosts().iter().any(|host| !known.contains(host));
-    !new_host && next.type_ == installed.type_ && next.id == installed.id
+    let turns_adult = next.is_adult() && !installed.is_adult();
+    !new_host
+        && !turns_adult
+        && next.type_ == installed.type_
+        && next.id == installed.id
+        && next.mode == installed.mode
 }
 
 /// A plugin's manifest from a remote repository, checked against the stored index's sha256.
@@ -916,6 +922,37 @@ fn read_plugin_bytes(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_update_is_taken_without_asking_only_when_it_asks_for_nothing_more() {
+        let json = include_str!("../../../docs/reference/schema/examples/community.nyaa-si.json");
+        let installed = super::super::manifest::parse_manifest(json).unwrap();
+        let changed = |change: fn(&mut Manifest)| {
+            let mut next = installed.clone();
+            change(&mut next);
+            reaches_no_further(&installed, &next)
+        };
+        // What an update is for.
+        assert!(changed(|next| next.version = "9.9.9".into()));
+        assert!(changed(
+            |next| next.endpoints.search = Some("/new?q={query}".into())
+        ));
+        // What the user agreed to when they installed it.
+        assert!(!installed.is_adult());
+        assert!(!changed(|next| next.nsfw = true));
+        assert!(!changed(|next| next.content_warning = Some("adult".into())));
+        assert!(!changed(|next| next
+            .permissions
+            .hosts
+            .push("other.example".into())));
+        assert!(!changed(|next| next.id = "other.source".into()));
+        assert!(!changed(|next| {
+            next.mode = match next.mode {
+                crate::sources::SourceMode::Anime => crate::sources::SourceMode::Manga,
+                _ => crate::sources::SourceMode::Anime,
+            }
+        }));
+    }
 
     #[test]
     fn a_later_version_is_later_by_its_numbers() {
