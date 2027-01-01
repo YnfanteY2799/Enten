@@ -100,7 +100,7 @@ pub use self::order::favorites;
 pub use self::placing::{Guest, Piece, Placed, PlacedIn};
 pub(crate) use self::placing::{Waiting, waiting as placed_waiting};
 pub use self::prefs::{SeriesShield, shields as series_shields};
-pub use self::progress::{Progress, Step, keep_progress, units_in};
+pub use self::progress::{Progress, Step, UnitStep, keep_progress, units_in};
 pub use self::queue::{Queued, list as queue_list};
 pub use self::removed::{RemovedSeries, list as removed_series};
 use self::scan::Root;

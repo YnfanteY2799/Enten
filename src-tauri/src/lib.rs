@@ -299,6 +299,7 @@ pub fn run() {
             commands::people_get,
             commands::people_favorites,
             commands::progress_set,
+            commands::progress_set_many,
             commands::player_detect,
             commands::reader_detect,
             commands::reader_open,

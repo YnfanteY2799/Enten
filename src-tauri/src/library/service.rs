@@ -41,7 +41,7 @@ use super::moving::{self, Kept, Mover, What};
 use super::order;
 use super::placing::{self, Piece};
 use super::prefs;
-use super::progress::{self, Progress, Step};
+use super::progress::{self, Progress, Step, UnitStep};
 use super::queue;
 use super::removed;
 use super::scan::{Report, Root, is_hidden, scan_in};
@@ -1676,6 +1676,18 @@ impl Library {
         let progress = progress::set(db, series_id, unit_id, step).await?;
         emit_changed(app, mode, &[series_id]);
         Ok(progress)
+    }
+
+    /// `progress_set_many`.
+    pub async fn set_progress_many(
+        &self,
+        app: &AppHandle,
+        db: &Db,
+        steps: &[UnitStep],
+    ) -> Result<(), IpcError> {
+        let (series_id, mode) = progress::set_many(db, steps).await?;
+        emit_changed(app, mode, &[series_id]);
+        Ok(())
     }
 
     /// `units_mark_upto`.

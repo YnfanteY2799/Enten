@@ -348,6 +348,7 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 | `series_credits` | `{ seriesId: number }` | `SeriesCredit[]`: studios, staff, main characters, their voices, then the other characters and theirs, each in AniList's order. Waits for AniList the first time, then kept 30 days. Errors: `not_found`, `anilist_*` (only when nothing was kept) | 08 (F149) |
 | `series_set_incognito` | `{ id: number; incognito: boolean }` | `SeriesDetail` | 14 |
 | `progress_set` | `{ unitId: number; positionS?: number; page?: number; fraction: number; completed?: boolean }` | `Progress` (`completed: false` with `fraction: 0` marks it unwatched) | 08 |
+| `progress_set_many` | `{ steps: { unitId: number; fraction: number; completed?: boolean }[] }` | `null`: several units of one series, all of them or none, and history has them in the order given. One `enten:library-changed` for all. Errors: `not_found` (also for a unit of another series), `invalid_args` | 08 |
 | `units_mark_upto` | `{ unitId: number }` | `{ changed: number }`: this unit and every earlier one of its kind. The page calls it when the undo toast ends | 08 (F163) |
 | `units_set_done` | `{ seriesId: number; done: number }` | `{ changed: number }`: the first `done` main units are watched and the later ones are not. History stays. The page calls it when the undo toast ends. Errors: `not_found`, `invalid_args` | 08 (D-79) |
 | `history_list` | `{ mode: Mode; cursor?: number }` | `HistoryPage` | 14 |

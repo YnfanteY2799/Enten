@@ -1053,6 +1053,11 @@ export function progressSet(unitId: number, step: { fraction: number; completed?
 	return invoke<Progress>("progress_set", { unitId, ...step });
 }
 
+/** Several of one series, all of them or none. History has them in the order given. */
+export function progressSetMany(steps: ReadonlyArray<{ unitId: number; fraction: number; completed?: boolean }>): Promise<null> {
+	return invoke<null>("progress_set_many", { steps });
+}
+
 /** F163: this one and every earlier one of its kind. */
 export function unitsMarkUpto(unitId: number): Promise<{ changed: number }> {
 	return invoke<{ changed: number }>("units_mark_upto", { unitId });

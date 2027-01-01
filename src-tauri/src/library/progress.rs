@@ -1,6 +1,8 @@
 //! How far along an episode, chapter or volume is, and what that means for its series (`docs/reference/library.md` §4).
 
-use serde::Serialize;
+use std::collections::HashSet;
+
+use serde::{Deserialize, Serialize};
 use sqlx::sqlite::SqliteRow;
 use sqlx::{Row, SqliteConnection};
 
@@ -56,6 +58,16 @@ pub struct Step {
     pub player: Option<&'static str>,
 }
 
+/// One of `progress_set_many`.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnitStep {
+    pub unit_id: i64,
+    pub fraction: f64,
+    /// Like [`Step::completed`].
+    pub completed: Option<bool>,
+}
+
 /// Every unit in a file: a file with two episodes counts for both. The first one comes first.
 pub async fn units_in(db: &Db, file_id: i64) -> Result<Vec<i64>, IpcError> {
     let units = sqlx::query_scalar(
@@ -95,6 +107,16 @@ pub(super) async fn set(
     unit_id: i64,
     step: Step,
 ) -> Result<Progress, IpcError> {
+    check(&step)?;
+    let progress = db
+        .write(Priority::User, move |conn| {
+            Box::pin(async move { write(conn, series_id, unit_id, step, now_ms()).await })
+        })
+        .await?;
+    Ok(progress)
+}
+
+fn check(step: &Step) -> Result<(), IpcError> {
     let whole =
         |number: Option<f64>| number.is_none_or(|number| number.is_finite() && number >= 0.0);
     if !(0.0..=1.0).contains(&step.fraction)
@@ -106,12 +128,48 @@ pub(super) async fn set(
             "a fraction goes from 0 to 1, and a position is not negative",
         ));
     }
-    let progress = db
-        .write(Priority::User, move |conn| {
-            Box::pin(async move { write(conn, series_id, unit_id, step, now_ms()).await })
+    Ok(())
+}
+
+/// `progress_set_many`: several units of one series, all of them or none. History has them in the order given.
+pub(super) async fn set_many(db: &Db, steps: &[UnitStep]) -> Result<(i64, Mode), IpcError> {
+    let Some(first) = steps.first() else {
+        return Err(IpcError::new("invalid_args", "no episode or chapter given"));
+    };
+    let (series_id, mode) = series_of(db, first.unit_id).await?;
+    let known: HashSet<i64> = sqlx::query_scalar("SELECT id FROM units WHERE series_id = ?1")
+        .bind(series_id)
+        .fetch_all(&db.reader)
+        .await?
+        .into_iter()
+        .collect();
+    let mut todo = Vec::with_capacity(steps.len());
+    for one in steps {
+        if !known.contains(&one.unit_id) {
+            return Err(IpcError::new(
+                "not_found",
+                "that episode or chapter is not one of this series",
+            ));
+        }
+        let step = Step {
+            fraction: one.fraction,
+            completed: one.completed,
+            ..Step::default()
+        };
+        check(&step)?;
+        todo.push((one.unit_id, step));
+    }
+    db.write(Priority::User, move |conn| {
+        Box::pin(async move {
+            // A time of its own for each: some of what reads the history sorts by nothing else.
+            for ((unit_id, step), now) in todo.into_iter().zip(now_ms()..) {
+                write(conn, series_id, unit_id, step, now).await?;
+            }
+            Ok(())
         })
-        .await?;
-    Ok(progress)
+    })
+    .await?;
+    Ok((series_id, mode))
 }
 
 async fn write(

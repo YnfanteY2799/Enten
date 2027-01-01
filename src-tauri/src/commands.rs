@@ -19,7 +19,8 @@ use crate::error::IpcError;
 use crate::home::{self, Allowed, HomeBlock, HomeBlockPayload, HomeBuilder, TonightPick};
 use crate::library::{
     self, Bad, Library, LibraryItem, ListExported, ListFormat, ListImported, ListLook, ListStatus,
-    Matched, NamePreview, Parted, Progress, Range, ScanSummary, SeriesDetail, Step, UnsortedFile,
+    Matched, NamePreview, Parted, Progress, Range, ScanSummary, SeriesDetail, Step, UnitStep,
+    UnsortedFile,
 };
 use crate::lock::LockService;
 use crate::parse::{self, ParsedRelease};
@@ -2059,6 +2060,19 @@ pub async fn progress_set(
         ..Step::default()
     };
     library.set_progress(&app, &db, unit_id, step).await
+}
+
+/// Several units of one series at once, all of them or none.
+#[tauri::command]
+pub async fn progress_set_many(
+    app: AppHandle,
+    db: State<'_, Db>,
+    library: State<'_, Library>,
+    lock: State<'_, LockService>,
+    steps: Vec<UnitStep>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    library.set_progress_many(&app, &db, &steps).await
 }
 
 /// The players this computer has. Nothing is started.
