@@ -171,7 +171,7 @@ function DownloadsRow(props: DownloadsRowProps): ReactNode {
 					>
 						{inSeries ? (name?.unit ?? torrent.name) : fullName}
 					</button>
-					<RowChips torrent={torrent} badge={badge} upNext={ahead === 0} opens={opens} onWatch={(as): void => commands.watch(id, as)} />
+					<RowChips torrent={torrent} badge={badge} upNext={ahead === 0} opens={opens} onWatch={(as): void => commands.watchNow(id, as)} />
 					{inSeries && <p className="min-w-0 truncate text-[13px] text-foreground/75">{sentence}</p>}
 				</div>
 				{!inSeries && <p className="text-[13.5px] leading-snug text-foreground/85">{sentence}</p>}

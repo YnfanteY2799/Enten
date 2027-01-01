@@ -175,7 +175,7 @@ export default function DownloadDetailSheet(props: DownloadDetailSheetProps): Re
 						report={report}
 						details={details}
 						onSelect={(indexes): void => onFiles(row.id, indexes)}
-						onWatch={(as, index): void => commands.watch(row.id, as, index)}
+						onWatch={(as, index): void => commands.watchNow(row.id, as, index)}
 					/>
 				);
 			case "options":
@@ -255,7 +255,7 @@ export default function DownloadDetailSheet(props: DownloadDetailSheetProps): Re
 									</Button>
 								)}
 								{opens && (
-									<Button type="button" variant="outline" className={BUTTON} onClick={(): void => commands.watch(torrent.id, opens)}>
+									<Button type="button" variant="outline" className={BUTTON} onClick={(): void => commands.watchNow(torrent.id, opens)}>
 										{opens === "read" ? <BookOpenIcon weight="fill" /> : <PlayIcon weight="fill" />}
 										{t(`downloads.menu.${opens}`)}
 									</Button>

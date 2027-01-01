@@ -22,7 +22,7 @@ export type RowCommands = {
 	resume: (id: number) => void;
 	startNow: (id: number) => void;
 	/** Before all of it is here (F120), in the player or the reader. Without `index` its first episode or chapter. */
-	watch: (id: number, as: OpensAs, index?: number) => void;
+	watchNow: (id: number, as: OpensAs, index?: number) => void;
 	/** Some queued torrents in their new order. */
 	move: (ids: ReadonlyArray<number>) => void;
 	moveToEnd: (id: number, end: "front" | "back") => void;
@@ -74,7 +74,7 @@ export default function useRowCommands({ queue, actions, onOpen, onSelect, onRem
 		void actions.setOptions(id, options);
 	}
 
-	function watch(id: number, as: OpensAs, index?: number): void {
+	function watchNow(id: number, as: OpensAs, index?: number): void {
 		const row = queue.torrents.find((torrent) => torrent.id === id);
 		if (!row) return;
 		const name = queue.names[row.name];
@@ -95,7 +95,7 @@ export default function useRowCommands({ queue, actions, onOpen, onSelect, onRem
 
 	// The same object on every render, so a row that did not change is not drawn again with the page (`DownloadsRow` is memoized).
 	return useSteadyCalls<RowCommands>({
-		watch,
+		watchNow,
 		setPriority,
 		open: onOpen,
 		select: onSelect,

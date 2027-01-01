@@ -50,7 +50,7 @@ function MenuItems({ torrent, state, ahead, commands }: Omit<RowMenuProps, "name
 	return (
 		<>
 			{opens && (
-				<MenuItem icon={opens === "read" ? BookOpenIcon : PlayIcon} onClick={(): void => commands.watch(id, opens)}>
+				<MenuItem icon={opens === "read" ? BookOpenIcon : PlayIcon} onClick={(): void => commands.watchNow(id, opens)}>
 					{t(`downloads.menu.${opens}`)}
 				</MenuItem>
 			)}
