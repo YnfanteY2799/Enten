@@ -415,16 +415,13 @@ impl LiveBackend {
     pub async fn resume(&self, infohash: &str) -> Result<(), IpcError> {
         let _op = self.op.lock().await;
         let handle = self.handle(infohash)?;
-        if handle.with_state(|state| matches!(state, ManagedTorrentState::Live(_))) {
+        if is_live(&handle) {
             return Ok(());
         }
         let checking =
             handle.with_state(|state| matches!(state, ManagedTorrentState::Initializing(_)));
         let session = self.session()?;
-        session
-            .unpause(&handle)
-            .await
-            .map_err(|e| IpcError::new("torrent_resume", e.to_string()))?;
+        start(&session, &handle).await?;
         if checking {
             tokio::spawn(start_after_check(session, handle));
         }
@@ -742,6 +739,22 @@ impl LiveBackend {
     }
 }
 
+fn is_live(handle: &Handle) -> bool {
+    handle.with_state(|state| matches!(state, ManagedTorrentState::Live(_)))
+}
+
+/// Starts a torrent that a look just before found not running.
+///
+/// Trap: when a file check ends, librqbit starts the torrent by itself, also between that look and this
+/// call. The torrent runs then, and librqbit calls the start an error: an add failed with "torrent is
+/// already live" that way.
+async fn start(session: &Arc<Session>, handle: &Handle) -> Result<(), IpcError> {
+    match session.unpause(handle).await {
+        Err(e) if !is_live(handle) => Err(IpcError::new("torrent_resume", e.to_string())),
+        _ => Ok(()),
+    }
+}
+
 /// A torrent added paused parks itself when its file check ends, even if it was resumed during
 /// the check. This starts it then, unless something paused it again in the meantime.
 async fn start_after_check(session: Arc<Session>, handle: Handle) {
@@ -754,8 +767,8 @@ async fn start_after_check(session: Arc<Session>, handle: Handle) {
         match parked {
             Some(false) => tokio::time::sleep(CHECK_POLL).await,
             Some(true) => {
-                if let Err(e) = session.unpause(&handle).await {
-                    tracing::warn!(error = %e, "starting a torrent after its file check failed");
+                if let Err(e) = start(&session, &handle).await {
+                    tracing::warn!(error = %e.message, "starting a torrent after its file check failed");
                 }
                 return;
             }
@@ -1221,6 +1234,60 @@ mod tests {
         assert!(backend.contains(&hash));
         // A torrent that is not in the session only remembers its limit.
         backend.set_limit(&"b".repeat(40), Some(1)).await.unwrap();
+    }
+
+    /// A session with one torrent whose file is whole on disk. `paused` is how it was added.
+    async fn with_one(dir: &Path, paused: bool) -> (LiveBackend, Handle) {
+        let files = dir.join("files");
+        std::fs::create_dir_all(&files).unwrap();
+        std::fs::write(files.join("x.mkv"), vec![7u8; 1 << 20]).unwrap();
+        let made = librqbit::create_torrent(
+            &files.join("x.mkv"),
+            librqbit::CreateTorrentOptions::default(),
+            &librqbit::spawn_utils::BlockingSpawner::new(1),
+        )
+        .await
+        .unwrap();
+        let file = dir.join("x.torrent");
+        std::fs::write(&file, made.as_bytes().unwrap()).unwrap();
+        let downloads: Downloads = serde_json::from_value(serde_json::json!({
+            "maxActive": 3, "seedRatio": 1.0, "seedHours": 48, "upnp": false,
+        }))
+        .unwrap();
+        let backend = LiveBackend::new(dir, &downloads, None, None, SharedFiles::default()).await;
+        let source = AddSource::TorrentFile(file);
+        let meta = backend.inspect(&source).await.unwrap();
+        backend
+            .add(&source, &meta, &files, None, paused)
+            .await
+            .unwrap();
+        let handle = backend.handle(&made.info_hash().as_string()).unwrap();
+        (backend, handle)
+    }
+
+    /// Waits until librqbit has moved the torrent there by itself.
+    async fn until(handle: &Handle, there: fn(&ManagedTorrentState) -> bool) {
+        let moved = async {
+            while !handle.with_state(there) {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(10), moved)
+            .await
+            .expect("the torrent never got there");
+    }
+
+    #[tokio::test]
+    async fn a_torrent_that_started_by_itself_is_not_an_error_to_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let (backend, handle) = with_one(dir.path(), false).await;
+        // As if the file check ended right after `resume` looked.
+        until(&handle, |state| {
+            matches!(state, ManagedTorrentState::Live(_))
+        })
+        .await;
+        start(&backend.session().unwrap(), &handle).await.unwrap();
+        assert!(is_live(&handle) && !handle.is_paused());
     }
 
     #[tokio::test]
