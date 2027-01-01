@@ -1,5 +1,5 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useNavigate, useParams } from "react-router";
 import { readProblem } from "@/components/session/utils/useRead.ts";
 import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -13,14 +13,13 @@ import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
-import { fitsTwo, spreadsOf, type Size } from "./utils/spreads.ts";
 import { bookLabel, pagesText } from "./utils/words.ts";
 import useReadWindow from "./utils/useReadWindow.ts";
 import useReadKeys from "./utils/useReadKeys.ts";
 import useAutoRun from "./utils/useAutoRun.ts";
 import useSitting, { type Sitting } from "./utils/useSitting.ts";
 import useBook, { type BookActions } from "./utils/useBook.ts";
-import useStage from "./utils/useStage.ts";
+import usePages, { type BookPages } from "./utils/usePages.ts";
 import useBars from "./utils/useBars.ts";
 import usePace from "./utils/usePace.ts";
 
@@ -86,79 +85,39 @@ const KEYS: KeyGroups = [
 	],
 ];
 
-type ReaderProps = { target: ReaderTarget; place: string; sitting: Sitting; actions: BookActions };
+type ReaderProps = { target: ReaderTarget; place: string; sitting: Sitting; actions: BookActions; book: BookPages };
 
 /** The pages of a chapter or a volume, and whatever stops it from opening. */
-function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
+function Reader({ target, place, sitting, actions, book }: ReaderProps): ReactNode {
 	// Refs
 	const root = useRef<HTMLDivElement>(null);
 	const view = useRef<View>(null);
-	/** Someone went to a page. Before that, nothing is written down. */
-	const turned = useRef<boolean>(false);
 
 	// State
-	/** `null`: where it begins. `moved`: someone went there, and not the strip by itself in another window. */
-	const [page, setPage] = useState<{ at: number; moved: boolean } | null>(null);
 	const [ended, setEnded] = useState<boolean>(false);
 	const [panel, setPanel] = useState<ReadPanelId | null>(null);
-	/** How large the pages are that Rust could not look at before they were here. */
-	const [sizes, setSizes] = useState<ReadonlyMap<number, Size>>(new Map());
 
 	// Hooks
 	const t = useT();
 	const navigate = useNavigate();
-	const [params] = useSearchParams();
 	const reduce = Boolean(useReducedMotion());
 	const locked = useSessionStore((state) => state.locked);
 	const { value: prefs, patch } = useSettingsSlice("reader");
-	const { session, waits, arriving, look, problem, again, saw, setLook, check } = sitting;
+	const { session, waits, arriving, look, problem, again, setLook, check } = sitting;
 	const { series, detail, title, fileId, outside, favorite, back, open, openCopy, openUnit, openOutside, setFavorite } = actions;
+	const { pages, count, at, moved, mode, direction, double, spreads, index, shown, seen, shows, room, stage, touch, learnSize } = book;
 	const { fullscreen, setFull } = useReadWindow();
-	const { stage, room } = useStage();
 	const bars = useBars(root);
-
-	// Memoized Constants
-	const pages = useMemo(
-		() =>
-			session?.pages.map((page, at) => {
-				const size = page.width === null ? sizes.get(at) : undefined;
-				return size ? { ...page, ...size } : page;
-			}),
-		[session?.pages, sizes],
-	);
 
 	// Constants
 	const coming = arriving !== null;
-	const count = pages?.length ?? 0;
-	const asked = params.get("page");
-	const at = Math.min(Math.max(0, page?.at ?? (asked === null ? (session?.at ?? 0) : Number(asked) - 1 || 0)), Math.max(0, count - 1));
-	const mode = look.mode ?? session?.found.mode ?? "paged";
-	const direction = look.direction ?? session?.found.direction ?? "rtl";
 	const paged = mode === "paged";
 	const rtl = paged && direction === "rtl";
-	const firstAlone = look.firstAlone ?? true;
 	const measured = stage.width > 0;
-
-	// Memoized Constants
-	const double = useMemo(
-		() => prefs.spreads === "double" || (prefs.spreads === "auto" && pages !== undefined && fitsTwo(pages, stage)),
-		[prefs.spreads, pages, stage],
-	);
-	const spreads = useMemo(() => spreadsOf(pages ?? [], double, firstAlone), [pages, double, firstAlone]);
-
-	// Constants
-	const index = Math.max(
-		0,
-		spreads.findIndex((spread) => spread.includes(at)),
-	);
-	const shown = paged ? (spreads[index] ?? [at]) : [at];
-	const seen = shown[shown.length - 1] ?? 0;
 	const subtitle = [session?.unit && bookLabel(session.unit, t), count > 0 && t("reader.pages", { count })].filter(Boolean).join(" · ");
 	/** The end card lies over the strip. With pages it is a page of its own. */
 	const covered = ended && !paged;
 	const visible = bars.shown || panel !== null || problem !== null || session === null;
-	/** What is on the screen is here. */
-	const shows = !coming || shown.every((one) => pages?.[one]?.width !== null || sizes.has(one));
 
 	// Dependant Hooks
 	const auto = useAutoRun({
@@ -169,7 +128,7 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 		page: `${String(index)} ${String(ended)}`,
 		glide: (by) => {
 			if (covered) return false;
-			turned.current = true;
+			touch();
 			return view.current?.glide(by) ?? false;
 		},
 		turn: () => {
@@ -184,19 +143,14 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 		webtoon: !paged,
 		pages: pages ?? [],
 		page: at,
-		moved: page?.moved ?? false,
+		moved,
 		seen,
 	});
 
 	// Functions
-	function learnSize(page: number, size: Size): void {
-		if (pages?.[page]?.width === null && size.width > 0) setSizes((prev) => new Map(prev).set(page, size));
-	}
-
 	function goTo(to: number): void {
-		turned.current = true;
 		setEnded(false);
-		setPage({ at: to, moved: true });
+		book.goTo(to, true);
 		if (!paged) view.current?.goTo(to);
 	}
 
@@ -258,11 +212,6 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 		else back();
 	}
 
-	// Memoized Functions
-	const write = useEffectEvent((): void => {
-		if (turned.current || seen === count - 1) saw(seen);
-	});
-
 	// Dependant Hooks
 	useReadKeys({
 		side,
@@ -278,13 +227,6 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 		escape: leave,
 		wake: bars.wake,
 	});
-
-	// Effects
-	useEffect(() => {
-		// Another page, or the same one of a session that was opened again.
-		void seen;
-		if (session !== null && measured) write();
-	}, [seen, session, measured]);
 
 	// Functions
 	function renderPages(): ReactNode {
@@ -307,18 +249,7 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 		return (
 			<>
 				<div inert={covered} className={cn("absolute inset-0", covered && "invisible")}>
-					<StripView
-						{...common}
-						page={at}
-						place={place}
-						onWider={widen}
-						gap={GAPS[prefs.gap]}
-						wide={prefs.stripWidth}
-						onPage={(to, moved): void => {
-							if (moved) turned.current = true;
-							setPage({ at: to, moved });
-						}}
-					/>
+					<StripView {...common} page={at} place={place} onWider={widen} gap={GAPS[prefs.gap]} wide={prefs.stripWidth} onPage={book.goTo} />
 				</div>
 				{covered && <EndCover onClose={(): void => setEnded(false)}>{end}</EndCover>}
 			</>
@@ -492,13 +423,28 @@ function Book({ target, place }: { target: ReaderTarget; place: string }): React
 	// Hooks
 	const sitting = useSitting(target);
 	const actions = useBook(sitting, target);
+	const book = usePages(sitting);
 
 	// Constants
 	const { session, problem } = sitting;
+	const { seen } = book;
+	const measured = book.stage.width > 0;
+
+	// Memoized Functions
+	const write = useEffectEvent((): void => {
+		if (book.turned || seen === book.count - 1) sitting.saw(seen);
+	});
+
+	// Effects
+	useEffect(() => {
+		// Another page, or the same one of a session that was opened again. The last one also comes on the screen without a turn, in a wider window.
+		void seen;
+		if (session !== null && measured) write();
+	}, [seen, session, measured]);
 
 	if (problem === null && session?.text) return <Novel key={session.session} session={session} text={session.text} sitting={sitting} actions={actions} />;
 	if (problem === null && session === null && novel) return <NovelGround />;
-	return <Reader place={place} target={target} sitting={sitting} actions={actions} />;
+	return <Reader place={place} target={target} sitting={sitting} actions={actions} book={book} />;
 }
 
 /**
