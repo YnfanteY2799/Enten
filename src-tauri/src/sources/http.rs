@@ -1,5 +1,7 @@
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
+use std::net::IpAddr;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
@@ -16,6 +18,9 @@ const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
 /// Soft cap on cached URL entries; expired rows are dropped first.
 const CACHE_MAX_ENTRIES: usize = 256;
 
+/// How many `.torrent` links of sources are remembered. The oldest go first.
+const LINKS_MAX: usize = 8192;
+
 /// A response body. Shared with the cache, so a repeated search does not copy a whole feed.
 pub type Body = Arc<Vec<u8>>;
 
@@ -25,9 +30,20 @@ pub struct SourceHttp {
     client: Arc<Mutex<Client>>,
     next_ok: Arc<Mutex<HashMap<String, Instant>>>,
     cache: Arc<Mutex<HashMap<String, Cached>>>,
+    /// The `.torrent` links that sources gave, for [`SourceHttp::check_link`].
+    links: Arc<Mutex<Links>>,
+    /// A proxy is set: it is the proxy that looks names up and connects, not this computer.
+    proxied: Arc<AtomicBool>,
     /// Test hook: exact URL → canned response (skips live HTTP).
     #[cfg(test)]
     fixtures: Arc<Mutex<HashMap<String, Fixture>>>,
+}
+
+/// For each `.torrent` link of a result, the host lists of the sources that gave it.
+#[derive(Default)]
+struct Links {
+    by_url: HashMap<String, Vec<Arc<[String]>>>,
+    order: VecDeque<String>,
 }
 
 struct Cached {
@@ -60,6 +76,8 @@ impl SourceHttp {
             client: Arc::new(Mutex::new(build_client(proxy_url)?)),
             next_ok: Arc::new(Mutex::new(HashMap::new())),
             cache: Arc::new(Mutex::new(HashMap::new())),
+            links: Arc::new(Mutex::new(Links::default())),
+            proxied: Arc::new(AtomicBool::new(proxy_url.is_some())),
             #[cfg(test)]
             fixtures: Arc::new(Mutex::new(HashMap::new())),
         })
@@ -73,6 +91,61 @@ impl SourceHttp {
     /// Swaps the HTTP client for a new proxy (F100). Rate limits and ETag cache stay.
     pub fn apply_proxy(&self, proxy_url: Option<&str>) -> Result<(), IpcError> {
         *self.client.lock() = build_client(proxy_url)?;
+        self.proxied.store(proxy_url.is_some(), Ordering::Relaxed);
+        Ok(())
+    }
+
+    /// Remembers that a source with these `hosts` gave these `.torrent` links in its results.
+    pub fn note_links<'a>(&self, hosts: &[String], links: impl IntoIterator<Item = &'a str>) {
+        let mut links = links
+            .into_iter()
+            .map(str::trim)
+            .filter(|link| !link.is_empty())
+            .peekable();
+        if links.peek().is_none() {
+            return;
+        }
+        let hosts: Arc<[String]> = hosts.into();
+        let mut known = self.links.lock();
+        for link in links {
+            if let Some(lists) = known.by_url.get_mut(link) {
+                if !lists.iter().any(|list| **list == *hosts) {
+                    lists.push(Arc::clone(&hosts));
+                }
+                continue;
+            }
+            if known.order.len() >= LINKS_MAX
+                && let Some(oldest) = known.order.pop_front()
+            {
+                known.by_url.remove(&oldest);
+            }
+            known.order.push_back(link.to_string());
+            known
+                .by_url
+                .insert(link.to_string(), vec![Arc::clone(&hosts)]);
+        }
+    }
+
+    /// Whether the `.torrent` link `raw` may be fetched.
+    ///
+    /// A link that no source gave was typed or pasted by the user, who may fetch what they like. A link of a source
+    /// may lead to the hosts of that source, and to anywhere in the public internet: many feeds keep their files on
+    /// another host than the feed. It may not lead into the network of this computer. Every search request is held to
+    /// the hosts of its source, and without this a result could still make Enten knock at the router, or at a program
+    /// on this PC.
+    pub async fn check_link(&self, raw: &str, url: &Url) -> Result<(), IpcError> {
+        let Some(lists) = self.links.lock().by_url.get(raw).cloned() else {
+            return Ok(());
+        };
+        if lists.iter().any(|hosts| ensure_allowed(url, hosts).is_ok()) {
+            return Ok(());
+        }
+        if leads_inside(url, !self.proxied.load(Ordering::Relaxed)).await {
+            return Err(IpcError::new(
+                "torrent_url",
+                "this link of a source leads into your own network, and the source does not list that host",
+            ));
+        }
         Ok(())
     }
 
@@ -443,6 +516,63 @@ pub fn ensure_allowed(url: &Url, hosts: &[String]) -> Result<(), IpcError> {
     }
 }
 
+/// Whether an address is in this computer or its own network. With `look_up`, a name is asked for its addresses:
+/// a name of the public internet can point at `192.168.1.1` as well.
+async fn leads_inside(url: &Url, look_up: bool) -> bool {
+    let name = match url.host() {
+        Some(url::Host::Ipv4(ip)) => return !is_public(IpAddr::V4(ip)),
+        Some(url::Host::Ipv6(ip)) => return !is_public(IpAddr::V6(ip)),
+        Some(url::Host::Domain(name)) => name.trim_end_matches('.').to_ascii_lowercase(),
+        None => return true,
+    };
+    let local = [".localhost", ".local", ".lan", ".internal", ".home.arpa"];
+    // A name without a dot is one of this network: `localhost`, `router`, `nas`.
+    if !name.contains('.') || local.iter().any(|end| name.ends_with(end)) {
+        return true;
+    }
+    if !look_up {
+        return false;
+    }
+    let port = url.port_or_known_default().unwrap_or(80);
+    let asked = tokio::net::lookup_host((name.as_str(), port));
+    match tokio::time::timeout(Duration::from_secs(5), asked).await {
+        Ok(Ok(found)) => found.into_iter().any(|address| !is_public(address.ip())),
+        // A name that nobody knows: the request fails by itself.
+        _ => false,
+    }
+}
+
+/// Not this computer, not a private network, not an address that is only valid on the link.
+fn is_public(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => {
+            let [first, second, ..] = ip.octets();
+            // 100.64.0.0/10 is shared between a provider and its customers, and what Tailscale gives out.
+            let shared = first == 100 && (64..128).contains(&second);
+            !(first == 0
+                || shared
+                || ip.is_private()
+                || ip.is_loopback()
+                || ip.is_link_local()
+                || ip.is_broadcast()
+                || ip.is_multicast())
+        }
+        IpAddr::V6(ip) => match ip.to_ipv4_mapped() {
+            Some(inner) => is_public(IpAddr::V4(inner)),
+            None => {
+                let first = ip.segments()[0];
+                let unique_local = first & 0xfe00 == 0xfc00;
+                let link_local = first & 0xffc0 == 0xfe80;
+                !(unique_local
+                    || link_local
+                    || ip.is_loopback()
+                    || ip.is_unspecified()
+                    || ip.is_multicast())
+            }
+        },
+    }
+}
+
 fn host_matches(rule: &str, key: &str, host_only: &str) -> bool {
     if rule == key || rule == host_only {
         return true;
@@ -478,6 +608,68 @@ async fn throttle(map: &Mutex<HashMap<String, Instant>>, host: &str, rps: f64) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    async fn may_fetch(http: &SourceHttp, link: &str) -> bool {
+        let url = Url::parse(link).unwrap();
+        http.check_link(link, &url).await.is_ok()
+    }
+
+    #[tokio::test]
+    async fn a_link_of_a_source_does_not_lead_into_your_network() {
+        let http = SourceHttp::new().unwrap();
+        let hosts = vec!["feed.example".to_string()];
+        let inside = [
+            "http://192.168.1.1/admin.torrent",
+            "http://127.0.0.1:8080/a.torrent",
+            "http://10.0.0.7/a.torrent",
+            "http://169.254.169.254/latest",
+            "http://100.100.1.2/a.torrent",
+            "http://[::1]/a.torrent",
+            "http://[fd00::1]/a.torrent",
+            "http://[::ffff:192.168.0.1]/a.torrent",
+            "http://localhost:9117/a.torrent",
+            "http://router/a.torrent",
+            "http://nas.local/a.torrent",
+        ];
+        http.note_links(&hosts, inside);
+        for link in inside {
+            assert!(!may_fetch(&http, link).await, "{link}");
+        }
+        // The file of a feed is often on another host of the public internet.
+        let outside = "https://8.8.8.8/a.torrent";
+        http.note_links(&hosts, [outside]);
+        assert!(may_fetch(&http, outside).await);
+    }
+
+    #[tokio::test]
+    async fn a_source_may_link_to_its_own_hosts_and_you_to_anything() {
+        let http = SourceHttp::new().unwrap();
+        // Jackett on this computer: its host is in the list that the user saw and accepted.
+        let jackett = vec!["127.0.0.1:9117".to_string()];
+        let own = "http://127.0.0.1:9117/dl/a.torrent";
+        http.note_links(&jackett, [own]);
+        assert!(may_fetch(&http, own).await);
+        // Another source gave the same link and does not list the host: one that does is enough.
+        http.note_links(&["feed.example".to_string()], [own]);
+        assert!(may_fetch(&http, own).await);
+        // No source gave this one, so the user pasted it.
+        assert!(may_fetch(&http, "http://192.168.1.20/mine.torrent").await);
+    }
+
+    #[test]
+    fn the_oldest_links_are_forgotten_first() {
+        let http = SourceHttp::new().unwrap();
+        let hosts = vec!["feed.example".to_string()];
+        let links: Vec<String> = (0..=LINKS_MAX)
+            .map(|n| format!("http://10.0.0.1/{n}.torrent"))
+            .collect();
+        http.note_links(&hosts, links.iter().map(String::as_str));
+        let known = http.links.lock();
+        assert_eq!(known.by_url.len(), LINKS_MAX);
+        assert_eq!(known.order.len(), LINKS_MAX);
+        assert!(!known.by_url.contains_key(&links[0]));
+        assert!(known.by_url.contains_key(&links[LINKS_MAX]));
+    }
 
     #[tokio::test]
     async fn fixture_304_serves_cached_body() {

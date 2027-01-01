@@ -1260,7 +1260,7 @@ async fn fetched_torrent_path(
         return Ok(torrent_path);
     };
     let dir = app_data(app)?.join("fetched");
-    let path = crate::sources::torrent_file::fetch(&sources.http().client(), &dir, &url).await?;
+    let path = crate::sources::torrent_file::fetch(sources.http(), &dir, &url).await?;
     Ok(Some(path.to_string_lossy().into_owned()))
 }
 

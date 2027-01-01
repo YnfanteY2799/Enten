@@ -8,9 +8,9 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use reqwest::Client;
 use sha2::{Digest, Sha256};
 
+use super::http::SourceHttp;
 use crate::error::IpcError;
 
 /// Real torrent files are a few hundred KB; a season batch with thousands of pieces stays far below.
@@ -56,8 +56,9 @@ fn sweep(dir: &Path) {
 /// Downloads `url` into `dir` and returns the file's path. A file fetched in the last
 /// [`KEEP_FOR`] is returned as it is.
 ///
-/// Errors use the code `torrent_url`, so the page can fall back to the magnet.
-pub async fn fetch(client: &Client, dir: &Path, url: &str) -> Result<PathBuf, IpcError> {
+/// Errors use the code `torrent_url`, so the page can fall back to the magnet. A link of a source that leads into the
+/// network of this computer is one of them ([`SourceHttp::check_link`]).
+pub async fn fetch(http: &SourceHttp, dir: &Path, url: &str) -> Result<PathBuf, IpcError> {
     let parsed = url::Url::parse(url.trim())
         .map_err(|_| IpcError::new("invalid_args", "torrentUrl is not a URL"))?;
     if !matches!(parsed.scheme(), "http" | "https") {
@@ -66,12 +67,14 @@ pub async fn fetch(client: &Client, dir: &Path, url: &str) -> Result<PathBuf, Ip
             "torrentUrl must be an http or https link",
         ));
     }
+    http.check_link(url.trim(), &parsed).await?;
     let path = path_for(dir, url.trim());
     if age(&path).is_some_and(|a| a < KEEP_FOR) {
         return Ok(path);
     }
 
-    let mut response = client
+    let mut response = http
+        .client()
         .get(parsed)
         .timeout(TIMEOUT)
         .send()
@@ -144,9 +147,13 @@ mod tests {
     #[tokio::test]
     async fn refuses_other_schemes() {
         let dir = tempfile::tempdir().unwrap();
-        let err = fetch(&Client::new(), dir.path(), "file:///etc/passwd")
-            .await
-            .unwrap_err();
+        let err = fetch(
+            &SourceHttp::new().unwrap(),
+            dir.path(),
+            "file:///etc/passwd",
+        )
+        .await
+        .unwrap_err();
         assert_eq!(err.code, "invalid_args");
     }
 
@@ -156,7 +163,9 @@ mod tests {
         let url = "https://example.invalid/a.torrent";
         std::fs::write(path_for(dir.path(), url), b"d4:infod4:name1:aee").unwrap();
         // example.invalid never resolves, so only the kept file can answer.
-        let path = fetch(&Client::new(), dir.path(), url).await.unwrap();
+        let path = fetch(&SourceHttp::new().unwrap(), dir.path(), url)
+            .await
+            .unwrap();
         assert_eq!(path, path_for(dir.path(), url));
     }
 }

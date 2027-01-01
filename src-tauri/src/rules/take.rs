@@ -260,8 +260,8 @@ impl Inner {
         let url = hit.torrent_url.as_deref().map(str::trim);
         if let Some(url) = url.filter(|url| !url.is_empty()) {
             let dir = hands.means.app_data.join("fetched");
-            let client = hands.sources.http().client();
-            match crate::sources::torrent_file::fetch(&client, &dir, url).await {
+            let http = hands.sources.http();
+            match crate::sources::torrent_file::fetch(http, &dir, url).await {
                 Ok(path) => return Ok((None, Some(path.to_string_lossy().into_owned()))),
                 Err(e) if magnet.is_none() => return Err(e.into()),
                 Err(_) => {}

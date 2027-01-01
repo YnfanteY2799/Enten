@@ -36,7 +36,15 @@ pub async fn search(
 ) -> Result<Vec<RawRelease>, IpcError> {
     let url = build_url(manifest, settings, "search", query, categories, 1)?;
     let body = fetch(http, manifest, &url).await?;
-    parse_body(manifest, &body, &url)
+    let found = parse_body(manifest, &body, &url)?;
+    note_links(http, manifest, &found);
+    Ok(found)
+}
+
+/// Which source gave which `.torrent` link is kept, so a link can be checked before it is fetched.
+fn note_links(http: &SourceHttp, manifest: &Manifest, found: &[RawRelease]) {
+    let links = found.iter().filter_map(|one| one.torrent_url.as_deref());
+    http.note_links(&manifest.allow_hosts(), links);
 }
 
 pub async fn latest(
@@ -52,7 +60,9 @@ pub async fn latest(
     };
     let url = build_url(manifest, settings, endpoint, "", categories, 1)?;
     let body = fetch(http, manifest, &url).await?;
-    parse_body(manifest, &body, &url)
+    let found = parse_body(manifest, &body, &url)?;
+    note_links(http, manifest, &found);
+    Ok(found)
 }
 
 #[derive(Debug, Clone, Default)]
