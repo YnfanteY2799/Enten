@@ -1,11 +1,9 @@
-import { m } from "motion/react";
-import { u } from "../utils/crests.ts";
+import { m, type Transition } from "motion/react";
+import { u, type CrestArtId } from "../utils/crests.ts";
 import DitherSvg from "./DitherSvg.tsx";
 import { GLYPH_ART } from "@/components/ui/animated/Icons/Brand/enten-icon-art.ts";
 import { toKatanaTransform, toKoiTransform } from "@/components/ui/animated/Icons/Brand/enten-icon-svg.ts";
 
-import type { CrestArtId } from "../utils/crests.ts";
-import type { Transition } from "motion/react";
 import type { ReactElement, ReactNode } from "react";
 
 type CrestArtProps = { art: CrestArtId; reduce: boolean };
@@ -543,59 +541,38 @@ function Flowers({ night }: { night: boolean }): ReactNode {
 	);
 }
 
+const DRAWINGS: Record<CrestArtId, (reduce: boolean) => ReactNode> = {
+	blossom: () => <Blossom />,
+	torii: () => <Torii />,
+	noren: () => <Noren />,
+	icon: (reduce) => <IconMark reduce={reduce} />,
+	goldfish: () => <Goldfish />,
+	spiderLily: () => <SpiderLilies />,
+	flame: () => <Flame />,
+	lilyPad: () => <LilyPad />,
+	storm: () => <Storm />,
+	anvil: () => <Anvil />,
+	quench: () => <Quench />,
+	chawan: () => <Chawan />,
+	record: (reduce) => <VinylRecord reduce={reduce} />,
+	skyline: () => <Skyline />,
+	flowers: () => <Flowers night={false} />,
+	moonFlowers: () => <Flowers night={true} />,
+	dunes: () => <Dunes night={false} />,
+	nightDunes: () => <Dunes night={true} />,
+	holly: () => <Holly />,
+	pumpkin: (reduce) => <Pumpkin reduce={reduce} />,
+	sunrise: () => <Sunrise />,
+	tanzaku: () => <Tanzaku />,
+	snow: () => <Snow />,
+	maple: () => <Maple />,
+	grass: () => <Grass />,
+};
+
 /**
  * The still part of each crest, dithered like the scenes. The record turns and the lantern face flickers; the rest stays put.
  * Trap: each layer is a raster sprite, so nothing inside its `<svg>` can animate: move or fade the whole layer instead.
  */
 export default function CrestArt({ art, reduce }: CrestArtProps): ReactNode {
-	switch (art) {
-		case "blossom":
-			return <Blossom />;
-		case "torii":
-			return <Torii />;
-		case "noren":
-			return <Noren />;
-		case "icon":
-			return <IconMark reduce={reduce} />;
-		case "goldfish":
-			return <Goldfish />;
-		case "spiderLily":
-			return <SpiderLilies />;
-		case "flame":
-			return <Flame />;
-		case "lilyPad":
-			return <LilyPad />;
-		case "storm":
-			return <Storm />;
-		case "anvil":
-			return <Anvil />;
-		case "quench":
-			return <Quench />;
-		case "chawan":
-			return <Chawan />;
-		case "record":
-			return <VinylRecord reduce={reduce} />;
-		case "skyline":
-			return <Skyline />;
-		case "flowers":
-		case "moonFlowers":
-			return <Flowers night={art === "moonFlowers"} />;
-		case "dunes":
-		case "nightDunes":
-			return <Dunes night={art === "nightDunes"} />;
-		case "holly":
-			return <Holly />;
-		case "pumpkin":
-			return <Pumpkin reduce={reduce} />;
-		case "sunrise":
-			return <Sunrise />;
-		case "tanzaku":
-			return <Tanzaku />;
-		case "snow":
-			return <Snow />;
-		case "maple":
-			return <Maple />;
-		case "grass":
-			return <Grass />;
-	}
+	return DRAWINGS[art](reduce);
 }

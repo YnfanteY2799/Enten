@@ -1,10 +1,8 @@
-import { LOOP_TIMES, LOOPS, u } from "../utils/crests.ts";
+import { LOOP_TIMES, LOOPS, u, type Mote, type MoteGlyph, type MoteKind } from "../utils/crests.ts";
 import { MAPLE } from "./CrestArt.tsx";
-import { m } from "motion/react";
+import { m, type Transition } from "motion/react";
 import DitherSvg from "./DitherSvg.tsx";
 
-import type { Mote, MoteGlyph, MoteKind } from "../utils/crests.ts";
-import type { Transition } from "motion/react";
 import type { ReactElement, ReactNode } from "react";
 
 type CrestMoteProps = { mote: Mote; landing: number };
@@ -52,129 +50,110 @@ const FLAPS: Partial<Record<MoteGlyph, Flap>> = {
 };
 
 /**
- * The glyph as one plain SVG, the source for its dithered sprite.
+ * Each glyph as one plain SVG, the source for its dithered sprite.
  * Trap: no gradients or ids. Soft edges are stepped opacity bands, which the dither turns into dot fields.
  */
-function Shape({ glyph }: { glyph: MoteGlyph }): ReactElement {
-	switch (glyph) {
-		case "petal":
-			return (
-				<svg aria-hidden viewBox="0 0 10 10">
-					<path d="M5 0C8 3 8 7 5 10C2 7 2 3 5 0Z" fill="var(--c)" />
-				</svg>
-			);
-		case "flake":
-			return (
-				<svg aria-hidden viewBox="0 0 10 10">
-					<path d="M2 3L8 2L8.6 7L2.4 8Z" fill="var(--c)" />
-				</svg>
-			);
-		case "dot":
-			return (
-				<svg aria-hidden viewBox="0 0 10 10">
-					<circle cx={5} cy={5} r={5} fill="var(--c)" />
-				</svg>
-			);
-		case "note":
-			return (
-				<svg aria-hidden viewBox="0 0 10 10">
-					<ellipse cx={3.6} cy={8} rx={2.4} ry={1.8} transform="rotate(-20 3.6 8)" fill="var(--c)" />
-					<path d="M5.8 7.6V1.2Q9 2.4 9 5" stroke="var(--c)" strokeWidth={1.1} fill="none" strokeLinecap="round" />
-				</svg>
-			);
-		case "star":
-			return (
-				<svg aria-hidden viewBox="0 0 10 10">
-					<path d="M5 0L6.1 3.9L10 5L6.1 6.1L5 10L3.9 6.1L0 5L3.9 3.9Z" fill="var(--c)" />
-				</svg>
-			);
-		case "glow":
-			return (
-				<svg aria-hidden viewBox="0 0 10 10" fill="var(--c)">
-					<circle cx={5} cy={5} r={5} opacity={0.22} />
-					<circle cx={5} cy={5} r={3.6} opacity={0.45} />
-					<circle cx={5} cy={5} r={2.2} />
-				</svg>
-			);
-		case "streak":
-			return (
-				<svg aria-hidden viewBox="0 0 10 1" preserveAspectRatio="none" fill="var(--c)">
-					<rect width={3.4} height={1} />
-					<rect x={3.4} width={3.3} height={1} opacity={0.6} />
-					<rect x={6.7} width={3.3} height={1} opacity={0.28} />
-				</svg>
-			);
-		case "rain":
-			return (
-				<svg aria-hidden viewBox="0 0 10 10" stroke="var(--c)" strokeWidth={1.8}>
-					<path d="M6 0L5.3 3.3" opacity={0.25} />
-					<path d="M5.3 3.3L4.6 6.6" opacity={0.55} />
-					<path d="M4.6 6.6L3.9 10" />
-				</svg>
-			);
-		case "leaf":
-			return (
-				<svg aria-hidden viewBox="-10 -10 20 20">
-					<path d={MAPLE} fill="var(--c)" />
-				</svg>
-			);
-		case "steam":
-			return (
-				<svg aria-hidden viewBox="0 0 10 10">
-					<path d="M5 10C2 7.5 8 5.5 5 3C3.4 1.7 5 .6 6 0" stroke="var(--c)" strokeWidth={1.1} strokeLinecap="round" fill="none" />
-				</svg>
-			);
-		case "ring":
-			return (
-				<svg aria-hidden viewBox="0 0 10 10">
-					<ellipse cx={5} cy={5} rx={4.5} ry={1.5} stroke="var(--c)" strokeWidth={1} fill="none" />
-				</svg>
-			);
-		case "seed":
-			return (
-				<svg aria-hidden viewBox="0 0 10 10">
-					<path d="M5 6V9.5M5 6L2.2 3.2M5 6L3.8 1.8M5 6L6.2 1.8M5 6L7.8 3.2" stroke="var(--c)" strokeWidth={0.7} strokeLinecap="round" />
-					<circle cx={5} cy={6} r={0.9} fill="var(--c)" />
-				</svg>
-			);
-		case "feather":
-			return (
-				<svg aria-hidden viewBox="0 0 10 10">
-					<path d="M5 0Q8.2 4 5.6 10H4.4Q1.8 4 5 0Z" fill="var(--c)" />
-				</svg>
-			);
-		case "bolt":
-			return (
-				<svg aria-hidden viewBox="0 0 10 10">
-					<path d="M6.4 0L2 5.6H5L3 10L8.4 3.8H5.4L7.6 0Z" fill="var(--c)" />
-				</svg>
-			);
-		case "bat":
-			return (
-				<svg aria-hidden viewBox="0 0 10 10">
-					<path
-						d="M5 4.2C4.4 3.4 3.8 3.4 3.4 4L0 2.6L1.2 5.6L2.6 5L3.4 6.6L4.4 5.6L5 6.4L5.6 5.6L6.6 6.6L7.4 5L8.8 5.6L10 2.6L6.6 4C6.2 3.4 5.6 3.4 5 4.2Z"
-						fill="var(--c)"
-					/>
-				</svg>
-			);
-		case "swallow":
-			return (
-				<svg aria-hidden viewBox="0 0 10 10">
-					<path d="M0 3.4Q3.6 3.2 5 6Q6.4 3.2 10 3.4Q6.8 4.4 5.4 7.6L5 9.6L4.6 7.6Q3.2 4.4 0 3.4Z" fill="var(--c)" />
-				</svg>
-			);
-		case "butterfly":
-			return (
-				<svg aria-hidden viewBox="0 0 10 10">
-					<path
-						d="M5 5C3 1 0 1 .6 3.6C1 5.4 3 5.6 5 5ZM5 5C7 1 10 1 9.4 3.6C9 5.4 7 5.6 5 5ZM5 5C3.4 6 2 8.6 3.6 8.6C4.6 8.6 5 7 5 5ZM5 5C6.6 6 8 8.6 6.4 8.6C5.4 8.6 5 7 5 5Z"
-						fill="var(--c)"
-					/>
-				</svg>
-			);
-	}
-}
+const SHAPES: Record<MoteGlyph, ReactElement> = {
+	petal: (
+		<svg aria-hidden viewBox="0 0 10 10">
+			<path d="M5 0C8 3 8 7 5 10C2 7 2 3 5 0Z" fill="var(--c)" />
+		</svg>
+	),
+	flake: (
+		<svg aria-hidden viewBox="0 0 10 10">
+			<path d="M2 3L8 2L8.6 7L2.4 8Z" fill="var(--c)" />
+		</svg>
+	),
+	dot: (
+		<svg aria-hidden viewBox="0 0 10 10">
+			<circle cx={5} cy={5} r={5} fill="var(--c)" />
+		</svg>
+	),
+	note: (
+		<svg aria-hidden viewBox="0 0 10 10">
+			<ellipse cx={3.6} cy={8} rx={2.4} ry={1.8} transform="rotate(-20 3.6 8)" fill="var(--c)" />
+			<path d="M5.8 7.6V1.2Q9 2.4 9 5" stroke="var(--c)" strokeWidth={1.1} fill="none" strokeLinecap="round" />
+		</svg>
+	),
+	star: (
+		<svg aria-hidden viewBox="0 0 10 10">
+			<path d="M5 0L6.1 3.9L10 5L6.1 6.1L5 10L3.9 6.1L0 5L3.9 3.9Z" fill="var(--c)" />
+		</svg>
+	),
+	glow: (
+		<svg aria-hidden viewBox="0 0 10 10" fill="var(--c)">
+			<circle cx={5} cy={5} r={5} opacity={0.22} />
+			<circle cx={5} cy={5} r={3.6} opacity={0.45} />
+			<circle cx={5} cy={5} r={2.2} />
+		</svg>
+	),
+	streak: (
+		<svg aria-hidden viewBox="0 0 10 1" preserveAspectRatio="none" fill="var(--c)">
+			<rect width={3.4} height={1} />
+			<rect x={3.4} width={3.3} height={1} opacity={0.6} />
+			<rect x={6.7} width={3.3} height={1} opacity={0.28} />
+		</svg>
+	),
+	rain: (
+		<svg aria-hidden viewBox="0 0 10 10" stroke="var(--c)" strokeWidth={1.8}>
+			<path d="M6 0L5.3 3.3" opacity={0.25} />
+			<path d="M5.3 3.3L4.6 6.6" opacity={0.55} />
+			<path d="M4.6 6.6L3.9 10" />
+		</svg>
+	),
+	leaf: (
+		<svg aria-hidden viewBox="-10 -10 20 20">
+			<path d={MAPLE} fill="var(--c)" />
+		</svg>
+	),
+	steam: (
+		<svg aria-hidden viewBox="0 0 10 10">
+			<path d="M5 10C2 7.5 8 5.5 5 3C3.4 1.7 5 .6 6 0" stroke="var(--c)" strokeWidth={1.1} strokeLinecap="round" fill="none" />
+		</svg>
+	),
+	ring: (
+		<svg aria-hidden viewBox="0 0 10 10">
+			<ellipse cx={5} cy={5} rx={4.5} ry={1.5} stroke="var(--c)" strokeWidth={1} fill="none" />
+		</svg>
+	),
+	seed: (
+		<svg aria-hidden viewBox="0 0 10 10">
+			<path d="M5 6V9.5M5 6L2.2 3.2M5 6L3.8 1.8M5 6L6.2 1.8M5 6L7.8 3.2" stroke="var(--c)" strokeWidth={0.7} strokeLinecap="round" />
+			<circle cx={5} cy={6} r={0.9} fill="var(--c)" />
+		</svg>
+	),
+	feather: (
+		<svg aria-hidden viewBox="0 0 10 10">
+			<path d="M5 0Q8.2 4 5.6 10H4.4Q1.8 4 5 0Z" fill="var(--c)" />
+		</svg>
+	),
+	bolt: (
+		<svg aria-hidden viewBox="0 0 10 10">
+			<path d="M6.4 0L2 5.6H5L3 10L8.4 3.8H5.4L7.6 0Z" fill="var(--c)" />
+		</svg>
+	),
+	bat: (
+		<svg aria-hidden viewBox="0 0 10 10">
+			<path
+				d="M5 4.2C4.4 3.4 3.8 3.4 3.4 4L0 2.6L1.2 5.6L2.6 5L3.4 6.6L4.4 5.6L5 6.4L5.6 5.6L6.6 6.6L7.4 5L8.8 5.6L10 2.6L6.6 4C6.2 3.4 5.6 3.4 5 4.2Z"
+				fill="var(--c)"
+			/>
+		</svg>
+	),
+	swallow: (
+		<svg aria-hidden viewBox="0 0 10 10">
+			<path d="M0 3.4Q3.6 3.2 5 6Q6.4 3.2 10 3.4Q6.8 4.4 5.4 7.6L5 9.6L4.6 7.6Q3.2 4.4 0 3.4Z" fill="var(--c)" />
+		</svg>
+	),
+	butterfly: (
+		<svg aria-hidden viewBox="0 0 10 10">
+			<path
+				d="M5 5C3 1 0 1 .6 3.6C1 5.4 3 5.6 5 5ZM5 5C7 1 10 1 9.4 3.6C9 5.4 7 5.6 5 5ZM5 5C3.4 6 2 8.6 3.6 8.6C4.6 8.6 5 7 5 5ZM5 5C6.6 6 8 8.6 6.4 8.6C5.4 8.6 5 7 5 5Z"
+				fill="var(--c)"
+			/>
+		</svg>
+	),
+};
 
 /**
  * One small thing that keeps moving on the crest: a petal, a note, a star.
@@ -190,7 +169,7 @@ export default function CrestMote({ mote, landing }: CrestMoteProps): ReactNode 
 	const flap = FLAPS[mote.glyph];
 	const sprite = (
 		<DitherSvg className="absolute inset-0" shade={false}>
-			<Shape glyph={mote.glyph} />
+			{SHAPES[mote.glyph]}
 		</DitherSvg>
 	);
 
