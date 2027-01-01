@@ -269,8 +269,19 @@ export type PartialDate = { year: number | null; month: number | null; day: numb
 
 export type AnimeSeason = "winter" | "spring" | "summer" | "fall";
 
-/** One series of a season's chart. `mine`: in the library or followed. */
-export type SeasonSeries = SeriesCard & { starts: PartialDate | null; ends: PartialDate | null; mine: boolean };
+/** Where a trailer is. It opens in the browser, once the user asks for it. */
+export type Trailer = { site: "youtube" | "dailymotion"; id: string };
+
+/** One series of a season's chart. */
+export type SeasonSeries = SeriesCard & {
+	starts: PartialDate | null;
+	ends: PartialDate | null;
+	/** In the library or followed. */
+	mine: boolean;
+	/** What the people of the tracker give it, 0–100. Most have none before they start. */
+	score: number | null;
+	trailer: Trailer | null;
+};
 
 /** What starts in a season (F28), the most awaited first. Manga: what starts in those three months. The backend caches a day. */
 export function seriesSeason(mode: Mode, season: AnimeSeason, year: number): Promise<Array<SeasonSeries>> {

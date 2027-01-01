@@ -87,6 +87,35 @@ pub struct MediaAiring {
     pub about: bool,
 }
 
+/// The sites a trailer is opened at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TrailerSite {
+    Youtube,
+    Dailymotion,
+}
+
+/// A trailer as the tracker names it. Both are as they were sent: see [`Self::read`].
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct MediaTrailer {
+    pub id: Option<String>,
+    pub site: Option<String>,
+}
+
+impl MediaTrailer {
+    /// Where it is, when it is at a site Enten knows and its ID can go into an address.
+    pub fn read(&self) -> Option<(TrailerSite, &str)> {
+        let site = match self.site.as_deref()? {
+            "youtube" => TrailerSite::Youtube,
+            "dailymotion" => TrailerSite::Dailymotion,
+            _ => return None,
+        };
+        let id = self.id.as_deref()?;
+        let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_');
+        ((1..=32).contains(&id.len()) && id.chars().all(plain)).then_some((site, id))
+    }
+}
+
 /// One entry, with only the fields Search shows.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -128,6 +157,11 @@ pub struct Media {
     pub start_date: Option<PartialDate>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub end_date: Option<PartialDate>,
+    /// 0 to 100. Only a season's chart asks for this one and the next.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub average_score: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trailer: Option<MediaTrailer>,
 }
 
 impl Media {

@@ -139,7 +139,7 @@ fn parse_genres(body: &str, genres: &[&str]) -> Result<Vec<(String, Vec<Media>)>
 }
 
 /// A season's chart: what people wait for most, and no more than one request brings.
-const PER_SEASON: u32 = 30;
+const PER_SEASON: u32 = 50;
 
 /// What starts in a season, the most awaited first. Manga has no seasons on AniList, so it is what starts in those three months.
 fn season_body(mode: Mode, season: Season, year: i32) -> serde_json::Value {
@@ -156,7 +156,7 @@ fn season_body(mode: Mode, season: Season, year: i32) -> serde_json::Value {
     let month = season.first_month();
     json!({
         "query": format!(
-            "query ({args}) {{\n  Page(perPage: {PER_SEASON}) {{ media({which}, sort: POPULARITY_DESC, isAdult: false) {{ {MEDIA_FIELDS}\n      startDate {{ year month day }} endDate {{ year month day }} }} }}\n}}"
+            "query ({args}) {{\n  Page(perPage: {PER_SEASON}) {{ media({which}, sort: POPULARITY_DESC, isAdult: false) {{ {MEDIA_FIELDS}\n      startDate {{ year month day }} endDate {{ year month day }} averageScore trailer {{ id site }} }} }}\n}}"
         ),
         "variables": match mode {
             Mode::Anime => json!({ "season": season.as_str(), "year": year }),

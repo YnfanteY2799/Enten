@@ -40,7 +40,10 @@ const SHORTEST: usize = 3;
 const LONGEST: usize = 64;
 /// A search with novels looks through this many for them.
 const WITH_NOVELS: usize = 25;
-const PER_SEASON: usize = 30;
+/// What goes on from an earlier season is among them, and is left out.
+const PER_SEASON: usize = 100;
+/// So many of them are shown, as of AniList.
+const SHOWN: usize = 50;
 const PER_GENRE: usize = 6;
 /// It cannot be asked for a genre. Its most popular series have theirs, so the shelves are made of these.
 const POPULAR: usize = 200;
@@ -49,7 +52,7 @@ const POPULAR: usize = 200;
 const BUILT_IN: Option<&str> = option_env!("ENTEN_MAL_CLIENT_ID");
 
 const FIELDS: &str =
-    "alternative_titles,start_date,end_date,num_list_users,nsfw,media_type,status,genres";
+    "alternative_titles,start_date,end_date,mean,num_list_users,nsfw,media_type,status,genres";
 const ANIME_FIELDS: &str = "num_episodes,start_season,broadcast,studios,rating";
 const MANGA_FIELDS: &str = "num_volumes,num_chapters";
 
@@ -278,8 +281,15 @@ fn media(mode: Mode, entry: &Entry) -> Media {
         popularity: entry.num_list_users,
         start_date: date(entry.start_date.as_ref()),
         end_date: date(entry.end_date.as_ref()),
+        average_score: score(entry),
         ..Media::default()
     }
+}
+
+/// Of a hundred, as the others count.
+fn score(entry: &Entry) -> Option<i64> {
+    let mean = entry.mean.filter(|&mean| mean > 0.0)?;
+    Some((mean * 10.0).round() as i64)
 }
 
 fn detail(mode: Mode, entry: &Entry) -> MediaDetail {
@@ -300,10 +310,7 @@ fn detail(mode: Mode, entry: &Entry) -> MediaDetail {
     MediaDetail {
         media: media(mode, entry),
         description: words(entry.synopsis.as_ref()),
-        average_score: entry
-            .mean
-            .filter(|&mean| mean > 0.0)
-            .map(|mean| (mean * 10.0).round() as i64),
+        average_score: score(entry),
         // Under a minute is a minute.
         duration: count(entry.average_episode_duration).map(|seconds| (seconds / 60).max(1)),
         staff: Some(Edges {
@@ -410,7 +417,7 @@ impl Mal {
             Mode::Anime => "average_episode_duration",
             Mode::Manga => "authors{first_name,last_name}",
         };
-        let fields = format!("{},synopsis,mean,{more}", fields(mode));
+        let fields = format!("{},synopsis,{more}", fields(mode));
         let path = format!("{}/{id}", mode.as_str());
         let found: Option<Entry> = self.ask(client, &path, &[("fields", &fields)]).await?;
         Ok(found.map(|entry| detail(mode, &entry)))
@@ -572,7 +579,7 @@ impl MetadataProvider for Mal {
                     && one.season_year == Some(i64::from(year))
                     && matches!(one.format.as_deref(), Some("TV" | "ONA"))
             };
-            Ok(found.into_iter().filter(starts).collect())
+            Ok(found.into_iter().filter(starts).take(SHOWN).collect())
         })
     }
 }

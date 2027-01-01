@@ -13,8 +13,8 @@ use url::Url;
 
 use super::line::Line;
 use super::media::{
-    Media, MediaCover, MediaDetail, MediaFacts, MediaStudio, MediaStudios, MediaTitle, Season,
-    genre_of, season_of, weekly,
+    Media, MediaCover, MediaDetail, MediaFacts, MediaStudio, MediaStudios, MediaTitle,
+    MediaTrailer, Season, genre_of, season_of, weekly,
 };
 use super::{Answers, MetadataProvider, Provider, SeriesRef, Told};
 use crate::clock::now_ms;
@@ -37,7 +37,7 @@ const INCLUDE: [(&str, &str); 4] = [
     ("fields[mediaProductions]", "role,company"),
     ("fields[producers]", "name"),
 ];
-const ANIME_FIELDS: &str = "canonicalTitle,titles,abbreviatedTitles,synopsis,averageRating,userCount,startDate,endDate,nextRelease,ageRating,subtype,status,posterImage,coverImage,episodeCount,episodeLength,nsfw,categories,mappings,productions";
+const ANIME_FIELDS: &str = "canonicalTitle,titles,abbreviatedTitles,synopsis,averageRating,userCount,startDate,endDate,nextRelease,ageRating,subtype,status,posterImage,coverImage,episodeCount,episodeLength,youtubeVideoId,nsfw,categories,mappings,productions";
 const MANGA_FIELDS: &str = "canonicalTitle,titles,abbreviatedTitles,synopsis,averageRating,userCount,startDate,endDate,ageRating,subtype,status,posterImage,coverImage,chapterCount,volumeCount,categories,mappings";
 
 #[derive(Deserialize)]
@@ -122,6 +122,7 @@ struct Entry {
     cover_image: Option<Image>,
     episode_count: Option<i64>,
     episode_length: Option<i64>,
+    youtube_video_id: Option<String>,
     chapter_count: Option<i64>,
     volume_count: Option<i64>,
     nsfw: Option<bool>,
@@ -315,6 +316,11 @@ fn media(
         popularity: entry.user_count,
         start_date: starts.map(Into::into),
         end_date: ends.map(Into::into),
+        average_score: score(entry.average_rating.as_ref()),
+        trailer: entry.youtube_video_id.as_ref().map(|id| MediaTrailer {
+            id: Some(id.clone()),
+            site: Some("youtube".into()),
+        }),
     })
 }
 

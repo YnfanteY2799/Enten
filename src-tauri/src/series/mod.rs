@@ -43,7 +43,7 @@ use crate::error::IpcError;
 use crate::parse::{self, normalize_title};
 use crate::settings::Mode;
 use crate::trackers::ids::{self, Ids, Origin, id_at_sql};
-use crate::trackers::media::{Media, PartialDate, Season};
+use crate::trackers::media::{Media, PartialDate, Season, TrailerSite};
 use crate::trackers::{
     Main, MetadataProvider, PER_PAGE, Provider, SeriesRef, Trackers, did_not_answer, map,
 };
@@ -109,6 +109,16 @@ pub struct SeasonSeries {
     pub ends: Option<PartialDate>,
     /// In your library or followed.
     pub mine: bool,
+    /// What the people of the tracker give it, 0 to 100. Most have none before they start.
+    pub score: Option<i64>,
+    pub trailer: Option<Trailer>,
+}
+
+/// Where the trailer of a series is. Nothing is loaded from there: the user opens it in the browser.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+pub struct Trailer {
+    pub site: TrailerSite,
+    pub id: String,
 }
 
 /// The genres Search offers, in tile order. AniList genres only: torrent sources cannot search by genre, so a tile lists series to
@@ -386,6 +396,14 @@ impl SeriesMatcher {
                     starts: one.start_date,
                     ends: one.end_date,
                     mine: id.is_some(),
+                    score: one.average_score,
+                    trailer: one.trailer.as_ref().and_then(|trailer| {
+                        let (site, id) = trailer.read()?;
+                        Some(Trailer {
+                            site,
+                            id: id.to_string(),
+                        })
+                    }),
                 }
             })
             .collect())
