@@ -7,6 +7,8 @@ import { WarningIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import NamePath from "@/components/ui/cards/folder/NamePath.tsx";
+import type { NamePreview } from "@/api/Library/index.ts";
+import type { IntlState } from "@/utils/i18n/types.ts";
 
 const PILL = cn(FOCUS_RING, "h-8 rounded-full px-4 text-[13px] font-medium transition-colors aria-disabled:pointer-events-none aria-disabled:opacity-45");
 
@@ -16,6 +18,27 @@ type NameEditorProps = {
 	onSave: (template: string) => void;
 	onCancel: () => void;
 };
+
+/** What is wrong with the template, in words. */
+function whyText(wrong: NamePreview["error"], kind: NameKind, draft: string, t: IntlState["t"]): string | null {
+	if (!wrong) return null;
+	const strange = wrong === "unknown_piece" ? strangePiece(kind, draft) : null;
+	return wrong === "unknown_piece" && strange === null ? t("settings.names.open") : t(`settings.names.${wrong}`, { kind, piece: strange ?? "" });
+}
+
+/** The line under the field. It is there before it has words, so a screen reader hears them. */
+function NameProblem({ id, text }: { id: string; text: string | null }): ReactNode {
+	return (
+		<div id={id} role="status" className={cn("text-[12.5px] leading-snug", text && "mt-3")}>
+			{text && (
+				<p className="flex items-start gap-2">
+					<WarningIcon aria-hidden weight="fill" className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-400" />
+					{text}
+				</p>
+			)}
+		</div>
+	);
+}
 
 /**
  * One template: the text, a button for each piece, and what files of this library would be called.
@@ -44,9 +67,7 @@ export default function NameEditor({ kind, names, onSave, onCancel }: NameEditor
 	// Constants
 	const shown = data?.find((one) => one.kind === kind);
 	const wrong = shown?.error ?? null;
-	const strange = wrong === "unknown_piece" ? strangePiece(kind, draft) : null;
-	const why =
-		wrong && (wrong === "unknown_piece" && strange === null ? t("settings.names.open") : t(`settings.names.${wrong}`, { kind, piece: strange ?? "" }));
+	const problem = whyText(wrong, kind, draft, t) || (error ? t("settings.names.failed") : null);
 	const changed = draft !== names[kind];
 	const blocked = !changed || wrong !== null || shown === undefined;
 
@@ -120,14 +141,7 @@ export default function NameEditor({ kind, names, onSave, onCancel }: NameEditor
 			<p className="mt-2.5 max-w-[66ch] text-[12px] leading-snug text-pretty text-muted-foreground">
 				{t("settings.names.help", { digits: kind === "chapter" ? "{ch:03}" : "{ep:03}", film: String(kind === "film") })}
 			</p>
-			<div id={whyId} role="status" className={cn("text-[12.5px] leading-snug", (why || error) && "mt-3")}>
-				{(why || error) && (
-					<p className="flex items-start gap-2">
-						<WarningIcon aria-hidden weight="fill" className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-400" />
-						{why || t("settings.names.failed")}
-					</p>
-				)}
-			</div>
+			<NameProblem id={whyId} text={problem} />
 			{shown !== undefined && shown.paths.length > 0 && (
 				<div className={cn("mt-3 rounded-xl bg-foreground/3 px-3.5 py-3 transition-opacity", isPlaceholderData && isFetching && "opacity-70")}>
 					<h5 className="text-[12px] font-medium text-muted-foreground">{t("settings.names.preview")}</h5>
