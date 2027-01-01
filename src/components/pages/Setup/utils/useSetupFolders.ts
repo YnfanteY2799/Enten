@@ -44,10 +44,12 @@ function newVisit(id: number): Visit {
 async function readUsed(client: QueryClient): Promise<Used> {
 	if (!isTauriRuntime()) return {};
 	const found: Used = {};
-	for (const kind of FOLDER_KINDS) {
-		const list = await client.fetchQuery({ ...libraryFoldersOptions(kind), staleTime: 0 }).catch(() => []);
-		if (list.some(({ main, files }) => main && files > 0)) found[kind] = list;
-	}
+	await Promise.all(
+		FOLDER_KINDS.map(async (kind) => {
+			const list = await client.fetchQuery({ ...libraryFoldersOptions(kind), staleTime: 0 }).catch(() => []);
+			if (list.some(({ main, files }) => main && files > 0)) found[kind] = list;
+		}),
+	);
 	writeSetupDraft({ foldersInUse: FOLDER_KINDS.filter((kind) => found[kind]) });
 	return found;
 }
