@@ -7,6 +7,7 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { Menu } from "@base-ui/react/menu";
 
 import type { Source } from "@/api/Sources/index.ts";
+import type { IntlState } from "@/utils/i18n/types.ts";
 import { useState, type ReactNode } from "react";
 
 type SourcePickerProps = {
@@ -38,6 +39,20 @@ function Tile({ source, className }: { source: Source; className?: string }): Re
 	);
 }
 
+type Asked = { shown: ReadonlyArray<Source>; total: number; picked: number; short: boolean };
+
+/** What is asked: in full for the name of the button (`value`), and as it stands on it (`said`). */
+function wordsOf({ shown, total, picked, short }: Asked, t: IntlState["t"]): { value: string; said: string } {
+	const only = shown.length === 1 ? shown[0] : undefined;
+	if (picked === 0) {
+		const value = t("search.sources.allCount", { count: total });
+		return { value, said: short && !only ? t("search.sources.allShort", { picked, total }) : value };
+	}
+	if (only) return { value: only.name, said: only.name };
+	const value = t("search.sources.picked", { picked, total });
+	return { value, said: short ? t("search.sources.pickedShort", { picked, total }) : value };
+}
+
 /**
  * Which sources to ask, as one chip that opens a list: the chip stays one size with 6 sources or 30. Nothing picked asks every source;
  * ticking some asks only those, so nobody waits for the others.
@@ -60,13 +75,7 @@ export default function SourcePicker({ sources, sourceFilter, onSourcesChange, s
 	const picked = new Set((draft ?? sourceFilter).filter((id) => sources.some((source) => source.id === id)));
 	const all = picked.size === 0;
 	const shown = all ? sources : sources.filter((source) => picked.has(source.id));
-	const only = shown.length === 1 ? shown[0] : undefined;
-	const value = all
-		? t("search.sources.allCount", { count: sources.length })
-		: only
-			? only.name
-			: t("search.sources.picked", { picked: picked.size, total: sources.length });
-	const said = !short || only ? value : t(all ? "search.sources.allShort" : "search.sources.pickedShort", { picked: picked.size, total: sources.length });
+	const { value, said } = wordsOf({ shown, total: sources.length, picked: picked.size, short }, t);
 
 	// Functions
 	function settle(open: boolean): void {
