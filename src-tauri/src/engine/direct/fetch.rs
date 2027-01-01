@@ -232,7 +232,16 @@ async fn attempt(
             let _ = tokio::fs::remove_file(&job.part).await;
             return Err(Fault::Retry(wrong_part(), None));
         }
-        range.and_then(|(_, total)| total)
+        let total = range.and_then(|(_, total)| total);
+        if let (Some(total), Some(size)) = (total, job.size)
+            && total != size
+        {
+            // The file has another size than when this one was started: it is not the same file any more. A host that
+            // gives nothing to tell two versions apart by would have its new end put after the old beginning.
+            let _ = tokio::fs::remove_file(&job.part).await;
+            return Err(Fault::Retry(wrong_part(), None));
+        }
+        total
     } else {
         // The whole file: the host cannot continue it, or it is a newer one.
         offset = 0;
