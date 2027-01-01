@@ -1,11 +1,11 @@
 import { ArrowCounterClockwiseIcon, BookmarkSimpleIcon, ClosedCaptioningIcon, FunnelSimpleIcon, SpeakerHighIcon } from "@phosphor-icons/react";
-import { batchesFromKind, kindFromBatches, type SearchKind, type SearchSort } from "../utils/index.ts";
+import { batchesFromKind, KIND_LABEL, kindFromBatches, qualityLabel, SOURCE_TILE, type SearchKind, type SearchSort } from "../utils/index.ts";
 import { AUDIO_FILTERS, SUBS_FILTERS, type SearchFilters } from "@/api/Search/index.ts";
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn, sourceMonogram } from "@/utils/functions/helpers.ts";
 import Select from "@/components/ui/Select.tsx";
-import SourcePicker, { SOURCE_TILE } from "./SourcePicker.tsx";
+import SourcePicker from "./SourcePicker.tsx";
 import GetFromSwitch from "./GetFromSwitch.tsx";
 import LeaveOut from "./LeaveOut.tsx";
 
@@ -36,20 +36,8 @@ const KINDS: ReadonlyArray<SearchKind> = ["all", "episodes", "batches"];
 
 const SORTS: ReadonlyArray<SearchSort> = ["seeders", "size", "date"];
 
-/** Manga calls the two kinds chapters and volumes. */
-export const KIND_LABEL: Record<Mode, Record<SearchKind, string>> = {
-	anime: { all: "search.kind.all", episodes: "search.kind.episodes", batches: "search.kind.batches" },
-	manga: { all: "search.kind.all", episodes: "search.kind.chapters", batches: "search.kind.volumes" },
-};
-
 /** The seeder floor the chip sets. A link can carry another floor; the chip then names it. */
 const SEEDER_FLOOR = 100;
-
-/** A quality step as its chip names it: 4K, 1080p, Digital. */
-export function qualityLabel(step: string, t: (key: string) => string): string {
-	if (step === "2160") return "4K";
-	return /^\d+$/.test(step) ? `${step}p` : t(`search.filters.quality.${step}`);
-}
 
 type FilterChipProps = { active: boolean; onClick: () => void; children: ReactNode; label?: string; className?: string };
 

@@ -6,8 +6,7 @@ import { BellIcon, BellSlashIcon, BookmarkSimpleIcon, XIcon } from "@phosphor-ic
 import SectionTitle from "@/components/ui/SectionTitle.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
-import { KIND_LABEL, qualityLabel } from "./SearchQuickFilters.tsx";
-import { kindFromBatches } from "../utils/index.ts";
+import { KIND_LABEL, kindFromBatches, qualityLabel } from "../utils/index.ts";
 import FoldBox from "./FoldBox.tsx";
 
 import type { Mode } from "@/types/common.ts";

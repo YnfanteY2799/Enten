@@ -2,6 +2,7 @@ import { MENU_ITEM, MENU_POPUP } from "@/components/pages/Downloads/parts/RowMen
 import { CaretDownIcon, CheckIcon } from "@phosphor-icons/react";
 import { cn, sourceMonogram } from "@/utils/functions/helpers.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import { SOURCE_TILE } from "../utils/index.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { Menu } from "@base-ui/react/menu";
 
@@ -16,13 +17,6 @@ type SourcePickerProps = {
 	onSourcesChange: (next: Array<string>) => void;
 	/** In a row with little room: it takes what is left, with short words, and only the tiles when it is narrow (needs a `@container`). */
 	short?: boolean;
-};
-
-/** Source tiles by health, like the Sources page: primary when it answers, amber when slow, red when it does not. */
-export const SOURCE_TILE: Record<Source["health"], string> = {
-	ok: "bg-primary text-primary-foreground",
-	slow: "bg-amber-500 text-white",
-	failing: "bg-red-600 text-white",
 };
 
 /** Tiles on the trigger, whatever the number of sources. */

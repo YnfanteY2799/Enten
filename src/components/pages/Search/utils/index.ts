@@ -3,7 +3,9 @@ import { mergeLeftOut } from "./leftOut.ts";
 
 import type { NumRange, ParsedRelease } from "@/api/Parse/index.ts";
 import type { LibraryItem } from "@/api/Library/index.ts";
+import type { Source } from "@/api/Sources/index.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
+import type { Mode } from "@/types/common.ts";
 
 export type SearchPhase = "idle" | "searching" | "partial" | "done" | "error";
 export type GetPhase = "idle" | "loading" | "confirm" | "queued" | "error";
@@ -134,6 +136,25 @@ export function batchesFromKind(kind: SearchKind): boolean | null {
 			return null;
 	}
 }
+
+/** Manga calls the two kinds chapters and volumes. */
+export const KIND_LABEL: Record<Mode, Record<SearchKind, string>> = {
+	anime: { all: "search.kind.all", episodes: "search.kind.episodes", batches: "search.kind.batches" },
+	manga: { all: "search.kind.all", episodes: "search.kind.chapters", batches: "search.kind.volumes" },
+};
+
+/** A quality step as its chip names it: 4K, 1080p, Digital. */
+export function qualityLabel(step: string, t: (key: string) => string): string {
+	if (step === "2160") return "4K";
+	return /^\d+$/.test(step) ? `${step}p` : t(`search.filters.quality.${step}`);
+}
+
+/** Source tiles by health, like the Sources page: primary when it answers, amber when slow, red when it does not. */
+export const SOURCE_TILE: Record<Source["health"], string> = {
+	ok: "bg-primary text-primary-foreground",
+	slow: "bg-amber-500 text-white",
+	failing: "bg-red-600 text-white",
+};
 
 export function parseKind(raw: string | null): SearchKind {
 	switch (raw) {
