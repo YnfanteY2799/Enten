@@ -64,8 +64,7 @@ export default function SourcesPage(): ReactNode {
 	const searchAsks = useSearchAsks();
 	const [searchParams, patchParams] = useUrlParams();
 	const { refreshSources, refreshRepos } = useSourcesRefresh(mode);
-	const { data: listed } = useQuery(sourcesPageOptions(mode));
-	const allSources = listed ?? NO_SOURCES;
+	const { data: allSources = NO_SOURCES } = useQuery(sourcesPageOptions(mode));
 	const { data: allRepos = NO_REPOS } = useQuery(reposListOptions());
 	const hidden = useHiddenKeys();
 	useAmbientFocus(null, "calm");
