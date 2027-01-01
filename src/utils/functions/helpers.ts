@@ -163,6 +163,25 @@ export function breakablePath(path: string): string {
 	return path.replace(/[\\/]+/g, "$&\u200b");
 }
 
+/**
+ * A React key for each item of a list whose items have no ID: what the item says, and which one it is among those that say the same. An item
+ * keeps its key when others come, go or move.
+ *
+ * @example
+ * ```ts
+ * withKeys(["a", "b", "a"], (name) => name); // keys "a#0", "b#0", "a#1"
+ * ```
+ */
+export function withKeys<T>(items: ReadonlyArray<T>, contentOf: (item: T) => string): Array<{ item: T; key: string }> {
+	const seen = new Map<string, number>();
+	return items.map((item) => {
+		const content = contentOf(item);
+		const before = seen.get(content) ?? 0;
+		seen.set(content, before + 1);
+		return { item, key: `${content}#${before}` };
+	});
+}
+
 /** Window event that opens the shell command palette. Single source of truth for its name. */
 export const OPEN_PALETTE_EVENT = "enten:palette";
 
