@@ -51,12 +51,67 @@ pub(super) enum Next {
     At(Instant),
 }
 
+/// What a look did to the countdown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Turn {
+    /// It began, and ends at this moment.
+    Began(WhenDoneAction, Instant),
+    /// It was running, and a download began again or the user chose *Nothing*.
+    Stopped,
+    /// It ran out: this is to be done now.
+    Ended(WhenDoneAction),
+}
+
 impl WhenDoneInner {
     pub fn new() -> Self {
         Self {
             active: None,
             seen_busy: false,
         }
+    }
+
+    /// One look at the queue. Says what it did to the countdown, and what the next look waits for.
+    fn look(&mut self, action: WhenDoneAction, busy: bool, now: Instant) -> (Option<Turn>, Next) {
+        if action == WhenDoneAction::None {
+            self.seen_busy = false;
+            return (self.stop(), Next::Nothing);
+        }
+        if busy {
+            self.seen_busy = true;
+            return (self.stop(), Next::Write);
+        }
+        if !self.seen_busy {
+            // Armed while idle (or never saw a download) — wait for work, then finish.
+            return (None, Next::Write);
+        }
+        match &self.active {
+            None => {
+                let ends_at = now + Duration::from_secs(COUNTDOWN_SECS);
+                self.active = Some(ActiveCountdown { action, ends_at });
+                (Some(Turn::Began(action, ends_at)), Next::At(ends_at))
+            }
+            Some(active) if now >= active.ends_at => {
+                let fire = active.action;
+                self.active = None;
+                self.seen_busy = false;
+                (Some(Turn::Ended(fire)), Next::Write)
+            }
+            Some(active) => (None, Next::At(active.ends_at)),
+        }
+    }
+
+    fn stop(&mut self) -> Option<Turn> {
+        self.active.take().map(|_| Turn::Stopped)
+    }
+
+    /// The user said no to the countdown. What they chose stays: the next countdown begins when downloads have run
+    /// and finished once more. True when one was running.
+    ///
+    /// Trap: without forgetting that downloads ran, the next look begins the countdown anew, and *Cancel* cancels
+    /// nothing.
+    fn cancel(&mut self) -> bool {
+        self.seen_busy = false;
+        self.active.take().is_some()
     }
 }
 
@@ -100,24 +155,23 @@ pub async fn when_done_cancel(
     app: AppHandle,
     desktop: State<'_, DesktopService>,
 ) -> Result<crate::commands::OkTrue, IpcError> {
-    cancel_countdown(&app, &desktop).await;
+    if desktop.when_done.lock().await.cancel() {
+        tell_cancelled(&app);
+    }
     // The loop waits for the end of a countdown that is gone.
     super::menu_changed();
     Ok(crate::commands::OkTrue { ok: true })
 }
 
-pub(super) async fn cancel_countdown(app: &AppHandle, desktop: &DesktopService) {
-    let mut guard = desktop.when_done.lock().await;
-    if guard.active.take().is_some() {
-        let _ = app.emit(
-            EVENT,
-            WhenDoneEvent {
-                action: None,
-                ends_at: None,
-                cancelled: Some(true),
-            },
-        );
-    }
+fn tell_cancelled(app: &AppHandle) {
+    let _ = app.emit(
+        EVENT,
+        WhenDoneEvent {
+            action: None,
+            ends_at: None,
+            cancelled: Some(true),
+        },
+    );
 }
 
 /// Tick from the shared desktop loop: start / cancel / fire the countdown. Returns what the next tick waits for.
@@ -128,47 +182,29 @@ pub(super) async fn tick(app: &AppHandle) -> Next {
         return again;
     };
     let (action, once) = desktop.when_done_prefs();
-    if action == WhenDoneAction::None {
-        let mut guard = desktop.when_done.lock().await;
-        guard.seen_busy = false;
-        drop(guard);
-        cancel_countdown(app, &desktop).await;
-        return Next::Nothing;
-    }
-
-    let Some(db) = app.try_state::<Db>() else {
-        return again;
+    // With nothing chosen the queue is not asked.
+    let busy = if action == WhenDoneAction::None {
+        false
+    } else {
+        let Some(db) = app.try_state::<Db>() else {
+            return again;
+        };
+        let Some(engine) = app.try_state::<TorrentEngine>() else {
+            return again;
+        };
+        let Some(direct) = app.try_state::<DirectEngine>() else {
+            return again;
+        };
+        let (Ok(torrents), Ok(files)) = (engine.queue_busy(&db).await, direct.busy(&db).await)
+        else {
+            return again;
+        };
+        torrents || files
     };
-    let Some(engine) = app.try_state::<TorrentEngine>() else {
-        return again;
-    };
-
-    let Some(direct) = app.try_state::<DirectEngine>() else {
-        return again;
-    };
-    let (Ok(torrents), Ok(files)) = (engine.queue_busy(&db).await, direct.busy(&db).await) else {
-        return again;
-    };
-    let busy = torrents || files;
-    if busy {
-        {
-            let mut guard = desktop.when_done.lock().await;
-            guard.seen_busy = true;
-        }
-        cancel_countdown(app, &desktop).await;
-        return Next::Write;
-    }
-
     let now = Instant::now();
-    let mut guard = desktop.when_done.lock().await;
-    if !guard.seen_busy {
-        // Armed while idle (or never saw a download) — wait for work, then finish.
-        return Next::Write;
-    }
-    match &guard.active {
-        None => {
-            let ends_at = now + Duration::from_secs(COUNTDOWN_SECS);
-            guard.active = Some(ActiveCountdown { action, ends_at });
+    let (turn, next) = desktop.when_done.lock().await.look(action, busy, now);
+    match turn {
+        Some(Turn::Began(action, ends_at)) => {
             let _ = app.emit(
                 EVENT,
                 WhenDoneEvent {
@@ -177,18 +213,12 @@ pub(super) async fn tick(app: &AppHandle) -> Next {
                     cancelled: None,
                 },
             );
-            Next::At(ends_at)
         }
-        Some(active) if now >= active.ends_at => {
-            let fire = active.action;
-            guard.active = None;
-            guard.seen_busy = false;
-            drop(guard);
-            execute(app, fire, once).await;
-            Next::Write
-        }
-        Some(active) => Next::At(active.ends_at),
+        Some(Turn::Stopped) => tell_cancelled(app),
+        Some(Turn::Ended(action)) => execute(app, action, once).await,
+        None => {}
     }
+    next
 }
 
 async fn execute(app: &AppHandle, action: WhenDoneAction, once: bool) {
@@ -275,5 +305,113 @@ fn run_shutdown() {
         let _ = std::process::Command::new("systemctl")
             .args(["poweroff"])
             .spawn();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const QUIT: WhenDoneAction = WhenDoneAction::Quit;
+
+    fn secs(start: Instant, secs: u64) -> Instant {
+        start + Duration::from_secs(secs)
+    }
+
+    /// Armed, and a download ran and finished: the countdown has begun.
+    fn counting(start: Instant) -> WhenDoneInner {
+        let mut inner = WhenDoneInner::new();
+        assert_eq!(inner.look(QUIT, true, start), (None, Next::Write));
+        let ends = secs(start, COUNTDOWN_SECS);
+        assert_eq!(
+            inner.look(QUIT, false, start),
+            (Some(Turn::Began(QUIT, ends)), Next::At(ends))
+        );
+        inner
+    }
+
+    #[test]
+    fn the_countdown_begins_after_downloads_ran_and_ends_a_minute_later() {
+        let start = Instant::now();
+        let mut inner = WhenDoneInner::new();
+        // Chosen while nothing downloads: nothing happens at once.
+        assert_eq!(inner.look(QUIT, false, start), (None, Next::Write));
+
+        let mut inner = counting(start);
+        let ends = secs(start, COUNTDOWN_SECS);
+        let almost = secs(start, COUNTDOWN_SECS - 1);
+        assert_eq!(inner.look(QUIT, false, almost), (None, Next::At(ends)));
+        assert_eq!(
+            inner.look(QUIT, false, ends),
+            (Some(Turn::Ended(QUIT)), Next::Write)
+        );
+        // Done once. Downloads have to run again before the next one.
+        assert_eq!(
+            inner.look(QUIT, false, secs(start, 90)),
+            (None, Next::Write)
+        );
+    }
+
+    #[test]
+    fn cancel_stops_the_countdown_until_downloads_finish_again() {
+        let start = Instant::now();
+        let mut inner = counting(start);
+        assert!(inner.cancel());
+        // The queue is as empty as before, and no countdown begins.
+        for later in [1, 30, 61, 600] {
+            assert_eq!(
+                inner.look(QUIT, false, secs(start, later)),
+                (None, Next::Write),
+                "{later} s after Cancel"
+            );
+        }
+        // What was chosen stays: the next download ends in a countdown again.
+        let again = secs(start, 700);
+        assert_eq!(inner.look(QUIT, true, again), (None, Next::Write));
+        let ends = secs(again, COUNTDOWN_SECS);
+        assert_eq!(
+            inner.look(QUIT, false, again),
+            (Some(Turn::Began(QUIT, ends)), Next::At(ends))
+        );
+        // Nothing runs: there is nothing to cancel.
+        assert!(!WhenDoneInner::new().cancel());
+    }
+
+    #[test]
+    fn a_new_download_or_choosing_nothing_stops_the_countdown() {
+        let start = Instant::now();
+        let mut inner = counting(start);
+        assert_eq!(
+            inner.look(QUIT, true, secs(start, 5)),
+            (Some(Turn::Stopped), Next::Write)
+        );
+        // It finished too: the minute begins again.
+        let ends = secs(start, 10 + COUNTDOWN_SECS);
+        assert_eq!(
+            inner.look(QUIT, false, secs(start, 10)),
+            (Some(Turn::Began(QUIT, ends)), Next::At(ends))
+        );
+
+        let nothing = WhenDoneAction::None;
+        assert_eq!(
+            inner.look(nothing, false, secs(start, 11)),
+            (Some(Turn::Stopped), Next::Nothing)
+        );
+        // Chosen again later, with the queue still empty: it waits for a download.
+        assert_eq!(
+            inner.look(QUIT, false, secs(start, 12)),
+            (None, Next::Write)
+        );
+    }
+
+    #[test]
+    fn the_countdown_does_what_was_chosen_when_it_began() {
+        let start = Instant::now();
+        let mut inner = counting(start);
+        let sleep = WhenDoneAction::Sleep;
+        assert_eq!(
+            inner.look(sleep, false, secs(start, COUNTDOWN_SECS)),
+            (Some(Turn::Ended(QUIT)), Next::Write)
+        );
     }
 }
