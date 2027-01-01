@@ -1210,21 +1210,40 @@ impl TorrentEngine {
         self.watchable.lock().remove(&id);
         crate::player::watch::removed(db, &current).await;
         let _ = self.backend.remove(&current.infohash, delete_files).await;
-        if delete_files {
-            if !self.only_fetches_lost(db, &current).await? {
-                self.stop_links_with(app, db, id).await?;
-                let brought = library::Brought::ByTorrent(id);
-                library::delete_files(app, db, &self.app_data, brought).await?;
-            }
-            disk::remove_files(&self.app_data, &current.infohash).await;
-        }
+        // The session has let go of it, so its row goes too, whatever fails on the way: a row that stayed would be
+        // added again at the next start, and downloaded from zero.
+        let files = if delete_files {
+            self.delete_brought(app, db, &current).await
+        } else {
+            Ok(())
+        };
         let _ = tokio::fs::remove_dir_all(disk::rest_dir(&self.app_data, &current.infohash)).await;
         qb::remove_torrent_copy(&self.app_data, &current.infohash);
         persist::remove(db, id).await?;
         self.shared.load(db).await?;
         self.promote_locked(app, db, max_active).await?;
         self.emit_event(app, &current, "state");
-        Ok(())
+        files
+    }
+
+    /// Deletes what a torrent that is removed brought: its files in the library, and what Enten keeps for it.
+    async fn delete_brought(
+        &self,
+        app: Option<&AppHandle>,
+        db: &Db,
+        torrent: &Torrent,
+    ) -> Result<(), IpcError> {
+        let library = async {
+            if !self.only_fetches_lost(db, torrent).await? {
+                self.stop_links_with(app, db, torrent.id).await?;
+                let brought = library::Brought::ByTorrent(torrent.id);
+                library::delete_files(app, db, &self.app_data, brought).await?;
+            }
+            Ok(())
+        };
+        let library = library.await;
+        disk::remove_files(&self.app_data, &torrent.infohash).await;
+        library
     }
 
     /// Takes a new queue order at once. The line follows it on the next settle.
@@ -2443,6 +2462,34 @@ mod tests {
             .unwrap_err();
         assert_eq!(err.code, "disk_reserve");
         assert!(engine.list(&db, None).await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_remove_that_fails_on_the_way_does_not_leave_its_row() {
+        let (db, dir) = temp().await;
+        let mock = MockBackend::default();
+        let hash = "3333333333333333333333333333333333333333";
+        let magnet = magnet_for(hash);
+        mock.add_fixture(
+            &AddSource::Magnet(magnet.clone()),
+            meta(hash, &[("a.mkv", 10)]),
+        );
+        let engine = engine_with(mock.clone(), &dir);
+        let purpose = Purpose::default();
+        let added = engine.add(None, &db, MAX_THREE, Some(magnet), None, None, purpose);
+        let row = added.await.unwrap();
+        // The question about who shares its files cannot be answered.
+        let broken = sqlx::query("ALTER TABLE shared_files RENAME TO elsewhere");
+        db.execute(crate::db::Priority::User, broken).await.unwrap();
+
+        let removed = engine.remove(None, &db, MAX_THREE, row.id, true).await;
+        assert!(removed.is_err());
+        // The session has let go of it. With its row, the next start would add it and download it again.
+        assert_eq!(mock.removals(), vec![(hash.to_string(), true)]);
+        assert_eq!(
+            persist::get(&db, row.id).await.unwrap_err().code,
+            "not_found"
+        );
     }
 
     #[tokio::test]
