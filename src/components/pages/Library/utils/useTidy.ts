@@ -115,9 +115,12 @@ export default function useTidy(mode: Mode, seriesIds: ReadonlyArray<number> | n
 	async function undo(): Promise<void> {
 		setSending(true);
 		setProblem(null);
-		await undoTidy(t);
-		await client.invalidateQueries({ queryKey: [LIBRARY_KEY] });
-		setSending(false);
+		try {
+			await undoTidy(t);
+			await client.invalidateQueries({ queryKey: [LIBRARY_KEY] });
+		} finally {
+			setSending(false);
+		}
 	}
 
 	return {
