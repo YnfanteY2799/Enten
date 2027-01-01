@@ -20,6 +20,8 @@ type SearchFieldProps = {
 	onSubmit: () => void;
 	/** Empties the box and drops the current search. */
 	onClear: () => void;
+	/** What the button, and Enter, do when there is no search in the box but a link. */
+	action?: string;
 };
 
 /**
@@ -36,7 +38,7 @@ type SearchFieldProps = {
  * <SearchField query={q} busy={false} disabled={false} onQueryChange={setQ} onSubmit={run} onClear={reset} />
  * ```
  */
-export default function SearchField({ query, busy, disabled, onQueryChange, onSubmit, onClear }: SearchFieldProps): ReactNode {
+export default function SearchField({ query, busy, disabled, onQueryChange, onSubmit, onClear, action }: SearchFieldProps): ReactNode {
 	// Refs
 	const inputRef = useRef<HTMLInputElement>(null);
 
@@ -144,7 +146,7 @@ export default function SearchField({ query, busy, disabled, onQueryChange, onSu
 				<button
 					type="button"
 					aria-disabled={!ready}
-					aria-label={busy ? t("search.query.searching") : t("search.query.submit")}
+					aria-label={busy ? t("search.query.searching") : (action ?? t("search.query.submit"))}
 					onClick={(): void => {
 						if (ready) onSubmit();
 					}}
@@ -160,7 +162,7 @@ export default function SearchField({ query, busy, disabled, onQueryChange, onSu
 						</>
 					) : (
 						<>
-							{t("search.query.submit")}
+							{action ?? t("search.query.submit")}
 							<KeyReturnIcon aria-hidden weight="bold" className="size-4 opacity-75" />
 						</>
 					)}

@@ -1,6 +1,7 @@
 import { CheckCircleIcon, CheckIcon, DownloadSimpleIcon, LinkSimpleIcon, SealCheckIcon, StackIcon, ArrowSquareOutIcon } from "@phosphor-icons/react";
 import { formatAge, formatUnitTag, hitSourceOrder, qualityTags, type GetPhase } from "../utils/index.ts";
 import LanguageBadges from "./LanguageBadges.tsx";
+import SignBadges from "./SignBadges.tsx";
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
@@ -14,7 +15,7 @@ import useCopied from "../utils/useCopied.ts";
 import { ROW_VARIANTS } from "../utils/motion.ts";
 
 import type { ParsedRelease } from "@/api/Parse/index.ts";
-import type { SearchHit } from "@/api/Search/index.ts";
+import type { ReleaseSigns, SearchHit } from "@/api/Search/index.ts";
 import type { Mode } from "@/types/common.ts";
 
 type SearchResultRowProps = {
@@ -23,6 +24,8 @@ type SearchResultRowProps = {
 	expanded: boolean;
 	onGet: () => void;
 	inLibrary: boolean;
+	/** What is known of it: on the disk, watched, what a rule asks for. */
+	signs?: ReleaseSigns | null;
 	getPhase: GetPhase;
 	/** Why Get failed, shown under the row. */
 	getError: string | null;
@@ -158,7 +161,7 @@ function RowActions({ hit, open }: RowActionsProps): ReactNode {
  * ```
  */
 export default function SearchResultRow(props: SearchResultRowProps): ReactNode {
-	const { hit, mode, parsed, sourceNames, sourceFilter, terms, inLibrary, expanded, getPhase, getError, getNote = null } = props;
+	const { hit, mode, parsed, sourceNames, sourceFilter, terms, inLibrary, signs = null, expanded, getPhase, getError, getNote = null } = props;
 	const { onToggle, onGet, ref, rowKey, onFocusRow } = props;
 
 	// Hooks
@@ -174,7 +177,8 @@ export default function SearchResultRow(props: SearchResultRowProps): ReactNode 
 	const age = formatAge(hit.publishedUnix, Math.floor(Date.now() / 1000));
 	const dead = hit.seeders === 0;
 	const batch = parsed?.isBatch === true;
-	const Tile = inLibrary ? CheckCircleIcon : batch ? StackIcon : DownloadSimpleIcon;
+	const isMine = inLibrary || signs?.onDisk === true || signs?.watched === true;
+	const Tile = isMine ? CheckCircleIcon : batch ? StackIcon : DownloadSimpleIcon;
 
 	return (
 		<m.li
@@ -199,10 +203,10 @@ export default function SearchResultRow(props: SearchResultRowProps): ReactNode 
 					aria-hidden
 					className={cn(
 						"grid size-10 place-items-center rounded-[12px]",
-						inLibrary ? "bg-sky-500/12 text-sky-700 dark:text-sky-300" : batch ? "bg-primary/12 text-primary" : "bg-foreground/[0.05] text-muted-foreground",
+						isMine ? "bg-sky-500/12 text-sky-700 dark:text-sky-300" : batch ? "bg-primary/12 text-primary" : "bg-foreground/[0.05] text-muted-foreground",
 					)}
 				>
-					<Tile weight={inLibrary || batch ? "duotone" : "bold"} className="size-[18px]" />
+					<Tile weight={isMine || batch ? "duotone" : "bold"} className="size-[18px]" />
 				</span>
 				<button
 					type="button"
@@ -261,7 +265,7 @@ export default function SearchResultRow(props: SearchResultRowProps): ReactNode 
 							</span>
 						)}
 						{hit.remake && <span className="rounded-md bg-amber-500/12 px-1.5 font-medium text-amber-800 dark:text-amber-300">{t("search.row.remake")}</span>}
-						{inLibrary && <span className="rounded-md bg-sky-500/12 px-1.5 font-medium text-sky-700 dark:text-sky-300">{t("search.row.inLibrary")}</span>}
+						<SignBadges mode={mode} signs={signs} inLibrary={inLibrary} />
 					</span>
 				</button>
 				<div className="flex items-center gap-1">

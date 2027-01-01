@@ -16,6 +16,7 @@ import { useQuery } from "@tanstack/react-query";
 import { MainPrefs, MorePrefs } from "./PrefsFields.tsx";
 import { ruleText } from "../../utils/words.ts";
 import DecisionList from "./DecisionList.tsx";
+import SourcesField from "./SourcesField.tsx";
 import WordsField from "./WordsField.tsx";
 
 import type { UnitKind } from "@/api/Library/index.ts";
@@ -71,7 +72,6 @@ function RuleForm(props: FormProps): ReactNode {
 	// Constants
 	const follows = Boolean(follow.rule);
 	const from = rule.startFrom;
-	const sources = installed.filter((source) => source.enabled || rule.sourceIds.includes(source.id));
 	const whole: FollowRule = { ...rule, prefs: saysNothing(prefs, base) ? null : prefs };
 	const want = effective(prefs, base);
 	const older = missing.filter((number) => from === null || number < from).length;
@@ -79,11 +79,6 @@ function RuleForm(props: FormProps): ReactNode {
 	// Functions
 	function patch(change: Partial<ReleasePrefs>): void {
 		setPrefs((prev) => ({ ...prev, ...change }));
-	}
-
-	function toggleSource(id: string): void {
-		const picked = rule.sourceIds.includes(id) ? rule.sourceIds.filter((one) => one !== id) : [...rule.sourceIds, id];
-		setRule({ ...rule, sourceIds: picked });
 	}
 
 	async function tryIt(): Promise<void> {
@@ -210,34 +205,12 @@ function RuleForm(props: FormProps): ReactNode {
 									placeholder={t("rules.names.add")}
 									onChange={(names): void => setRule({ ...rule, names })}
 								/>
-								{sources.length > 1 && (
-									<fieldset className="m-0 border-0 border-b border-border/50 p-0 py-3.5">
-										<legend className="float-left w-full p-0 text-[13.5px] font-medium">{t("rules.sources")}</legend>
-										<p className="clear-both mt-0.5 text-[12px] leading-snug text-muted-foreground">
-											{t(rule.sourceIds.length === 0 ? "rules.sources.all" : "rules.sources.some")}
-										</p>
-										<div className="mt-2 flex flex-wrap gap-2">
-											{sources.map((source) => {
-												const on = rule.sourceIds.includes(source.id);
-												return (
-													<button
-														type="button"
-														key={source.id}
-														aria-pressed={on}
-														onClick={(): void => toggleSource(source.id)}
-														className={cn(
-															FOCUS_RING,
-															"h-8 max-w-full truncate rounded-full border px-3.5 text-[13px] font-medium transition-colors",
-															on ? "border-primary bg-primary text-primary-foreground" : "border-border/70 hover:bg-foreground/8",
-														)}
-													>
-														{source.name}
-													</button>
-												);
-											})}
-										</div>
-									</fieldset>
-								)}
+								<SourcesField
+									installed={installed}
+									sourceIds={rule.sourceIds}
+									backupSourceIds={rule.backupSourceIds}
+									onChange={(picked): void => setRule({ ...rule, ...picked })}
+								/>
 								<MorePrefs prefs={prefs} base={base} onChange={patch} />
 							</div>
 						</Fold>

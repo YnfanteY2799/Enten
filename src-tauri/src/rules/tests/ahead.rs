@@ -4,7 +4,7 @@ use super::*;
 
 impl Rig {
     /// Watched until `seen`, and with these on the disk.
-    async fn watching(ready: usize, seen: i64, held: &[i64]) -> Self {
+    pub(super) async fn watching(ready: usize, seen: i64, held: &[i64]) -> Self {
         let mut rig = Self::new().await;
         rig.ready = (ready, ready);
         rig.sql(

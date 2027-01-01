@@ -135,6 +135,7 @@ pub async fn targets(
         if let Some(rule) = rule {
             one.rule.names = rule.rule.names.clone();
             one.rule.source_ids = rule.rule.source_ids.clone();
+            one.rule.backup_source_ids = rule.rule.backup_source_ids.clone();
         }
         let want = wanted(&one.rule, &base);
         let volumes = hands.means.prefer_volumes;

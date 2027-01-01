@@ -367,6 +367,11 @@ pub async fn save_rule(db: &Db, rule: FollowRule) -> Result<FollowRule, IpcError
         .map(|name| name.trim().to_string())
         .filter(|name| !name.is_empty())
         .collect();
+    // A rule that asks all of them needs none behind them, and nobody stands behind themselves.
+    let mut rule = rule;
+    let first = rule.source_ids.clone();
+    rule.backup_source_ids
+        .retain(|id| !first.is_empty() && !first.contains(id));
     let prefs = rule.prefs.clone().map(|prefs| {
         tidy(ReleasePrefs {
             series_id: Some(id),

@@ -31,6 +31,7 @@ import { useLayout } from "@/utils/hooks/useLayout.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import NothingFound from "./parts/NothingFound.tsx";
+import AlsoAsked from "./parts/AlsoAsked.tsx";
 import SearchFailed from "./parts/SearchFailed.tsx";
 import useLibraryKeys from "./utils/useLibraryKeys.ts";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
@@ -42,6 +43,8 @@ import SourceAnswers from "./parts/SourceAnswers.tsx";
 import useSourceAnswers from "./utils/useSourceAnswers.ts";
 import useSearchGet from "./utils/useSearchGet.ts";
 import useSearchRun from "./utils/useSearchRun.ts";
+import { mergeLeftOut, splitLeftOut } from "./utils/leftOut.ts";
+import usePasted from "./utils/usePasted.ts";
 import SearchHero from "./parts/SearchHero.tsx";
 import { FOLD, STATE_VARIANTS } from "./utils/motion.ts";
 import { recallChoices, recallSearch, rememberChoices } from "./utils/searchMemory.ts";
@@ -64,6 +67,7 @@ function countActive(filters: SearchFilters, sort: SearchSort, sources: Readonly
 		filters.batches === true || filters.batches === false,
 		Boolean(filters.audio),
 		Boolean(filters.subs),
+		(filters.exclude ?? []).length > 0,
 		sort !== "seeders",
 		sources.length > 0,
 	].filter(Boolean).length;
@@ -120,6 +124,9 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	const [filters, setFilters] = useState<SearchFilters>(() => (arrival.bare && kept ? kept.filters : filtersFromParams(searchParams)));
 	const [sourceFilter, setSourceFilter] = useState<Array<string>>(() => (arrival.bare && arrival.choices ? arrival.choices.sources : arrival.picks));
 
+	// Hooks
+	const paste = usePasted(mode, query, clearQuery);
+
 	// Constants
 	const { phase } = search;
 	const hasSources = sources.length > 0;
@@ -149,7 +156,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	const canBrowse = !searching && shelves.some((shelf) => shelf.series.length > 0);
 	// *Save search* keeps the words in the box with the filters on screen (D-76 b), searched or not yet. Filters alone are not a search to
 	// keep: with no words there is no Save. One saved search per words: saving them with other filters updates it.
-	const saveQuery = query.trim() || searchedQuery;
+	const saveQuery = paste.pasted === null ? query.trim() || searchedQuery : searchedQuery;
 	const saveFilters: SavedSearchFilters = { ...filters, sort, sources: shownSources.length > 0 ? shownSources : undefined };
 	const savedEntry = saved.find((entry) => entry.query === saveQuery) ?? null;
 	const savedChanged = savedEntry !== null && !sameSavedFilters(savedEntry.filters, saveFilters);
@@ -168,7 +175,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	const autoRunFromUrl = useEffectEvent((): void => {
 		if (phase !== "idle") return;
 		const fromUrl = searchParams.get("q")?.trim() ?? "";
-		if (fromUrl && query === fromUrl) runSearch(query, filters);
+		if (fromUrl && query === fromUrl) submit(false);
 	});
 
 	// Effects
@@ -205,19 +212,59 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 		void search.run(q, nextFilters, askable(nextSources, sources));
 	}
 
+	/** Enter, or the button of the box. `-720p` among the words becomes a chip, and a link is not searched. */
+	function submit(byUser = true): void {
+		if (paste.pasted !== null) {
+			// A link that came with the address waits for a press, as every other.
+			if (byUser) paste.act();
+			return;
+		}
+		const { words, leftOut } = splitLeftOut(query);
+		const next: SearchFilters = {
+			...filters,
+			exclude: leftOut.length > 0 ? mergeLeftOut(filters.exclude, leftOut) : filters.exclude,
+			// Asking only the typed words was meant for those words.
+			exact: byUser && words.trim() !== searchedQuery ? null : filters.exact,
+		};
+		setQuery(words);
+		setFilters(next);
+		if (words.trim()) runSearch(words, next);
+		else syncUrl("", next, sort, sourceFilter);
+	}
+
+	/** What the page searches now: not a link somebody just pasted. */
+	function currentWords(): string {
+		return paste.pasted === null ? query : searchedQuery;
+	}
+
 	function changeFilters(next: SearchFilters): void {
 		setFilters(next);
-		syncUrl(query.trim(), next, sort, sourceFilter);
-		if (searching) runSearch(query, next);
+		syncUrl(currentWords().trim(), next, sort, sourceFilter);
+		if (searching) runSearch(currentWords(), next);
+	}
+
+	/** Searches the sources for the series of a link, in the mode it is of. */
+	function searchPasted(): void {
+		if (paste.pasted?.kind !== "series" || paste.pasted.name === null) return;
+		const { name, mode: there } = paste.pasted;
+		if (there === mode) {
+			pickRecent(name);
+			return;
+		}
+		patchParams((params) => {
+			params.set("q", name);
+			params.delete("src");
+		});
+		onModeChange(there);
 	}
 
 	function changeSort(next: SearchSort): void {
 		setSort(next);
-		syncUrl(query.trim(), filters, next, sourceFilter);
+		syncUrl(currentWords().trim(), filters, next, sourceFilter);
 	}
 
 	function changeSourceFilter(next: Array<string>): void {
-		const words = query.trim() || searchedQuery;
+		const words = currentWords().trim() || searchedQuery;
 		setSourceFilter(next);
 		writeIds(`enten.search.sources.${mode}`, next);
 		syncUrl(words, filters, sort, next);
@@ -229,8 +276,8 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 		setSort("seeders");
 		setSourceFilter([]);
 		writeIds(`enten.search.sources.${mode}`, []);
-		if (searching) runSearch(query, EMPTY_FILTERS, "seeders", []);
-		else syncUrl(query.trim(), EMPTY_FILTERS, "seeders", []);
+		if (searching) runSearch(currentWords(), EMPTY_FILTERS, "seeders", []);
+		else syncUrl(currentWords().trim(), EMPTY_FILTERS, "seeders", []);
 	}
 
 	/** To *Wander by genre*, with the keyboard on its chosen genre. */
@@ -278,6 +325,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 					mode={mode}
 					query={query}
 					busy={phase === "searching" || phase === "partial"}
+					isNew={query.trim() !== "" && query.trim() !== search.words}
 					disabled={!hasSources && !sourcesLoading}
 					compact={searching}
 					sources={sources}
@@ -294,7 +342,9 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 							: undefined
 					}
 					onQueryChange={setQuery}
-					onSubmit={(): void => runSearch(query, filters)}
+					onSubmit={submit}
+					paste={paste}
+					onSearchPasted={searchPasted}
 					onClear={clearQuery}
 					onFiltersChange={changeFilters}
 					onResetFilters={resetFilters}
@@ -374,8 +424,16 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 														getErrors={get.errors}
 														getNotes={get.notes}
 														onGet={(hit, key): void => void get.start(hit, key)}
+														also={search.also}
 														note={
-															<SourceRulesNote sources={shownSources.length > 0 ? sources.filter((source) => shownSources.includes(source.id)) : sources} />
+															<>
+																<AlsoAsked
+																	also={search.also}
+																	exact={filters.exact === true}
+																	onExactChange={(exact): void => changeFilters({ ...filters, exact: exact ? true : null })}
+																/>
+																<SourceRulesNote sources={shownSources.length > 0 ? sources.filter((source) => shownSources.includes(source.id)) : sources} />
+															</>
 														}
 														failed={<SearchFailed onRetry={(): void => runSearch(searchedQuery, filters)} />}
 														empty={
@@ -447,6 +505,14 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 				error={get.error}
 				onConfirm={get.confirm}
 				onCancel={get.cancelPending}
+			/>
+			<GetConfirmDialog
+				title={paste.pasted?.name ?? undefined}
+				pending={paste.torrent.pending}
+				busy={paste.torrent.busy}
+				error={paste.torrent.confirmError}
+				onConfirm={paste.confirm}
+				onCancel={paste.torrent.cancelPending}
 			/>
 		</PageShell>
 	);

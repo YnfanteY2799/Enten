@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State};
+use tokio::sync::oneshot;
 
 use crate::backup::auto::{Backup, Trouble, Troubles};
 use crate::backup::{self, ExportResult, ImportResult};
@@ -985,15 +986,40 @@ pub async fn search_query(
             timeout: Duration::from_secs(u64::from(settings.sources.timeout)),
         },
     };
+    let filters = filters.unwrap_or_default();
+    let also = (filters.exact != Some(true) && !query.trim().is_empty())
+        .then(|| what_else(&app, mode, query.clone()));
     Ok(engine.search_query(
         app,
         db.inner().clone(),
         mode,
         query,
-        filters.unwrap_or_default(),
+        filters,
         settings.hide18(),
         asks,
+        also,
     ))
+}
+
+/// F187: what to ask the sources besides what was typed. The search does not wait for it to begin.
+fn what_else(app: &AppHandle, mode: Mode, query: String) -> oneshot::Receiver<Vec<String>> {
+    /// A tracker that says nothing until then does not keep a search from ending.
+    const LONGEST: Duration = Duration::from_secs(15);
+    let (tx, rx) = oneshot::channel();
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let (db, engine) = (app.state::<Db>(), app.state::<SourceEngine>());
+        let (matcher, client) = (app.state::<SeriesMatcher>(), engine.http().client());
+        let asked = tokio::time::timeout(LONGEST, matcher.also(&db, &client, mode, &query)).await;
+        match asked {
+            Ok(Ok(also)) => {
+                let _ = tx.send(also);
+            }
+            Ok(Err(e)) => tracing::debug!(error = %e.message, "no other names for a search"),
+            Err(_) => tracing::debug!("the other names for a search took too long"),
+        }
+    });
+    rx
 }
 
 #[tauri::command]
@@ -1017,8 +1043,9 @@ pub async fn series_match(
 ) -> Result<Option<SeriesMatch>, IpcError> {
     lock.require_unlocked()?;
     let mut found = matcher
-        .find(&db, &engine.http().client(), mode, &query)
-        .await?;
+        .meant(&db, &engine.http().client(), mode, &query)
+        .await?
+        .map(|meant| meant.found);
     covers::dress(&db, mode, found.iter_mut().flat_map(SeriesMatch::cards_mut)).await?;
     Ok(found)
 }

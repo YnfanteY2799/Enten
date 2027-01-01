@@ -46,6 +46,7 @@ enum Fixture {
         last_modified: Option<String>,
     },
     NotModified,
+    Broken,
 }
 
 impl SourceHttp {
@@ -103,6 +104,12 @@ impl SourceHttp {
                 last_modified: last_modified.map(str::to_string),
             },
         );
+    }
+
+    #[cfg(test)]
+    pub fn set_fixture_broken(&self, url: &str) {
+        let broken = Fixture::Broken;
+        self.fixtures.lock().insert(url.to_string(), broken);
     }
 
     #[cfg(test)]
@@ -270,6 +277,7 @@ impl SourceHttp {
                 );
                 Ok(body)
             }
+            Fixture::Broken => Err(IpcError::new("network", "HTTP 503")),
             Fixture::NotModified => {
                 let (body, etag, lm) = {
                     let cache = self.cache.lock();

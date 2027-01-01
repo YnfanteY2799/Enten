@@ -383,6 +383,18 @@ impl Kitsu {
             .collect())
     }
 
+    /// The entry a link names by words: `kitsu.app/anime/sousou-no-frieren`.
+    pub async fn by_slug(
+        &self,
+        client: &reqwest::Client,
+        mode: Mode,
+        slug: &str,
+    ) -> Result<Option<Media>, IpcError> {
+        let which = [("filter[slug]", slug)];
+        let found = self.entries(client, mode, &which, 1).await?;
+        Ok(found.into_iter().next().map(|one| one.media))
+    }
+
     /// Without 18+, as every search is.
     async fn shelf(
         &self,

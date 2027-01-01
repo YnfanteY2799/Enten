@@ -11,6 +11,8 @@ export type SearchSnapshot = {
 	onlySources: ReadonlyArray<string>;
 	items: Array<SearchHit>;
 	answers: Array<SourceAnswer>;
+	/** What else they were asked. */
+	also: Array<string>;
 	/** `performance.now()` when it started: also the id of its results view. */
 	startedAt: number;
 	/** `Date.now()` when it finished. */

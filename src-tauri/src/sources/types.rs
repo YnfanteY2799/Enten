@@ -134,6 +134,12 @@ pub struct SearchFilters {
     /// every source. An id that Search may not ask (removed, off, hidden) is passed over, never replaced by another.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub only_sources: Option<Vec<String>>,
+    /// Releases with one of these are left out: a word, several in a row, a resolution, or `dub`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exclude: Option<Vec<String>>,
+    /// Only what was typed is asked: no other name of the series, and no number counted the other way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exact: Option<bool>,
 }
 
 impl SearchFilters {
@@ -142,6 +148,12 @@ impl SearchFilters {
         self.only_sources
             .as_deref()
             .is_none_or(|ids| ids.is_empty() || ids.iter().any(|one| one == id))
+    }
+
+    /// What is left out, without the empty ones.
+    pub fn left_out(&self) -> impl Iterator<Item = &str> {
+        let words = self.exclude.iter().flatten();
+        words.map(|one| one.trim()).filter(|one| !one.is_empty())
     }
 
     /// A language filter is on.

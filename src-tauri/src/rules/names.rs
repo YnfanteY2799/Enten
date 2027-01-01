@@ -143,7 +143,7 @@ fn variants(key: &str, season: u32, serial: bool) -> Vec<(String, u32, How)> {
 }
 
 /// The season a title says, without the part.
-fn season_in(titles: &[String], mode: Mode) -> u32 {
+pub fn season_in(titles: &[String], mode: Mode) -> u32 {
     titles
         .iter()
         .filter_map(|title| title_key(title, mode))
@@ -151,6 +151,15 @@ fn season_in(titles: &[String], mode: Mode) -> u32 {
         .map(|(_, season, _)| season)
         .max()
         .unwrap_or(1)
+}
+
+/// The titles say that it is only the second or a later part of a season.
+pub fn is_part(titles: &[String], mode: Mode) -> bool {
+    titles
+        .iter()
+        .filter_map(|title| title_key(title, mode))
+        .flat_map(|(key, season)| variants(&key, season, true))
+        .any(|(_, _, how)| how == How::Part)
 }
 
 fn titles_of(media: &Media) -> Vec<String> {

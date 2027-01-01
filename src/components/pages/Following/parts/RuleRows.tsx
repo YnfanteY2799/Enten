@@ -9,6 +9,7 @@ import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { effective } from "../utils/prefs.ts";
 import { cn } from "@/utils/functions/helpers.ts";
+import BackupNote from "./BackupNote.tsx";
 import { Menu } from "@base-ui/react/menu";
 import { Link } from "react-router";
 
@@ -80,6 +81,11 @@ export default function RuleRows({ mode, now, rows, base, onEdit, onLog, onRest,
 							<p className="text-[13.5px] text-foreground/80 tabular-nums">{nextText(row)}</p>
 							<p className="mt-1.5 text-[14px] leading-relaxed text-pretty">{ruleText(effective(rule.prefs, base), mode, null, t)}</p>
 							<p className="mt-1 line-clamp-2 text-[13px] leading-snug text-pretty text-muted-foreground">{lastText(row)}</p>
+							{row.onBackup && (
+								<div className="mt-1.5">
+									<BackupNote mode={mode} rule={rule} />
+								</div>
+							)}
 							<div className="mt-auto -ml-1 flex flex-wrap items-center gap-1 pt-2.5">
 								<Button
 									type="button"

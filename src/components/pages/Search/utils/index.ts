@@ -1,4 +1,6 @@
 import { AUDIO_FILTERS, SUBS_FILTERS, type SavedSearchFilters, type SearchFilters, type SearchHit, type SourceAnswer } from "@/api/Search/index.ts";
+import { mergeLeftOut } from "./leftOut.ts";
+
 import type { NumRange, ParsedRelease } from "@/api/Parse/index.ts";
 import type { LibraryItem } from "@/api/Library/index.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
@@ -160,6 +162,12 @@ function parseQuality(raw: string | null): string | null {
 	return ([...RESOLUTION_STEPS, ...MANGA_QUALITY] as ReadonlyArray<string>).includes(value) ? value : null;
 }
 
+/** What a link leaves out: `not=720p,multi sub`. */
+function excludeFrom(raw: string | null): Array<string> | null {
+	const words = mergeLeftOut([], (raw ?? "").split(","));
+	return words.length > 0 ? words : null;
+}
+
 /**
  * The filters a link carries, by the names in the docs (`qual`, `trusted`, `seed`, `kind=single|batch`) and the older ones this page
  * wrote before (`res`, `seeders`, `kind=episodes|batches`, `batches`).
@@ -181,6 +189,8 @@ export function filtersFromParams(params: URLSearchParams): SearchFilters {
 		batches,
 		audio: AUDIO_FILTERS.find((value) => value === params.get("audio")) ?? null,
 		subs: SUBS_FILTERS.find((value) => value === params.get("subs")) ?? null,
+		exclude: excludeFrom(params.get("not")),
+		exact: params.get("exact") === "1" ? true : null,
 	};
 }
 
@@ -200,6 +210,8 @@ export function writeFiltersToParams(params: URLSearchParams, filters: SearchFil
 	setOrDelete("kind", kind === "all" ? null : kind === "batches" ? "batch" : "single");
 	setOrDelete("audio", filters.audio ?? null);
 	setOrDelete("subs", filters.subs ?? null);
+	setOrDelete("not", (filters.exclude ?? []).join(",") || null);
+	setOrDelete("exact", filters.exact === true ? "1" : null);
 	for (const old of ["batches", "res", "seeders"]) params.delete(old);
 	setOrDelete("sort", sort === "seeders" ? null : sort === "date" ? "new" : sort);
 	setOrDelete("src", sourceFilter.length > 0 ? sourceFilter.join(",") : null);
@@ -218,6 +230,8 @@ function savedFiltersShape(filters: SavedSearchFilters): string {
 		typeof filters.batches === "boolean" ? filters.batches : null,
 		filters.audio || null,
 		filters.subs || null,
+		[...(filters.exclude ?? [])].sort(),
+		filters.exact === true,
 		filters.sort ?? "seeders",
 		[...(filters.sources ?? [])].sort(),
 	]);

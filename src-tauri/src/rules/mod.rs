@@ -15,6 +15,8 @@ mod groups;
 mod judge;
 mod names;
 mod plan;
+mod signs;
+mod standby;
 mod store;
 mod take;
 #[cfg(test)]
@@ -32,6 +34,7 @@ use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::Notify;
 
 pub(crate) use self::dates::{Rhythm, rhythms};
+pub(crate) use self::names::{is_part, season_in};
 pub use self::store::{mode_of, remove_rule, restore_rule, save_prefs};
 pub use self::types::{
     CalendarItem, CalendarList, FollowRule, FollowedGroup, FollowingOverview, Origin, PickedBy,
@@ -44,6 +47,7 @@ use self::groups::Group;
 use self::judge::{Candidate, DAY, MINUTE, group_key};
 use self::names::Book;
 use self::plan::{Facts, Key, Plan, key};
+use self::standby::{Standby, Stood};
 use self::store::{AutoUnit, By, Note, Ruled};
 use self::take::{MOST_TRIES, Took, note_of};
 use self::types::{Decision, UnitName};
@@ -129,6 +133,8 @@ struct Inner {
     named: Mutex<HashMap<(Form, String), Option<i64>>>,
     /// What the sources had of the next ones, by series.
     ahead: Mutex<HashMap<(Mode, i64), Searched>>,
+    /// The rules whose first sources did not answer at the last look.
+    stood: Mutex<Stood>,
     asked: Mutex<Asked>,
     wake: Notify,
     /// When all sources are asked next. 0: not known yet.
@@ -385,6 +391,10 @@ impl Rules {
     pub async fn rows(&self, db: &Db, mode: Mode, hide18: bool) -> Result<Vec<RuleRow>, IpcError> {
         let nexts = agenda::nexts(db, mode, hide18, now_ms()).await?;
         let mut rows = store::rows(db, mode, hide18, nexts).await?;
+        let standby = Standby::load(db, mode, hide18).await?;
+        for row in &mut rows {
+            row.on_backup = row.rule.enabled && standby.stands_in(&row.rule);
+        }
         for last in rows.iter_mut().filter_map(|row| row.last.as_mut()) {
             self.with_until(last);
         }
@@ -515,7 +525,7 @@ fn asks_source(rule: &FollowRule, sources: &[String]) -> bool {
 
 impl Inner {
     /// Asks the sources and puts what is of these rules and groups in memory. Answers with the series whose names were
-    /// searched everywhere they are asked, and `None` when nobody answered.
+    /// searched everywhere they are asked and the sources that answered, and `None` when nobody did.
     async fn gather(
         &self,
         hands: &Hands<'_>,
@@ -524,7 +534,7 @@ impl Inner {
         rules: &[Ruled],
         groups: &[Group],
         by_name: &HashSet<i64>,
-    ) -> Result<Option<HashSet<i64>>, IpcError> {
+    ) -> Result<Option<(HashSet<i64>, HashSet<String>)>, IpcError> {
         let met = |one: &Group| self.met.lock().contains(&(mode, one.key.clone()));
         let of_groups: Vec<Titles> = groups
             .iter()
@@ -590,7 +600,11 @@ impl Inner {
                 searched.insert(id);
             }
         }
+        let mut answered = HashSet::new();
         for answer in answers {
+            if answer.answered {
+                answered.insert(answer.source_id.clone());
+            }
             if answer.has_page {
                 looks.insert(answer.source_id.clone(), hands.now);
                 self.pages
@@ -612,7 +626,7 @@ impl Inner {
             pool.forget_before(hands.now - REMEMBER);
         }
         store::keep_looks(hands.db, &looks, hands.now).await?;
-        Ok(Some(searched))
+        Ok(Some((searched, answered)))
     }
 
     async fn look(
@@ -662,13 +676,34 @@ impl Inner {
         let book = Book::load(hands.db, mode, &named).await?;
         let mut by_name = by_name.clone();
         by_name.extend(self.pending(hands, mode, &book, rules).await?);
-        let searched = self
-            .gather(hands, mode, &book, rules, groups, &by_name)
+        let standby = Standby::load(hands.db, mode, hands.means.hide18).await?;
+        let mut asking = rules.to_vec();
+        for one in asking.iter_mut().filter(|one| standby.stands_in(&one.rule)) {
+            let (id, behind) = (one.rule.series_id, &one.rule.backup_source_ids);
+            // What came out while nobody answered is not on a newest page any more.
+            if self.stood.lock().get(&id) != Some(behind) {
+                by_name.insert(id);
+            }
+            one.rule = standby::with_backup(&one.rule);
+        }
+        let gathered = self
+            .gather(hands, mode, &book, &asking, groups, &by_name)
             .await?;
-        let Some(searched) = searched else {
+        let Some((searched, answered)) = gathered else {
             // Nobody answered: what is in memory was looked at before.
             return Ok((0, false));
         };
+        for (one, first) in asking.iter_mut().zip(rules) {
+            let id = first.rule.series_id;
+            if !standby.stands_in(&first.rule) || standby::is_back(&first.rule, &answered) {
+                one.rule.source_ids.clone_from(&first.rule.source_ids);
+                self.stood.lock().remove(&id);
+            } else if searched.contains(&id) {
+                let behind = first.rule.backup_source_ids.clone();
+                self.stood.lock().insert(id, behind);
+            }
+        }
+        let rules = asking.as_slice();
         let (found, missed) = {
             let pools = self.pools.lock();
             pools
@@ -938,7 +973,7 @@ impl Inner {
         Ok(!refused.is_empty())
     }
 
-    /// The releases with the names of a rule, from its own sources.
+    /// The releases with the names of a rule, from its own sources, or from those behind them while they do not answer.
     async fn search(
         &self,
         hands: &Hands<'_>,
@@ -951,17 +986,21 @@ impl Inner {
             queries: book.queries(rule.series_id).to_vec(),
             always: true,
         };
-        let sources = hands
-            .sources
-            .automatic(hands.db, mode, hands.means.hide18)
-            .await?;
+        let hide18 = hands.means.hide18;
+        let sources = hands.sources.automatic(hands.db, mode, hide18).await?;
+        let now = Standby::load(hands.db, mode, hide18).await?.now(rule);
         let asks = sources
             .into_iter()
-            .filter(|source| asks_source(rule, &[source.id().to_string()]))
+            .filter(|source| asks_source(&now, &[source.id().to_string()]))
             .map(|source| (source, None, vec![titles.clone()]))
             .collect();
-        let answers = ask::ask(hands.sources, hands.db, mode, asks).await?;
-        let answered = answers.iter().any(|answer| answer.answered);
+        let mut answers = ask::ask(hands.sources, hands.db, mode, asks).await?;
+        answers.retain(|answer| answer.answered);
+        let who: HashSet<String> = answers.iter().map(|one| one.source_id.clone()).collect();
+        if standby::is_back(rule, &who) {
+            answers.retain(|answer| asks_source(rule, std::slice::from_ref(&answer.source_id)));
+        }
+        let answered = !answers.is_empty();
         let mut pool = Pool::default();
         let keeps = Keeps {
             mode,
@@ -1125,7 +1164,8 @@ impl Inner {
             Some(release) => release,
             // Enten was closed since. Its address was not kept, so it is searched again.
             None => {
-                let (pool, _) = self.search(hands, mode, &book, &one.rule).await?;
+                let every = standby::with_backup(&one.rule);
+                let (pool, _) = self.search(hands, mode, &book, &every).await?;
                 let found = pool.read(mode, &book).0.into_iter().find(&is_it);
                 found.ok_or_else(|| IpcError::new("release_gone", "no source has it any more"))?
             }

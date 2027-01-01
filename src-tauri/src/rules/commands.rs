@@ -3,6 +3,7 @@
 use tauri::{AppHandle, State};
 
 use super::agenda::{self, Span};
+use super::signs::{self, Shown, Signs};
 use super::{
     CalendarItem, CalendarList, FollowRule, FollowedGroup, FollowingOverview, RadarItem,
     ReleasePrefs, RuleDecision, RuleRow, Rules, Started, groups, hands,
@@ -106,6 +107,21 @@ pub async fn rules_dry_run(
     lock.require_unlocked()?;
     let hands = hands(&app, &db, &sources, &engine).await?;
     rules.dry_run(&hands, rule).await
+}
+
+/// F189: what these results of a search are to the user. Only those of which something is known come back.
+#[tauri::command]
+pub async fn search_signs(
+    db: State<'_, Db>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    shown: Vec<Shown>,
+) -> Result<Vec<Signs>, IpcError> {
+    lock.require_unlocked()?;
+    let settings = settings.get().await?;
+    let volumes = settings.library.prefer_volumes;
+    signs::signs(&db, mode, shown, settings.hide18(), volumes).await
 }
 
 /// The result comes as `enten:rules`.

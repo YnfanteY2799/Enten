@@ -25,6 +25,10 @@ export type SearchRun = {
 	recent: Array<string>;
 	/** How each asked source is doing in the current search. Empty before the first search. */
 	answers: Array<SourceAnswer>;
+	/** What they were asked besides the typed words. */
+	also: Array<string>;
+	/** The words of the newest run. */
+	words: string;
 	/** `performance.now()` when the current search started. `null` before the first one. */
 	startedAt: number | null;
 	setError: (message: string) => void;
@@ -68,6 +72,8 @@ export default function useSearchRun(mode: Mode, kept: SearchSnapshot | null = n
 	const [items, setItems] = useState<Array<SearchHit>>(kept?.items ?? []);
 	const [recent, setRecent] = useState<Array<string>>([]);
 	const [answers, setAnswers] = useState<Array<SourceAnswer>>(kept?.answers ?? []);
+	const [also, setAlso] = useState<Array<string>>(kept?.also ?? []);
+	const [words, setWords] = useState<string>(kept?.query ?? "");
 	const [startedAt, setStartedAt] = useState<number | null>(kept?.startedAt ?? null);
 	const [asked, setAsked] = useState<ReadonlyArray<string>>(kept?.onlySources ?? []);
 
@@ -84,11 +90,12 @@ export default function useSearchRun(mode: Mode, kept: SearchSnapshot | null = n
 	function show(payload: SearchResultsEvent): void {
 		setItems(payload.items);
 		setAnswers(payload.sources ?? []);
+		setAlso(payload.also ?? []);
 		// The opening event only names who is asked: the page stays on "Asking sources" until a row arrives.
 		setPhase(payload.status === "partial" && payload.items.length === 0 ? "searching" : payload.status);
 		if (payload.status === "done") {
 			setError(null);
-			if (askedRef.current) rememberSearch(mode, { ...askedRef.current, items: payload.items, answers: payload.sources ?? [] });
+			if (askedRef.current) rememberSearch(mode, { ...askedRef.current, items: payload.items, answers: payload.sources ?? [], also: payload.also ?? [] });
 		}
 		if (payload.status === "error") setError(payload.errors?.[0]?.message ?? t("search.status.error"));
 	}
@@ -120,9 +127,11 @@ export default function useSearchRun(mode: Mode, kept: SearchSnapshot | null = n
 		const now = performance.now();
 		askedRef.current = { query, filters, onlySources, startedAt: now };
 		setAsked(onlySources);
+		setWords(query.trim());
 		setPhase("searching");
 		setItems([]);
 		setAnswers([]);
+		setAlso([]);
 		setError(null);
 		setStartedAt(now);
 
@@ -165,6 +174,7 @@ export default function useSearchRun(mode: Mode, kept: SearchSnapshot | null = n
 		setPhase("idle");
 		setItems([]);
 		setAnswers([]);
+		setAlso([]);
 		setError(null);
 		setStartedAt(null);
 	}
@@ -187,6 +197,8 @@ export default function useSearchRun(mode: Mode, kept: SearchSnapshot | null = n
 		items,
 		recent,
 		answers,
+		also,
+		words,
 		startedAt,
 		run,
 		covers,

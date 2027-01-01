@@ -11,6 +11,7 @@ import {
 } from "@phosphor-icons/react";
 import { momentText, newest, ruleText, whyText } from "@/components/pages/Following/utils/words.ts";
 import { MENU_POPUP, MenuItem, MenuRule } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
+import BackupNote from "@/components/pages/Following/parts/BackupNote.tsx";
 import LogDialog from "@/components/pages/Following/parts/rule/LogDialog.tsx";
 import { effective } from "@/components/pages/Following/utils/prefs.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
@@ -101,6 +102,7 @@ export default function RuleCard({ page, side, follow, onEdit }: RuleCardProps):
 						{looking && <SpinnerGapIcon aria-hidden weight="bold" className="size-3.5 shrink-0 motion-safe:animate-spin" />}
 						{state}
 					</p>
+					{follow.onBackup && <BackupNote mode={mode} rule={rule} />}
 					{!asked && (
 						<Link to="/Sources" className={cn(FOCUS_RING, "self-start rounded-md text-[13.5px] font-semibold text-primary")}>
 							{t("rules.state.openSources")}

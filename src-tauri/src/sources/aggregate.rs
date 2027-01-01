@@ -1,6 +1,9 @@
 use std::cell::LazyCell;
 use std::collections::HashMap;
 use std::ops::Deref;
+use std::sync::LazyLock;
+
+use regex::Regex;
 
 use super::types::{RawRelease, SearchFilters, SearchHit, SourcePrefs};
 use crate::engine::magnet::infohash_from_magnet;
@@ -239,7 +242,37 @@ fn passes_filters(
     {
         return false;
     }
-    true
+    !filters
+        .left_out()
+        .any(|word| is_named(&r.title, parsed, mode, word))
+}
+
+/// A release has what is left out: that resolution, a dub, or those words in a row.
+fn is_named(
+    title: &str,
+    parsed: &impl Deref<Target = ParsedRelease>,
+    mode: Mode,
+    unwanted: &str,
+) -> bool {
+    static RESOLUTION: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r"(?i)^(?:\d{3,4}p|480|720|1080|2160|4k)$").ok());
+    let unwanted = unwanted.to_lowercase();
+    if manga_quality(mode, &unwanted).is_some()
+        || RESOLUTION
+            .as_ref()
+            .is_some_and(|one| one.is_match(&unwanted))
+    {
+        let height = if unwanted == "4k" { "2160p" } else { &unwanted };
+        return has_quality(title, parsed, mode, height);
+    }
+    let title: Vec<String> = words(title).collect();
+    if matches!(unwanted.as_str(), "dub" | "dubs" | "dubbed") {
+        return title
+            .iter()
+            .any(|word| matches!(word.as_str(), "dub" | "dubs" | "dubbed"));
+    }
+    let unwanted: Vec<String> = words(&unwanted).collect();
+    !unwanted.is_empty() && title.windows(unwanted.len()).any(|some| some == unwanted)
 }
 
 /// Whether a release has the resolution, or for manga the kind of images, that was asked for.
@@ -531,6 +564,40 @@ mod tests {
             ["[Salieri]", "[SubsPlease]", "[ToonsHub]", "[Yameii]"]
         );
         assert_eq!(language_pick(Some("es"), Some("es")), ["[ToonsHub]"]);
+    }
+
+    #[test]
+    fn what_is_left_out_is_a_resolution_a_dub_or_whole_words() {
+        let left = |unwanted: &[&str], mode: Mode, titles: &[&str]| {
+            let filters = SearchFilters {
+                exclude: Some(unwanted.iter().map(|one| (*one).into()).collect()),
+                ..SearchFilters::default()
+            };
+            let items = titles.iter().map(|title| raw(title, false, 5)).collect();
+            let (mut by_hash, mut no_hash) = (HashMap::new(), Vec::new());
+            let rules = rules(SourcePrefs::default());
+            fold_into(&mut by_hash, &mut no_hash, items, &filters, mode, &rules);
+            let mut left: Vec<String> = by_hash.into_values().map(|hit| hit.title).collect();
+            left.sort();
+            left
+        };
+        let all = [
+            "[Aki] Kage Post - 05 (1080p) [HEVC]",
+            "[Haru] Kage Post - 05 (720p)",
+            "[Natsu] Kage Post - 05 (1280x720)",
+            "[Fuyu] Kage Post - 05 (1080p) [English Dubbed]",
+            "[Dubious] Kage Post - 05 (1080p) Multi Sub",
+        ];
+        let anime = |unwanted: &[&str]| left(unwanted, Mode::Anime, &all);
+        assert_eq!(anime(&["720p"]), [all[0], all[4], all[3]]);
+        assert_eq!(anime(&["720"]), anime(&["720p"]));
+        // `Dubious` is a name, and not a dub.
+        assert_eq!(anime(&["dub"]), [all[0], all[4], all[1], all[2]]);
+        assert_eq!(anime(&["hevc", "720p", "Dub"]), [all[4]]);
+        assert_eq!(anime(&["multi sub"]), [all[0], all[3], all[1], all[2]]);
+        assert_eq!(anime(&["sub multi", " ", "hev"]).len(), all.len());
+        let manga = ["Kage Post v01 (Digital)", "Kage Post c12 [Scans]"];
+        assert_eq!(left(&["scans"], Mode::Manga, &manga), [manga[0]]);
     }
 
     #[test]

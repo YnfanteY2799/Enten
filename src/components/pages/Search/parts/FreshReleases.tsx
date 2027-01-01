@@ -10,6 +10,7 @@ import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
 import { SEARCH_FACES } from "../utils/emptyFaces.ts";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import useParsedTitles from "../utils/useParsedTitles.ts";
+import useSigns from "../utils/useSigns.ts";
 import { PAGE_VARIANTS } from "../utils/motion.ts";
 import SearchResultRow from "./SearchResultRow.tsx";
 import FollowHeight from "./FollowHeight.tsx";
@@ -92,7 +93,7 @@ export default function FreshReleases({
 	const { intl } = useIntl();
 	const reduced = Boolean(useReducedMotion());
 	// Other filters keep the last rows up, dimmed, until the sources answer again, so the section does not collapse at every chip.
-	const { data, isPending, isError, isFetching, isPlaceholderData, refetch } = useQuery({
+	const { data, isPending, isError, isFetching, isPlaceholderData, dataUpdatedAt, refetch } = useQuery({
 		...freshReleasesOptions(mode, sourceFilter.length > 0 ? { ...filters, onlySources: sourceFilter } : filters),
 		enabled: isTauriRuntime() && ready,
 		placeholderData: keepPreviousData,
@@ -111,6 +112,7 @@ export default function FreshReleases({
 	// every new array.
 	const parsing = useMemo(() => (all ? newest : newest.slice(0, SHOWN)), [all, newest]);
 	const parsedByKey = useParsedTitles(parsing, mode);
+	const signsByKey = useSigns(parsing, mode, `fresh:${String(dataUpdatedAt)}`);
 	const total = intl.formatNumber(newest.length);
 
 	// Functions
@@ -229,6 +231,7 @@ export default function FreshReleases({
 												getError={getErrors[key] ?? null}
 												getNote={getNotes[key] ?? null}
 												inLibrary={hitInLibrary(hit, parsed, libraryKeys)}
+												signs={signsByKey[hitKey(hit, index)] ?? null}
 												onToggle={(): void => setExpandedKey((prev) => (prev === key ? null : key))}
 												onGet={(): void => onGet(hit, key)}
 											/>

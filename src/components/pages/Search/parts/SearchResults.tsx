@@ -8,6 +8,7 @@ import { patchView, readView, type GroupPages } from "../utils/searchMemory.ts";
 import { isTypingTarget } from "@/utils/functions/helpers.ts";
 import { FOLD, PAGE_VARIANTS } from "../utils/motion.ts";
 import SearchResultRow from "./SearchResultRow.tsx";
+import useSigns from "../utils/useSigns.ts";
 import Pager from "./Pager.tsx";
 import SectionTitle from "@/components/ui/SectionTitle.tsx";
 import { BookOpenTextIcon, FilmStripIcon, StackIcon, type Icon } from "@phosphor-icons/react";
@@ -35,6 +36,8 @@ type SearchResultsProps = {
 	parsedByKey: Readonly<Record<string, ParsedRelease>>;
 	/** The searched query: its words are marked in the release names. */
 	query: string;
+	/** What else the sources were asked: those words are marked too. */
+	also: ReadonlyArray<string>;
 	/** Shown instead of the lists once the search is done and nothing is left to show. */
 	empty: ReactNode;
 	/** Shown instead of the lists when the search failed before any row arrived. */
@@ -200,6 +203,7 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 		onGet,
 		parsedByKey,
 		query,
+		also,
 		empty,
 		failed,
 		note,
@@ -213,6 +217,7 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 	// Hooks
 	const t = useT();
 	const reduced = Boolean(useReducedMotion());
+	const signsByKey = useSigns(items, mode, `search:${String(runId)}`);
 
 	// State
 	// Read once: how this run was left, when it is being shown again.
@@ -244,11 +249,11 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 	);
 	const terms = useMemo(
 		() =>
-			query
-				.toLowerCase()
-				.split(/\s+/)
-				.filter((word) => word.length >= 2),
-		[query],
+			[...new Set([query, ...also].join(" ").toLowerCase().split(/\s+/))]
+				.filter((word) => word.length >= 2)
+				// The first that fits is marked, so "s02e06" goes before "s02".
+				.sort((a, b) => b.length - a.length),
+		[query, also],
 	);
 
 	// Constants
@@ -366,6 +371,7 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 				getError={getErrors[key] ?? null}
 				getNote={getNotes[key] ?? null}
 				inLibrary={hitInLibrary(hit, parsedByKey[key], libraryKeys)}
+				signs={signsByKey[key] ?? null}
 				onToggle={(): void => setExpandedKey((prev) => (prev === key ? null : key))}
 				onGet={(): void => onGet(hit, key)}
 			/>

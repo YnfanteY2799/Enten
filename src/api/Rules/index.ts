@@ -47,7 +47,7 @@ export type FollowRule = {
 	names: Array<string>;
 	/** Empty: every source that may be used automatically. */
 	sourceIds: Array<string>;
-	/** What to ask when those fail (F178). Kept, but not asked yet. */
+	/** What to ask while none of those answers (F178). Empty when `sourceIds` is. */
 	backupSourceIds: Array<string>;
 	/** `null`: from now on. */
 	startFrom: number | null;

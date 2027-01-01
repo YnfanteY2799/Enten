@@ -4,6 +4,7 @@ import {
 	ruleLogOptions,
 	ruleOptions,
 	rulesAnswer,
+	rulesListOptions,
 	rulesRemove,
 	rulesRestore,
 	rulesRunNow,
@@ -43,6 +44,8 @@ export type RuleModel = {
 	log: ReadonlyArray<RuleDecision>;
 	/** What waits for a yes or a no. */
 	asks: ReadonlyArray<RuleDecision>;
+	/** Its own sources do not answer, and the ones behind them are asked. */
+	onBackup: boolean;
 	/** A look is running. */
 	looking: boolean;
 	/** The question that is being answered. */
@@ -76,6 +79,12 @@ export default function useRule(mode: Mode, seriesId: number, name: string): Rul
 	const { data: rule } = useQuery({ ...ruleOptions(mode, seriesId), enabled: known });
 	const { data: base } = useQuery({ ...releasePrefsOptions(mode, null), enabled: known });
 	const { data: log = [] } = useQuery({ ...ruleLogOptions(mode, seriesId), enabled: known && Boolean(rule) });
+
+	const { data: onBackup = false } = useQuery({
+		...rulesListOptions(mode),
+		enabled: known && Boolean(rule?.backupSourceIds.length),
+		select: (rows) => rows.some((row) => row.rule.seriesId === seriesId && row.onBackup),
+	});
 
 	useTauriEvent<RulesEvent>("enten:rules", (event) => {
 		if (event.mode !== mode) return;
@@ -136,6 +145,7 @@ export default function useRule(mode: Mode, seriesId: number, name: string): Rul
 		base,
 		save,
 		rest,
+		onBackup,
 		answering,
 		asks: openAsks(log),
 		looking: looking && Boolean(rule?.enabled),

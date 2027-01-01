@@ -4,6 +4,7 @@
 //! Automatic matches are not written anywhere: AniList's answer is cached in memory for a day, and the `series` table only gains
 //! rows the user chose.
 
+pub mod also;
 pub mod covers;
 pub mod detail;
 mod facts;
@@ -23,9 +24,10 @@ pub use self::units::complete_all as complete_units;
 pub use self::units::fill_all as fill_unit_holes;
 pub(crate) use self::units::fill_holes;
 
-use std::collections::HashSet;
-use std::sync::LazyLock;
+use std::collections::{HashMap, HashSet};
+use std::sync::{Arc, LazyLock};
 
+use parking_lot::Mutex;
 use regex::Regex;
 use serde::Serialize;
 use serde_json::json;
@@ -283,6 +285,9 @@ impl Form {
     }
 }
 
+/// Who is asking for a name now, by the mode and the words.
+type Naming = HashMap<(Mode, String), Arc<tokio::sync::Mutex<()>>>;
+
 #[derive(Default)]
 pub struct SeriesMatcher {
     trackers: Trackers,
@@ -292,6 +297,8 @@ pub struct SeriesMatcher {
     stories: facts::Turns,
     story_asked: detail::Asked,
     people: people::Questions,
+    /// A search asks for its words twice at the same moment: for the banner, and for what else to ask the sources.
+    naming: Mutex<Naming>,
 }
 
 impl SeriesMatcher {
@@ -396,7 +403,7 @@ impl SeriesMatcher {
         if db.main() == Main::Local {
             return local::find(db, mode, &key, picked).await;
         }
-        let found = match self.main(db).named(client, mode, &key, &title).await {
+        let found = match self.named_once(db, client, mode, &key, &title).await {
             Ok(found) => found,
             // A pick still shows offline; a guess needs AniList.
             Err(_) if picked.is_some() => Vec::new(),
@@ -443,6 +450,24 @@ impl SeriesMatcher {
             candidates,
             named,
         }))
+    }
+
+    /// Who asks for the same words second waits for the answer to the first, which is remembered.
+    async fn named_once(
+        &self,
+        db: &Db,
+        client: &reqwest::Client,
+        mode: Mode,
+        key: &str,
+        title: &str,
+    ) -> Result<Vec<Media>, IpcError> {
+        let at = (mode, key.to_string());
+        let turn = Arc::clone(self.naming.lock().entry(at.clone()).or_default());
+        let held = turn.lock().await;
+        let found = self.main(db).named(client, mode, key, title).await;
+        drop(held);
+        self.naming.lock().remove(&at);
+        found
     }
 
     /// The local series a release name means, stored when it is new. `None` when nobody can be sure: a match below
@@ -741,6 +766,9 @@ impl SeriesMatcher {
         if let Some(id) = ids::find(&db.reader, mode, series).await? {
             return Ok(id);
         }
+        if series.provider == Provider::Kitsu && series.id.parse::<i64>().is_err() {
+            return self.adopt_slug(db, client, mode, series).await;
+        }
         if Some(series.provider) != db.main().provider() {
             return self.adopt_other(db, client, mode, series).await;
         }
@@ -768,6 +796,42 @@ impl SeriesMatcher {
         let media = media
             .ok_or_else(|| IpcError::new("not_found", "the tracker does not have that series"))?;
         self.store(db, mode, media).await
+    }
+
+    /// The entry a link to Kitsu names by words. Only Kitsu knows which one that is, and it says what the others call it.
+    async fn adopt_slug(
+        &self,
+        db: &Db,
+        client: Option<&reqwest::Client>,
+        mode: Mode,
+        series: &SeriesRef,
+    ) -> Result<i64, IpcError> {
+        let (Some(main), Some(client)) = (db.main().provider(), client) else {
+            return Err(series.unavailable());
+        };
+        let found = self.trackers.kitsu.by_slug(client, mode, &series.id);
+        let media = found
+            .await?
+            .ok_or_else(|| IpcError::new("not_found", "Kitsu does not have that series"))?;
+        let own = media.series_ref();
+        let at = |provider, id: Option<i64>| id.map(|id| SeriesRef::new(provider, id));
+        let others = [
+            at(Provider::Anilist, media.id_anilist),
+            at(Provider::Mal, media.id_mal),
+        ];
+        for known in std::iter::once(&own).chain(others.iter().flatten()) {
+            if let Some(id) = ids::find(&db.reader, mode, known).await? {
+                return Ok(id);
+            }
+        }
+        if main == Provider::Kitsu {
+            return self.store(db, mode, media).await;
+        }
+        let there = others
+            .into_iter()
+            .flatten()
+            .find(|one| one.provider == main);
+        Box::pin(self.adopt(db, Some(client), mode, &there.unwrap_or(own))).await
     }
 
     /// The entry of a tracker that is not the main one, and so is not asked: with what it said once, else by what the main one

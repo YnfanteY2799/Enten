@@ -214,11 +214,26 @@ impl Graph {
             .is_some_and(|node| node.asked_at.is_some())
     }
 
+    /// AniList was not asked about it for a week.
+    pub fn is_old(&self, id: i64, now: i64) -> bool {
+        let asked = self.nodes.get(&id).and_then(|node| node.asked_at);
+        asked.is_none_or(|at| now - at > FRESH_MS)
+    }
+
     /// The parts of its story that come right before an entry.
     pub fn prequels(&self, id: i64) -> Vec<i64> {
+        self.next_to(id, "PREQUEL")
+    }
+
+    /// The entries that come right after this one.
+    pub fn sequels(&self, id: i64) -> Vec<i64> {
+        self.next_to(id, "SEQUEL")
+    }
+
+    fn next_to(&self, id: i64, relation: &str) -> Vec<i64> {
         self.near(id)
             .into_iter()
-            .filter(|(to, tie)| *tie == Tie::Story && self.word(id, *to) == "PREQUEL")
+            .filter(|(to, tie)| *tie == Tie::Story && self.word(id, *to) == relation)
             .map(|(to, _)| to)
             .collect()
     }
@@ -297,13 +312,9 @@ impl Graph {
                 });
             }
         }
-        let old = |id: &i64| {
-            let asked = self.nodes.get(id).and_then(|node| node.asked_at);
-            asked.is_none_or(|at| now - at > FRESH_MS)
-        };
         let mut due: Vec<i64> = far
             .into_iter()
-            .filter(|(id, at)| *at == step && old(id))
+            .filter(|(id, at)| *at == step && self.is_old(*id, now))
             .map(|(id, _)| id)
             .collect();
         due.sort_unstable();
@@ -478,6 +489,22 @@ impl SeriesMatcher {
         Ok(())
     }
 
+    /// Asks what is next to one entry, and nothing further away. `false`: AniList is not the main tracker.
+    pub(super) async fn ask_next_to(
+        &self,
+        db: &Db,
+        client: &reqwest::Client,
+        mode: Mode,
+        anilist_id: i64,
+    ) -> Result<bool, IpcError> {
+        let Some(anilist) = self.trackers.anilist(db.main()) else {
+            return Ok(false);
+        };
+        let found = anilist.relations(client, mode, &[anilist_id]).await?;
+        answered(db, mode, vec![anilist_id], found).await?;
+        Ok(true)
+    }
+
     async fn ask_relations(
         &self,
         db: &Db,
@@ -504,7 +531,7 @@ impl SeriesMatcher {
     }
 }
 
-async fn answered(
+pub(super) async fn answered(
     db: &Db,
     mode: Mode,
     asked: Vec<i64>,

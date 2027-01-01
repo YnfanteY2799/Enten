@@ -16,6 +16,10 @@ export type SearchFilters = {
 	subs?: SubsFilter | null;
 	/** Ask only these sources, by id: the others get no request, so nobody waits for them. Empty or missing asks all of them. */
 	onlySources?: ReadonlyArray<string> | null;
+	/** Releases with one of these are left out: a word, several in a row, a resolution (`720p`), or `dub`. */
+	exclude?: ReadonlyArray<string> | null;
+	/** Ask only what was typed: no other name of the series, and no number counted the other way. */
+	exact?: boolean | null;
 };
 
 export type AudioFilter = "ja" | "en" | "es" | "es-419" | "es-ES" | "dual";
@@ -69,7 +73,28 @@ export type SearchResultsEvent = {
 	errors?: Array<{ code?: string; message?: string }>;
 	/** Every source in the user's order. The first event lists them all as `asking` (in order: the first as `asking`, the rest `waiting`). */
 	sources?: Array<SourceAnswer>;
+	/** What the sources were asked besides the words that were typed: the other names of the series, its number counted the other way. */
+	also?: Array<string>;
 };
+
+/** What a result is to the user (F189). Only results of which something is known have one. */
+export type ReleaseSigns = {
+	/** The key it was asked with. */
+	key: string;
+	seriesId: number;
+	/** A rule that is on would take it. */
+	rule: boolean;
+	/** Everything in it is on the disk. */
+	onDisk: boolean;
+	/** Everything in it was watched, or read. */
+	watched: boolean;
+	/** It is from a disc, and the files that are here come from this: `WEB`. */
+	betterThan: string | null;
+};
+
+export function searchSigns(mode: Mode, shown: ReadonlyArray<{ key: string; hit: SearchHit }>): Promise<Array<ReleaseSigns>> {
+	return invoke<Array<ReleaseSigns>>("search_signs", { mode, shown });
+}
 
 export function searchQuery(mode: Mode, query: string, filters?: SearchFilters): Promise<SearchHandle> {
 	return invoke<SearchHandle>("search_query", { mode, query, filters: filters ?? null });
@@ -88,6 +113,8 @@ const COLLECT_TIMEOUT_MS = 20_000;
  *
  * Trap: the listener goes up before the search starts, because a fast source can answer before `search_query` returns its handle. Events
  * are held until the handle is known, and the search is cancelled when `signal` aborts.
+ *
+ * Only these words are asked: whoever calls it has the other names already.
  */
 export async function searchCollect(mode: Mode, query: string, filters?: SearchFilters, signal?: AbortSignal): Promise<Array<SearchHit>> {
 	const held: Array<SearchResultsEvent> = [];
@@ -111,7 +138,7 @@ export async function searchCollect(mode: Mode, query: string, filters?: SearchF
 	try {
 		// It was called off before there was anything to cancel.
 		signal?.throwIfAborted();
-		handle = (await searchQuery(mode, query, filters)).handle;
+		handle = (await searchQuery(mode, query, { ...filters, exact: true })).handle;
 		for (const event of held) if (event.handle === handle) take(event);
 		const items = await done;
 		if (signal?.aborted) void searchCancel(handle).catch(() => undefined);
@@ -135,7 +162,7 @@ export function narrowedFilters(filters?: SearchFilters): SearchFilters {
 	const out: SearchFilters = {};
 	for (const [name, value] of Object.entries(filters ?? {})) {
 		const kept = typeof value === "string" ? value.trim() : value;
-		if (kept !== null && kept !== undefined && kept !== "") Object.assign(out, { [name]: kept });
+		if (kept !== null && kept !== undefined && kept !== "" && !(Array.isArray(kept) && kept.length === 0)) Object.assign(out, { [name]: kept });
 	}
 	return out;
 }
@@ -145,7 +172,7 @@ export function narrowedFilters(filters?: SearchFilters): SearchFilters {
  * them as it does a search (and asks Nyaa for a dub or Spanish subtitles, `sources/request.rs`). One cached answer per set of filters.
  */
 export function freshReleasesOptions(mode: Mode, filters?: SearchFilters) {
-	const narrowed = narrowedFilters(filters);
+	const narrowed = narrowedFilters({ ...filters, exact: null });
 	return queryOptions({
 		queryKey: ["search-fresh", mode, narrowed] as const,
 		queryFn: ({ signal }) => searchCollect(mode, "", Object.keys(narrowed).length > 0 ? narrowed : undefined, signal),

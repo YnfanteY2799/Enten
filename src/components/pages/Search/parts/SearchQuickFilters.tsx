@@ -7,6 +7,7 @@ import { cn, sourceMonogram } from "@/utils/functions/helpers.ts";
 import Select from "@/components/ui/Select.tsx";
 import SourcePicker, { SOURCE_TILE } from "./SourcePicker.tsx";
 import GetFromSwitch from "./GetFromSwitch.tsx";
+import LeaveOut from "./LeaveOut.tsx";
 
 import type { Source } from "@/api/Sources/index.ts";
 import type { Mode } from "@/types/common.ts";
@@ -118,7 +119,7 @@ function Divider(): ReactNode {
 }
 
 /**
- * The search filters, always in view (F176, D-76): quality, kind, trusted, a seeder floor, the group, audio and subtitles; then sort, where
+ * The search filters, always in view (F176, D-76): quality, kind, trusted, a seeder floor, the group, what to leave out, audio and subtitles; then sort, where
  * Get starts from (`.torrent` or magnet) and the sources.
  * Audio and subtitles also widen what Nyaa is asked (`sources/request.rs`), so a dub turns up even when the newest releases hold none.
  * Two rows in both states of the hero, with *Reset (n)* and *Save search* at the end.
@@ -259,6 +260,7 @@ export default function SearchQuickFilters({
 						groupDraft.trim() ? "border-primary/35 bg-primary/12" : "border-border/80",
 					)}
 				/>
+				<LeaveOut words={filters.exclude ?? []} onChange={(exclude): void => onChange({ ...filters, exclude: exclude.length > 0 ? exclude : null })} />
 				<Divider />
 				<label className="mr-1 flex items-center gap-2 text-[13px] text-muted-foreground">
 					{t("search.filters.sort")}

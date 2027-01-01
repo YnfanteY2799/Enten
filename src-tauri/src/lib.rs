@@ -151,6 +151,7 @@ pub fn run() {
             rules::commands::rules_remove,
             rules::commands::rules_restore,
             rules::commands::rules_dry_run,
+            rules::commands::search_signs,
             rules::commands::rules_run_now,
             rules::commands::rules_log,
             rules::commands::rules_answer,

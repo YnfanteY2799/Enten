@@ -72,6 +72,19 @@ async fn a_search_answers_in_the_words_of_the_app() {
 }
 
 #[tokio::test]
+async fn a_link_with_words_leads_to_its_entry() {
+    let (kitsu, client) = kitsu("/anime?", ANIME);
+    let found = kitsu.by_slug(&client, Mode::Anime, "sousou-no-frieren");
+    assert_eq!(found.await.unwrap().map(|one| one.id), Some(46474));
+    let asked = kitsu.line.script.asked();
+    assert!(
+        asked[0].contains("slug%5D=sousou-no-frieren"),
+        "{}",
+        asked[0]
+    );
+}
+
+#[tokio::test]
 async fn manga_and_novels_are_told_apart() {
     let (kitsu, client) = kitsu("/manga?", MANGA);
     let found = kitsu

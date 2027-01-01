@@ -9,12 +9,14 @@ import useSkyStage from "@/components/ui/dither/useSkyStage.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import SearchField from "./SearchField.tsx";
+import PastedPanel from "./PastedPanel.tsx";
 import PondSky from "@/components/ui/dither/PondSky.tsx";
 import Fold from "./Fold.tsx";
 
 import type { SearchFilters, SearchHit, SourceAnswer } from "@/api/Search/index.ts";
 import type { InkSky } from "@/components/ui/cards/ink/utils/types.ts";
 import type { Source } from "@/api/Sources/index.ts";
+import type { PastedRun } from "../utils/usePasted.ts";
 import type { SearchSort } from "../utils/index.ts";
 import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
@@ -42,6 +44,11 @@ type SearchHeroProps = {
 	onRecentClear: () => void;
 	onSubmit: () => void;
 	onClear: () => void;
+	/** The box has other words than the search that runs, so Enter starts a new one and does not wait for it. */
+	isNew: boolean;
+	/** A magnet or a link in the box instead of a search (F188). */
+	paste: PastedRun;
+	onSearchPasted: () => void;
 	/** Filters that differ from the defaults (D-76 *Reset (n)*). */
 	activeFilters: number;
 	onResetFilters: () => void;
@@ -93,7 +100,7 @@ const PAD = "px-6 max-md:px-4";
 export default function SearchHero(props: SearchHeroProps): ReactNode {
 	const { mode, query, busy, disabled, compact, sources, filters, sort, sourceFilter, recent, answers, items } = props;
 	const { onQueryChange, onSubmit, onClear, onFiltersChange, onSortChange, onSourcesChange, onRecentPick, onRecentForget, onRecentClear } = props;
-	const { activeFilters, onResetFilters, save } = props;
+	const { activeFilters, onResetFilters, save, paste, onSearchPasted, isNew } = props;
 
 	// Hooks
 	const t = useT();
@@ -161,7 +168,20 @@ export default function SearchHero(props: SearchHeroProps): ReactNode {
 								</InkHeroCopy>
 							</div>
 						</Fold>
-						<SearchField query={query} busy={busy} disabled={disabled} onQueryChange={onQueryChange} onSubmit={onSubmit} onClear={onClear} />
+						<SearchField
+							query={query}
+							busy={busy && !isNew}
+							disabled={disabled}
+							onQueryChange={onQueryChange}
+							onSubmit={onSubmit}
+							onClear={onClear}
+							action={paste.pasted === null ? undefined : t(paste.pasted.kind === "series" ? "search.pasted.openShort" : "search.pasted.addShort")}
+						/>
+						<Fold open={paste.pasted !== null}>
+							<div className="pt-3">
+								<PastedPanel paste={paste} onSearchName={onSearchPasted} />
+							</div>
+						</Fold>
 						<Fold open={!compact && recent.length > 0}>
 							<div className="flex flex-col gap-3 pt-4">
 								<div className="flex flex-wrap items-center gap-2">

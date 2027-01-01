@@ -87,7 +87,7 @@ pub async fn move_titles(
             let mut done = MoveTitlesResult::default();
             for id in ids {
                 let row = sqlx::query(
-                    "SELECT source_ids FROM follow_rules WHERE series_id = ?1 AND deleted_at IS NULL",
+                    "SELECT source_ids, backup_source_ids FROM follow_rules WHERE series_id = ?1 AND deleted_at IS NULL",
                 )
                 .bind(id)
                 .fetch_optional(&mut *conn)
@@ -101,12 +101,15 @@ pub async fn move_titles(
                     done.skipped.push(id);
                     continue;
                 };
+                // The one that is first now does not stand behind itself.
+                let behind = without(&row.try_get::<String, _>("backup_source_ids")?, &to);
                 sqlx::query(
-                    "UPDATE follow_rules SET source_ids = ?2, updated_at = ?3 WHERE series_id = ?1",
+                    "UPDATE follow_rules SET source_ids = ?2, updated_at = ?3, backup_source_ids = ?4 WHERE series_id = ?1",
                 )
                 .bind(id)
                 .bind(next)
                 .bind(now)
+                .bind(behind)
                 .execute(&mut *conn)
                 .await?;
                 done.moved += 1;
@@ -134,9 +137,22 @@ fn swapped(json: &str, from: &str, to: &str) -> Option<String> {
     serde_json::to_string(&next).ok()
 }
 
+/// A list of sources without this one.
+fn without(json: &str, gone: &str) -> String {
+    let mut ids: Vec<String> = serde_json::from_str(json).unwrap_or_default();
+    ids.retain(|id| id != gone);
+    serde_json::json!(ids).to_string()
+}
+
 #[cfg(test)]
 mod tests {
-    use super::swapped;
+    use super::{swapped, without};
+
+    #[test]
+    fn the_first_one_does_not_stand_behind_itself() {
+        assert_eq!(without(r#"["b","c"]"#, "b"), r#"["c"]"#);
+        assert_eq!(without("[]", "b"), "[]");
+    }
 
     #[test]
     fn swapping_keeps_the_place_and_never_doubles_a_source() {

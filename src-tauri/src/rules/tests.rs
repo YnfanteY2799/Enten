@@ -313,6 +313,8 @@ fn asking(change: impl FnOnce(&mut ReleasePrefs)) -> Option<ReleasePrefs> {
 
 mod ahead;
 mod groups;
+mod signs;
+mod standby;
 
 const EP4: &str = "[Aki] Kage Post - 04 (1080p)";
 const EP5: &str = "[Aki] Kage Post - 05 (1080p)";

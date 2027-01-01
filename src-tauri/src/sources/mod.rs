@@ -33,7 +33,7 @@ use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
-use tokio::sync::{mpsc, watch as live_watch};
+use tokio::sync::{mpsc, oneshot, watch as live_watch};
 use uuid::Uuid;
 
 /// Per-source search timeout default (SPEC §6.5); manifests may raise via `limits.timeoutMs`.
@@ -891,6 +891,7 @@ impl SourceEngine {
             hide18,
             purpose,
             Asks::All,
+            None,
         );
         let mut last = Vec::new();
         while let Some(update) = rx.recv().await {
@@ -946,6 +947,7 @@ impl SourceEngine {
             filters: filters.clone(),
             cap: None,
             defaults: self.defaults.lock().clone(),
+            is_more: false,
         }
         .spawn(0, asked, tx, cancel);
         let (rules, raw) = match rx.recv().await {
@@ -970,6 +972,7 @@ impl SourceEngine {
         filters: SearchFilters,
         hide18: bool,
         asks: Asks,
+        also: Option<Also>,
     ) -> SearchHandle {
         let handle = Uuid::new_v4().to_string();
         let (alive_tx, _) = live_watch::channel(true);
@@ -985,6 +988,7 @@ impl SourceEngine {
             hide18,
             SearchUse::Search,
             asks,
+            also,
         );
         let engine = self.clone();
         let handle_bg = handle.clone();
@@ -1006,6 +1010,7 @@ impl SourceEngine {
                         items: &update.items,
                         sources: &update.sources,
                         errors: &update.errors,
+                        also: &update.also,
                     },
                 );
                 if update.status == "done" || update.status == "error" {
@@ -1029,6 +1034,7 @@ impl SourceEngine {
         hide18: bool,
         purpose: SearchUse,
         asks: Asks,
+        mut also: Option<Also>,
     ) {
         let http = self.http.clone();
         let hints = self.hints.clone();
@@ -1050,6 +1056,7 @@ impl SourceEngine {
                         items: Vec::new(),
                         errors: vec![e],
                         sources: Vec::new(),
+                        also: Vec::new(),
                     });
                     return;
                 }
@@ -1061,6 +1068,7 @@ impl SourceEngine {
                     items: Vec::new(),
                     errors: Vec::new(),
                     sources: Vec::new(),
+                    also: Vec::new(),
                 });
                 return;
             }
@@ -1095,6 +1103,7 @@ impl SourceEngine {
                 items: Vec::new(),
                 errors: Vec::new(),
                 sources: answers.clone(),
+                also: Vec::new(),
             });
 
             let started = Instant::now();
@@ -1107,7 +1116,16 @@ impl SourceEngine {
                 filters: filters.clone(),
                 cap,
                 defaults,
+                is_more: false,
             };
+            // What else to ask, once it is known. Only who answered what was typed is asked that too.
+            let everybody = if also.is_some() {
+                sources.clone()
+            } else {
+                Vec::new()
+            };
+            let mut more: Vec<String> = Vec::new();
+            let mut heard: Vec<usize> = Vec::new();
             let mut line: VecDeque<(usize, Searchable)> = VecDeque::new();
             for (index, asked) in sources.into_iter().enumerate() {
                 if in_line[index] {
@@ -1119,8 +1137,8 @@ impl SourceEngine {
             if let Some((index, asked)) = line.pop_front() {
                 ask.spawn(index, asked, raw_tx.clone(), cancel_rx.clone());
             }
-            // Kept only while someone still waits in line, so the channel closes when the last answer is in.
-            let mut feed = (!line.is_empty()).then_some(raw_tx);
+            // Kept only while someone can still be asked, so the channel closes when the last answer is in.
+            let mut feed = (!line.is_empty() || also.is_some()).then_some(raw_tx);
             // The loop below holds `cancel_rx` mutably while it waits; the line hands out clones of this one.
             let line_cancel = cancel_rx.clone();
 
@@ -1128,7 +1146,7 @@ impl SourceEngine {
             let mut no_hash: Vec<types::SearchHit> = Vec::new();
             let mut errors: Vec<IpcError> = Vec::new();
             let mut finished = 0usize;
-            // Sources that will answer: all of them, less those the line never reaches.
+            // Answers that will come: one of every source, less those the line never reaches, and those to what else is asked.
             let mut expected = answers.len();
             let budget = tokio::time::sleep(Duration::from_millis(SEARCH_OVERALL_BUDGET_MS));
             tokio::pin!(budget);
@@ -1143,6 +1161,34 @@ impl SourceEngine {
                     _ = cancel_rx.wait_for(|alive| !*alive) => {
                         break;
                     }
+                    told = async {
+                        match also.as_mut() {
+                            Some(also) => also.await.unwrap_or_default(),
+                            None => std::future::pending().await,
+                        }
+                    } => {
+                        also = None;
+                        more = told;
+                        if let Some(raw_tx) = &feed {
+                            for &index in &heard {
+                                expected += ask.spawn_more(&more, answers.len(), &everybody[index], raw_tx, &line_cancel);
+                            }
+                        }
+                        if line.is_empty() && finished >= answers.len() {
+                            feed = None;
+                        }
+                        let is_done = finished >= expected;
+                        let _ = tx.send(SearchUpdate {
+                            status: if is_done { "done" } else { "partial" },
+                            items: hits_so_far(&by_hash, &no_hash, &hints),
+                            errors: errors.clone(),
+                            sources: answers.clone(),
+                            also: more.clone(),
+                        });
+                        if is_done {
+                            break;
+                        }
+                    }
                     msg = raw_rx.recv() => {
                         let Some((index, result)) = msg else {
                             let _ = tx.send(SearchUpdate {
@@ -1150,6 +1196,7 @@ impl SourceEngine {
                                 items: hits_so_far(&by_hash, &no_hash, &hints),
                                 errors,
                                 sources: answers.clone(),
+                                also: more.clone(),
                             });
                             break;
                         };
@@ -1167,18 +1214,26 @@ impl SourceEngine {
                                 ) > 0;
                                 "answered"
                             }
+                            // It answered what was typed: that one of the other questions failed changes nothing.
+                            Err(_) if index >= answers.len() => "failed",
                             Err(e) => {
                                 let state = if e.code == "timeout" { "timeout" } else { "failed" };
                                 errors.push(e);
                                 state
                             }
                         };
+                        finished += 1;
                         if let Some(answer) = answers.get_mut(index) {
                             answer.state = state;
                             answer.ms = Some(ms);
+                            if state == "answered" {
+                                heard.push(index);
+                                if let Some(raw_tx) = feed.as_ref().filter(|_| !more.is_empty()) {
+                                    expected += ask.spawn_more(&more, answers.len(), &everybody[index], raw_tx, &line_cancel);
+                                }
+                            }
                         }
-                        finished += 1;
-                        if in_line[index] {
+                        if in_line.get(index) == Some(&true) {
                             if found {
                                 // The title is found: the rest of the line is not asked.
                                 for (later, _) in line.drain(..) {
@@ -1189,17 +1244,22 @@ impl SourceEngine {
                                 answers[next].state = "asking";
                                 ask.spawn(next, asked, raw_tx.clone(), line_cancel.clone());
                             }
-                            if line.is_empty() {
-                                feed = None;
-                            }
                         }
+                        let still_asks = answers
+                            .iter()
+                            .any(|answer| matches!(answer.state, "asking" | "waiting"));
+                        if line.is_empty() && also.is_none() && (more.is_empty() || !still_asks) {
+                            feed = None;
+                        }
+                        let is_done = finished >= expected && also.is_none();
                         let _ = tx.send(SearchUpdate {
-                            status: if finished >= expected { "done" } else { "partial" },
+                            status: if is_done { "done" } else { "partial" },
                             items: hits_so_far(&by_hash, &no_hash, &hints),
                             errors: errors.clone(),
                             sources: answers.clone(),
+                            also: more.clone(),
                         });
-                        if finished >= expected {
+                        if is_done {
                             break;
                         }
                     }
@@ -1207,14 +1267,12 @@ impl SourceEngine {
                         budget_hit = true;
                         // Show what we have; keep waiting for late sources (they still emit partial/done).
                         let _ = tx.send(SearchUpdate {
-                            status: if finished >= expected { "done" } else { "partial" },
+                            status: "partial",
                             items: hits_so_far(&by_hash, &no_hash, &hints),
                             errors: errors.clone(),
                             sources: answers.clone(),
+                            also: more.clone(),
                         });
-                        if finished >= expected {
-                            break;
-                        }
                     }
                 }
             }
@@ -1563,6 +1621,21 @@ async fn searchable(
     Ok(out)
 }
 
+/// The ids of the sources that Enten may ask by itself.
+pub(crate) async fn automatic_ids(
+    db: &Db,
+    mode: Mode,
+    hide18: bool,
+) -> Result<Vec<String>, IpcError> {
+    let sources = searchable(db, mode, hide18, SearchUse::Auto).await?;
+    Ok(sources.into_iter().map(|one| one.source.id).collect())
+}
+
+/// How every source that was ever checked does, by id.
+pub(crate) async fn health_by_source(db: &Db) -> Result<HashMap<String, Health>, IpcError> {
+    health::statuses(db).await
+}
+
 /// How a search asks the sources (F84, `sources.searchMode`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Asks {
@@ -1573,10 +1646,14 @@ pub enum Asks {
     InOrder { timeout: Duration },
 }
 
+/// What else to ask the sources, when somebody knows it.
+pub(crate) type Also = oneshot::Receiver<Vec<String>>;
+
 /// What one source sent back: its index in the search, then its rules and releases or the error.
 type SourceResult = (usize, Result<(SourceRules, Vec<RawRelease>), IpcError>);
 
 /// What every source of one search is asked.
+#[derive(Clone)]
 struct SourceAsk {
     db: Db,
     http: SourceHttp,
@@ -1586,9 +1663,32 @@ struct SourceAsk {
     /// In order: how long one source may take. `None` uses the manifest's own timeout.
     cap: Option<Duration>,
     defaults: SourceDefaults,
+    /// One more question to a source that answered already. It says nothing of how the source does: three of them that fail would make a
+    /// source that answers one that does not.
+    is_more: bool,
 }
 
 impl SourceAsk {
+    /// Asks one source these questions too. Their answers come with an index that no source has. Says how many were sent.
+    fn spawn_more(
+        &self,
+        queries: &[String],
+        index: usize,
+        asked: &Searchable,
+        raw_tx: &mpsc::UnboundedSender<SourceResult>,
+        cancel: &live_watch::Receiver<bool>,
+    ) -> usize {
+        for query in queries {
+            let ask = Self {
+                query: query.clone(),
+                is_more: true,
+                ..self.clone()
+            };
+            ask.spawn(index, asked.clone(), raw_tx.clone(), cancel.clone());
+        }
+        queries.len()
+    }
+
     /// Asks one source on its own task, records the answer in its health, and sends it to `raw_tx`.
     /// Sends nothing once the search is cancelled.
     fn spawn(
@@ -1607,7 +1707,7 @@ impl SourceAsk {
         if prefs.lang == "any" {
             prefs.lang = self.defaults.lang.into();
         }
-        let rate = self.defaults.rate;
+        let (rate, is_more) = (self.defaults.rate, self.is_more);
         let (db, http, mode, query, filters, cap) = (
             self.db.clone(),
             self.http.clone(),
@@ -1660,9 +1760,11 @@ impl SourceAsk {
                 return;
             }
             let ms = start.elapsed().as_millis() as u32;
-            let error = result.as_ref().err().map(|e| e.message.as_str());
-            let _ =
-                health::record_probe(&db, &src.id, error.is_none(), Some(ms), None, error).await;
+            if !is_more {
+                let error = result.as_ref().err().map(|e| e.message.as_str());
+                let _ = health::record_probe(&db, &src.id, error.is_none(), Some(ms), None, error)
+                    .await;
+            }
             let _ = raw_tx.send((index, result));
         });
     }
@@ -1813,6 +1915,8 @@ struct SearchUpdate {
     errors: Vec<IpcError>,
     /// Every source this search asked, in the order they were asked, with how each one did so far.
     sources: Vec<SourceAnswer>,
+    /// What they were asked besides what was typed.
+    also: Vec<String>,
 }
 
 /// `enten:search-results`.
@@ -1824,6 +1928,8 @@ struct SearchEvent<'a> {
     sources: &'a [SourceAnswer],
     #[serde(skip_serializing_if = "<[_]>::is_empty")]
     errors: &'a [IpcError],
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    also: &'a [String],
 }
 
 /// How one source answered a search: `asking`, `answered`, `failed` or `timeout`; in order also `waiting`
@@ -2932,6 +3038,7 @@ mod tests {
             false,
             SearchUse::Search,
             Asks::All,
+            None,
         );
 
         let mut saw_partial = false;
@@ -3124,6 +3231,16 @@ mod tests {
         asks: Asks,
         filters: SearchFilters,
     ) -> (SearchUpdate, SearchUpdate) {
+        search_also(engine, db, asks, filters, None).await
+    }
+
+    async fn search_also(
+        engine: &SourceEngine,
+        db: &Db,
+        asks: Asks,
+        filters: SearchFilters,
+        also: Option<Also>,
+    ) -> (SearchUpdate, SearchUpdate) {
         let handle = format!("line-{}", Uuid::new_v4());
         let (alive_tx, _) = live_watch::channel(true);
         engine.searches.lock().insert(handle.clone(), alive_tx);
@@ -3138,6 +3255,7 @@ mod tests {
             false,
             SearchUse::Search,
             asks,
+            also,
         );
         let first = rx.recv().await.unwrap();
         let mut last = None;
@@ -3150,6 +3268,98 @@ mod tests {
         }
         engine.searches.lock().remove(&handle);
         (first, last.unwrap())
+    }
+
+    fn other_rss(title: &str) -> String {
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><rss version="2.0" xmlns:nyaa="https://nyaa.si/xmlns/nyaa"><channel><title>x</title>
+               <item><title>{title}</title><guid>https://x.example/view/9</guid><nyaa:infoHash>{:040}</nyaa:infoHash></item></channel></rss>"#,
+            title.len()
+        )
+    }
+
+    #[tokio::test]
+    async fn the_other_questions_go_to_who_answered_and_their_answers_are_added() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        line_of_three(&engine, &db, &dir).await;
+        // `test.a` has only the other name, and `test.c` does not answer what was typed.
+        for (host, body) in [("a", "Kage no Post - 05"), ("b", "Kage no Post - 06 END")] {
+            let url = format!("https://{host}.example/?page=rss&q=sousou");
+            engine.http().set_fixture(&url, other_rss(body));
+        }
+        engine
+            .http()
+            .set_fixture_broken("https://c.example/?page=rss&q=frieren");
+        let filters = SearchFilters::default;
+        let (_, plain) = search_filtered(&engine, &db, Asks::All, filters()).await;
+        for asks in [
+            Asks::All,
+            Asks::InOrder {
+                timeout: Duration::from_secs(2),
+            },
+        ] {
+            // Known before the sources answer, and long after.
+            for late in [false, true] {
+                let (tx, rx) = oneshot::channel();
+                tokio::spawn(async move {
+                    if late {
+                        tokio::time::sleep(Duration::from_millis(300)).await;
+                    }
+                    let _ = tx.send(vec!["sousou".to_string()]);
+                });
+                let (first, last) = search_also(&engine, &db, asks, filters(), Some(rx)).await;
+                assert!(first.also.is_empty());
+                assert_eq!(last.also, ["sousou"]);
+                let has = |title: &str| last.items.iter().any(|hit| hit.title == title);
+                assert!(has("Kage no Post - 05") && has("Kage no Post - 06 END"));
+                assert_eq!(last.items.len(), plain.items.len() + 2);
+                assert_eq!(last.sources.len(), 3, "a question is not a source");
+                let states: Vec<&str> = last.sources.iter().map(|one| one.state).collect();
+                let third = if asks == Asks::All {
+                    "failed"
+                } else {
+                    "skipped"
+                };
+                assert_eq!(states, ["answered", "answered", third]);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn a_source_that_fails_the_other_questions_still_answers() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        line_of_three(&engine, &db, &dir).await;
+        let more: Vec<String> = ["one", "two", "three"].map(String::from).into();
+        for (host, q) in [("a", "one"), ("a", "two"), ("a", "three")] {
+            let url = format!("https://{host}.example/?page=rss&q={q}");
+            engine.http().set_fixture_broken(&url);
+        }
+        let (tx, rx) = oneshot::channel();
+        tx.send(more).unwrap();
+        let (_, last) =
+            search_also(&engine, &db, Asks::All, SearchFilters::default(), Some(rx)).await;
+        assert_eq!(last.sources[0].state, "answered");
+        let checks: Vec<bool> =
+            sqlx::query_scalar("SELECT ok FROM source_health WHERE source_id = 'test.a'")
+                .fetch_all(&db.reader)
+                .await
+                .unwrap();
+        assert_eq!(checks, [true]);
+    }
+
+    #[tokio::test]
+    async fn a_search_ends_also_when_nobody_knows_what_else_to_ask() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        line_of_three(&engine, &db, &dir).await;
+        let (tx, rx) = oneshot::channel::<Vec<String>>();
+        drop(tx);
+        let (_, last) =
+            search_also(&engine, &db, Asks::All, SearchFilters::default(), Some(rx)).await;
+        assert_eq!(last.status, "done");
+        assert!(last.also.is_empty() && !last.items.is_empty());
     }
 
     #[tokio::test]

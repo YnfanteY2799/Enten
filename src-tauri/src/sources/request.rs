@@ -28,8 +28,12 @@ pub fn plan(
     let category = categories(manifest, mode, settings);
     let host = host(&manifest.endpoints.base);
     let nyaa = host == "nyaa.si" || host.ends_with(".nyaa.si");
-    if !nyaa || !filters.wants_language() || query.trim().is_empty() {
+    if !nyaa || query.trim().is_empty() {
         return (query.to_owned(), category);
+    }
+    let query = without(query, filters);
+    if !filters.wants_language() {
+        return (query, category);
     }
 
     let audio = filters.audio.as_deref();
@@ -63,6 +67,19 @@ pub fn plan(
         widened.push_str(group);
     }
     (widened, category)
+}
+
+/// Nyaa reads `-word` as "not this one", so its 75 rows are not filled with what is left out. Only what is one word for it
+/// too.
+fn without(query: &str, filters: &SearchFilters) -> String {
+    let mut out = query.to_owned();
+    for word in filters.left_out() {
+        if word.chars().all(|c| c.is_ascii_alphanumeric()) {
+            out.push_str(" -");
+            out.push_str(word);
+        }
+    }
+    out
 }
 
 fn categories(manifest: &Manifest, mode: Mode, settings: &Value) -> Vec<String> {
@@ -115,6 +132,18 @@ mod tests {
             subs: subs.map(Into::into),
             ..SearchFilters::default()
         }
+    }
+
+    #[test]
+    fn nyaa_is_told_what_to_leave_out() {
+        let m = nyaa();
+        let filters = SearchFilters {
+            exclude: Some(vec!["720p".into(), "multi sub".into(), "dub".into()]),
+            ..SearchFilters::default()
+        };
+        let asked = |query: &str| plan(&m, Mode::Anime, query, &filters, &Value::Null).0;
+        assert_eq!(asked("frieren"), "frieren -720p -dub");
+        assert_eq!(asked(""), "", "its newest page is never narrowed");
     }
 
     #[test]
