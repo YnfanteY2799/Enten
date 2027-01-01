@@ -666,7 +666,11 @@ fn is_this_computer(url: &Url) -> bool {
         Some(url::Host::Ipv6(address)) => address.is_loopback(),
         Some(url::Host::Domain(name)) => {
             let name = name.trim_end_matches('.').to_ascii_lowercase();
-            name == "localhost" || name.ends_with(".localhost")
+            // In an address that is not of the web, like `socks5://127.0.0.1`, the number comes as a name.
+            let number = name.parse::<IpAddr>();
+            number.is_ok_and(|address| address.is_loopback())
+                || name == "localhost"
+                || name.ends_with(".localhost")
         }
         None => false,
     }
@@ -966,6 +970,9 @@ mod tests {
         assert!(here("http://jackett.localhost/") && here("socks5://LOCALHOST.:1080"));
         assert!(!here("http://192.168.1.10/") && !here("https://feed.example/"));
         assert!(!here("http://localhost.example/"));
+        // The proxy of a VPN or Tor client on this computer.
+        assert!(here("socks5://127.0.0.1:1080") && here("socks5h://me:pw@127.0.0.1:9050"));
+        assert!(!here("socks5://10.0.0.1:1080"));
     }
 
     #[tokio::test]
