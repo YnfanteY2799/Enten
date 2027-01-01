@@ -5,6 +5,16 @@
 - The tabs of v1.67 under the title are gone: the sidebar leads to the planner, the chart and the recap (D-126).
 - Changed: `reference/trackers-rules.md` §9, `DECISIONS.md`, `STATUS.md`.
 
+## v1.69 · 1 Jan 2027 — Four fixes of the app audit: tray, library folder, direct download, log
+
+**Why:** Yassett asked to fix WIN-1, LIB-1, DIRECT-3 and LOG-1 of `audits/APP-AUDIT-2027-01-01-1109.md`.
+
+- **The page rests while nobody can see it** (WIN-1): hidden, minimized or in the tray, WebView2 is told, 5 s after the window goes. Not while a video is open. Windows only; the other systems do it themselves.
+- **Taking a big folder out of the library is quick** (LIB-1): migration `0053_foreign_key_indexes.sql` (`schema-v26-foreign-key-indexes.sql`), indexes only.
+- **A direct download waits for its connection** (DIRECT-3): a host that cannot be reached is tried again for as long as it takes, every 60 s at most. Its row stays `downloading` and carries the mark `waiting_connection` in `error` (`reference/ipc.md`).
+- **What Enten warns about is kept** (LOG-1): `logs/enten.log` in the app data folder, 1 MB, and one old file. Logins are taken out of every address. `SPEC-technical.md` names 10 files of 5 MB for F22; that stays with M14.
+- **Added to the contract:** migration `0053`, and the mark `waiting_connection`. No command, no setting.
+
 ## v1.67 · 1 Jan 2027 — Calendar: seasonal chart and season recap
 
 **Why:** Yassett asked for three sub routes under the Calendar (D-124).
