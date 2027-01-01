@@ -1,20 +1,18 @@
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { BOARD, COLUMNS, DIVIDES_FROM, roomsOf, SPAN, widthOf } from "../utils/width.ts";
 import PreviewSection, { PreviewGap, PreviewRoom } from "./PreviewSection.tsx";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import usePreviewDrag, { nextOf } from "../utils/usePreviewDrag.ts";
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import { useReducedMotion } from "motion/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { sectionTitle } from "../utils/words.ts";
 import PreviewTools from "./PreviewTools.tsx";
 import { BOARDS, DESIGN_FLOW, DESIGN_ROOT, GAPS, HomeDesignProvider, marker, partOf } from "../utils/design.ts";
 import HomeTitle from "./HomeTitle.tsx";
-import { XIcon } from "@phosphor-icons/react";
-import AddSection from "./AddSection.tsx";
 import useSize from "../utils/useSize.ts";
+import PreviewPicker from "./PreviewPicker.tsx";
 
 import type { HomeBlock, HomeBlockItem, HomeWidth } from "@/api/Home/index.ts";
 import type { SectionKind } from "../utils/catalog.ts";
@@ -51,6 +49,40 @@ const TOOLS_ROOM = 56;
 const LINE_AT = 0.26;
 
 const FADE = "[mask-image:linear-gradient(to_bottom,transparent,black_22px,black_calc(100%-22px),transparent)]";
+
+type WindowIn = { view: View; blocks: Board["blocks"]; selected: HomeBlock; pageWidth: number; roomWidth: number };
+
+/** What is in the window, and how small it is drawn. */
+function windowOf({ view, blocks, selected, pageWidth, roomWidth }: WindowIn) {
+	const place = view === "place";
+	const fit = Math.min(1, roomWidth / (pageWidth + MARGIN * 2));
+	// A hidden section is not on Home. It is here only while you set it up.
+	const onPage = blocks.filter((block) => block.config.hidden !== true || block.id === selected.id);
+	const shown = place ? onPage : [selected];
+	const divides = pageWidth >= DIVIDES_FROM;
+	return {
+		place,
+		scale: place ? fit : Math.max(fit, CLOSE_SCALE),
+		ready: roomWidth > 0 && pageWidth > 0,
+		onPage,
+		shown,
+		/** Sections can share a row. */
+		divides,
+		rooms: place && divides ? roomsOf(shown) : [],
+	};
+}
+
+/** The line under the window: how to arrange, or why what was pressed did nothing. */
+function PreviewSay({ isResting, place, examples }: { isResting: boolean; place: boolean; examples: boolean }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<p role="status" className="mt-2 text-[12.5px] text-pretty text-muted-foreground">
+			{isResting ? t("home.preview.rests") : [place && t("home.preview.how"), examples && t("home.builder.example")].filter(Boolean).join(" ")}
+		</p>
+	);
+}
 
 /**
  * The live preview of the section builder: a small window on the Home you are making. It is Home itself, laid out as wide as the real one
@@ -92,16 +124,8 @@ export default function LivePreview({ mode, board, design, selected, onSelect, o
 
 	// Constants
 	const { blocks } = board;
-	const place = view === "place";
-	const fit = Math.min(1, room.width / (pageWidth + MARGIN * 2));
-	const scale = place ? fit : Math.max(fit, CLOSE_SCALE);
-	const ready = room.width > 0 && pageWidth > 0;
-	// A hidden section is not on Home. It is here only while you set it up.
-	const onPage = blocks.filter((block) => block.config.hidden !== true || block.id === selected.id);
-	const shown = place ? onPage : [selected];
+	const { place, scale, ready, onPage, shown, divides, rooms } = windowOf({ view, blocks, selected, pageWidth, roomWidth: room.width });
 	const ids = shown.map((block) => block.id);
-	const divides = pageWidth >= DIVIDES_FROM;
-	const rooms = place && divides ? roomsOf(shown) : [];
 	const lacking = shown.some((block) => examples[block.id] !== undefined);
 	/** Changes when the window has a reason to move. */
 	const reason = [view, design, selected.id, ...shown.map((block) => `${block.id} ${widthOf(block)}`)].join(" ");
@@ -170,12 +194,6 @@ export default function LivePreview({ mode, board, design, selected, onSelect, o
 		if (!gap) return;
 		onAdd(kind, gap.before, gap.width);
 		setGap(null);
-	}
-
-	function onPickerKey(event: KeyboardEvent): void {
-		if (event.key !== "Escape") return;
-		event.stopPropagation();
-		closeGap();
 	}
 
 	function landsAt(before: string | null): boolean {
@@ -321,43 +339,9 @@ export default function LivePreview({ mode, board, design, selected, onSelect, o
 							/>
 						</div>
 					</div>
-					<AnimatePresence>
-						{picking && (
-							<m.div
-								ref={pickerRef}
-								role="dialog"
-								aria-label={t("home.preview.addHere")}
-								onKeyDown={onPickerKey}
-								initial={reduced ? { opacity: 0 } : { opacity: 0, y: 24 }}
-								animate={{ opacity: 1, y: 0 }}
-								exit={reduced ? { opacity: 0 } : { opacity: 0, y: 16 }}
-								transition={{ duration: 0.2, ease: "easeOut" }}
-								className="absolute inset-x-2 bottom-2 z-40 flex max-h-[62%] flex-col rounded-[20px] border border-border bg-card shadow-[0_-18px_40px_-24px_rgb(0_0_0/0.8)]"
-							>
-								<div className="flex items-center justify-between gap-3 px-4 pt-3 pb-2">
-									<h3 className="text-[14px] font-semibold">{t("home.preview.addHere")}</h3>
-									<button
-										type="button"
-										title={t("home.preview.closeAdd")}
-										aria-label={t("home.preview.closeAdd")}
-										onClick={closeGap}
-										className={cn(FOCUS_RING, "grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-foreground/8 hover:text-foreground")}
-									>
-										<XIcon aria-hidden weight="bold" className="size-3.5" />
-									</button>
-								</div>
-								<div className="overflow-y-auto overscroll-contain px-4 pb-4">
-									<AddSection missing mode={mode} blocks={blocks} onAdd={addHere} />
-								</div>
-							</m.div>
-						)}
-					</AnimatePresence>
+					<PreviewPicker ref={pickerRef} open={picking !== null} mode={mode} blocks={blocks} onAdd={addHere} onClose={closeGap} />
 				</div>
-				<p role="status" className="mt-2 text-[12.5px] text-pretty text-muted-foreground">
-					{rested === selected.id
-						? t("home.preview.rests")
-						: [place && t("home.preview.how"), lacking && filled && t("home.builder.example")].filter(Boolean).join(" ")}
-				</p>
+				<PreviewSay isResting={rested === selected.id} place={place} examples={lacking && filled} />
 			</section>
 		</HomeDesignProvider>
 	);

@@ -1,10 +1,11 @@
-import { useEffect, useEffectEvent, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { DotsSixVerticalIcon, PlusIcon } from "@phosphor-icons/react";
+import { useEffect, useEffectEvent, useRef, type PointerEvent, type ReactNode } from "react";
+import { PlusIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import HomeSection from "./HomeSection.tsx";
 import { GAPS, useHomeDesign } from "../utils/design.ts";
 import { m } from "motion/react";
+import PreviewHandles from "./PreviewHandles.tsx";
 
 import type { HomeBlock, HomeBlockItem } from "@/api/Home/index.ts";
 import type { Pull } from "../utils/usePreviewDrag.ts";
@@ -44,6 +45,15 @@ type PreviewGapProps = {
 /** A gap is as wide as this at least, over the edges of its neighbours: the narrow ones of a tray could not be pressed. */
 const LEAST_GAP = 26;
 
+/** How much of the + is there. */
+function plusClass({ active, quiet, near }: Pick<PreviewGapProps, "active" | "quiet" | "near">): string {
+	if (quiet) return "opacity-0";
+	if (active) return "opacity-100";
+	return near
+		? "opacity-70 group-hover/gap:opacity-100"
+		: "opacity-0 group-hover/gap:opacity-100 group-focus-visible/gap:opacity-100 pointer-coarse:opacity-60";
+}
+
 /** The room between two sections: a line where a dragged one lands, and a + to add one right there. */
 export function PreviewGap({ scale, end = false, beside = false, active, quiet, near, label, onAdd }: PreviewGapProps): ReactNode {
 	// Constants
@@ -80,13 +90,7 @@ export function PreviewGap({ scale, end = false, beside = false, active, quiet, 
 					// The grip of the lit one is halfway down.
 					beside ? "top-1/5" : "top-1/2",
 					"absolute left-1/2 grid size-6 place-items-center rounded-full bg-primary text-primary-foreground transition-opacity duration-200",
-					quiet
-						? "opacity-0"
-						: active
-							? "opacity-100"
-							: near
-								? "opacity-70 group-hover/gap:opacity-100"
-								: "opacity-0 group-hover/gap:opacity-100 group-focus-visible/gap:opacity-100 pointer-coarse:opacity-60",
+					plusClass({ active, quiet, near }),
 				)}
 			>
 				<PlusIcon aria-hidden weight="bold" className="size-3.5" />
@@ -166,9 +170,6 @@ export default function PreviewSection(props: PreviewSectionProps): ReactNode {
 	// Props
 	const { block, part, name, lit, place, beside, scale, example, pull, onGrab, onPick, onStep, onRest } = props;
 
-	// State
-	const [near, setNear] = useState<boolean>(false);
-
 	// Refs
 	const inside = useRef<HTMLDivElement>(null);
 
@@ -178,7 +179,6 @@ export default function PreviewSection(props: PreviewSectionProps): ReactNode {
 	// Constants
 	const hidden = block.config.hidden === true;
 	const hero = block.type === "hero";
-	const drag = t("home.preview.drag", { name });
 	const { across, down } = GAPS[useHomeDesign()];
 	/** How far its frame stands off: clear of its neighbours, and never further than the original has it. */
 	const off = Math.min(beside ? 10 : 20, across / 2, down / 2);
@@ -240,50 +240,7 @@ export default function PreviewSection(props: PreviewSectionProps): ReactNode {
 					</Tag>
 				)
 			)}
-			{place && (
-				<>
-					{/* The same button once it is lit, so the keyboard keeps its place. It lets the pointer through to the cards then. */}
-					<button
-						type="button"
-						aria-current={lit}
-						title={lit ? undefined : t("home.edit.settings", { name })}
-						aria-label={t("home.edit.settings", { name })}
-						onClick={onPick}
-						// A finger scrolls the window; it drags by the grip.
-						onPointerDown={(event): void => {
-							if (event.pointerType !== "touch") onGrab(event);
-						}}
-						style={{ outlineWidth: 2 / scale, inset: -off, borderRadius: 18 + off }}
-						className={cn(
-							"absolute outline-transparent transition-[outline-color] duration-300",
-							hidden ? "outline-dashed" : "outline-solid",
-							lit ? "pointer-events-none" : "cursor-grab hover:outline-foreground/25 focus-visible:outline-ring active:cursor-grabbing",
-							lit && (near ? "outline-primary" : "outline-primary/75"),
-						)}
-					/>
-					{lit && (
-						<button
-							type="button"
-							title={drag}
-							aria-label={drag}
-							onPointerDown={onGrab}
-							onPointerEnter={(): void => setNear(true)}
-							onPointerLeave={(): void => setNear(false)}
-							onKeyDown={(event): void => {
-								const back = event.key === "ArrowUp" || event.key === "ArrowLeft";
-								if (!back && event.key !== "ArrowDown" && event.key !== "ArrowRight") return;
-								event.preventDefault();
-								onStep(back ? -1 : 1);
-							}}
-							style={{ transform: `translate(-50%, -50%) scale(${1 / scale})`, left: -off }}
-							// Over the gap: beside others, that one lies along the same edge.
-							className="absolute top-1/2 z-31 grid h-10 w-6 cursor-grab touch-none place-items-center rounded-full border border-primary/60 bg-card text-primary shadow-[0_8px_20px_-10px_rgb(0_0_0/0.7)] outline-none focus-visible:outline-2 focus-visible:outline-ring active:cursor-grabbing"
-						>
-							<DotsSixVerticalIcon aria-hidden weight="bold" className="size-4" />
-						</button>
-					)}
-				</>
-			)}
+			{place && <PreviewHandles name={name} lit={lit} hidden={hidden} scale={scale} off={off} onGrab={onGrab} onPick={onPick} onStep={onStep} />}
 		</div>
 	);
 }
