@@ -303,7 +303,7 @@ impl LockService {
             }
             self.verify.clone().lock_owned().await
         };
-        self.write_cleared_tries().await?;
+        self.clear_tries().await;
         let mut inner = self.inner.lock().expect("lock poisoned");
         // It can have locked while Hello asked.
         if inner.locked {
@@ -345,7 +345,21 @@ impl LockService {
         }
     }
 
-    /// Clears the pause and writes it. Rolls the in-memory copy back if the write fails.
+    /// For an unlock: clears the pause, and writes it when it can. The right PIN opens Enten also when `lock.json` cannot
+    /// be written, with a full disk for example. The file then says the old count until the next write.
+    async fn clear_tries(&self) {
+        let snapshot = {
+            let mut inner = self.inner.lock().expect("lock poisoned");
+            inner.file.wrong_tries = 0;
+            inner.file.wait_until_ms = None;
+            inner.file.clone()
+        };
+        if let Err(e) = Self::persist_blocking(&self.path, &snapshot).await {
+            tracing::warn!(error = %e, "lock.json was not written after an unlock");
+        }
+    }
+
+    /// For a new PIN: clears the pause and writes it. Rolls the in-memory copy back if the write fails.
     async fn write_cleared_tries(&self) -> Result<(), IpcError> {
         let (previous, snapshot) = {
             let mut inner = self.inner.lock().expect("lock poisoned");
@@ -537,7 +551,7 @@ impl LockService {
         {
             let _flight = self.verify.clone().lock_owned().await;
             self.verify_while_held(pin).await?;
-            self.write_cleared_tries().await?;
+            self.clear_tries().await;
             let mut inner = self.inner.lock().expect("lock poisoned");
             inner.locked = false;
             // A successful PIN unlock cancels a Forgot bypass that was never used.
@@ -677,7 +691,7 @@ impl LockService {
         // rewrite the counter once Hello has cleared it.
         let _flight = self.verify.clone().lock_owned().await;
         if unlock {
-            self.write_cleared_tries().await?;
+            self.clear_tries().await;
             {
                 let mut inner = self.inner.lock().expect("lock poisoned");
                 inner.locked = false;
@@ -934,6 +948,23 @@ mod tests {
         assert!(lock.verify_while_held("4242").await.is_ok());
         assert!(lock.verify_while_held("0000").await.is_err());
         keychain::delete(KEYCHAIN_REF).await.expect("delete");
+    }
+
+    #[tokio::test]
+    async fn an_unlock_does_not_need_the_file() {
+        let dir = tempdir().expect("tmp");
+        // No such folder: nothing can be written there.
+        let path = dir.path().join("gone").join("lock.json");
+        let tried = LockFile {
+            wrong_tries: 3,
+            wait_until_ms: None,
+        };
+        let lock = LockService::with(path, tried, true, true);
+        // A new PIN still asks for it, and leaves the count as it was.
+        assert!(lock.write_cleared_tries().await.is_err());
+        assert_eq!(lock.inner.lock().unwrap().file.wrong_tries, 3);
+        lock.clear_tries().await;
+        assert_eq!(lock.inner.lock().unwrap().file.wrong_tries, 0);
     }
 
     #[test]
