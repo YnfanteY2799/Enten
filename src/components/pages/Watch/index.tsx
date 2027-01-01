@@ -1,16 +1,15 @@
-import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type ComponentProps } from "react";
 import { cn } from "@/utils/functions/helpers.ts";
-import { AnimatePresence, m, useMotionValue, useMotionValueEvent, useReducedMotion } from "motion/react";
+import { useMotionValue, useMotionValueEvent } from "motion/react";
 import { useParams } from "react-router";
-import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
 import { useSessionStore } from "@/stores/sessionStore.ts";
-import { usePlayerStore } from "@/stores/playerStore.ts";
+import { usePlayerStore, type PlayTarget } from "@/stores/playerStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { clockText } from "@/components/session/utils/players.ts";
 import { createPortal } from "react-dom";
 
 import useMediaSession from "./utils/useMediaSession.ts";
-import useWatch, { type WatchTarget } from "./utils/useWatch.ts";
+import useWatch, { type WatchTarget, type Watch } from "./utils/useWatch.ts";
 import { gapBefore } from "./utils/episodes.ts";
 import useAnime4k from "./utils/useAnime4k.ts";
 import useAutoPlay from "./utils/useAutoPlay.ts";
@@ -26,21 +25,36 @@ import useSound from "./utils/useSound.ts";
 import useSteps from "./utils/useSteps.ts";
 import useSubtitles from "./utils/useSubtitles.ts";
 import useWays from "./utils/useWays.ts";
-import useWhatPlays from "./utils/useWhatPlays.ts";
+import useWhatPlays, { type WhatPlays } from "./utils/useWhatPlays.ts";
 import useWheel from "./utils/useWheel.ts";
 import useWindowSize from "./utils/useWindowSize.ts";
 
-import NextCard from "./parts/NextCard.tsx";
-import PipView from "./parts/PipView.tsx";
-import SkipOffer from "./parts/SkipOffer.tsx";
-import WatchControls, { type PanelId } from "./parts/WatchControls.tsx";
+import type { PanelId } from "./parts/WatchControls.tsx";
 import WatchPanels from "./parts/WatchPanels.tsx";
-import WatchProblem from "./parts/WatchProblem.tsx";
 import WatchSaid from "./parts/WatchSaid.tsx";
 import WatchStands from "./parts/WatchStands.tsx";
-import WatchTop from "./parts/WatchTop.tsx";
-import WatchWait from "./parts/WatchWait.tsx";
-import { FACES } from "./utils/words.ts";
+import WatchPicture from "./parts/WatchPicture.tsx";
+import WatchBars from "./parts/WatchBars.tsx";
+import WatchOffers from "./parts/WatchOffers.tsx";
+import type { IntlState } from "@/utils/i18n/types.ts";
+import type { WatchState } from "@/api/Player/index.ts";
+
+/** What a screen reader hears: what plays, or what it waits for. What went wrong is said where it is shown. */
+function statusText({ state, problem, waits }: Watch, wanted: boolean, { title, subtitle }: WhatPlays, t: IntlState["t"]): string {
+	if (state) return t("watch.status", { state: state.paused ? "paused" : "playing", title, unit: subtitle ?? "" });
+	if (problem || !wanted) return "";
+	return t(waits ? `watch.waits.${waits.waits}` : "watch.opening");
+}
+
+/** Where the file is and how large, when that is known. `loose`: the path of a video that joins nothing, which counts while no file of the Library plays. */
+function shownFile(
+	state: WatchState | null,
+	unit: WhatPlays["unit"],
+	asked: PlayTarget | null,
+	loose: string | null,
+): ComponentProps<typeof WatchPanels>["file"] {
+	return { path: unit?.file.path ?? asked?.path ?? (state?.fileId === null ? loose : null), bytes: unit?.file.bytes ?? null };
+}
 
 /**
  * Enten's own player (M18, F37), laid out like RC-19's: the video fills the window, and everything here lies over it.
@@ -73,7 +87,6 @@ export default function WatchPage(): ReactNode {
 
 	// Hooks
 	const t = useT();
-	const reduce = Boolean(useReducedMotion());
 	const video = usePlayerStore((store) => store.video);
 	const asked = usePlayerStore((store) => (store.watching?.fileId === fileId ? store.watching : null));
 	const coming = usePlayerStore((store) => (store.arriving?.torrentId === download?.torrentId ? store.arriving : null));
@@ -105,6 +118,10 @@ export default function WatchPage(): ReactNode {
 	const shown = awake || panel !== null || state === null || state.paused;
 
 	// Functions
+	function togglePanel(id: PanelId): void {
+		setPanel((now) => (now === id ? null : id));
+	}
+
 	function toggle(): void {
 		if (state) act({ do: state.paused ? "play" : "pause" });
 	}
@@ -127,7 +144,7 @@ export default function WatchPage(): ReactNode {
 
 	// Dependant Hooks
 	const autoPlay = useAutoPlay(watch, next, gapBefore(units, state?.fileId ?? null, next, detail?.units), openUnit);
-	const { mark, skip, refuse } = useSkip(watch, autoPlay.takesEnding);
+	const skip = useSkip(watch, autoPlay.takesEnding);
 	useSleep(watch);
 	const turnWheel = useWheel((up, turning) => {
 		if (!state || state.sound.untouched) return;
@@ -162,7 +179,7 @@ export default function WatchPage(): ReactNode {
 		mute: () => state && act({ do: "mute", on: !state.muted }),
 		voices: nextDialogue,
 		subtitles: steps.subtitles,
-		lines: () => setPanel((now) => (now === "lines" ? null : "lines")),
+		lines: () => togglePanel("lines"),
 		fullscreen: () => void setFull(!fullscreen),
 		next: goOn,
 		pip: () => void setSmall(!pip),
@@ -178,14 +195,14 @@ export default function WatchPage(): ReactNode {
 			captures.mark(end);
 			say(t(`watch.capture.said.${end}`, { at: clockText(position.get()) }));
 		},
-		help: () => setPanel((now) => (now === "keys" ? null : "keys")),
+		help: () => togglePanel("keys"),
 		escape: leave,
 		wake: () => {
 			autoPlay.present();
 			wake();
 		},
 	});
-	useMediaSession(state && !locked ? { title, subtitle: subtitle ?? undefined, art: cover, playing: !state.paused } : null, (key) => {
+	useMediaSession(state, { title, subtitle, art: cover }, (key) => {
 		if (key === "play" || key === "pause") act({ do: key });
 		else if (key === "stop") close();
 		else {
@@ -219,113 +236,45 @@ export default function WatchPage(): ReactNode {
 			className={cn("dark fixed inset-0 z-50 overflow-hidden text-white select-none", !state && "bg-black", !shown && "cursor-none")}
 		>
 			<p className="sr-only" aria-live="polite">
-				{state
-					? t("watch.status", { state: state.paused ? "paused" : "playing", title, unit: subtitle ?? "" })
-					: problem || target === null
-						? ""
-						: t(watch.waits ? `watch.waits.${watch.waits.waits}` : "watch.opening")}
+				{statusText(watch, target !== null, plays, t)}
 			</p>
-			{state && pip && (
-				<PipView
-					title={title}
-					shown={shown}
-					onJump={jump}
-					onClose={close}
-					position={position}
-					onToggle={toggle}
-					paused={state.paused}
-					durationS={state.durationS}
-					onWhole={(): void => void setSmall(false)}
-				/>
-			)}
-			{state && !pip && (
-				// biome-ignore lint/a11y/noStaticElementInteractions: Space and F do the same everywhere on the page.
-				<div
-					data-watch-picture
-					className="absolute inset-0"
-					onPointerLeave={hold.release}
-					onPointerCancel={hold.release}
-					onDoubleClick={(): void => void setFull(!fullscreen)}
-					onPointerDown={({ button }): void => (button === 0 ? hold.press() : undefined)}
-					onPointerUp={({ button }): void => (button === 0 ? letGo() : undefined)}
-				/>
-			)}
-			{!state && !problem && (
-				<div className="absolute inset-0 grid place-items-center text-[14px] text-white/75">
-					{target === null ? <KaomojiEmpty kind="watch" faces={FACES} line={t("watch.nothing")} /> : <WatchWait waits={watch.waits} />}
-				</div>
-			)}
-			{problem && <WatchProblem line={problem} onAgain={watch.again} onBack={back} />}
-			<m.div
-				initial={false}
-				hidden={pip}
-				inert={!shown || pip}
-				data-watch-controls
-				// Hidden all the way: nothing of it is drawn while the video plays alone.
-				animate={shown ? { opacity: 1, visibility: "visible" } : { opacity: 0, transitionEnd: { visibility: "hidden" } }}
-				transition={{ duration: reduce ? 0 : 0.2 }}
-				className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between *:pointer-events-auto"
-			>
-				<div className="bg-linear-to-b from-black/80 to-transparent">
-					<WatchTop
-						title={title}
-						cover={cover}
-						onBack={back}
-						subtitle={subtitle}
-						arriving={state?.arriving ?? null}
-						onArriving={(): void => setPanel((now) => (now === "info" ? null : "info"))}
-						favorite={state?.seriesId ? (detail?.favorite ?? false) : null}
-						onSafety={(): void => setPanel((now) => (now === "safety" ? null : "safety"))}
-						onFavorite={(on): void => void setFavorite(on)}
-					/>
-				</div>
-				{state && (
-					<div className="bg-linear-to-t from-black/90 via-black/60 to-transparent">
-						<WatchControls
-							state={state}
-							panel={panel}
-							onJump={jump}
-							onSeek={seek}
-							part={captures.part}
-							shielded={shielded}
-							onToggle={toggle}
-							position={drawn}
-							fullscreen={fullscreen}
-							onNext={next ? goOn : null}
-							onMini={minimize}
-							onPip={(): void => void setSmall(true)}
-							onFullscreen={(): void => void setFull(!fullscreen)}
-							onPanel={(id): void => setPanel((now) => (now === id ? null : id))}
-						/>
-					</div>
-				)}
-			</m.div>
+			<WatchPicture
+				pip={pip}
+				hold={hold}
+				title={title}
+				shown={shown}
+				watch={watch}
+				onBack={back}
+				onJump={jump}
+				onClose={close}
+				onLetGo={letGo}
+				onToggle={toggle}
+				wanted={target !== null}
+				onWhole={(): void => void setSmall(false)}
+				onFullscreen={(): void => void setFull(!fullscreen)}
+			/>
+			<WatchBars
+				pip={pip}
+				watch={watch}
+				plays={plays}
+				panel={panel}
+				shown={shown}
+				onBack={back}
+				onJump={jump}
+				onToggle={toggle}
+				onMini={minimize}
+				position={drawn}
+				part={captures.part}
+				onPanel={togglePanel}
+				fullscreen={fullscreen}
+				onNext={next ? goOn : null}
+				onPip={(): void => void setSmall(true)}
+				onFavorite={(on): void => void setFavorite(on)}
+				onFullscreen={(): void => void setFull(!fullscreen)}
+			/>
 			<WatchSaid said={said} hold={hold} />
 			{state?.arriving?.waiting && !state.paused && <WatchStands stage={state.arriving.stage} />}
-			<AnimatePresence>
-				{mark && !pip && (
-					<SkipOffer
-						mark={mark}
-						onSkip={skip}
-						onRefuse={refuse}
-						key={mark.confirmed ? "skip" : "ask"}
-						className={panel ? "right-[calc(360px+2rem)]" : "right-6"}
-					/>
-				)}
-			</AnimatePresence>
-			<AnimatePresence>
-				{autoPlay.card && (
-					<NextCard
-						key="next"
-						seriesId={state?.seriesId ?? null}
-						small={pip}
-						{...autoPlay.card}
-						onPlay={autoPlay.play}
-						onCancel={autoPlay.cancel}
-						className={cn("absolute z-10", pip ? "inset-x-3 bottom-3" : "bottom-32", !pip && (panel ? "right-[calc(360px+2rem)]" : "right-6"))}
-					/>
-				)}
-			</AnimatePresence>
+			<WatchOffers watch={watch} skip={skip} autoPlay={autoPlay} pip={pip} beside={panel !== null} />
 			<WatchPanels
 				panel={panel}
 				watch={watch}
@@ -342,10 +291,7 @@ export default function WatchPage(): ReactNode {
 				onAnime4k={setAnime4k}
 				onDialogue={setDialogue}
 				onOpenIn={(kind): void => void openIn(kind)}
-				file={{
-					path: unit?.file.path ?? asked?.path ?? (state?.fileId === null && download === null ? (video?.path ?? null) : null),
-					bytes: unit?.file.bytes ?? null,
-				}}
+				file={shownFile(state, unit, asked, download ? null : (video?.path ?? null))}
 			/>
 		</div>,
 		document.body,

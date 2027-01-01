@@ -1,5 +1,5 @@
 import { ArrowsClockwiseIcon, ArrowsOutSimpleIcon, PauseIcon, PlayIcon, XIcon } from "@phosphor-icons/react";
-import { around, gapBefore, playable, type NextUp } from "@/components/pages/Watch/utils/episodes.ts";
+import { gapBefore, type NextUp } from "@/components/pages/Watch/utils/episodes.ts";
 import { playerStart, playerState, playerStop, type WatchState } from "@/api/Player/index.ts";
 import useMediaSession from "@/components/pages/Watch/utils/useMediaSession.ts";
 import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
@@ -10,16 +10,13 @@ import { ipcMessage, isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
 import { unitLabel } from "@/components/pages/Series/utils/words.ts";
 import NextCard from "@/components/pages/Watch/parts/NextCard.tsx";
 import useLive from "@/components/pages/Watch/utils/useLive.ts";
-import useNext from "@/components/pages/Watch/utils/useNext.ts";
 import useSkip from "@/components/pages/Watch/utils/useSkip.ts";
 import useSleep from "@/components/pages/Watch/utils/useSleep.ts";
-import { seriesDetailOptions } from "@/api/Library/index.ts";
-import { useSessionStore } from "@/stores/sessionStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { showToast } from "@/stores/undoStore.ts";
-import { useQuery } from "@tanstack/react-query";
 import { m, useTransform } from "motion/react";
 import { useNavigate } from "react-router";
+import { useNowPlaying } from "@/components/pages/Watch/utils/useWhatPlays.ts";
 
 type MiniVideoProps = {
 	playing: Playing;
@@ -32,6 +29,27 @@ async function find(playing: Playing): Promise<WatchState | null> {
 	const now = await playerState();
 	if (now === null || !("fileId" in playing) || now.fileId === playing.fileId) return now;
 	return playerStart(playing);
+}
+
+/** What plays, and play or pause. */
+function MiniNow({ paused, title, onToggle }: { paused: boolean; title: string; onToggle: () => void }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<>
+			<button
+				type="button"
+				onClick={onToggle}
+				title={t(paused ? "watch.play" : "watch.pause")}
+				aria-label={t(paused ? "watch.play" : "watch.pause")}
+				className={`${RING} absolute bottom-3 left-2 grid size-9 place-items-center rounded-full bg-white text-black`}
+			>
+				{paused ? <PlayIcon aria-hidden weight="fill" /> : <PauseIcon aria-hidden weight="fill" />}
+			</button>
+			<p className="pointer-events-none! absolute right-3 bottom-5 left-14 m-0 truncate text-[12.5px] font-semibold">{title}</p>
+		</>
+	);
 }
 
 /**
@@ -50,7 +68,6 @@ export default function MiniVideo({ playing, onMove }: MiniVideoProps): ReactNod
 	// Hooks
 	const t = useT();
 	const navigate = useNavigate();
-	const locked = useSessionStore((session) => session.locked);
 	const launched = usePlayerStore((store) => store.launch !== null);
 
 	// Functions
@@ -66,32 +83,24 @@ export default function MiniVideo({ playing, onMove }: MiniVideoProps): ReactNod
 	// Dependant Hooks
 	const live = useLive(close);
 	const { state, position, act, take } = live;
-	const { data: detail } = useQuery({ ...seriesDetailOptions("anime", state?.seriesId ?? 0), enabled: typeof state?.seriesId === "number" });
+	const { detail, units, unit, previous, next, title: series, cover } = useNowPlaying(state);
 	const part = useTransform(position, (now) => (state?.durationS ? Math.min(1, now / state.durationS) : 0));
 
 	// Constants
-	const fileId = state?.fileId ?? null;
-	const units = playable(detail);
-	const unit = units.find(({ id }) => id === state?.unitId) ?? null;
-	const next = useNext(units, fileId, detail);
-	const series = detail?.series.title ?? state?.name ?? "";
 	const label = unit ? unitLabel(unit, t) : null;
 
 	// Dependant Hooks
-	const { card, takesEnding, play, cancel, present } = useAutoPlay(live, next, gapBefore(units, fileId, next, detail?.units), open);
+	const { card, takesEnding, play, cancel, present } = useAutoPlay(live, next, gapBefore(units, state?.fileId ?? null, next, detail?.units), open);
 	useSkip(live, takesEnding);
 	useSleep(live);
-	useMediaSession(
-		state && !locked ? { title: series, subtitle: label ?? undefined, art: detail?.series.cover ?? null, playing: !state.paused } : null,
-		(key) => {
-			if (key === "play" || key === "pause") act({ do: key });
-			else if (key === "stop") close();
-			else {
-				const there = key === "next" ? next : around(units, fileId).previous;
-				if (there) open(there);
-			}
-		},
-	);
+	useMediaSession(state, { title: series, subtitle: label, art: cover }, (key) => {
+		if (key === "play" || key === "pause") act({ do: key });
+		else if (key === "stop") close();
+		else {
+			const there = key === "next" ? next : previous;
+			if (there) open(there);
+		}
+	});
 
 	// Constants
 	const shown = over || state?.paused === true;
@@ -174,22 +183,7 @@ export default function MiniVideo({ playing, onMove }: MiniVideoProps): ReactNod
 					<RoundButton icon={ArrowsOutSimpleIcon} label={t("watch.mini.back")} onClick={back} className="size-8 bg-black/50" />
 					<RoundButton icon={XIcon} label={t("watch.mini.close")} onClick={close} className="size-8 bg-black/50" />
 				</div>
-				{!card && (
-					<>
-						<button
-							type="button"
-							onClick={toggle}
-							title={t(state?.paused ? "watch.play" : "watch.pause")}
-							aria-label={t(state?.paused ? "watch.play" : "watch.pause")}
-							className={`${RING} absolute bottom-3 left-2 grid size-9 place-items-center rounded-full bg-white text-black`}
-						>
-							{state?.paused ? <PlayIcon aria-hidden weight="fill" /> : <PauseIcon aria-hidden weight="fill" />}
-						</button>
-						<p className="pointer-events-none! absolute right-3 bottom-5 left-14 m-0 truncate text-[12.5px] font-semibold">
-							{[series, label].filter(Boolean).join(" · ")}
-						</p>
-					</>
-				)}
+				{!card && <MiniNow paused={state?.paused === true} title={[series, label].filter(Boolean).join(" · ")} onToggle={toggle} />}
 			</div>
 			{card && (
 				<NextCard
