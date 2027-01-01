@@ -5,15 +5,27 @@ import WidgetCard, { WidgetNothing } from "./WidgetCard.tsx";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { countdown } from "@/utils/functions/countdown.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
-import { useEffect, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import type { ReactNode } from "react";
 import useNow from "../utils/useNow.ts";
 import { Link } from "react-router";
 import Cover from "./Cover.tsx";
 
+const SECOND = 1_000;
 const MINUTE = 60_000;
+/** A browser timer of more than 24 days ends at once, so a date further away is waited for in steps. */
+const LONGEST_WAIT = 24 * 60 * MINUTE;
 
 type Upcoming = { item: HomeBlockItem; at: number; unit: number | null; about: boolean };
+
+/**
+ * How long until the first one that was still to come at `asked` is out, to ask for the ones after it. One that came out while the computer slept is
+ * asked for at once, and only one time.
+ */
+function untilNextOut(items: ReadonlyArray<HomeBlockItem>, asked: number): number | false {
+	const dates = items.flatMap(({ note }) => (note?.kind === "airs" && note.at > asked ? [note.at] : []));
+	return dates.length > 0 && Math.min(LONGEST_WAIT, Math.max(SECOND, Math.min(...dates) - Date.now()));
+}
 
 /**
  * How long until the next episode or chapter of a series you have or follow, over its picture, and the two after it.
@@ -30,20 +42,17 @@ export default function WidgetNext({ block }: { block: HomeBlock }): ReactNode {
 	// Hooks
 	const { t, intl } = useIntl();
 	const now = useNow(MINUTE);
-	const { data, refetch } = useQuery({ ...homeBlockDataOptions(mode, id), enabled: isTauriRuntime() });
+	const { data } = useQuery({
+		...homeBlockDataOptions(mode, id),
+		enabled: isTauriRuntime(),
+		refetchInterval: ({ state }) => untilNextOut(state.data?.items ?? [], Math.max(state.dataUpdatedAt, state.errorUpdatedAt)),
+	});
 
 	// Constants
 	const dated = (data?.items ?? []).flatMap(
 		(item): Array<Upcoming> => (item.note?.kind === "airs" ? [{ item, at: item.note.at, unit: item.note.unit, about: item.note.about }] : []),
 	);
 	const [first, ...then] = dated.filter(({ at }) => at > now);
-	const passed = dated.some(({ at }) => at <= now);
-
-	// Effects
-	useEffect(() => {
-		// One came out while Home was open: ask for the ones after it.
-		if (passed) void refetch();
-	}, [passed, refetch]);
 
 	return !first ? (
 		<WidgetCard block={block}>{data && <WidgetNothing>{t("home.widget.next.none", { mode })}</WidgetNothing>}</WidgetCard>
