@@ -40,11 +40,12 @@ export default function useSharing(): UseSharing {
 
 	// Functions
 	async function setShared(torrentIds: ReadonlyArray<number>, share: boolean): Promise<void> {
+		const wanted = new Set(torrentIds);
 		setBusy(true);
 		setProblem(null);
 		const failed = (cause: unknown): void => setProblem(ipcMessage(cause, t("library.shared.failed")));
 		try {
-			const torrents = (await torrentList()).filter(({ id }) => torrentIds.includes(id));
+			const torrents = (await torrentList()).filter(({ id }) => wanted.has(id));
 			// One after the other: each frees its place in the session. One that fails does not hold back the rest.
 			for (const { id, options } of torrents) await torrentSetOptions(id, { ...options, share }).catch(failed);
 		} catch (cause) {

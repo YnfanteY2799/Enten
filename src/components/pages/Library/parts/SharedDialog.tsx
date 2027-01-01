@@ -30,7 +30,8 @@ function SharedBody({ items }: { items: ReadonlyArray<LibraryItem> }): ReactNode
 
 	// Functions
 	function stop(torrentIds: ReadonlyArray<number>): void {
-		const ending = live.filter(({ share }) => torrentIds.includes(share.torrentId));
+		const stopping = new Set(torrentIds);
+		const ending = live.filter(({ share }) => stopping.has(share.torrentId));
 		const keys = new Set(ending.map(keyOf));
 		setStopped((now) => [...now.filter((row) => !keys.has(keyOf(row))), ...ending]);
 		void setShared(torrentIds, false);

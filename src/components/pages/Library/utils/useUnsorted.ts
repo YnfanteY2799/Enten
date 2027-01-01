@@ -34,7 +34,11 @@ type Unsorted = {
 const EMPTY: ReadonlyArray<never> = [];
 const fileIds = (groups: ReadonlyArray<UnsortedGroup>): ReadonlyArray<number> => groups.flatMap(({ files }) => files.map(({ file }) => file.id));
 const plus = (set: ReadonlySet<number>, ids: ReadonlyArray<number>): ReadonlySet<number> => new Set([...set, ...ids]);
-const minus = (set: ReadonlySet<number>, ids: ReadonlyArray<number>): ReadonlySet<number> => new Set([...set].filter((id) => !ids.includes(id)));
+const minus = (set: ReadonlySet<number>, ids: ReadonlyArray<number>): ReadonlySet<number> => {
+	const left = new Set(set);
+	for (const id of ids) left.delete(id);
+	return left;
+};
 
 /**
  * The files of a mode that need a series, by the name they go by, and *Pick series* for one name or many.

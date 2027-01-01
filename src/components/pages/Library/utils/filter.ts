@@ -168,7 +168,7 @@ function fitsPicks(item: LibraryItem, key: PickKey, picks: Picks): boolean {
 function names(item: LibraryItem, query: string): boolean {
 	if (query.trim() === "") return true;
 	const { title, titleUser, titleEnglish, titleRomaji, titleNative, tags, note } = item;
-	const all = plain([title, titleUser, titleEnglish, titleRomaji, titleNative, note, ...tags].filter(Boolean).join("\n"));
+	const all: string = plain([title, titleUser, titleEnglish, titleRomaji, titleNative, note, ...tags].filter(Boolean).join("\n"));
 	return plain(query)
 		.split(/\s+/)
 		.every((word) => all.includes(word));
@@ -276,20 +276,20 @@ function decode(value: string): string {
 }
 
 /** Choices with a name of their own. An address can say anything, and these have to be one of them. */
-const KNOWN: Partial<Record<PickKey, ReadonlyArray<string>>> = {
-	season: SEASONS,
-	len: Object.keys(LENGTHS),
-	far: Object.keys(STAGES),
-	mine: Object.keys(MINE),
-	res: PICTURES,
-	mark: [...VOICES, ...CODECS],
+const KNOWN: Partial<Record<PickKey, ReadonlySet<string>>> = {
+	season: new Set(SEASONS),
+	len: new Set(Object.keys(LENGTHS)),
+	far: new Set(Object.keys(STAGES)),
+	mine: new Set(Object.keys(MINE)),
+	res: new Set(PICTURES),
+	mark: new Set([...VOICES, ...CODECS]),
 };
 
 function readPicks(raw: string | null, key: PickKey): Picks {
 	const words = (raw ?? "").split(",").filter((word) => word !== "" && word !== "-");
 	const picks = words.map((word): [string, boolean] => (word.startsWith("-") ? [decode(word.slice(1)), false] : [decode(word), true]));
 	const known = KNOWN[key];
-	return Object.fromEntries(known ? picks.filter(([value]) => known.includes(value)) : picks);
+	return Object.fromEntries(known ? picks.filter(([value]) => known.has(value)) : picks);
 }
 
 function readNumber(raw: string | null, most: number): number {

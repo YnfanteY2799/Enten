@@ -25,7 +25,8 @@ export default function MakerPicks(props: TrayProps): ReactNode {
 	const makers = countWords(items.map(({ studio }) => studio).filter((studio) => studio !== null)).map(({ value }) => value);
 	const wanted = query.trim().toLowerCase();
 	const picked = Object.keys(filter.by);
-	const found = makers.filter((maker) => maker.toLowerCase().includes(wanted) && !picked.includes(maker)).slice(0, MOST);
+	const taken = new Set(picked);
+	const found = makers.filter((maker) => maker.toLowerCase().includes(wanted) && !taken.has(maker)).slice(0, MOST);
 
 	return (
 		<>

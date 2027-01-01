@@ -3,8 +3,8 @@ import { useEffect, useLayoutEffect, type RefObject } from "react";
 /** Puts every tray after the row its card is in, by `order`. */
 function placeTrays(list: HTMLElement): void {
 	const lines = [...list.children].filter((line) => line instanceof HTMLElement);
-	const trays = lines.filter((line) => line.matches("[data-stack-tray]"));
-	if (trays.length === 0) {
+	const trays = new Set(lines.filter((line) => line.matches("[data-stack-tray]")));
+	if (trays.size === 0) {
 		for (const line of lines) line.style.order = "";
 		return;
 	}
@@ -12,7 +12,7 @@ function placeTrays(list: HTMLElement): void {
 	let row = 0;
 	let used = 0;
 	for (const line of lines) {
-		if (trays.includes(line)) {
+		if (trays.has(line)) {
 			line.style.order = String(row * 2 + 1);
 			continue;
 		}
