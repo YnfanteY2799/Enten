@@ -1,4 +1,4 @@
-import { KAERU_COLS, KAERU_ROWS, SCALE, drawBody, drawHead, headAt, type Ink, type Layer } from "./sprites.ts";
+import { KAERU_COLS, KAERU_ROWS, SCALE, drawBody, drawHead, drawSword, headAt, type Ink, type Layer } from "./sprites.ts";
 import useResolvedDark from "@/components/ui/theme/useResolvedDark.ts";
 import { useTheme } from "@/components/providers/ThemeProvider.tsx";
 import useAppPalette from "@/utils/hooks/useAppPalette.ts";
@@ -77,6 +77,9 @@ function Around({ layers, inks }: { layers: ReadonlyArray<Layer>; inks: Inks }):
  * ```
  */
 export function KaeruArt({ frame, inks }: { frame: SceneFrame; inks: Inks }): ReactNode {
+	// Constants
+	const sword = drawSword(frame);
+
 	return (
 		<svg
 			aria-hidden="true"
@@ -99,9 +102,11 @@ export function KaeruArt({ frame, inks }: { frame: SceneFrame; inks: Inks }): Re
 						<Pixels layers={frame.slung} inks={inks} />
 					</g>
 				)}
+				<Pixels layers={sword.sheath} inks={inks} />
 				<g transform={frame.mirror ? `matrix(-1 0 0 1 ${KAERU_COLS} 0)` : undefined}>
 					<Pixels layers={drawBody(frame)} inks={inks} />
 				</g>
+				{!frame.drawn && <Pixels layers={sword.grip} inks={inks} />}
 				<g transform={`translate(${headAt(frame).join(" ")})`}>
 					<Pixels layers={drawHead(frame)} inks={inks} />
 					{frame.outfit?.hair && <Pixels layers={frame.pose === "back" ? frame.outfit.hair.away : frame.outfit.hair.front} inks={inks} />}

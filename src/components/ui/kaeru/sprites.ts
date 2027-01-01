@@ -229,6 +229,9 @@ export type KaeruBody = {
 	beat: 0 | 1;
 };
 
+/** The inks of a sword in its sheath, from the end of the grip to the end of the sheath. */
+export type Sword = { pommel: Ink; grip: Ink; guard: Ink; sheath: Ink; cord: Ink; tip: Ink };
+
 /** Clothes. They are cut from the pose he is in, so they fit every one of them. */
 export type Outfit = {
 	cloth: Ink;
@@ -243,6 +246,10 @@ export type Outfit = {
 	band?: Ink;
 	/** On his back, for when he looks away. */
 	emblem: ReadonlyArray<string>;
+	/** The edge of the cloth, repeated as often as it takes. */
+	hem?: string;
+	/** At his left hip. */
+	sword?: Sword;
 	/** A small one on his chest. */
 	patch?: ReadonlyArray<string>;
 	/** His hair, with row 0 at the top of his eyes: what hangs behind him, what is around his face, and all of it from behind. */
@@ -266,13 +273,20 @@ const sleeve = (row: string, { cloth, shade, boots = "F" }: Outfit): string =>
 function dressed(pose: KaeruPose, outfit: Outfit): ReadonlyArray<string> {
 	const { front, trim, clasp, band } = outfit;
 	const rows = BODIES[pose];
+	const bare = rows.length - BARE_ROWS[pose];
+	const hemmed = (row: string, y: number): string => {
+		const pattern = outfit.hem;
+		return pattern && y === bare - 1
+			? [...row].map((ink, x) => (ink === outfit.cloth && pattern[x % pattern.length] !== "." ? pattern[x % pattern.length] : ink)).join("")
+			: row;
+	};
 	return rows.map((row, y) => {
 		if (y >= rows.length - BARE_ROWS[pose]) return outfit.boots ? sleeve(row, outfit) : row;
 		// The spots of his back are under the cloth.
-		if (pose === "back") return sleeve(row, { ...outfit, shade: outfit.cloth });
+		if (pose === "back") return hemmed(sleeve(row, { ...outfit, shade: outfit.cloth }), y);
 		const from = row.indexOf("L");
 		const to = row.lastIndexOf("L");
-		return [...row]
+		const cut = [...row]
 			.map((ink, x) => {
 				const inside = Math.min(x - from, to - x);
 				if (from >= 0 && inside >= 0) {
@@ -282,6 +296,7 @@ function dressed(pose: KaeruPose, outfit: Outfit): ReadonlyArray<string> {
 				return band && y === BAND_ROW && (x < 6 || x > 19) && ink === "H" ? band : sleeve(ink, outfit);
 			})
 			.join("");
+		return hemmed(cut, y);
 	});
 }
 
@@ -305,6 +320,49 @@ export function drawBody({ pose, beat, outfit }: Pick<KaeruBody, "pose" | "beat"
 		...(pose === "wave" || pose === "cheer" ? stamp(arm, 21, top - 5) : []),
 		...(pose === "cheer" ? stamp(mirrored(arm), -4, top - 5) : []),
 	];
+}
+
+/** His sword: the sheath goes behind him, the grip in front of his belly. From behind, or flat on the floor, there is no grip to see. */
+export function drawSword({ pose, outfit }: { pose: KaeruPose; outfit?: Outfit }): { sheath: Array<Layer>; grip: Array<Layer> } {
+	if (!outfit?.sword || pose === "flop") return { sheath: [], grip: [] };
+	const { grip, pommel, guard, sheath, cord, tip } = outfit.sword;
+	const top = KAERU_ROWS - BODIES[pose].length;
+	return {
+		sheath: [
+			line(sheath, [18, top + 2], [33, top + 5]),
+			line(sheath, [18, top + 3], [33, top + 6]),
+			// The cord that ties it to his belt, and the cap at its end.
+			dots(cord, [
+				[22, top + 2],
+				[22, top + 3],
+				[22, top + 4],
+				[23, top + 5],
+			]),
+			dots(tip, [
+				[32, top + 5],
+				[33, top + 5],
+				[32, top + 6],
+				[33, top + 6],
+			]),
+		],
+		grip:
+			pose === "back"
+				? []
+				: [
+						line(grip, [9, top + 1], [15, top + 2]),
+						line(grip, [9, top + 2], [15, top + 3]),
+						dots(pommel, [
+							[8, top + 1],
+							[8, top + 2],
+						]),
+						dots(guard, [
+							[16, top + 1],
+							[16, top + 2],
+							[16, top + 3],
+							[16, top + 4],
+						]),
+					],
+	};
 }
 
 /** Kaeru's head, with row 0 at the top of his eyes. From behind it has no face. */

@@ -22,6 +22,8 @@ export type SceneFrame = KaeruBody & {
 	worn: ReadonlyArray<Layer>;
 	/** The palette's clothes. They stay on whatever he does. */
 	outfit?: Outfit;
+	/** His sword is in his hand, so the sheath at his hip is empty. */
+	drawn?: boolean;
 	/** Carried on his back, with row 0 at the top of his eyes. */
 	slung: ReadonlyArray<Layer>;
 	/** In front of him, and it moves with him. */

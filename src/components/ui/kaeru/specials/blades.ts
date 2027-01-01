@@ -46,6 +46,7 @@ export const inkCut: Act = {
 				eyes: at < 12 ? "closed" : "fierce",
 				mouth: "flat",
 				sink: at > 18 ? 2 : 0,
+				drawn: true,
 				held: [...RAISED, ...(at > 12 && at < 18 ? glints([-8, -6], at * 2, 3, "E") : [])],
 				busy: true,
 			};
@@ -70,6 +71,7 @@ export const inkCut: Act = {
 			look: age < 10 ? [1, 1] : age < 60 ? [Math.floor(age / 12) % 2 ? 1 : -1, -1] : AHEAD,
 			eyes: age < 10 ? "fierce" : age < 50 ? "open" : "happy",
 			mouth: age < 6 ? "grit" : age < 50 ? "smirk" : "laugh",
+			drawn: age < 40,
 			held: age < 40 ? [line("V", [29, 8], [38, 1]), line("U", [29, 9], [38, 2]), ...stamp([".S", "S."], 28, 8)] : [],
 			props: [
 				dots("K", cut),
@@ -537,6 +539,7 @@ export const leafCut: Act = {
 			look: cut < 26 ? [-1, 1] : AHEAD,
 			eyes: cut < 6 ? "fierce" : cut < 26 ? "closed" : cut < 40 ? "calm" : "wink",
 			mouth: cut < 6 ? "grit" : cut < 40 ? "flat" : "smirk",
+			drawn: cut < 26,
 			held: cut < 26 ? RAISED : [],
 			props: [
 				...(cut < 3 ? [line("E", [-24, 14], [6, 0]), line("Y", [-24, 15], [6, 1])] : cut < 6 ? [line("V", [-20, 12], [-2, 4])] : []),
