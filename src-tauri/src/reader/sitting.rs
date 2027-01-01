@@ -380,6 +380,11 @@ impl Reading {
             .cloned()
     }
 
+    /// Whether something is open in the reader.
+    pub fn is_open(&self) -> bool {
+        self.now.lock().is_some()
+    }
+
     fn put(&self, sitting: Arc<Sitting>) {
         let before = self.now.lock().replace(sitting);
         if let Some(before) = before {
