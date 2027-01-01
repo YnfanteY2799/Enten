@@ -13,6 +13,7 @@ import useNow from "../utils/useNow.ts";
 import WidgetCard from "./WidgetCard.tsx";
 import { Link } from "react-router";
 import Cover from "./Cover.tsx";
+import type { IntlState } from "@/utils/i18n/types.ts";
 
 const MINUTE = 60_000;
 /** How far it turns. Rust sends these days (`days.rs`). */
@@ -34,6 +35,17 @@ function dayFrom(at: number, days = 0): number {
 	return day.getTime();
 }
 
+/** "E5 · Out", "E5 arrived". */
+function stateText(note: Dated, now: number, mode: HomeBlock["mode"], t: IntlState["t"]): string {
+	const tag = note.unit === null ? null : unitTag(note.unit, mode);
+	if (note.kind === "arrived") {
+		return tag === null ? t("home.widget.days.arrived", { mode, count: note.count }) : t("home.widget.days.arrivedOne", { unit: tag });
+	}
+	if (note.here) return [tag, t("home.widget.days.here")].filter(Boolean).join(" · ");
+	if (note.at <= now) return [tag, t("home.widget.days.out")].filter(Boolean).join(" · ");
+	return [tag, note.expected && t("home.widget.days.expected")].filter(Boolean).join(" · ");
+}
+
 /** One line of the page: the hour, the series, and whether it is out, expected or already here. */
 function Line({ entry: { item, note }, now, mode }: { entry: Entry; now: number; mode: HomeBlock["mode"] }): ReactNode {
 	// Hooks
@@ -43,14 +55,7 @@ function Line({ entry: { item, note }, now, mode }: { entry: Entry; now: number;
 	const landed = note.kind === "arrived";
 	const here = landed || note.here;
 	const out = note.at <= now;
-	const tag = note.unit === null ? null : unitTag(note.unit, mode);
-	const state = landed
-		? tag === null
-			? t("home.widget.days.arrived", { mode, count: note.count })
-			: t("home.widget.days.arrivedOne", { unit: tag })
-		: [tag, here ? t("home.widget.days.here") : out ? t("home.widget.days.out") : note.expected ? t("home.widget.days.expected") : null]
-				.filter(Boolean)
-				.join(" · ");
+	const state = stateText(note, now, mode, t);
 	/** What is out and not here is one search away. */
 	const to = !here && out && note.unit !== null ? unitPath(item, note.unit) : itemPath(item);
 	const Mark = landed ? DownloadSimpleIcon : CheckCircleIcon;
@@ -74,6 +79,51 @@ function Line({ entry: { item, note }, now, mode }: { entry: Entry; now: number;
 				{here && <Mark aria-hidden weight="duotone" className="size-4.5 shrink-0 text-primary" />}
 			</Link>
 		</li>
+	);
+}
+
+/** What is out and what landed, by the day it did. */
+function entriesByDay(items: ReadonlyArray<HomeBlockItem>): ReadonlyMap<number, Array<Entry>> {
+	const byDay = new Map<number, Array<Entry>>();
+	for (const item of items) {
+		const { note } = item;
+		if (note?.kind !== "on_air" && note?.kind !== "arrived") continue;
+		const key = dayFrom(note.at);
+		byDay.set(key, [...(byDay.get(key) ?? []), { item, note }]);
+	}
+	return byDay;
+}
+
+const JUMP = cn(FOCUS_RING, "cursor-pointer rounded-sm font-medium text-foreground underline-offset-4 hover:underline");
+
+type DayFootProps = {
+	entries: ReadonlyArray<Entry>;
+	isToday: boolean;
+	/** The next day with something on it. */
+	next: number | undefined;
+	onToday: () => void;
+	onGo: (day: number) => void;
+};
+
+/** How many more there are, the way back to today, and from an empty day to the next one that is not. */
+function DayFoot({ entries, isToday, next, onToday, onGo }: DayFootProps): ReactNode {
+	// Hooks
+	const { t, intl } = useIntl();
+
+	return (
+		<div data-looks className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-muted-foreground">
+			{entries.length > LINES && <span>{t("home.widget.days.more", { count: entries.length - LINES })}</span>}
+			{!isToday && (
+				<button type="button" onClick={onToday} className={JUMP}>
+					{t("home.widget.days.today")}
+				</button>
+			)}
+			{entries.length === 0 && next !== undefined && (
+				<button type="button" onClick={(): void => onGo(next)} className={JUMP}>
+					{t("home.widget.days.jump", { day: intl.formatDate(next, { weekday: "long", day: "numeric", month: "long" }) })}
+				</button>
+			)}
+		</div>
 	);
 }
 
@@ -115,13 +165,7 @@ export default function WidgetDays({ block }: { block: HomeBlock }): ReactNode {
 	const day = open === null ? today : Math.min(last, Math.max(first, open));
 	const date = new Date(day);
 	const sunday = date.getDay() === 0;
-	const byDay = new Map<number, Array<Entry>>();
-	for (const item of data?.items ?? []) {
-		const { note } = item;
-		if (note?.kind !== "on_air" && note?.kind !== "arrived") continue;
-		const key = dayFrom(note.at);
-		byDay.set(key, [...(byDay.get(key) ?? []), { item, note }]);
-	}
+	const byDay = entriesByDay(data?.items ?? []);
 	const entries = byDay.get(day) ?? [];
 	/** Seven days with the open one in the middle, without going past either end. */
 	const from = Math.max(first, Math.min(dayFrom(day, -3), dayFrom(now, AHEAD - 6)));
@@ -248,27 +292,7 @@ export default function WidgetDays({ block }: { block: HomeBlock }): ReactNode {
 					) : (
 						data && <p className="my-auto text-[13.5px] text-pretty text-muted-foreground">{t("home.widget.days.none")}</p>
 					)}
-					<div data-looks className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 text-[12.5px] text-muted-foreground">
-						{entries.length > LINES && <span>{t("home.widget.days.more", { count: entries.length - LINES })}</span>}
-						{open !== null && day !== today && (
-							<button
-								type="button"
-								onClick={(): void => go(today)}
-								className={cn(FOCUS_RING, "cursor-pointer rounded-sm font-medium text-foreground underline-offset-4 hover:underline")}
-							>
-								{t("home.widget.days.today")}
-							</button>
-						)}
-						{entries.length === 0 && next !== undefined && (
-							<button
-								type="button"
-								onClick={(): void => go(next)}
-								className={cn(FOCUS_RING, "cursor-pointer rounded-sm font-medium text-foreground underline-offset-4 hover:underline")}
-							>
-								{t("home.widget.days.jump", { day: intl.formatDate(next, { weekday: "long", day: "numeric", month: "long" }) })}
-							</button>
-						)}
-					</div>
+					<DayFoot entries={entries} isToday={open === null || day === today} next={next} onToday={(): void => go(today)} onGo={go} />
 				</div>
 			</div>
 		</WidgetCard>

@@ -18,6 +18,7 @@ import { Link } from "react-router";
 import Cover from "./Cover.tsx";
 
 import type { HomeBlock, HomeBlockItem } from "@/api/Home/index.ts";
+import type { IntlState } from "@/utils/i18n/types.ts";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -30,6 +31,15 @@ const REACH = { back: 4, ahead: 2 } as const;
 const SHORT = 0.42;
 
 const percent = (share: number): string => `${share * 100}%`;
+
+const itemOf = ({ title, titleRomaji, titleNative, cover, coverColor, ...series }: SeasonBar["series"]): HomeBlockItem => ({
+	title,
+	seriesId: standInId(series),
+	...(titleRomaji !== null && { romaji: titleRomaji }),
+	...(titleNative !== null && { native: titleNative }),
+	...(cover !== null && { poster: cover }),
+	...(coverColor !== null && { color: coverColor }),
+});
 
 /** One series from its first episode to its last. What is behind it today is in the stronger ink. */
 function Bar({
@@ -50,15 +60,8 @@ function Bar({
 	const reduced = Boolean(useReducedMotion());
 
 	// Constants
-	const { title, titleRomaji, titleNative, cover, coverColor, nextAiring, mine } = series;
-	const item: HomeBlockItem = {
-		title,
-		seriesId: standInId(series),
-		...(titleRomaji !== null && { romaji: titleRomaji }),
-		...(titleNative !== null && { native: titleNative }),
-		...(cover !== null && { poster: cover }),
-		...(coverColor !== null && { color: coverColor }),
-	};
+	const { title, coverColor, nextAiring, mine } = series;
+	const item = itemOf(series);
 	const from = placeIn(span, start);
 	const runsOn = end === null || end >= span.end;
 	const to = runsOn ? 1 : placeIn(span, end + DAY);
@@ -119,6 +122,63 @@ function Bar({
 	);
 }
 
+/** "Week 3", "In 12 days", "Over". */
+function whereText(span: SeasonSpan, now: number, { t, intl }: Pick<IntlState, "t" | "intl">): string {
+	if (now >= span.end) return t("home.widget.season.ended");
+	if (now >= span.start) return t("home.widget.season.week", { week: weekIn(span, now) });
+	/** In days of the calendar: from the evening of the 26th to the 1st is six, not five and a half. */
+	const ahead = Math.round((span.start - new Date(now).setHours(0, 0, 0, 0)) / DAY);
+	return t("home.widget.season.starts", { when: ahead < 45 ? intl.formatRelativeTime(ahead, "day", { numeric: "auto" }) : relative(span.start, intl, now) });
+}
+
+/** The months along the top, a line for each week, and the bars. `bars`: `undefined` while they are asked for. */
+function SeasonChart({ bars, span, now, mode }: { bars: Array<SeasonBar> | undefined; span: SeasonSpan; now: number; mode: HomeBlock["mode"] }): ReactNode {
+	// Hooks
+	const { intl } = useIntl();
+
+	// Constants
+	const live = now >= span.start && now < span.end;
+	const months = [0, 1, 2].map((month) => new Date(span.year, new Date(span.start).getMonth() + month, 1).getTime());
+
+	return (
+		<div className="relative flex-1">
+			<div aria-hidden className="flex text-[11.5px] font-medium text-muted-foreground">
+				{months.map((at, index) => (
+					<span
+						key={at}
+						style={{ width: percent(placeIn(span, months[index + 1] ?? span.end) - placeIn(span, at)) }}
+						className="truncate pl-1.5 first-letter:uppercase"
+					>
+						{intl.formatDate(at, { month: "long" })}
+					</span>
+				))}
+			</div>
+			<div className="relative mt-1.5 py-2">
+				{/* A line for each week. */}
+				<div
+					aria-hidden
+					style={{ backgroundSize: `${percent((7 * DAY) / (span.end - span.start))} 100%` }}
+					className="absolute inset-0 border-t border-foreground/12 bg-[linear-gradient(to_right,color-mix(in_oklab,var(--foreground)_9%,transparent)_1px,transparent_1px)]"
+				/>
+				<ul key={`${span.year} ${span.season} ${bars === undefined}`} className="relative m-0 flex min-h-70 list-none flex-col gap-2 p-0">
+					{/* Its own: the one around the page keeps what is in it from coming in. */}
+					<AnimatePresence>
+						{bars?.map((bar, index) => (
+							<Bar key={seriesKey(bar.series)} bar={bar} span={span} now={now} mode={mode} index={index} />
+						))}
+					</AnimatePresence>
+					{!bars && WAITING.map((left) => <li key={left} style={{ marginLeft: percent(left) }} className="h-8 rounded-(--pic,10px) bg-foreground/6" />)}
+				</ul>
+				{live && (
+					<div aria-hidden style={{ left: percent(placeIn(span, now)) }} className="pointer-events-none absolute inset-y-0 w-px bg-primary">
+						<span className="absolute -top-1 left-1/2 size-2 -translate-x-1/2 rounded-full bg-primary" />
+					</div>
+				)}
+			</div>
+		</div>
+	);
+}
+
 /**
  * The season as a calendar of thirteen weeks: a bar for each series, from its first episode to its last, with a line where today is. Yours
  * come first, then the ones most people wait for. The arrows go to the seasons around it.
@@ -152,15 +212,7 @@ export default function WidgetSeason({ block }: { block: HomeBlock }): ReactNode
 	// Constants
 	const bars = barsOf(data ?? [], ROWS);
 	const mine = (data ?? []).filter((one) => one.mine).length;
-	const live = now >= span.start && now < span.end;
-	/** In days of the calendar: from the evening of the 26th to the 1st is six, not five and a half. */
-	const ahead = Math.round((span.start - new Date(now).setHours(0, 0, 0, 0)) / DAY);
-	const months = [0, 1, 2].map((month) => new Date(span.year, new Date(span.start).getMonth() + month, 1).getTime());
-	const where = live
-		? t("home.widget.season.week", { week: weekIn(span, now) })
-		: now < span.start
-			? t("home.widget.season.starts", { when: ahead < 45 ? intl.formatRelativeTime(ahead, "day", { numeric: "auto" }) : relative(span.start, intl, now) })
-			: t("home.widget.season.ended");
+	const where = whereText(span, now, { t, intl });
 
 	return (
 		<WidgetCard block={block} className="gap-3.5">
@@ -208,39 +260,7 @@ export default function WidgetSeason({ block }: { block: HomeBlock }): ReactNode
 			) : data && bars.length === 0 ? (
 				<p className="my-auto text-[13.5px] text-pretty text-muted-foreground">{t("home.widget.season.none")}</p>
 			) : (
-				<div className="relative flex-1">
-					<div aria-hidden className="flex text-[11.5px] font-medium text-muted-foreground">
-						{months.map((at, index) => (
-							<span
-								key={at}
-								style={{ width: percent(placeIn(span, months[index + 1] ?? span.end) - placeIn(span, at)) }}
-								className="truncate pl-1.5 first-letter:uppercase"
-							>
-								{intl.formatDate(at, { month: "long" })}
-							</span>
-						))}
-					</div>
-					<div className="relative mt-1.5 py-2">
-						{/* A line for each week. */}
-						<div
-							aria-hidden
-							style={{ backgroundSize: `${percent((7 * DAY) / (span.end - span.start))} 100%` }}
-							className="absolute inset-0 border-t border-foreground/12 bg-[linear-gradient(to_right,color-mix(in_oklab,var(--foreground)_9%,transparent)_1px,transparent_1px)]"
-						/>
-						<ul key={`${span.year} ${span.season} ${data === undefined}`} className="relative m-0 flex min-h-70 list-none flex-col gap-2 p-0">
-							{/* Its own: the one around the page keeps what is in it from coming in. */}
-							<AnimatePresence>
-								{data && bars.map((bar, index) => <Bar key={seriesKey(bar.series)} bar={bar} span={span} now={now} mode={mode} index={index} />)}
-							</AnimatePresence>
-							{!data && WAITING.map((left) => <li key={left} style={{ marginLeft: percent(left) }} className="h-8 rounded-(--pic,10px) bg-foreground/6" />)}
-						</ul>
-						{live && (
-							<div aria-hidden style={{ left: percent(placeIn(span, now)) }} className="pointer-events-none absolute inset-y-0 w-px bg-primary">
-								<span className="absolute -top-1 left-1/2 size-2 -translate-x-1/2 rounded-full bg-primary" />
-							</div>
-						)}
-					</div>
-				</div>
+				<SeasonChart bars={data && bars} span={span} now={now} mode={mode} />
 			)}
 		</WidgetCard>
 	);
