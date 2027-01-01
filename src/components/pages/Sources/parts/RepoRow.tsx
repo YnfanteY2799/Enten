@@ -28,12 +28,48 @@ type RepoRowProps = {
 };
 
 /** Why a repository's updates wait, in a sentence for its row. */
-function problemText(repo: Repo, t: Translate): string {
-	const problem = repo.problem;
-	if (!problem) return "";
+function problemText(problem: NonNullable<Repo["problem"]>, t: Translate): string {
 	const when = checkedWhen(problem.since, t);
 	if (problem.kind !== "failing") return t(`sources.repos.problem.${problem.kind}`, { when });
 	return t("sources.repos.problem.failing", { when, why: failWords(problem.reason, problem.error, t) ?? problem.error });
+}
+
+type RepoProblemProps = Pick<RepoRowProps, "disabled" | "retrying" | "onRetry" | "onLookAgain"> & { problem: NonNullable<Repo["problem"]> };
+
+/** Why its updates wait, and what can be done: look at the new key, or try again. */
+function RepoProblem({ problem, disabled, retrying, onRetry, onLookAgain }: RepoProblemProps): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px]" data-repo-problem={problem.kind}>
+			<span
+				title={problem.error}
+				className={cn("font-medium", problem.kind === "failing" ? "text-amber-700 dark:text-amber-400" : "text-red-700 dark:text-red-400")}
+			>
+				{problemText(problem, t)}
+			</span>
+			{problem.kind === "keyChanged" || problem.kind === "unsignedNow" ? (
+				<button
+					type="button"
+					disabled={disabled}
+					onClick={onLookAgain}
+					className="rounded-full px-2.5 py-0.5 font-semibold text-primary ring-1 ring-primary/30 transition-colors hover:bg-primary/10 disabled:opacity-40"
+				>
+					{t("sources.repos.key.lookAgain")}
+				</button>
+			) : (
+				<button
+					type="button"
+					disabled={disabled}
+					onClick={onRetry}
+					className="rounded-full px-2.5 py-0.5 font-medium text-foreground/80 ring-1 ring-border transition-colors hover:bg-foreground/[0.05] disabled:opacity-40"
+				>
+					{retrying ? t("sources.repos.refreshing") : t("sources.repos.tryAgain")}
+				</button>
+			)}
+		</p>
+	);
 }
 
 /**
@@ -67,35 +103,7 @@ export default function RepoRow(props: RepoRowProps): ReactNode {
 						{!repo.local && repo.fetchedAt ? ` · ${t("sources.repos.fetched", { when: checkedWhen(repo.fetchedAt, t) })}` : ""}
 					</span>
 				</div>
-				{repo.problem && (
-					<p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px]" data-repo-problem={repo.problem.kind}>
-						<span
-							title={repo.problem.error}
-							className={cn("font-medium", repo.problem.kind === "failing" ? "text-amber-700 dark:text-amber-400" : "text-red-700 dark:text-red-400")}
-						>
-							{problemText(repo, t)}
-						</span>
-						{repo.problem.kind === "keyChanged" || repo.problem.kind === "unsignedNow" ? (
-							<button
-								type="button"
-								disabled={disabled}
-								onClick={onLookAgain}
-								className="rounded-full px-2.5 py-0.5 font-semibold text-primary ring-1 ring-primary/30 transition-colors hover:bg-primary/10 disabled:opacity-40"
-							>
-								{t("sources.repos.key.lookAgain")}
-							</button>
-						) : (
-							<button
-								type="button"
-								disabled={disabled}
-								onClick={onRetry}
-								className="rounded-full px-2.5 py-0.5 font-medium text-foreground/80 ring-1 ring-border transition-colors hover:bg-foreground/[0.05] disabled:opacity-40"
-							>
-								{retrying ? t("sources.repos.refreshing") : t("sources.repos.tryAgain")}
-							</button>
-						)}
-					</p>
-				)}
+				{repo.problem && <RepoProblem problem={repo.problem} disabled={disabled} retrying={retrying} onRetry={onRetry} onLookAgain={onLookAgain} />}
 			</div>
 			{updates > 0 && (
 				<button
