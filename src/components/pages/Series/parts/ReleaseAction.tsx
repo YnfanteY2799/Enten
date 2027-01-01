@@ -1,4 +1,4 @@
-import { BookOpenIcon, DownloadSimpleIcon, FolderOpenIcon, PlayIcon, SpinnerGapIcon, WaveformIcon } from "@phosphor-icons/react";
+import { BookOpenIcon, DownloadSimpleIcon, FolderOpenIcon, PlayIcon, SpinnerGapIcon, WaveformIcon, type Icon } from "@phosphor-icons/react";
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
 import useOnDisk from "@/components/pages/Home/utils/useOnDisk.ts";
 import usePlay from "@/components/session/utils/usePlay.ts";
@@ -50,6 +50,12 @@ function GetButton({ release, get }: { release: Release; get: SearchGet }): Reac
 	);
 }
 
+/** What the button for a file that is here says, and its icon. */
+function lookOf({ isVideo, isBook, on }: Record<"isVideo" | "isBook" | "on", boolean>): { text: string; glyph: Icon } {
+	if (isVideo) return on ? { text: "series.releases.playing", glyph: WaveformIcon } : { text: "series.releases.play", glyph: PlayIcon };
+	return isBook ? { text: "reader.action", glyph: BookOpenIcon } : { text: "series.releases.show", glyph: FolderOpenIcon };
+}
+
 /** *Play* or *Read* for the release that is here. What is neither shows its folder. */
 export function MineButton({ page, name, file }: { page: SeriesPageModel; name: string; file: LibraryFile }): ReactNode {
 	// Hooks
@@ -63,8 +69,9 @@ export function MineButton({ page, name, file }: { page: SeriesPageModel; name: 
 	const unit = unitOf(page.detail, file);
 	const target = targetOf(page.detail, file, unit);
 	const book = bookOf(page.detail, file, unit, t);
-	const label = t(target ? (on ? "series.releases.playing" : "series.releases.play") : book ? "reader.action" : "series.releases.show");
-	const Glyph = starting ? SpinnerGapIcon : target ? (on ? WaveformIcon : PlayIcon) : book ? BookOpenIcon : FolderOpenIcon;
+	const look = lookOf({ isVideo: target !== null, isBook: book !== null, on });
+	const label = t(look.text);
+	const Glyph = starting ? SpinnerGapIcon : look.glyph;
 
 	// Functions
 	function open(): void {
