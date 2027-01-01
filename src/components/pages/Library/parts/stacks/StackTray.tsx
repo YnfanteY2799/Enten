@@ -84,9 +84,13 @@ export default function StackTray({ stack, edits, onClose, children }: StackTray
 			data-stack-tray
 			onKeyDown={onKeyDown}
 			className="col-span-full w-full scroll-mt-32 scroll-mb-6"
+			// The height is meant, as in `FoldBox`: the rows below make room, and the covers inside keep their shape.
+			// react-doctor-disable-next-line react-doctor/no-layout-property-animation
 			initial={{ height: 0, opacity: 0, overflow: "clip" }}
+			// react-doctor-disable-next-line react-doctor/no-layout-property-animation
 			exit={{ height: 0, opacity: 0, overflow: "clip" }}
 			transition={reduce ? { duration: 0 } : OPENS}
+			// react-doctor-disable-next-line react-doctor/no-layout-property-animation
 			animate={{ height: "auto", opacity: 1, transitionEnd: { overflow: "visible" } }}
 		>
 			<section aria-labelledby={titleId} className="rounded-[22px] border border-border/70 bg-card/60 px-5 pt-4 pb-6">

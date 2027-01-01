@@ -64,6 +64,8 @@ export default function Synopsis({ page }: { page: SeriesPageModel }): ReactNode
 			return (
 				<m.div
 					initial={false}
+					// The height is meant, as in `FoldBox`: a scale would squash the text.
+					// react-doctor-disable-next-line react-doctor/no-layout-property-animation
 					animate={{ height: folded ? FOLDED_PX : "auto" }}
 					transition={reduce ? { duration: 0 } : { duration: 0.36, ease: MOTION_EASE_SMOOTH }}
 					className={cn("overflow-hidden", folded && "mask-[linear-gradient(to_bottom,black_45%,transparent)]")}

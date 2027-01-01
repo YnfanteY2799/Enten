@@ -48,7 +48,10 @@ export default function FollowHeight({ id, appear = true, className, transition 
 	return (
 		<m.div
 			id={id}
+			// The height is meant, as in `FoldBox`: a scale would squash what is inside.
+			// react-doctor-disable-next-line react-doctor/no-layout-property-animation
 			animate={{ height, opacity: 1 }}
+			// react-doctor-disable-next-line react-doctor/no-layout-property-animation
 			exit={{ height: 0, opacity: 0 }}
 			className={cn("overflow-clip", className)}
 			initial={appear ? { height: 0, opacity: 0 } : false}

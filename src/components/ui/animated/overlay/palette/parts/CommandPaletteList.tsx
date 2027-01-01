@@ -89,7 +89,14 @@ export default function CommandPaletteList(props: CommandPaletteListProps): Reac
 	}, []);
 
 	return (
-		<m.div initial={false} animate={{ height }} transition={filterLayout} className="min-h-0 overflow-hidden">
+		<m.div
+			initial={false}
+			// The height is meant: a scale would squash the rows. Only the panel is laid out again, and nothing stands below it.
+			// react-doctor-disable-next-line react-doctor/no-layout-property-animation
+			animate={{ height }}
+			transition={filterLayout}
+			className="min-h-0 overflow-hidden"
+		>
 			<div ref={contentRef}>
 				{/* ponytail: motion 15.0.1 crashes (isCorrecting read of undefined.x) when popLayout + list layout="size" + row layout="position" run together on filter exits. Drop list size layout; keep popLayout + row position. */}
 				<m.div
