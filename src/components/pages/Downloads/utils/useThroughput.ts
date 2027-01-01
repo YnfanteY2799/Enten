@@ -36,6 +36,9 @@ function demoSamples(now: number): Array<ThroughputSample> {
  * Trap: the engine stops sending stats once nothing is active, so the hook keeps its own one-second clock.
  * Without it the last speed would stay on screen forever.
  *
+ * Trap: that clock only draws while a report is young enough to be on the chart. After that every number here is zero until the next
+ * report, which draws by itself, so a page with nothing running is left alone.
+ *
  * @example
  * ```ts
  * const { samples, downloadBps, peakBps } = useThroughput();
@@ -57,7 +60,12 @@ export default function useThroughput(): Throughput {
 	// Effects
 	useEffect(() => {
 		const id = window.setInterval((): void => {
-			if (!isResting()) setNow(Date.now());
+			if (isResting()) return;
+			const reports = useTransfersStore.getState().throughput;
+			const newest = reports[reports.length - 1];
+			// One tick past the chart's width, so the last report is seen to leave it.
+			const quiet = newest === undefined || Date.now() - newest.at > RIVER_WINDOW_MS + TICK_MS;
+			if (!quiet || !isTauriRuntime()) setNow(Date.now());
 		}, TICK_MS);
 		return (): void => window.clearInterval(id);
 	}, []);
