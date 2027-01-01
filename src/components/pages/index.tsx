@@ -37,6 +37,7 @@ const FollowingPage = lazyPage(() => import("./Following/index.tsx"));
 const SettingsPage = lazyPage(() => import("./Settings/index.tsx"));
 const CalendarPage = lazyPage(() => import("./Calendar/index.tsx"));
 const SourcesPage = lazyPage(() => import("./Sources/index.tsx"));
+const ForYouPage = lazyPage(() => import("./ForYou/index.tsx"));
 const LibraryPage = lazyPage(() => import("./Library/index.tsx"));
 const UnsortedPage = lazyPage(() => import("./Library/Unsorted.tsx"));
 const HistoryPage = lazyPage(() => import("./History/index.tsx"));
@@ -172,6 +173,7 @@ export const TOTAL_APP_ROUTES: Array<RouteObject> = [
 			{ path: "/Settings", element: <SettingsPage /> },
 			{ path: "/Calendar", element: <CalendarPage /> },
 			{ path: "/Following", element: <FollowingPage /> },
+			{ path: "/Foryou", element: <ForYouPage /> },
 			{ path: "/Downloads", element: <DownloadsPage /> },
 			{ path: "*", element: <SoonPage /> },
 		].map(guarded),

@@ -17,6 +17,7 @@ pub mod pictures;
 pub(crate) mod relations;
 #[cfg(test)]
 mod switching;
+mod tips;
 mod units;
 
 pub(crate) use self::units::complete as complete_units_of;
@@ -297,6 +298,8 @@ pub struct SeriesMatcher {
     stories: facts::Turns,
     story_asked: detail::Asked,
     people: people::Questions,
+    /// What For you asks (`tips.rs`).
+    tips: facts::Turns,
     /// A search asks for its words twice at the same moment: for the banner, and for what else to ask the sources.
     naming: Mutex<Naming>,
 }

@@ -9,7 +9,7 @@ use sqlx::SqliteConnection;
 
 use super::{FRESH_MS, PersonKind};
 use crate::clock::now_ms;
-use crate::db::{Db, Priority};
+use crate::db::{Db, Priority, json_ids};
 use crate::error::IpcError;
 use crate::series::detail::plain;
 use crate::settings::Mode;
@@ -260,6 +260,23 @@ pub(super) async fn kept(db: &Db, id: i64) -> Result<Option<Kept>, IpcError> {
         .fetch_optional(&db.reader)
         .await?;
     Ok(raw.and_then(|raw| serde_json::from_str(&raw).ok()))
+}
+
+/// What AniList said of the works of these people, those whose profile was asked for.
+pub(crate) async fn works_of(
+    db: &Db,
+    people: &[i64],
+) -> Result<HashMap<i64, Vec<AniWork>>, IpcError> {
+    let rows: Vec<(i64, String)> = sqlx::query_as(
+        "SELECT one.value, a.value FROM json_each(?1) one JOIN app_state a ON a.key = 'people:' || one.value",
+    )
+    .bind(json_ids(people))
+    .fetch_all(&db.reader)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|(id, raw)| Some((id, serde_json::from_str::<Kept>(&raw).ok()?.works)))
+        .collect())
 }
 
 pub(super) async fn keep_profile(db: &Db, id: i64, found: AniProfile) -> Result<(), IpcError> {

@@ -401,6 +401,9 @@ export type FollowingPrefs = { checkEveryMin: number };
 /** Who tells Enten about series. Written with `trackers_set_main`, not with a patch: the backend has to change over too. */
 export type TrackersPrefs = { main: MainTracker };
 
+/** For you (F57). `useScores`: what the user gave a series counts. */
+export type RecommendationsPrefs = { enabled: boolean; useScores: boolean };
+
 export type SliceMap = {
 	home: HomePrefs;
 	search: SearchPrefs;
@@ -437,6 +440,7 @@ export type SliceMap = {
 	sources: SourcesPrefs;
 	trackers: TrackersPrefs;
 	following: FollowingPrefs;
+	recommendations: RecommendationsPrefs;
 };
 
 export type SliceKey = keyof SliceMap;
@@ -464,6 +468,7 @@ const SLICE_DEFAULTS: SliceMap = {
 		seekPreviews: true,
 		names: NAMES,
 	},
+	recommendations: { enabled: true, useScores: true },
 	home: { design: { anime: "original", manga: "original" }, continueFrames: true, tonight: true },
 	search: { showPlanList: true, recent: true, libraryFirst: true },
 	ui: { undoSeconds: 8 },

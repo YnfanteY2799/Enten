@@ -16,6 +16,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 
 pub use self::follow::{PersonFollow, follows};
+pub(crate) use self::keep::works_of;
 use self::keep::{keep_credits, keep_profile, kept, without_credits};
 pub use self::loved::{FavoriteKind, favorites, reorder, set_favorite};
 pub use self::read::list;

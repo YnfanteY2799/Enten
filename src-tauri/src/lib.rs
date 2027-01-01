@@ -7,6 +7,7 @@ pub mod drop_paths;
 pub mod dropped;
 pub mod engine;
 pub mod error;
+pub mod foryou;
 pub mod home;
 pub mod http_client;
 pub mod keychain;
@@ -343,6 +344,9 @@ pub fn run() {
             commands::home_block_data,
             commands::home_builder,
             commands::home_tonight,
+            foryou::commands::foryou_get,
+            foryou::commands::reco_dismiss_set,
+            foryou::commands::reco_dismiss_clear,
             commands::net_interfaces,
             commands::quarantine_folder,
             commands::net_guard_status,

@@ -80,6 +80,9 @@ pub(super) async fn recommended_once(
     };
     let media: Option<String> = sqlx::query_scalar(
         "SELECT json_extract(one.value, '$.media') FROM series s, json_each(s.metadata_json, '$.detail.recommended') one \
+         WHERE s.mode = ?1 AND json_extract(one.value, '$.media.id') = ?2 \
+         UNION ALL \
+         SELECT json_extract(one.value, '$.media') FROM series s, json_each(s.metadata_json, '$.tips.recommended') one \
          WHERE s.mode = ?1 AND json_extract(one.value, '$.media.id') = ?2 LIMIT 1",
     )
     .bind(mode.as_str())
@@ -326,7 +329,10 @@ fn read(found: &MediaDetail, mode: Mode) -> Detail {
 
 /// The best liked first. AniList has an entry for each season, and people vote for all of them: of one franchise only the
 /// earliest is kept, in the place of the best liked one.
-fn recommended(all: Option<&Nodes<MediaRecommendation>>, mode: Mode) -> Vec<Recommended> {
+pub(super) fn recommended(
+    all: Option<&Nodes<MediaRecommendation>>,
+    mode: Mode,
+) -> Vec<Recommended> {
     let kind = if mode == Mode::Manga {
         "MANGA"
     } else {

@@ -351,6 +351,23 @@ impl AniList {
         entries(&self.post(client, body).await?)
     }
 
+    /// What people say to try after each of these entries, and what is next to them, in one request. Without anything else of the
+    /// entries. The ones AniList does not have are left out.
+    pub async fn tips(
+        &self,
+        client: &reqwest::Client,
+        mode: Mode,
+        ids: &[i64],
+    ) -> Result<Vec<MediaDetail>, IpcError> {
+        let query = format!(
+            "query ($ids: [Int], $type: MediaType) {{ Page(perPage: 50) {{ media(id_in: $ids, type: $type) {{ {MEDIA_FIELDS} {START_FIELD} \
+             relations {{ edges {{ relationType(version: 2) node {{ type {MEDIA_FIELDS} {START_FIELD} }} }} }} \
+             recommendations(sort: RATING_DESC, perPage: 25) {{ nodes {{ rating mediaRecommendation {{ type {MEDIA_FIELDS} }} }} }} }} }} }}"
+        );
+        let body = json!({ "query": query, "variables": { "ids": ids, "type": media_type(mode) } });
+        entries(&self.post(client, body).await?)
+    }
+
     /// Up to 50 entries at once, by what `which` names: AniList's IDs or those of MyAnimeList. The ones it does not have are left out.
     async fn those(
         &self,
