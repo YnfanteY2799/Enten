@@ -4,7 +4,7 @@ import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import NumberStepper from "@/components/ui/settings/NumberStepper.tsx";
 import usePlacing, { placeName } from "../../utils/placing.ts";
-import { libraryListOptions } from "@/api/Library/index.ts";
+import { libraryListOptions, type LibraryItem, type Unit } from "@/api/Library/index.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -12,29 +12,53 @@ import { unitLabel } from "../../utils/words.ts";
 import SeriesCover from "../SeriesCover.tsx";
 
 import type { SeriesPageModel } from "../../utils/useSeriesPage.ts";
-import type { LibraryItem, Unit } from "@/api/Library/index.ts";
+import type { IntlState } from "@/utils/i18n/types.ts";
 
 /** How many series there is room for without a search. */
 const OFFERED = 8;
 
 type StepsProps = { page: SeriesPageModel; what: Unit | "series" };
 
+type Start = {
+	seriesId: number;
+	/** `null`: the series of the page is placed itself. */
+	special: Unit | null;
+	name: string;
+	/** Where it is now. */
+	was: { hostId: number; after: number } | null;
+	/** What the dialog begins with. */
+	hostId: number | null;
+	after: number;
+};
+
+function startOf({ detail, done }: SeriesPageModel, what: StepsProps["what"], t: IntlState["t"]): Start {
+	const { series, placed, placedIn } = detail;
+	const seriesId = series.seriesId ?? 0;
+	if (what !== "series") {
+		const before = placed.find(({ unitId }) => unitId === what.id);
+		const was = before ? { hostId: seriesId, after: before.after } : null;
+		return { seriesId, special: what, name: what.title ?? unitLabel(what, t), was, hostId: seriesId, after: was?.after ?? done };
+	}
+	const was = placedIn ? { hostId: placedIn.series.seriesId, after: placedIn.after } : null;
+	return { seriesId, special: null, name: series.title, was, hostId: was?.hostId ?? null, after: was?.after ?? 0 };
+}
+
 /** Which series it goes in, when it is one itself, and after which number. */
 function Steps({ page, what }: StepsProps): ReactNode {
-	const { detail, units, done } = page;
-	const { mode, series, counted, placed, placedIn, story, related } = detail;
-	const seriesId = series.seriesId ?? 0;
-	const special = what === "series" ? null : what;
-	const before = special ? placed.find(({ unitId }) => unitId === special.id) : null;
-	const was = special ? before && { hostId: seriesId, after: before.after } : placedIn && { hostId: placedIn.series.seriesId, after: placedIn.after };
+	// Hooks
+	const t = useT();
+
+	// Constants
+	const { detail, units } = page;
+	const { mode, counted, story, related } = detail;
+	const { seriesId, special, was, name, ...start } = startOf(page, what, t);
 
 	// State
-	const [hostId, setHostId] = useState<number | null>(special ? seriesId : (was?.hostId ?? null));
-	const [after, setAfter] = useState<number>(was?.after ?? (special ? done : 0));
+	const [hostId, setHostId] = useState<number | null>(start.hostId);
+	const [after, setAfter] = useState<number>(start.after);
 	const [text, setText] = useState<string>("");
 
 	// Hooks
-	const t = useT();
 	const { mutate, isPending } = usePlacing(mode, () => page.place(null));
 	const { data: items = [] } = useQuery({ ...libraryListOptions(mode), enabled: isTauriRuntime() && special === null });
 
@@ -46,7 +70,6 @@ function Steps({ page, what }: StepsProps): ReactNode {
 		.filter((item) => item.seriesId !== seriesId && [item.title, item.titleRomaji, item.titleNative].some((name) => name?.toLocaleLowerCase().includes(asked)))
 		.sort((a, b) => Number(near.has(b.seriesId)) - Number(near.has(a.seriesId)) || a.title.localeCompare(b.title))
 		.slice(0, OFFERED);
-	const name = special ? (special.title ?? unitLabel(special, t)) : series.title;
 	const kind = special ? counted : (host?.counted ?? counted);
 	const most = special ? Math.max(units[units.length - 1]?.number ?? 1, after) : (host?.totalUnits ?? 5000);
 
