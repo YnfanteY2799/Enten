@@ -65,7 +65,7 @@ export default function TitleField({ item, onSave }: { item: LibraryItem; onSave
 				value={draft ?? titleUser ?? ""}
 				onChange={(event): void => setDraft(event.target.value)}
 				onKeyDown={(event): void => {
-					if (event.key === "Enter") save();
+					if (event.key === "Enter" && !event.nativeEvent.isComposing) save();
 				}}
 				className={cn(FIELD_CLASS, "h-10 w-full text-[14px]")}
 			/>
