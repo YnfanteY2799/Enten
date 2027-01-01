@@ -1,13 +1,15 @@
-import { ArrowCounterClockwiseIcon, BookmarkSimpleIcon, ClosedCaptioningIcon, FunnelSimpleIcon, SpeakerHighIcon } from "@phosphor-icons/react";
+import { ArrowCounterClockwiseIcon, FunnelSimpleIcon } from "@phosphor-icons/react";
 import { batchesFromKind, KIND_LABEL, kindFromBatches, qualityLabel, SOURCE_TILE, type SearchKind, type SearchSort } from "../utils/index.ts";
-import { AUDIO_FILTERS, SUBS_FILTERS, type SearchFilters } from "@/api/Search/index.ts";
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import type { SearchFilters } from "@/api/Search/index.ts";
+import { useEffect, useEffectEvent, useState, type ReactNode, type ComponentProps } from "react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn, sourceMonogram } from "@/utils/functions/helpers.ts";
 import Select from "@/components/ui/Select.tsx";
 import SourcePicker from "./SourcePicker.tsx";
 import GetFromSwitch from "./GetFromSwitch.tsx";
 import LeaveOut from "./LeaveOut.tsx";
+import SaveSearch from "./SaveSearch.tsx";
+import LanguageFilters from "./LanguageFilters.tsx";
 
 import type { Source } from "@/api/Sources/index.ts";
 import type { Mode } from "@/types/common.ts";
@@ -26,7 +28,7 @@ type SearchQuickFiltersProps = {
 	activeCount?: number;
 	onReset?: () => void;
 	/** *Save search* (F70). Left out when there are no words to save. `changed`: saved, but with other filters than the screen's. */
-	save?: { saved: boolean; changed: boolean; busy: boolean; onToggle: () => void };
+	save?: ComponentProps<typeof SaveSearch>;
 };
 
 /** The quality steps per mode (RC-20). Anime by resolution; manga by edition, which the release name says. 480p still works from a link: it then shows as its own chip. */
@@ -67,38 +69,45 @@ function FilterChip({ active, onClick, children, label, className }: FilterChipP
 	);
 }
 
-type LangSelectProps<T extends string> = {
-	icon: ReactNode;
-	label: string;
-	any: string;
-	value: T | null;
-	options: ReadonlyArray<T>;
-	optionLabel: (value: T) => string;
-	onChange: (value: T | null) => void;
-};
+/** The steps of the mode, and the one a link asked for when it is not among them. */
+function qualitiesOf(mode: Mode, resolution: string | null): ReadonlyArray<string> {
+	return resolution !== null && !QUALITY[mode].includes(resolution) ? [...QUALITY[mode], resolution] : QUALITY[mode];
+}
 
-/** A chip that opens a list: audio or subtitles. Reads as the chips beside it; filled when set. */
-function LangSelect<T extends string>({ icon, label, any, value, options, optionLabel, onChange }: LangSelectProps<T>): ReactNode {
+/** The release group, by name. It goes out a moment after the last key. */
+function GroupFilter({ filters, onChange }: Pick<SearchQuickFiltersProps, "filters" | "onChange">): ReactNode {
+	// State
+	const [draft, setDraft] = useState<string>(filters.group ?? "");
+
+	// Hooks
+	const t = useT();
+
+	// Memoized Functions
+	const commit = useEffectEvent((value: string): void => {
+		const trimmed = value.trim();
+		if (trimmed === (filters.group?.trim() ?? "")) return;
+		onChange({ ...filters, group: trimmed || null });
+	});
+
+	// Effects
+	useEffect(() => {
+		const id = window.setTimeout((): void => commit(draft), 350);
+		return (): void => window.clearTimeout(id);
+	}, [draft]);
+
 	return (
-		<label
-			title={label}
+		<input
+			value={draft}
+			spellCheck={false}
+			autoComplete="off"
+			aria-label={t("search.filters.group")}
+			placeholder={t("search.filters.groupShort")}
+			onChange={(event): void => setDraft(event.target.value)}
 			className={cn(
-				"inline-flex h-8 items-center gap-1 rounded-full border pl-2.5 text-[13px] whitespace-nowrap transition-colors focus-within:ring-2 focus-within:ring-ring/50",
-				value !== null
-					? "border-primary/35 bg-primary/12 font-medium text-foreground"
-					: "border-border/70 bg-card/75 text-foreground/75 hover:border-border hover:text-foreground",
+				"h-8 w-32 rounded-full border bg-card/75 px-3 text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
+				draft.trim() ? "border-primary/35 bg-primary/12" : "border-border/80",
 			)}
-		>
-			{icon}
-			<Select
-				value={value}
-				ariaLabel={label}
-				onChange={onChange}
-				empty={{ label: any, onPick: (): void => onChange(null) }}
-				options={options.map((option) => ({ value: option, label: optionLabel(option) }))}
-				className="field-sizing-content h-full appearance-none rounded-none border-0 bg-transparent pr-3 pl-0.5 text-inherit"
-			/>
-		</label>
+		/>
 	);
 }
 
@@ -135,7 +144,6 @@ export default function SearchQuickFilters({
 	save,
 }: SearchQuickFiltersProps): ReactNode {
 	// State
-	const [groupDraft, setGroupDraft] = useState<string>(filters.group ?? "");
 	/** Source chips ticked and not sent yet. */
 	const [sourcesDraft, setSourcesDraft] = useState<Array<string> | null>(null);
 
@@ -149,26 +157,15 @@ export default function SearchQuickFilters({
 	const enabled = sources.filter((source) => source.enabled);
 	const picked = new Set(sourcesDraft ?? sourceFilter);
 	const allSources = picked.size === 0;
-	const quality = resolution !== null && !QUALITY[mode].includes(resolution) ? [...QUALITY[mode], resolution] : QUALITY[mode];
+	const quality = qualitiesOf(mode, resolution);
 
 	// Memoized Functions
-	const commitGroup = useEffectEvent((value: string): void => {
-		const trimmed = value.trim();
-		if (trimmed === (filters.group?.trim() ?? "")) return;
-		onChange({ ...filters, group: trimmed || null });
-	});
-
 	const commitSources = useEffectEvent((next: Array<string>): void => {
 		setSourcesDraft(null);
 		if (next.join() !== sourceFilter.join()) onSourcesChange(next);
 	});
 
 	// Effects
-	useEffect(() => {
-		const id = window.setTimeout((): void => commitGroup(groupDraft), 350);
-		return (): void => window.clearTimeout(id);
-	}, [groupDraft]);
-
 	useEffect(() => {
 		if (sourcesDraft === null) return;
 		const id = window.setTimeout((): void => commitSources(sourcesDraft), SOURCES_WAIT_MS);
@@ -201,27 +198,7 @@ export default function SearchQuickFilters({
 					</FilterChip>
 				))}
 				<Divider />
-				{/* Audio is anime only; for manga the subtitle list is the translation's language. */}
-				{mode === "anime" && (
-					<LangSelect
-						icon={<SpeakerHighIcon aria-hidden weight="bold" className="size-3.5 shrink-0" />}
-						label={t("search.lang.audio")}
-						any={t("search.filters.audio.any")}
-						value={filters.audio ?? null}
-						options={AUDIO_FILTERS}
-						optionLabel={(value): string => t(`search.filters.audio.${value}`)}
-						onChange={(audio): void => onChange({ ...filters, audio })}
-					/>
-				)}
-				<LangSelect
-					icon={<ClosedCaptioningIcon aria-hidden weight="bold" className="size-3.5 shrink-0" />}
-					label={t(mode === "anime" ? "search.lang.subs" : "search.lang.translation")}
-					any={t(mode === "anime" ? "search.filters.subs.any" : "search.filters.translation.any")}
-					value={filters.subs ?? null}
-					options={SUBS_FILTERS}
-					optionLabel={(value): string => t(`search.filters.subs.${value}`)}
-					onChange={(subs): void => onChange({ ...filters, subs })}
-				/>
+				<LanguageFilters mode={mode} filters={filters} onChange={onChange} />
 			</fieldset>
 			{/* Two rows: what you want (quality, kind, languages), then how picky (trust, seeders, group), the order, Get and the sources. */}
 			{/* The second row's parts wrap on their own (`contents`), so Reset and Save stay on the last line instead of taking one of their own. */}
@@ -236,18 +213,7 @@ export default function SearchQuickFilters({
 				<FilterChip active={floor > 0} onClick={(): void => onChange({ ...filters, minSeeders: floor > 0 ? null : SEEDER_FLOOR })}>
 					{t("search.filters.seederFloor", { n: floor > 0 ? floor : SEEDER_FLOOR })}
 				</FilterChip>
-				<input
-					value={groupDraft}
-					spellCheck={false}
-					autoComplete="off"
-					aria-label={t("search.filters.group")}
-					placeholder={t("search.filters.groupShort")}
-					onChange={(event): void => setGroupDraft(event.target.value)}
-					className={cn(
-						"h-8 w-32 rounded-full border bg-card/75 px-3 text-[13px] text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring/50",
-						groupDraft.trim() ? "border-primary/35 bg-primary/12" : "border-border/80",
-					)}
-				/>
+				<GroupFilter filters={filters} onChange={onChange} />
 				<LeaveOut words={filters.exclude ?? []} onChange={(exclude): void => onChange({ ...filters, exclude: exclude.length > 0 ? exclude : null })} />
 				<Divider />
 				<label className="mr-1 flex items-center gap-2 text-[13px] text-muted-foreground">
@@ -320,25 +286,7 @@ export default function SearchQuickFilters({
 							{t("search.filters.reset", { n: activeCount })}
 						</button>
 					)}
-					{save !== undefined && (
-						<button
-							type="button"
-							aria-pressed={save.changed ? undefined : save.saved}
-							aria-disabled={save.busy}
-							onClick={(): void => {
-								if (!save.busy) save.onToggle();
-							}}
-							className={cn(
-								"inline-flex h-8 items-center gap-1.5 rounded-full border px-3 text-[13px] font-medium whitespace-nowrap transition-colors",
-								save.saved && !save.changed
-									? "border-primary/35 bg-primary/12 text-foreground"
-									: "border-border/80 bg-card/60 text-foreground hover:border-border",
-							)}
-						>
-							<BookmarkSimpleIcon aria-hidden weight={save.saved ? "fill" : "bold"} className={cn("size-3.5", save.saved && "text-primary")} />
-							{t(save.changed ? "search.saved.update" : save.saved ? "search.saved.saved" : "search.saved.save")}
-						</button>
-					)}
+					{save !== undefined && <SaveSearch {...save} />}
 				</div>
 			)}
 		</div>
