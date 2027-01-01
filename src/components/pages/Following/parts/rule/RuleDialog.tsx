@@ -46,6 +46,42 @@ type FormProps = Omit<RuleDialogProps, "open"> & { base: ReleasePrefs };
 /** The dry run asks every source, so it is told apart from "nothing found". */
 type Tried = { state: "asking" } | { state: "failed"; error: string } | { state: "done"; decisions: ReadonlyArray<RuleDecision> };
 
+type StartFieldProps = {
+	mode: Mode;
+	/** `null`: from what comes out next. */
+	from: number | null;
+	/** The number to begin with, when one is asked for. */
+	first: number;
+	onChange: (from: number | null) => void;
+};
+
+/** From which number on the rule gets what comes out. */
+function StartField({ mode, from, first, onChange }: StartFieldProps): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<section className="border-b border-border/50 py-3.5">
+			<h3 className="text-[13.5px] font-medium">{t("rules.start")}</h3>
+			<p className="mt-0.5 mb-3 text-[12px] leading-snug text-muted-foreground">
+				{t(from === null ? "rules.start.now.hint" : "rules.start.at.hint", { mode })}
+			</p>
+			<div className="flex flex-wrap items-center gap-3">
+				<Segmented<"now" | "at">
+					aria-label={t("rules.start")}
+					value={from === null ? "now" : "at"}
+					onValueChange={(value): void => onChange(value === "now" ? null : first)}
+					options={[
+						{ value: "now", label: t("rules.start.now") },
+						{ value: "at", label: t("rules.start.at", { mode }) },
+					]}
+				/>
+				{from !== null && <NumberStepper min={0} step={1} max={9999} value={from} ariaLabel={t("rules.start.at", { mode })} onChange={onChange} />}
+			</div>
+		</section>
+	);
+}
+
 function RuleForm(props: FormProps): ReactNode {
 	// Props
 	const { mode, seriesId, name, follow, base, next, groups, joins, missing, onGetMissing, onClose } = props;
@@ -141,33 +177,12 @@ function RuleForm(props: FormProps): ReactNode {
 					renderTried(tried)
 				) : (
 					<>
-						<section className="border-b border-border/50 py-3.5">
-							<h3 className="text-[13.5px] font-medium">{t("rules.start")}</h3>
-							<p className="mt-0.5 mb-3 text-[12px] leading-snug text-muted-foreground">
-								{t(from === null ? "rules.start.now.hint" : "rules.start.at.hint", { mode })}
-							</p>
-							<div className="flex flex-wrap items-center gap-3">
-								<Segmented<"now" | "at">
-									aria-label={t("rules.start")}
-									value={from === null ? "now" : "at"}
-									onValueChange={(value): void => setRule({ ...rule, startFrom: value === "now" ? null : (follow.rule?.startFrom ?? next?.number ?? 1) })}
-									options={[
-										{ value: "now", label: t("rules.start.now") },
-										{ value: "at", label: t("rules.start.at", { mode }) },
-									]}
-								/>
-								{from !== null && (
-									<NumberStepper
-										min={0}
-										step={1}
-										max={9999}
-										value={from}
-										ariaLabel={t("rules.start.at", { mode })}
-										onChange={(startFrom): void => setRule({ ...rule, startFrom })}
-									/>
-								)}
-							</div>
-						</section>
+						<StartField
+							mode={mode}
+							from={from}
+							first={follow.rule?.startFrom ?? next?.number ?? 1}
+							onChange={(startFrom): void => setRule({ ...rule, startFrom })}
+						/>
 						{older > 0 && (
 							<div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/50 py-3.5">
 								<p className="min-w-0 flex-1 text-[13.5px] text-pretty text-foreground/85">{t("rules.missing", { mode, count: older })}</p>

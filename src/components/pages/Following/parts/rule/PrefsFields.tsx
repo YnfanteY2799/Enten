@@ -71,93 +71,45 @@ export function MainPrefs({ prefs, base, onChange, known }: PrefsProps & { known
 	);
 }
 
-/** Everything else about a release. */
-export function MorePrefs({ prefs, base, onChange }: PrefsProps): ReactNode {
-	const { mode } = prefs;
+const onOff = (value: boolean | null): "on" | "off" | null => (value === null ? null : value ? "on" : "off");
 
+/** Of anime only: how the video is packed. */
+function CodecPrefs({ prefs, base, onChange }: PrefsProps): ReactNode {
 	// Hooks
 	const t = useT();
 
 	// Constants
 	const codecs = CODECS.map((value) => ({ value, label: value }));
-	const word = t("rules.words.add");
 
 	return (
 		<>
-			{mode === "anime" && (
-				<>
-					<Pick
-						title={t("rules.codec.in")}
-						value={prefs.codecInclude}
-						none={base?.codecInclude ? undefined : t("rules.any")}
-						base={base?.codecInclude ?? undefined}
-						options={codecs}
-						onChange={(codecInclude): void => onChange({ codecInclude })}
-					/>
-					<Pick
-						title={t("rules.codec.out")}
-						value={prefs.codecExclude}
-						none={base?.codecExclude ? undefined : t("rules.none")}
-						base={base?.codecExclude ?? undefined}
-						options={codecs}
-						onChange={(codecExclude): void => onChange({ codecExclude })}
-					/>
-				</>
-			)}
-			<WordsField
-				placeholder={word}
-				words={prefs.wordsIn}
-				label={t("rules.words.in")}
-				hint={base && base.wordsIn.length > 0 ? t("rules.follows", { value: base.wordsIn.join(", ") }) : undefined}
-				onChange={(wordsIn): void => onChange({ wordsIn })}
-			/>
-			<WordsField
-				placeholder={word}
-				words={prefs.wordsOut}
-				label={t("rules.words.out")}
-				hint={base && base.wordsOut.length > 0 ? t("rules.follows", { value: base.wordsOut.join(", ") }) : undefined}
-				onChange={(wordsOut): void => onChange({ wordsOut })}
+			<Pick
+				title={t("rules.codec.in")}
+				value={prefs.codecInclude}
+				none={base?.codecInclude ? undefined : t("rules.any")}
+				base={base?.codecInclude ?? undefined}
+				options={codecs}
+				onChange={(codecInclude): void => onChange({ codecInclude })}
 			/>
 			<Pick
-				title={t("rules.seeders")}
-				hint={t("rules.seeders.hint")}
-				value={prefs.minSeeders === null ? null : String(prefs.minSeeders)}
-				none={base?.minSeeders ? undefined : t("rules.any")}
-				base={base?.minSeeders ? String(base.minSeeders) : undefined}
-				options={withValue(
-					SEEDERS.map((value) => ({ value, label: value })),
-					prefs.minSeeders,
-				)}
-				onChange={(value): void => onChange({ minSeeders: value === null ? null : Number(value) })}
+				title={t("rules.codec.out")}
+				value={prefs.codecExclude}
+				none={base?.codecExclude ? undefined : t("rules.none")}
+				base={base?.codecExclude ?? undefined}
+				options={codecs}
+				onChange={(codecExclude): void => onChange({ codecExclude })}
 			/>
-			<Pick
-				title={t("rules.trusted")}
-				hint={t("rules.trusted.hint")}
-				value={prefs.trustedOnly === null ? null : prefs.trustedOnly ? "on" : "off"}
-				base={base ? (base.trustedOnly ? "on" : "off") : undefined}
-				fallback="off"
-				options={(["on", "off"] as const).map((value) => ({ value, label: t(`rules.${value}`) }))}
-				onChange={(value): void => onChange({ trustedOnly: value === null ? null : value === "on" })}
-			/>
-			<Pick
-				title={t("rules.batches", { mode })}
-				hint={t("rules.batches.hint", { mode })}
-				value={prefs.batches}
-				base={base ? (base.batches ?? "never") : undefined}
-				fallback="never"
-				options={BATCHES.map((value) => ({ value, label: t(`rules.batches.${value}`) }))}
-				onChange={(batches): void => onChange({ batches })}
-			/>
-			{mode === "manga" && base && (
-				<Pick
-					title={t("rules.volumes")}
-					hint={t("rules.volumes.hint")}
-					none={t("rules.volumes.follows")}
-					value={prefs.preferVolumes === null ? null : prefs.preferVolumes ? "on" : "off"}
-					options={(["on", "off"] as const).map((value) => ({ value, label: t(`rules.${value}`) }))}
-					onChange={(value): void => onChange({ preferVolumes: value === null ? null : value === "on" })}
-				/>
-			)}
+		</>
+	);
+}
+
+/** When a release that is here already may be replaced by a better one. */
+function UpgradePrefs({ prefs, onChange }: Omit<PrefsProps, "base">): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<>
 			<SwitchRow
 				title={t("rules.better.v2")}
 				hint={t("rules.better.v2.hint")}
@@ -182,7 +134,7 @@ export function MorePrefs({ prefs, base, onChange }: PrefsProps): ReactNode {
 					onChange={(upgradeWindowH): void => onChange({ upgradeWindowH })}
 				/>
 			)}
-			{mode === "anime" && (
+			{prefs.mode === "anime" && (
 				<SwitchRow
 					title={t("rules.better.bd")}
 					hint={t("rules.better.bd.hint")}
@@ -190,6 +142,79 @@ export function MorePrefs({ prefs, base, onChange }: PrefsProps): ReactNode {
 					onChange={(upgradeBd): void => onChange({ upgradeBd })}
 				/>
 			)}
+		</>
+	);
+}
+
+/** Everything else about a release. */
+export function MorePrefs({ prefs, base, onChange }: PrefsProps): ReactNode {
+	const { mode } = prefs;
+
+	// Hooks
+	const t = useT();
+
+	// Constants
+	const word = t("rules.words.add");
+	const usual = (words: ReadonlyArray<string> = []): string | undefined => (words.length > 0 ? t("rules.follows", { value: words.join(", ") }) : undefined);
+
+	return (
+		<>
+			{mode === "anime" && <CodecPrefs prefs={prefs} base={base} onChange={onChange} />}
+			<WordsField
+				placeholder={word}
+				words={prefs.wordsIn}
+				label={t("rules.words.in")}
+				hint={usual(base?.wordsIn)}
+				onChange={(wordsIn): void => onChange({ wordsIn })}
+			/>
+			<WordsField
+				placeholder={word}
+				words={prefs.wordsOut}
+				label={t("rules.words.out")}
+				hint={usual(base?.wordsOut)}
+				onChange={(wordsOut): void => onChange({ wordsOut })}
+			/>
+			<Pick
+				title={t("rules.seeders")}
+				hint={t("rules.seeders.hint")}
+				value={prefs.minSeeders === null ? null : String(prefs.minSeeders)}
+				none={base?.minSeeders ? undefined : t("rules.any")}
+				base={base?.minSeeders ? String(base.minSeeders) : undefined}
+				options={withValue(
+					SEEDERS.map((value) => ({ value, label: value })),
+					prefs.minSeeders,
+				)}
+				onChange={(value): void => onChange({ minSeeders: value === null ? null : Number(value) })}
+			/>
+			<Pick
+				title={t("rules.trusted")}
+				hint={t("rules.trusted.hint")}
+				value={onOff(prefs.trustedOnly)}
+				base={base ? (onOff(base.trustedOnly) ?? "off") : undefined}
+				fallback="off"
+				options={(["on", "off"] as const).map((value) => ({ value, label: t(`rules.${value}`) }))}
+				onChange={(value): void => onChange({ trustedOnly: value === null ? null : value === "on" })}
+			/>
+			<Pick
+				title={t("rules.batches", { mode })}
+				hint={t("rules.batches.hint", { mode })}
+				value={prefs.batches}
+				base={base ? (base.batches ?? "never") : undefined}
+				fallback="never"
+				options={BATCHES.map((value) => ({ value, label: t(`rules.batches.${value}`) }))}
+				onChange={(batches): void => onChange({ batches })}
+			/>
+			{mode === "manga" && base && (
+				<Pick
+					title={t("rules.volumes")}
+					hint={t("rules.volumes.hint")}
+					none={t("rules.volumes.follows")}
+					value={onOff(prefs.preferVolumes)}
+					options={(["on", "off"] as const).map((value) => ({ value, label: t(`rules.${value}`) }))}
+					onChange={(value): void => onChange({ preferVolumes: value === null ? null : value === "on" })}
+				/>
+			)}
+			<UpgradePrefs prefs={prefs} onChange={onChange} />
 		</>
 	);
 }
