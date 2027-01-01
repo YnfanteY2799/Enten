@@ -1,14 +1,13 @@
 import { Close, Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
-import { libraryFoldersOptions, libraryMove, type LibraryItem } from "@/api/Library/index.ts";
+import { libraryMove, type LibraryItem } from "@/api/Library/index.ts";
 import { breakablePath, cn, formatSizeBytes, ipcCode, ipcMessage } from "@/utils/functions/helpers.ts";
 import MoveFacts from "@/components/ui/cards/folder/MoveFacts.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useLibraryBusy } from "@/stores/libraryJobStore.ts";
-import useDriveFacts from "@/utils/hooks/useDriveFacts.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { useQuery } from "@tanstack/react-query";
 import { useState, type ReactNode } from "react";
+import useMoveTarget from "../utils/useMoveTarget.ts";
 
 import type { Mode } from "@/types/common.ts";
 
@@ -34,7 +33,6 @@ const ERRORS: ReadonlySet<string> = new Set(["folder_offline", "job_running", "d
  */
 export default function MoveDialog({ mode, items, folder = null, onClose }: MoveDialogProps): ReactNode {
 	// State
-	const [picked, setPicked] = useState<string | null>(null);
 	const [problem, setProblem] = useState<string | null>(null);
 	const [sending, setSending] = useState<boolean>(false);
 	/** What it shows while it goes away. */
@@ -44,24 +42,17 @@ export default function MoveDialog({ mode, items, folder = null, onClose }: Move
 	const t = useT();
 	const moving = useLibraryBusy();
 	const open = items !== null;
-	const { data: folders = [] } = useQuery({ ...libraryFoldersOptions(mode), enabled: open });
 
 	// Constants
 	const shown = items ?? last;
 	if (items !== null && items !== last) setLast(items);
 	const bytes = shown.reduce((sum, item) => sum + item.bytes, 0);
-	const inside = (path: string): boolean => folder !== null && /^[\\/]/.test(folder.slice(path.length)) && folder.toLowerCase().startsWith(path.toLowerCase());
-	const from = folders.find(({ path }) => inside(path))?.path ?? null;
-	const targets = folders.filter(({ path }) => path !== from);
-	const target = targets.find(({ path }) => path === picked) ?? (targets.length === 1 ? targets[0] : undefined);
-	// Several series can be in different folders: then it is a copy when one of them is.
-	const other = from ?? folders.find(({ path }) => path !== target?.path)?.path ?? null;
-	const facts = useDriveFacts(other, open ? (target?.path ?? null) : null, bytes);
+	const { targets, target, facts, pick } = useMoveTarget({ mode, open, folder, bytes });
 
 	// Functions
 	function onOpenChange(next: boolean): void {
 		if (next) return;
-		setPicked(null);
+		pick(null);
 		setProblem(null);
 		onClose();
 	}
@@ -114,7 +105,7 @@ export default function MoveDialog({ mode, items, folder = null, onClose }: Move
 										value={path}
 										checked={on}
 										disabled={!online}
-										onChange={(): void => setPicked(path)}
+										onChange={(): void => pick(path)}
 										className="size-4 shrink-0 accent-foreground"
 									/>
 									<span className="min-w-0">
