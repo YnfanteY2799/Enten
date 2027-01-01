@@ -21,20 +21,24 @@
 ### Part A — Pluggable trackers & metadata layer (before rules)
 1. **Provider trait (`TrackerProvider` / `MetadataProvider`):** provider-agnostic Rust trait in `src-tauri/src/trackers/` for search, series metadata, airing/release schedules, synonyms/aliases, and external links (used later by M28).
 2. **Main tracker = user's choice:** no hardcoded AniList. The user chooses their main tracker in Setup and Settings → Sync & Metadata.
-   - **Launch providers:** **AniList**, **MyAnimeList (MAL)**, **Kitsu**, and **Local** (zero external tracker calls; works completely offline with local metadata and manual/folder info).
+   - **Launch providers:** **AniList**, **MyAnimeList (MAL)**, **Kitsu**, and **Local** (zero external tracker calls; works completely offline).
+   - **Where Local gets its data:** titles, covers, episode/chapter lists and numbering come only from the user's own files and folders (names, embedded metadata, `cover.*`/`folder.*` images, CBZ `ComicInfo.xml`, EPUB metadata), from the user's enabled sources' release listings, and from manual edits. The calendar and Release Radar in Local mode show only what those sources have actually released, plus ETAs guessed from the series' own past release rhythm (clearly labelled as estimates). No airing dates come from any outside service.
    - **Designed for later providers (trait-ready, not built in M09):** SIMKL, TMDB/Trakt, Shikimori, MangaUpdates, **MangaBaka**.
 3. **Generic external-IDs model & Fribb ID maps (migration `0048_tracker_providers.sql`):**
    - Add `series_external_ids (series_id, provider, external_id, PRIMARY KEY (series_id, provider))` and `tracker_providers` config table.
-   - Backfill existing `series.anilist_id` rows into `series_external_ids (provider = 'anilist')` without losing data; deprecate direct `anilist_id` reads across the 666 Rust call sites in favour of the generic resolver.
+   - Backfill existing `series.anilist_id` rows into `series_external_ids (provider = 'anilist')` without losing data, and move every direct `anilist_id` read across the 666 Rust call sites to the generic resolver.
+   - **`series.anilist_id` stays only as a read-only cache** during M09: the resolver writes it, and nothing reads it directly. Dropping the column is a later cleanup migration after M11, once nothing depends on it.
    - Bundle/cache **Fribb anime-offline-database / ID mapping** lookups (opt-in refresh, cached locally) so a series tracked on AniList, MAL, or Kitsu resolves to the same canonical entry and supports M27/M30 cross-tracker matching.
    - Replace hardcoded AniList metadata calls in Home, Search, Series, Calendar, and Setup with the active `MetadataProvider`.
 
 ### Part B — Following, rules, scheduling, and prefetch (migration `0049_follow_rules_v2.sql`)
 4. **Series follow rules & release prefs (F5, F25, F26, F28, F29):** follow toggle, rule editor, defaults + per-series prefs, poller (15 min default while app/tray/daemon is running), dry run (14 days), run now, dedup and upgrade window (v2 / better group within 6 h; optional BD window up to 180 days after finale), next-release ETA, Up Next data (F26), seasonal calendar via the active metadata provider (or local schedule in Local-only mode), bandwidth schedule grid (`settings.bandwidth`: full / limited / paused). Respects the user's own skipped/filler marks (`library.md` §6.17-3): a rule must never grab a unit marked `skipped`.
-5. **Follow a release group:** follow a trusted fansub/encode/scanlation group directly (scoped to current mode) to track their new drops and optionally auto-grab matching series.
+5. **Follow a release group:** follow a trusted fansub/encode/scanlation group directly to track their new drops.
+   - **Auto-grab is off by default.** Following a group only shows its new drops in the Release Radar and Following views. Auto-grabbing must be switched on per group, and even then it only grabs series already in the library unless the user also turns on *Grab new series from this group*.
+   - Always scoped to the **current mode** (an anime group never grabs manga and vice versa) and to the user's **NSFW setting**: with NSFW hidden, NSFW releases from a followed group are never shown or grabbed.
 6. **Release radar:** mode-scoped feed and Home/Following view showing expected upcoming episodes/chapters, recent drops from followed series and followed groups, and ETA countdowns (replaces hardcoded AniList-only calendar assumptions).
 7. **Scanlator priority with fallback (Manga mode):** ordered list of preferred scanlation groups per series (or mode default). If the top group hasn't released within a configurable wait window, fall back cleanly to the next group in the priority list; optionally upgrade when a higher-priority group drops later.
-8. **Prefetch next episodes / chapters (moved from M18/M10, D-104):** opt-in setting (*Keep next N episodes / chapters ready*, default off or user-configured) that queues the next unwatched episode(s) or unread chapter(s) for followed/in-progress series via the same rule + safety pipeline, respecting disk reserve (M04b) and bandwidth schedule.
+8. **Prefetch next episodes / chapters (moved from M18/M10, D-104):** opt-in setting (*Keep next N episodes / chapters ready*, **default off**; when the user turns it on, N defaults to 1) that queues the next unwatched episode(s) or unread chapter(s) for followed/in-progress series via the same rule + safety pipeline, respecting disk reserve (M04b) and bandwidth schedule.
 9. **F121 Safety Check integration (D-101):** every auto-queued download (series rule, group follow, or prefetch) MUST pass through `torrent_inspect` + F31 + F121 (`reference/safety-more.md`: magic bytes, ZIP/CBZ/EPUB inspection, Windows Mark-of-the-Web, known-bad memory `0047_safety_known.sql`). Auto-grabs hold back password-protected archives and quarantine suspicious files automatically; every skip/hold is logged in `rule_decisions` with a clear reason.
 10. **Source resilience & Search signals (from RC-22 leftovers):** backup source failover per series (F178) so rules and reading/watching keep working if a primary source dies; absolute ↔ seasonal episode search & provider alias expansion (F187), negative search chips & smart paste (F188), and library-aware / Best Pick row signals (F189).
 
@@ -54,7 +58,9 @@
 ## Acceptance criteria
 
 - Switching the main tracker between **AniList**, **MAL**, **Kitsu**, and **Local** works across Search, Home, Calendar, and Series without errors; in **Local** mode, zero outbound tracker requests are made.
-- No new Rust module outside `src-tauri/src/trackers/anilist.rs` hardcodes AniList URLs or assumes `anilist_id` is always present.
+- **No** Rust module outside `src-tauri/src/trackers/anilist.rs` hardcodes AniList URLs or reads `series.anilist_id` directly; everything goes through the resolver, and nothing assumes an AniList ID is present.
+- In Local mode, titles, covers and the calendar come only from files, enabled sources and manual edits.
+- Following a group with default settings auto-grabs nothing, and never surfaces NSFW or other-mode releases when those are hidden.
 - A dry run over fixtures shows exact grab/skip reasons; a matching fixture item is queued once per unit and not duplicated on a second poll; remakes and user-`skipped` units are skipped by default.
 - Scanlator priority picks the highest-ranked available group and falls back after the wait window when the top group is absent.
 - Prefetch queues the next N episodes/chapters only when within disk reserve and bandwidth rules.
@@ -71,7 +77,7 @@
 ## Verification
 
 ```bash
-cd src-tauri && cargo test trackers:: rules::
+cd src-tauri && cargo test trackers:: && cargo test rules::
 bunx tsc --noEmit && bunx biome check .
 ```
 
