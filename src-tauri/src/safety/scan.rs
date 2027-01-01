@@ -1,8 +1,10 @@
 use std::fs::File;
 use std::io::Read;
 use std::path::{Component, Path, PathBuf};
+use std::sync::LazyLock;
 use std::time::Duration;
 
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 use tokio::process::Command;
 
@@ -370,7 +372,7 @@ pub(crate) async fn scan_windows_defender(path: &Path, binary: Option<PathBuf>) 
         // Microsoft uses 2 for a threat and for a scan that could not run.
         // A threat removes the file (handled above) or says so in the output.
         // Anything else must stay scan_unavailable, or a locked file becomes a permanent error.
-        Some(2) if output_mentions_threat(&output) => {
+        Some(2) if mentions_threat(&said(&output)) => {
             defender(ScanDecision::Fail, Some("defender_threat"))
         }
         _ => defender(ScanDecision::ScanUnavailable, Some("defender_unavailable")),
@@ -410,11 +412,21 @@ fn defender(decision: ScanDecision, reason: Option<&str>) -> ScanResult {
     }
 }
 
-fn output_mentions_threat(output: &std::process::Output) -> bool {
+fn said(output: &std::process::Output) -> String {
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
-    let text = format!("{stdout}\n{stderr}").to_ascii_lowercase();
-    text.contains("threat")
+    format!("{stdout}\n{stderr}")
+}
+
+/// Whether what Defender printed names a threat. Its sentences are in the language of Windows, so the English word
+/// alone misses a threat everywhere else. The name of a threat is the same in every language, and has a form of its
+/// own: kind, platform, family (`Virus:DOS/EICAR_Test_File`, `Trojan:Win32/Wacatac.B!ml`). A path (`C:\…`) and an
+/// address (`https://…`) do not have that form.
+fn mentions_threat(text: &str) -> bool {
+    static NAME: LazyLock<Option<Regex>> =
+        LazyLock::new(|| Regex::new(r"\b[A-Za-z]{3,}:[A-Za-z0-9_]{2,}/[A-Za-z0-9_]").ok());
+    text.to_ascii_lowercase().contains("threat")
+        || NAME.as_ref().is_some_and(|name| name.is_match(text))
 }
 
 /// Platform folders are `4.18.24090.11-0`. Lexicographic order picks `.9` over `.11`.
@@ -474,5 +486,20 @@ mod tests {
         assert_eq!(size_below(dir.path()), 42);
         assert_eq!(size_below(&dir.path().join("one")), 10);
         assert_eq!(size_below(&dir.path().join("nothing")), 0);
+    }
+
+    /// The second text is in the form Defender prints in German. It was written after that form, not taken from a run.
+    #[test]
+    fn a_threat_is_known_by_its_name_in_any_language() {
+        assert!(mentions_threat("Scanning C:\\q found 1 threats."));
+        let german = "Suchvorgang wird gestartet...\nBedrohung                  : Virus:DOS/EICAR_Test_File\nRessourcen                 : 1 insgesamt\n    file                   : C:\\q\\a.exe";
+        assert!(mentions_threat(german));
+        assert!(mentions_threat("Trojan:Win32/Wacatac.B!ml"));
+        // A scan that could not run: a path, a code and an address are not the name of a threat.
+        let failed = "CmdTool: Failed with hr = 0x80508023. Check C:\\Users\\a\\AppData\\Local\\Temp\\MpCmdRun.log\nhttps://go.microsoft.com/fwlink/?linkid=1";
+        assert!(!mentions_threat(failed));
+        assert!(!mentions_threat(
+            "Fehler beim Scannen von D:/Anime/Serie: Zugriff verweigert"
+        ));
     }
 }
