@@ -79,6 +79,8 @@ Sub-routes: All `#/Library?tab=all` · Collections `#/Library/Collections` · Ta
 
 ## 8. F119 · Follow a studio or author
 
+*Built with M09 step 5 as the tab *Groups and people* and *Follow* on a profile: `trackers-rules.md` §8.*
+
 Dialog listing the studios (anime) or authors / artists (manga) found in the library, each with a switch and *N in your library*. A follow raises an F10 notification when AniList lists new work (checked with F48's season pass, cached); it never downloads anything. Storage: a `people_follows` table (`id, mode, kind, anilist_id, name, created_at`) in the next migration that needs one. The People page (F133) shows the same follows.
 
 ## 9. IPC (new, specified)
@@ -87,7 +89,7 @@ Dialog listing the studios (anime) or authors / artists (manga) found in the lib
 |---|---|---|---|
 | `franchise_groups` | `{ mode: Mode }` | changed: `ipc.md` → *Library, sixteen more (D-88)* | 08 |
 | `following_overview` | `{ mode: Mode; since?: string }` | `{ slots: { seriesId, unit, at }[]; fresh: { seriesId, unit, releasedAt }[] }` | 09–10 |
-| `people_follows` / `people_follow_set` | `{ mode }` / `{ mode, kind, anilistId, name, follow }` | `PersonFollow[]` | 09 |
+| `people_follows` / `people_follow_set` | changed: `ipc.md` → *Rules* | | 09 |
 
 ## 10. Checks
 

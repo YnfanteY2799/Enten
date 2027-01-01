@@ -1,5 +1,26 @@
 # Changelog — Enten docs
 
+## v1.58 · 31 Dec 2026 — M09 step 5: groups, people, the next ones ready, speed by the hour
+
+**Why:** step 5 of the approved contract (D-115): more that comes by itself, and only where the user said so.
+
+### What changed
+
+- **Groups.** *Follow* on a release in Search, or by name on Following. What a group brings out is in the Radar. Two switches, both off at first: its releases for the series in the library, and new series too. Each counts from the moment it is turned on.
+- **People.** *Follow* on a studio, an author or a voice. Once a day Enten looks whether there is a new work, shows it on Following and says it in a notification, which can be switched off for each. Nothing is downloaded.
+- **Following** has the tab *Groups and people*. It is also there when no series is followed.
+- **Keep the next ones ready** in Settings → Downloads: up to 3 episodes and 10 chapters of what is being watched or read. Off at first.
+- **Speed by the hour** in Settings → Network: a week of half hours to paint full, slow or paused, with the pointer or the keyboard. Downloads says what the hour does and until when, with *Full speed for 1 h* and *until tomorrow*.
+- **Added to the contract:** `PersonFollow` has `nameNative` and `fresh`; `people_follow_set` takes `seen` and answers `null`; `PowerStatus` has `week`, `weekUntil` and `weekSkippedUntil`, and the reason `week`.
+- **Settings:** `bandwidth.week`, `slowDownKbps` and `slowUpKbps` are new. `prefetch.enabled` begins off, `mangaNext` with 1, and `minFreeGb` is gone.
+- **New commands:** `groups_followed`, `group_follow_set`, `people_follows`, `people_follow_set`. No migration.
+
+**Checked 31 Dec 2026:** 988 Rust tests, clippy, types, contrast (144 pairs). In the real app, hidden, with a made-up source on the same computer: a group that is only followed fetched nothing, and with its switch on its next release reached the Library; one episode ahead was fetched and not the one after it; the paused week held at once, *Full speed for 1 h* lifted it, and the slow week followed. A real studio from AniList was followed. That run found two mistakes, both put right: unfollowing a group also took what it had fetched out of the Radar, and the week was a little too wide for its card at 1280 px.
+
+**Not tried yet:** a new work of a real person (the notification is only tested with made-up answers), a real group from a real source, chapters ahead in the real app, a new series from a group in the real app, and the slow speed measured on a real download: the one in the test had nobody to download from.
+
+---
+
 ## v1.57 · 31 Dec 2026 — M09 step 4: Following, Calendar and Radar
 
 **Why:** step 4 of the approved contract (D-115): what comes out, when, and what Enten made of it.

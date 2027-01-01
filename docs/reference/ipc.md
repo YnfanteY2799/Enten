@@ -208,7 +208,7 @@ type DirectTransfer = {
 | `blocklist_refresh` | `{ id?: string }` | `Blocklist[]` (`BadBlocklist` names each list that failed; those keep their old copy, the others are updated) | 04b |
 | `blocklist_stats` | — | `{ ranges: number; blockedSession: number }` | 04b |
 | `proxy_test` | `{ proxy: ProxySettings; password?: string }` | `{ ok: boolean; latencyMs?: number; error?: IpcError }` (password goes to the keychain `enten:proxy` on save, never settings.json) | 04b |
-| `power_status` | — | `{ onBattery: boolean; batteryPct: number \| null; batterySaver: boolean; metered: boolean; applied: "none" \| "throttle" \| "pause"; reason: "gaming" \| "away" \| "metered" \| "battery" \| null; capKbps: number \| null; gaming: boolean; game: string \| null; gamesSupported: boolean; idleSupported: boolean; away: boolean }`. Also the `enten:power` event, sent when any field changes. `gaming`: Gaming mode is on now, whatever `reason` names first; `game`: the file name of the game that *Auto* found. `reason`/`capKbps`/`away` cover F82 Gaming mode and *Only download while idle* (`bandwidth.*`) | 04b, 07 |
+| `power_status` | — | `{ onBattery: boolean; batteryPct: number \| null; batterySaver: boolean; metered: boolean; applied: "none" \| "throttle" \| "pause"; reason: "gaming" \| "away" \| "metered" \| "battery" \| "week" \| null; capKbps: number \| null; gaming: boolean; game: string \| null; gamesSupported: boolean; idleSupported: boolean; away: boolean; week: "full" \| "slow" \| "paused" \| null; weekUntil: number \| null; weekSkippedUntil: number \| null }`. Also the `enten:power` event, sent when any field changes. `gaming`: Gaming mode is on now, whatever `reason` names first; `game`: the file name of the game that *Auto* found. `reason`/`capKbps`/`away` cover F82 Gaming mode and *Only download while idle* (`bandwidth.*`). `week` is what this half hour says (F29), `null` while the schedule is off; `weekUntil` when another speed begins; `weekSkippedUntil` while *Full speed for 1 h* runs | 04b, 07 |
 | `stalled_list` | — | `StalledOffer[]` (`{ torrentId; since; seeders: 0; candidate: SearchHit & { safety: SafetyReport } \| null }`) | 07 |
 | `stalled_swap` / `stalled_keep` | `{ torrentId }` | `Torrent` (swap = add the candidate, pause the stalled one until it finishes, then remove it, files kept) / `{ ok: true }` | 07 |
 | `disk_status` | `{ path?: string }` | `{ freeGb: number; totalGb: number; reserveGb: number; waiting: number[]; drive: string; pictures?: { files: number; bytes: number } }` (`pictures`: the covers and wide pictures kept for the library, only without `path`, D-88; `path`: that folder, or the nearest one above it that is there; without it, the download folder. `drive` is the same for two folders when a move between them needs no copy) | 04b |
@@ -678,6 +678,10 @@ Contract and types: [`trackers-rules.md`](trackers-rules.md) §5–§7 and §11.
 | `following_seen` | `{ mode: Mode }` | `null`. Writes `following.lastSeen[mode]` | 09 |
 | `radar_list` | `{ mode: Mode; before?: number }` | `RadarItem[]`: what is expected in 14 days (first page only), then what came out in the last 14, newest first, 50 at a time | 09 |
 | `calendar_list` | `{ mode: Mode; from: number; to: number; list: "mine" \| "plan" \| "all" }` | `CalendarItem[]`, in Unix milliseconds. At most 62 days, else `bad_range`. `all` asks the main tracker for the season | 09 |
+| `groups_followed` | `{ mode: Mode }` | `FollowedGroup[]`, by name | 09 |
+| `group_follow_set` | `{ mode: Mode; name: string; follow: boolean; download?: boolean; newSeries?: boolean }` | `FollowedGroup[]`. What is left out stays as it is; a new one is looked at right away. Error: `invalid_args` | 09 |
+| `people_follows` | `{ mode: Mode }` | `PersonFollow[]`, by name, each with the works that are new | 09 |
+| `people_follow_set` | `{ id: number; on: boolean; alerts?: boolean; seen?: boolean }` | `null`. Errors: `needs_anilist`, `not_found` | 09 |
 
 ### Sync
 
@@ -981,22 +985,16 @@ type PlatformInfo = {
 |---|---|---|---|
 | `franchise_groups` | see *Library, sixteen more (D-88)* | | 08 (F115, F75) |
 | `following_overview` | see *Rules* | | 09 (F116) |
-| `people_follows` | `{ mode: Mode }` | `PersonFollow[]` | 09 (F119) |
-| `people_follow_set` | `{ mode: Mode; kind: "studio" \| "author" \| "artist" \| "staff"; anilistId: number; name: string; follow: boolean }` | `PersonFollow[]` | 09 (F119) |
-
-```ts
-type PersonFollow = { id: number; mode: Mode; kind: string; anilistId: number; name: string; inLibrary: number; createdAt: string };
-```
+| `people_follows` / `people_follow_set` | see *Rules* | | 09 (F119, F149) |
 
 - `library.*` / `following.*` / `theme.blurLevel` go through `settings_get` / `settings_set`. *Mark as seen* is `following_seen`.
-- `people_follows` needs a `people_follows` table in the next new migration (never edit 0001–0006). New-work alerts use `enten:notification` (F10).
+- New works of somebody who is followed come as a notification of the system. The inbox (F169) does not exist yet.
 - Commands for F120–F148 are listed in `polished-features.md` §2.22 when their phase is scheduled.
 
 ## v1.16 (RC-19)
 
 | Command | Args → result | F |
 |---|---|---|
-| `people_follow_set` | `{ id, on, alerts }` | F149, with M09 |
 | `journal_list` / `journal_upsert` | `{ mode }` / entry | F150 |
 | `party_create` / `party_join` / `party_command` / `party_chat` / `party_react` / `party_leave` | see `watch-party.md` | F151 |
 | `favorites_sync_now`, and the other kinds of `favorites_*` | see `favorites.md` | F157 / F158 |

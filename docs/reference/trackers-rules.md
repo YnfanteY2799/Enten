@@ -149,12 +149,15 @@ It asks the sources for the names of the rule and shows what it would have done 
 
 - *Also download* is a switch of each group, off at first. It takes series that are in the Library as watching, reading or planned, are not hidden, and have no rule of their own.
 - *Grab new series from this group* is a second switch, off at first, and only there when the first is on. A new series joins the Library with the release that came out, not with the older ones. More than 5 new series in one look wait for the user, as in §6.
+- *Unfollow* takes what was only shown out of the Radar. What the group fetched or asked stays there.
 - A group belongs to one mode and never brings anything of the other.
 - While 18+ is hidden, its 18+ releases are neither shown nor fetched.
+- Each switch counts from the moment it is turned on. What came out before is only shown.
+- A name that Enten cannot tell for certain is shown, and never fetched.
 
-**The next ones ready (F43).** Off at first. Switched on, it keeps the next one on the disk, or up to 3 episodes and 10 chapters, for what is being watched or read, also without a rule. Only what is already out, by the preferences of the series, and with *unmetered only* on. The existing keys `prefetch.*` are used. `prefetch.enabled` begins off instead of on, and `prefetch.minFreeGb` goes: the disk reserve already says it.
+**The next ones ready (F43).** Off at first. Switched on, it keeps the next one on the disk, or up to 3 episodes and 10 chapters, for what is being watched or read, also without a rule. Only what is already out, by the preferences of the series, and with *unmetered only* on. A series whose rule rests, and filler that is skipped, are passed over. Whole seasons only where the preferences allow them. The existing keys `prefetch.*` are used. `prefetch.enabled` begins off instead of on, and `prefetch.minFreeGb` goes: the disk reserve already says it.
 
-**People (F149).** *Follow* on a person, a studio or an author, only with AniList as the main tracker. Once a day Enten looks whether there is a new work. It is shown in Following and as a notification. It never downloads anything.
+**People (F149).** *Follow* on a person, a studio or an author, only with AniList as the main tracker. Once a day Enten looks whether there is a new work. It is shown in Following and as a notification. It never downloads anything. A character cannot be followed: their series have new works, they do not. The first look only learns what is known already, and an old work that AniList sends later is no news.
 
 **Speed by the hour (F29).** A week of 336 half hours: *full*, *slow* or *paused*, each hour as this computer's clock says it. It counts for torrents and direct downloads, down and up.
 
@@ -331,7 +334,7 @@ type SeriesRef = { provider: Exclude<Provider, "local">; id: string };
 | `radar_list` | `{ mode; before?: number }` | `RadarItem[]` |
 | `calendar_list` | `{ mode; from; to; list: "mine" \| "plan" \| "all" }` | `CalendarItem[]`. At most 62 days, else `bad_range`. The season stays `series_season` |
 | `groups_followed` / `group_follow_set` | `{ mode }` / `{ mode; name; follow: boolean; download?: boolean; newSeries?: boolean }` | `FollowedGroup[]` |
-| `people_follows` / `people_follow_set` | `{ mode }` / `{ id; on: boolean; alerts?: boolean }` | `PersonFollow[]` |
+| `people_follows` / `people_follow_set` | `{ mode }` / `{ id; on: boolean; alerts?: boolean; seen?: boolean }` | `PersonFollow[]` / `null`. `seen`: the new works are no news any more. `needs_anilist`, and `not_found` for a character |
 
 ```ts
 type TrackersStatus = {
@@ -370,7 +373,10 @@ type FollowingOverview = {
   lastLookAt: number | null; nextLookAt: number | null;
 };
 type FollowedGroup = { id: number; mode: Mode; name: string; download: boolean; newSeries: boolean; lastDropAt: number | null };
-type PersonFollow = { id: number; name: string; kind: string; alerts: boolean; inLibrary: number; followedAt: number };
+type PersonFollow = {
+  id: number; name: string; nameNative: string | null; kind: PersonKind; alerts: boolean; inLibrary: number; followedAt: number;
+  fresh: SeriesCard[];                               // new since the user followed them, or since `seen`
+};
 ```
 
 **Event `enten:rules`:** `{ mode; state: "looking" | "done"; queued: number; waiting: number }`.
@@ -396,7 +402,7 @@ Each step is finished, tested and committed before the next one. After each, the
 2. **Local, Kitsu, MyAnimeList,** the ID map, Settings and Setup. **Built 31 Dec 2026.** No migration. MyAnimeList is *Not in this version* until there is a client ID, and its tests use answers made after published descriptions.
 3. **Rules.** 0049, the look, groups in order, the Safety Check, dry run, better versions. *Follow* and the rule on the Series page. **Built 31 Dec 2026.** `src-tauri/src/rules/`. Groups that are followed, the next ones ready and backup sources have their tables and fields already and do nothing yet.
 4. **Following, Calendar and Radar. Built 31 Dec 2026.** `src-tauri/src/rules/agenda.rs` and `dates.rs`, 0050, `pages/Following/` and `pages/Calendar/`. The sidebar and Home have real data. The tab *Groups and people* comes with step 5, because until then it would be empty.
-5. **Groups, people, the next ones ready, speed by the hour.**
+5. **Groups, people, the next ones ready, speed by the hour. Built 31 Dec 2026.** `rules/groups.rs`, `rules/ahead.rs`, `series/people/follow.rs`, `engine/week.rs`. The tab *Groups and people*, *Follow* on a release in Search and on a profile, Settings → Network → *Speed by the hour*, and the schedule line on Downloads. No migration.
 6. **Sources that fail, and Search.**
 
 Rust is written in a copy of the tree, as always: the app of `bun td` runs on the real library. Migration 0048 is tried on a copy of a real database first.
@@ -426,7 +432,7 @@ Rust is written in a copy of the tree, as always: the app of `bun td` runs on th
 | M09: the ID map works across all trackers | Anime only | It has no manga |
 | M09: the map may be shipped | Fetched after a yes | It is large, gets old, and has a licence of its own |
 | `rules_dry_run { seriesId }` | `{ rule }` | So that changes can be tried before saving |
-| `people_follow_set { mode, kind, anilistId, name, follow }` in `ipc.md` | `{ id, on, alerts }` | People have a table since 0018 |
+| `people_follow_set { mode, kind, anilistId, name, follow }` in `ipc.md` | `{ id, on, alerts, seen }` | People have a table since 0018 |
 | `following.design`, F154 | One design | §14 |
 | `prefetch.enabled` on | Off | D-104 and the build doc: the user switches it on |
 
