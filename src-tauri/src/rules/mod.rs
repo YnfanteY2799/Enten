@@ -10,10 +10,12 @@ mod ask;
 mod better;
 pub mod commands;
 mod dates;
+mod delays;
 mod facts;
 mod groups;
 mod judge;
 mod names;
+mod picks;
 mod plan;
 mod signs;
 mod standby;
@@ -37,8 +39,9 @@ pub(crate) use self::dates::{Rhythm, rhythms};
 pub(crate) use self::names::{is_part, season_in};
 pub use self::store::{mode_of, remove_rule, restore_rule, save_prefs};
 pub use self::types::{
-    CalendarItem, CalendarList, FollowRule, FollowedGroup, FollowingOverview, Origin, PickedBy,
-    RadarItem, ReleasePrefs, RuleDecision, RuleRow, RulesEvent, SeriesFound, Started,
+    CalendarItem, CalendarList, FollowRule, FollowedGroup, FollowingOverview, GroupDelay, Origin,
+    Pick, PickedBy, RadarItem, ReleasePrefs, RuleDecision, RuleRow, RulesEvent, SeasonPick,
+    SeriesFound, Started,
 };
 
 use self::ahead::{Searched, Target};
@@ -838,6 +841,7 @@ impl Inner {
     ) -> Result<(usize, bool), IpcError> {
         let id = one.rule.series_id;
         dates::keep(hands.db, id, all, hands.now).await?;
+        delays::keep(hands.db, id, all, hands.now).await?;
         let want = wanted(&one.rule, base);
         let mut facts = facts::facts(hands.db, mode, id, &want, hands.means.prefer_volumes).await?;
         let floor = facts::volume_floor(&facts, one, all);

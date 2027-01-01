@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::series::SeriesCard;
 use crate::settings::Mode;
+use crate::trackers::SeriesRef;
 
 /// Good from a trusted uploader, whoever made it.
 pub const TRUSTED: &str = "*trusted";
@@ -350,6 +351,50 @@ pub struct SeriesFound {
     pub series_id: i64,
     /// Episodes, or chapters. Each once.
     pub numbers: Vec<f64>,
+}
+
+/// How long after the broadcast a group has an episode out.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GroupDelay {
+    pub name: String,
+    pub median_min: i64,
+    /// In minutes, at most 8, the newest last.
+    pub last: Vec<i64>,
+    /// The series it was seen with.
+    pub series_ids: Vec<i64>,
+}
+
+/// What the user said of a series of a coming season.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Pick {
+    Keep,
+    Maybe,
+    Skip,
+}
+
+impl Pick {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Keep => "keep",
+            Self::Maybe => "maybe",
+            Self::Skip => "skip",
+        }
+    }
+
+    pub fn of(text: &str) -> Option<Self> {
+        [Self::Keep, Self::Maybe, Self::Skip]
+            .into_iter()
+            .find(|one| one.as_str() == text)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SeasonPick {
+    pub series_ref: SeriesRef,
+    pub pick: Pick,
 }
 
 #[derive(Debug, Clone, Serialize)]

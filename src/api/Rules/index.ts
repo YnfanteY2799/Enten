@@ -3,7 +3,7 @@ import { invoke } from "@tauri-apps/api/core";
 
 import type { UnitKind } from "@/api/Library/index.ts";
 import type { PersonKind } from "@/api/People/index.ts";
-import type { SeriesCard } from "@/api/Search/index.ts";
+import type { AnimeSeason, SeriesCard, SeriesRef } from "@/api/Search/index.ts";
 import type { Mode } from "@/types/common.ts";
 
 /** Good from a trusted uploader, whoever made it. */
@@ -103,6 +103,13 @@ export type CalendarList = "mine" | "plan" | "all";
 /** The episodes or chapters of a series that a source had, as far as a rule saw them or one was downloaded. */
 export type SeriesFound = { seriesId: number; numbers: Array<number> };
 
+/** How long after the broadcast a group has an episode out (F77), in minutes. `last`: at most 8 episodes, the newest last. */
+export type GroupDelay = { name: string; medianMin: number; last: Array<number>; seriesIds: Array<number> };
+
+/** What the user says of a series of a coming season (F74). */
+export type SeasonChoice = "keep" | "maybe" | "skip";
+export type SeasonPick = { seriesRef: SeriesRef; pick: SeasonChoice };
+
 export type RuleRow = {
 	series: SeriesCard;
 	rule: FollowRule;
@@ -195,6 +202,24 @@ export const calendarFoundOptions = (mode: Mode) =>
 		queryKey: [RULES_KEY, mode, "found"] as const,
 		queryFn: () => invoke<Array<SeriesFound>>("calendar_found", { mode }),
 	});
+
+/** The fastest group first. Anime only, and only what rules saw: nobody else says when an episode was on. */
+export const releaseDelaysOptions = queryOptions({
+	queryKey: [RULES_KEY, "anime", "delays"] as const,
+	queryFn: () => invoke<Array<GroupDelay>>("release_delays"),
+});
+
+/** In the order they were made. */
+export const seasonPicksOptions = (season: AnimeSeason, year: number) =>
+	queryOptions({
+		queryKey: [RULES_KEY, "anime", "picks", year, season] as const,
+		queryFn: () => invoke<Array<SeasonPick>>("season_picks", { season, year }),
+	});
+
+/** `null` takes it back. */
+export function seasonPickSet(season: AnimeSeason, year: number, seriesRef: SeriesRef, pick: SeasonChoice | null): Promise<void> {
+	return invoke("season_pick_set", { season, year, seriesRef, pick });
+}
 
 export const groupsFollowedOptions = (mode: Mode) =>
 	queryOptions({

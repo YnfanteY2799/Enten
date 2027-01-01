@@ -5,8 +5,9 @@ use tauri::{AppHandle, State};
 use super::agenda::{self, Span};
 use super::signs::{self, Shown, Signs};
 use super::{
-    CalendarItem, CalendarList, FollowRule, FollowedGroup, FollowingOverview, RadarItem,
-    ReleasePrefs, RuleDecision, RuleRow, Rules, SeriesFound, Started, dates, groups, hands,
+    CalendarItem, CalendarList, FollowRule, FollowedGroup, FollowingOverview, GroupDelay, Pick,
+    RadarItem, ReleasePrefs, RuleDecision, RuleRow, Rules, SeasonPick, SeriesFound, Started, dates,
+    delays, groups, hands, picks,
 };
 use crate::clock::now_ms;
 use crate::db::Db;
@@ -18,7 +19,8 @@ use crate::series::people::{self, PersonFollow};
 use crate::series::{SeriesMatcher, covers};
 use crate::settings::{Mode, SettingsStore};
 use crate::sources::SourceEngine;
-use crate::trackers::Main;
+use crate::trackers::media::Season;
+use crate::trackers::{Main, SeriesRef};
 
 /// The pages that show a followed series read it again.
 async fn changed(app: &AppHandle, db: &Db, series_id: i64) -> Result<Mode, IpcError> {
@@ -276,6 +278,42 @@ pub async fn calendar_found(
 ) -> Result<Vec<SeriesFound>, IpcError> {
     lock.require_unlocked()?;
     dates::found(&db, mode).await
+}
+
+/// How long the groups take after the broadcast (F77).
+#[tauri::command]
+pub async fn release_delays(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+) -> Result<Vec<GroupDelay>, IpcError> {
+    lock.require_unlocked()?;
+    delays::delays(&db).await
+}
+
+/// What the user said of the series of a season in the planner (F74).
+#[tauri::command]
+pub async fn season_picks(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    season: Season,
+    year: i32,
+) -> Result<Vec<SeasonPick>, IpcError> {
+    lock.require_unlocked()?;
+    picks::picks(&db, season, year).await
+}
+
+/// Without a `pick` it is taken back.
+#[tauri::command]
+pub async fn season_pick_set(
+    db: State<'_, Db>,
+    lock: State<'_, LockService>,
+    season: Season,
+    year: i32,
+    series_ref: SeriesRef,
+    pick: Option<Pick>,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    picks::set(&db, season, year, series_ref, pick).await
 }
 
 #[tauri::command]

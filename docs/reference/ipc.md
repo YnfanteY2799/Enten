@@ -681,6 +681,9 @@ Contract and types: [`trackers-rules.md`](trackers-rules.md) §5–§7 and §11.
 | `radar_list` | `{ mode: Mode; before?: number }` | `RadarItem[]`: what is expected in 14 days (first page only), then what came out in the last 14, newest first, 50 at a time | 09 |
 | `calendar_list` | `{ mode: Mode; from: number; to: number; list: "mine" \| "plan" \| "all" }` | `CalendarItem[]`, in Unix milliseconds. At most 62 days, else `bad_range`. `all` asks the main tracker for the season | 09 |
 | `calendar_found` | `{ mode: Mode }` | `SeriesFound[]` (`{ seriesId: number; numbers: number[] }`): the episodes or chapters that a source had, as far as a rule saw them or one was downloaded | 09 |
+| `release_delays` | – | `GroupDelay[]` (`{ name: string; medianMin: number; last: number[]; seriesIds: number[] }`): how long each group takes from the broadcast to the file, in minutes, the fastest first. Anime only; empty in Local (F77, D-120) | 09 |
+| `season_picks` | `{ season: "winter" \| "spring" \| "summer" \| "fall"; year: number }` | `SeasonPick[]` (`{ seriesRef: SeriesRef; pick: "keep" \| "maybe" \| "skip" }`), in the order they were made (F74, D-120) | 09 |
+| `season_pick_set` | `{ season; year: number; seriesRef: SeriesRef; pick: "keep" \| "maybe" \| "skip" \| null }` | `null`. Without a pick it is taken back (F74, D-120) | 09 |
 | `groups_followed` | `{ mode: Mode }` | `FollowedGroup[]`, by name | 09 |
 | `group_follow_set` | `{ mode: Mode; name: string; follow: boolean; download?: boolean; newSeries?: boolean }` | `FollowedGroup[]`. What is left out stays as it is; a new one is looked at right away. Error: `invalid_args` | 09 |
 | `people_follows` | `{ mode: Mode }` | `PersonFollow[]`, by name, each with the works that are new | 09 |

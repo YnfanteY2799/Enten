@@ -55,6 +55,7 @@ These files are normative for a coding agent. The friendly docs in `docs/human/`
 | [schema-v22-rules.sql](schema-v22-rules.sql) | Built as migration `0049` (D-115): what was fetched by itself, why, and followed groups and people |
 | [schema-v23-release-dates.sql](schema-v23-release-dates.sql) | Built as migration `0050` (D-115): when what is followed came out, which says when the next one comes |
 | [schema-v24-reco-dismissals.sql](schema-v24-reco-dismissals.sql) | Built as migration `0051` (D-118): what is not for the user in For you |
+| [schema-v25-planner-delays.sql](schema-v25-planner-delays.sql) | Built as migration `0052` (D-120): what was picked in the season planner, and how long each group takes |
 | `0024_player_extras.sql` | No draft here: three columns each for `series_prefs` and `opened_videos` (F123, `player.md` §5) |
 | `0025_captures.sql` | No draft here: the table `captures` (F45, `player.md` §5) |
 | [schema-v1.sql](schema-v1.sql) | Built as migration `0001_init.sql` (small differences: sqlx owns the migrations table, some tables are `STRICT`; **the migration in `src-tauri/migrations/` is the source of truth**) |

@@ -319,6 +319,32 @@ CREATE TABLE release_dates (                 -- when it first came out at a sour
 ) STRICT;
 ```
 
+`0052_planner_delays.sql` (`schema-v25-planner-delays.sql`), for the cards of the Calendar (D-120):
+
+```sql
+-- A series by what its tracker calls it, because most of a coming season has no row here.
+CREATE TABLE season_picks (
+  season      TEXT NOT NULL CHECK (season IN ('WINTER','SPRING','SUMMER','FALL')),
+  year        INTEGER NOT NULL,
+  provider    TEXT NOT NULL,                 -- 'anilist' | 'mal' | 'kitsu'
+  external_id TEXT NOT NULL,
+  pick        TEXT NOT NULL CHECK (pick IN ('keep','maybe','skip')),
+  decided_at  INTEGER NOT NULL,              -- the order in which they go to the plan
+  PRIMARY KEY (season, year, provider, external_id)
+) STRICT;
+
+-- When an episode was on, and when a source first had it from this group. The newest 8 of each series and group are kept.
+CREATE TABLE release_delays (
+  series_id INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
+  key       TEXT NOT NULL,                   -- the name of the group as it is compared
+  name      TEXT NOT NULL,
+  number    REAL NOT NULL,
+  aired_at  INTEGER NOT NULL,
+  out_at    INTEGER NOT NULL,
+  PRIMARY KEY (series_id, key, number)
+) STRICT;
+```
+
 **Not needed, although the build doc names them:** `tracker_providers` (settings), `scanlator_priority` (`release_prefs.groups`), `backup_sources` (a column) and `prefetch_state` (`auto_units`).
 
 ## 11. Commands
@@ -351,6 +377,9 @@ type SeriesRef = { provider: Exclude<Provider, "local">; id: string };
 | `radar_list` | `{ mode; before?: number }` | `RadarItem[]` |
 | `calendar_list` | `{ mode; from; to; list: "mine" \| "plan" \| "all" }` | `CalendarItem[]`. At most 62 days, else `bad_range`. The season stays `series_season` |
 | `calendar_found` | `{ mode }` | `{ seriesId: number; numbers: number[] }[]`: the episodes or chapters that a source had, as far as Enten knows |
+| `release_delays` | – | `GroupDelay[]` (`{ name; medianMin; last: number[]; seriesIds: number[] }`), the fastest first. Anime; empty in Local |
+| `season_picks` | `{ season; year }` | `SeasonPick[]` (`{ seriesRef; pick: "keep" \| "maybe" \| "skip" }`), in the order they were made |
+| `season_pick_set` | `{ season; year; seriesRef; pick: … \| null }` | `null`. `pick: null` takes it back |
 | `groups_followed` / `group_follow_set` | `{ mode }` / `{ mode; name; follow: boolean; download?: boolean; newSeries?: boolean }` | `FollowedGroup[]` |
 | `search_signs` | `{ mode; shown: { key: string; hit: SearchHit }[] }` | `ReleaseSigns[]`, only for results of which something is known |
 | `people_follows` / `people_follow_set` | `{ mode }` / `{ id; on: boolean; alerts?: boolean; seen?: boolean }` | `PersonFollow[]` / `null`. `seen`: the new works are no news any more. `needs_anilist`, and `not_found` for a character |
