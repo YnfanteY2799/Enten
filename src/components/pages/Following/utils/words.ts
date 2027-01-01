@@ -69,6 +69,11 @@ export function openAsks(log: ReadonlyArray<RuleDecision>): Array<RuleDecision> 
 	return newest(log).filter(({ decision }) => decision === "ask");
 }
 
+/** What was wanted and could not be fetched because the disk is too full. Said once, so another release that is left out later changes nothing. */
+export function needSpace(log: ReadonlyArray<RuleDecision>): Array<RuleDecision> {
+	return newest(log.filter(({ decision }) => decision !== "skip" && decision !== "seen")).filter(({ reason }) => reason === "no_space");
+}
+
 /** The newest decision of every episode and chapter. */
 export function newest(log: ReadonlyArray<RuleDecision>): Array<RuleDecision> {
 	const seen = new Set<string>();

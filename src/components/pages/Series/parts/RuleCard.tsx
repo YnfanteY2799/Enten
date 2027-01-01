@@ -2,6 +2,7 @@ import {
 	ArrowsClockwiseIcon,
 	BellSimpleIcon,
 	DotsThreeIcon,
+	HardDrivesIcon,
 	ListMagnifyingGlassIcon,
 	PauseIcon,
 	PencilSimpleIcon,
@@ -9,7 +10,7 @@ import {
 	SpinnerGapIcon,
 	XIcon,
 } from "@phosphor-icons/react";
-import { momentText, newest, ruleText, whyText } from "@/components/pages/Following/utils/words.ts";
+import { momentText, needSpace, newest, ruleText, whyText } from "@/components/pages/Following/utils/words.ts";
 import { MENU_POPUP, MenuItem, MenuRule } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
 import BackupNote from "@/components/pages/Following/parts/BackupNote.tsx";
 import LogDialog from "@/components/pages/Following/parts/rule/LogDialog.tsx";
@@ -62,6 +63,10 @@ export default function RuleCard({ page, side, follow, onEdit }: RuleCardProps):
 	const { nextAiring } = series;
 	const next = nextAiring ? { kind: counted, number: nextAiring.unit } : null;
 	const waits = newest(log).filter(({ decision, until }) => decision === "wait" && until !== null && until > Date.now());
+	// The log keeps what was said for two weeks, also when the user got it in another way meanwhile.
+	const isHere = ({ unit }: RuleDecision): boolean =>
+		page.detail.units.some((one) => one.kind === unit?.kind && one.number === unit.number && one.state !== "missing" && one.state !== "upcoming");
+	const short = rule.enabled ? needSpace(log).filter((one) => !isHere(one)) : [];
 	const last = log.find(({ decision }) => decision === "grab" || decision === "upgrade");
 	const asked = page.sources.length > 0;
 
@@ -75,22 +80,21 @@ export default function RuleCard({ page, side, follow, onEdit }: RuleCardProps):
 		if (!asked) return t("rules.state.noSources", { mode });
 		if (looking) return t("rules.state.looking");
 		if (last) return t(`rules.state.${last.decision === "upgrade" ? "better" : "took"}`, { unit: unitOf(last), when: momentText(last.at, intl) });
-		return t("rules.state.quiet", { mode, n: following.checkEveryMin });
+		const isQuiet = waits.length + short.length + asks.length === 0;
+		return t(isQuiet ? "rules.state.quiet" : "rules.state.every", { n: following.checkEveryMin });
+	}
+
+	function summaryText(): string {
+		const [first] = waits;
+		if (asks.length > 0) return t("rules.asks", { count: asks.length });
+		if (short.length > 0) return t("rules.space.short");
+		return first ? t("rules.waits.short", { when: momentText(first.until ?? 0, intl) }) : state;
 	}
 
 	const state = stateText();
-	const first = waits[0];
 	return (
 		<>
-			<FoldCard
-				id="rule"
-				side={side}
-				icon={BellSimpleIcon}
-				title={t("rules.card")}
-				summary={
-					asks.length > 0 ? t("rules.asks", { count: asks.length }) : first ? t("rules.waits.short", { when: momentText(first.until ?? 0, intl) }) : state
-				}
-			>
+			<FoldCard id="rule" side={side} icon={BellSimpleIcon} title={t("rules.card")} summary={summaryText()}>
 				<div data-rule-card className="flex flex-col gap-3">
 					<p className="text-[14.5px] leading-relaxed font-medium text-pretty">{ruleText(effective(rule.prefs, base), mode, next, t)}</p>
 					{waits.map((one) => (
@@ -98,6 +102,12 @@ export default function RuleCard({ page, side, follow, onEdit }: RuleCardProps):
 							{t("rules.waits", { unit: unitOf(one), group: one.group ?? t("rules.noGroup"), when: momentText(one.until ?? 0, intl) })}
 						</p>
 					))}
+					{short[0] && (
+						<p data-rule-space className="flex items-start gap-2 text-[13.5px] leading-snug text-pretty">
+							<HardDrivesIcon aria-hidden weight="bold" className="mt-0.5 size-3.5 shrink-0 text-amber-700 dark:text-amber-300" />
+							{t("rules.space", { count: short.length, unit: unitOf(short[0]), mode })}
+						</p>
+					)}
 					<p role="status" className="flex items-center gap-2 text-[13.5px] leading-snug text-pretty text-muted-foreground">
 						{looking && <SpinnerGapIcon aria-hidden weight="bold" className="size-3.5 shrink-0 motion-safe:animate-spin" />}
 						{state}
