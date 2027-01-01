@@ -52,7 +52,7 @@ export default function HeroFacts({ page }: { page: SeriesPageModel }): ReactNod
 				className="size-9 bg-card/60 ring-1 ring-border/60"
 				onChange={(on): void => edits.setFavorite({ seriesId: seriesId ?? 0, title }, on)}
 			/>
-			{length && <span className="text-foreground/75">{length}</span>}
+			{length !== "" && <span className="text-foreground/75">{length}</span>}
 			{genres.length > 0 && (
 				<ul aria-label={t("series.genres")} className="m-0 flex list-none flex-wrap gap-1.5 p-0">
 					{genres.slice(0, MOST_GENRES).map((genre) => (
