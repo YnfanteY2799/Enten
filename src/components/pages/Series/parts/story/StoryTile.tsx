@@ -9,6 +9,7 @@ import PlanButton from "../PlanButton.tsx";
 import type { LibraryItem, StoryPart } from "@/api/Library/index.ts";
 import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
+import type { IntlState } from "@/utils/i18n/types.ts";
 
 type StoryTileProps = {
 	mode: Mode;
@@ -36,6 +37,31 @@ const DOT: Record<PartState, string> = {
 	out: "bg-background ring-2 ring-foreground/30 ring-inset",
 };
 
+/** How far you are, in words. */
+function placeText(item: LibraryItem | undefined, state: PartState, { series }: StoryPart, mode: Mode, t: IntlState["t"]): string {
+	if (state === "going" && item) return t("series.story.at", { done: item.done, total: item.totalUnits ?? series.episodes ?? series.chapters ?? 0 });
+	if (state === "out") return t("series.story.out");
+	return t(`library.status.${state === "done" ? "completed" : (item?.status ?? "planning")}`, { mode });
+}
+
+/** Its place on the line. */
+function StoryDot({ state, here, last }: { state: PartState; here: boolean; last: boolean }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<span aria-hidden className="relative mb-3 flex h-5 items-center">
+			{!last && <span className={cn("absolute top-1/2 left-2 -mt-px h-0.5 w-[calc(100%+1.25rem)]", state === "done" ? "bg-primary" : "bg-foreground/18")} />}
+			<span className={cn("relative grid size-5 place-items-center rounded-full", DOT[state], here && "outline-2 outline-offset-3 outline-primary/50")}>
+				{state === "done" && <CheckIcon weight="bold" className="size-3" />}
+			</span>
+			{here && (
+				<span className="relative ml-3 rounded-full bg-background px-2 text-[11.5px] leading-5 font-semibold text-primary">{t("series.story.here")}</span>
+			)}
+		</span>
+	);
+}
+
 /**
  * One part on the line of a story (D-88): a dot that says how far you are, the cover, and the words for it.
  *
@@ -54,26 +80,12 @@ export default function StoryTile(props: StoryTileProps): ReactNode {
 
 	// Constants
 	const state = stateOf(item);
-	const total = item?.totalUnits ?? series.episodes ?? series.chapters;
 	const facts = [series.format && t("library.format", { format: series.format }), series.year].filter(Boolean).join(" · ");
-	const place =
-		state === "going" && item
-			? t("series.story.at", { done: item.done, total: total ?? 0 })
-			: state === "out"
-				? t("series.story.out")
-				: t(`library.status.${state === "done" ? "completed" : (item?.status ?? "planning")}`, { mode });
+	const place = placeText(item, state, part, mode, t);
 
 	return (
 		<li className="group/tile relative min-w-0" data-story-part={state}>
-			<span aria-hidden className="relative mb-3 flex h-5 items-center">
-				{!last && <span className={cn("absolute top-1/2 left-2 -mt-px h-0.5 w-[calc(100%+1.25rem)]", state === "done" ? "bg-primary" : "bg-foreground/18")} />}
-				<span className={cn("relative grid size-5 place-items-center rounded-full", DOT[state], here && "outline-2 outline-offset-3 outline-primary/50")}>
-					{state === "done" && <CheckIcon weight="bold" className="size-3" />}
-				</span>
-				{here && (
-					<span className="relative ml-3 rounded-full bg-background px-2 text-[11.5px] leading-5 font-semibold text-primary">{t("series.story.here")}</span>
-				)}
-			</span>
+			<StoryDot state={state} here={here} last={last} />
 			<div className="relative">
 				<button
 					type="button"

@@ -20,7 +20,9 @@ import StoryTile from "./StoryTile.tsx";
 import { TILES } from "../card.ts";
 
 import type { SeriesPageModel } from "../../utils/useSeriesPage.ts";
-import type { StoryPart } from "@/api/Library/index.ts";
+import type { StoryPart, LibraryItem } from "@/api/Library/index.ts";
+import type { LibraryEdits } from "@/components/pages/Library/utils/useLibraryEdits.ts";
+import type { Mode } from "@/types/common.ts";
 
 /** A longer story shows this many around the one you are at, and the rest on demand. */
 const MOST = 14;
@@ -29,6 +31,74 @@ const TOOL = cn(
 	FOCUS_RING,
 	"inline-flex h-9 items-center gap-1.5 rounded-full border border-border/70 px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors hover:bg-foreground/8 aria-disabled:opacity-60 aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background",
 );
+
+type StoryToolsProps = {
+	mode: Mode;
+	story: ReturnType<typeof useStory>;
+	planner: ReturnType<typeof usePlanSeries>;
+	/** The order is being changed. */
+	ordering: boolean;
+	onOrdering: (ordering: boolean) => void;
+};
+
+/** What the line shows, *Plan the rest*, and its order. */
+function StoryTools({ mode, story, planner, ordering, onOrdering }: StoryToolsProps): ReactNode {
+	// Hooks
+	const t = useT();
+
+	// Constants
+	const { extras, short, setShort, missing, arrange } = story;
+	const { planAll, busy } = planner;
+
+	return (
+		<div className="flex flex-wrap gap-2">
+			{extras > 0 && !ordering && (
+				<button type="button" aria-pressed={!short} onClick={(): void => setShort(!short)} className={TOOL}>
+					{t("series.story.extras", { mode, count: extras })}
+				</button>
+			)}
+			{missing.length > 0 && !ordering && (
+				<button
+					type="button"
+					data-plan-rest
+					title={t("series.plan.hint")}
+					aria-disabled={busy !== null}
+					onClick={(): void => void planAll(missing)}
+					className={TOOL}
+				>
+					{t("series.story.rest", { count: missing.length })}
+				</button>
+			)}
+			{ordering && (
+				<button type="button" onClick={(): void => void arrange(null)} className={TOOL}>
+					{t("series.story.byDate")}
+				</button>
+			)}
+			<button type="button" aria-pressed={ordering} onClick={(): void => onOrdering(!ordering)} className={TOOL}>
+				{t(ordering ? "series.story.orderDone" : "series.story.order")}
+			</button>
+		</div>
+	);
+}
+
+/** Whether it stands in the Library with its story or on its own. */
+function ApartChoice({ item, edits }: { item: LibraryItem; edits: LibraryEdits }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<p className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground">
+			{t(item.apart ? "library.stack.isApart" : "library.stack.isJoined")}
+			<button
+				type="button"
+				onClick={(): void => edits.setApart(item, !item.apart)}
+				className={cn(FOCUS_RING, "rounded-md font-semibold text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground")}
+			>
+				{t(item.apart ? "library.stack.back" : "library.stack.keepApart")}
+			</button>
+		</p>
+	);
+}
 
 /**
  * *Watch order*, or *Reading order* (D-88): the whole story of a series as a line, with what you have of it. Spin-offs and other versions stand
@@ -59,8 +129,10 @@ export default function WatchOrder({ page }: { page: SeriesPageModel }): ReactNo
 	const reduce = Boolean(useReducedMotion());
 	const [params, patchParams] = useUrlParams();
 	const { value: prefs } = useSettingsSlice("library");
-	const { line, shown, apart, extras, short, setShort, itemOf, done, missing, arrange } = useStory(detail);
-	const { plan, planAll, busy } = usePlanSeries(detail);
+	const story = useStory(detail);
+	const { line, shown, apart, itemOf, done, arrange } = story;
+	const planner = usePlanSeries(detail);
+	const { plan, busy } = planner;
 	const { open, opening } = useOpenSeries();
 
 	// Constants
@@ -109,33 +181,7 @@ export default function WatchOrder({ page }: { page: SeriesPageModel }): ReactNo
 					{t("series.story.title", { mode })}
 				</SectionTitle>
 				<p className="mr-auto text-[13.5px] text-muted-foreground tabular-nums">{t("series.story.done", { done, count: shown.length })}</p>
-				<div className="flex flex-wrap gap-2">
-					{extras > 0 && !ordering && (
-						<button type="button" aria-pressed={!short} onClick={(): void => setShort(!short)} className={TOOL}>
-							{t("series.story.extras", { mode, count: extras })}
-						</button>
-					)}
-					{missing.length > 0 && !ordering && (
-						<button
-							type="button"
-							data-plan-rest
-							title={t("series.plan.hint")}
-							aria-disabled={busy !== null}
-							onClick={(): void => void planAll(missing)}
-							className={TOOL}
-						>
-							{t("series.story.rest", { count: missing.length })}
-						</button>
-					)}
-					{ordering && (
-						<button type="button" onClick={(): void => void arrange(null)} className={TOOL}>
-							{t("series.story.byDate")}
-						</button>
-					)}
-					<button type="button" aria-pressed={ordering} onClick={(): void => setOrdering(!ordering)} className={TOOL}>
-						{t(ordering ? "series.story.orderDone" : "series.story.order")}
-					</button>
-				</div>
+				<StoryTools mode={mode} story={story} planner={planner} ordering={ordering} onOrdering={setOrdering} />
 			</div>
 			{ordering ? (
 				<div className="mt-5">
@@ -179,18 +225,7 @@ export default function WatchOrder({ page }: { page: SeriesPageModel }): ReactNo
 					{t("series.story.whole", { count: shown.length })}
 				</button>
 			)}
-			{canPart && item && (
-				<p className="mt-6 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground">
-					{t(item.apart ? "library.stack.isApart" : "library.stack.isJoined")}
-					<button
-						type="button"
-						onClick={(): void => edits.setApart(item, !item.apart)}
-						className={cn(FOCUS_RING, "rounded-md font-semibold text-foreground underline decoration-border underline-offset-4 hover:decoration-foreground")}
-					>
-						{t(item.apart ? "library.stack.back" : "library.stack.keepApart")}
-					</button>
-				</p>
-			)}
+			{canPart && item && <ApartChoice item={item} edits={edits} />}
 			{apart.length > 0 && (
 				<div className="mt-9">
 					<h3 id="series-story-apart" className="font-heading text-[17px] font-semibold">
