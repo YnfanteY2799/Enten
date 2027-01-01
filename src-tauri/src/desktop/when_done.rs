@@ -40,6 +40,17 @@ pub(super) struct ActiveCountdown {
     pub ends_at: Instant,
 }
 
+/// What the countdown waits for after a look.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Next {
+    /// Nothing, until the user chooses what to do when downloads finish.
+    Nothing,
+    /// A download that begins or ends, which is a write to the database.
+    Write,
+    /// The same, or this moment: the countdown ends then, or a look that failed is tried again.
+    At(Instant),
+}
+
 impl WhenDoneInner {
     pub fn new() -> Self {
         Self {
@@ -90,6 +101,8 @@ pub async fn when_done_cancel(
     desktop: State<'_, DesktopService>,
 ) -> Result<crate::commands::OkTrue, IpcError> {
     cancel_countdown(&app, &desktop).await;
+    // The loop waits for the end of a countdown that is gone.
+    super::menu_changed();
     Ok(crate::commands::OkTrue { ok: true })
 }
 
@@ -107,10 +120,12 @@ pub(super) async fn cancel_countdown(app: &AppHandle, desktop: &DesktopService) 
     }
 }
 
-/// Tick from the shared desktop loop: start / cancel / fire the countdown.
-pub(super) async fn tick(app: &AppHandle) {
+/// Tick from the shared desktop loop: start / cancel / fire the countdown. Returns what the next tick waits for.
+pub(super) async fn tick(app: &AppHandle) -> Next {
+    // The look failed: once more at the next turn of the loop.
+    let again = Next::At(Instant::now());
     let Some(desktop) = app.try_state::<DesktopService>() else {
-        return;
+        return again;
     };
     let (action, once) = desktop.when_done_prefs();
     if action == WhenDoneAction::None {
@@ -118,21 +133,21 @@ pub(super) async fn tick(app: &AppHandle) {
         guard.seen_busy = false;
         drop(guard);
         cancel_countdown(app, &desktop).await;
-        return;
+        return Next::Nothing;
     }
 
     let Some(db) = app.try_state::<Db>() else {
-        return;
+        return again;
     };
     let Some(engine) = app.try_state::<TorrentEngine>() else {
-        return;
+        return again;
     };
 
     let Some(direct) = app.try_state::<DirectEngine>() else {
-        return;
+        return again;
     };
     let (Ok(torrents), Ok(files)) = (engine.queue_busy(&db).await, direct.busy(&db).await) else {
-        return;
+        return again;
     };
     let busy = torrents || files;
     if busy {
@@ -141,14 +156,14 @@ pub(super) async fn tick(app: &AppHandle) {
             guard.seen_busy = true;
         }
         cancel_countdown(app, &desktop).await;
-        return;
+        return Next::Write;
     }
 
     let now = Instant::now();
     let mut guard = desktop.when_done.lock().await;
     if !guard.seen_busy {
         // Armed while idle (or never saw a download) — wait for work, then finish.
-        return;
+        return Next::Write;
     }
     match &guard.active {
         None => {
@@ -162,6 +177,7 @@ pub(super) async fn tick(app: &AppHandle) {
                     cancelled: None,
                 },
             );
+            Next::At(ends_at)
         }
         Some(active) if now >= active.ends_at => {
             let fire = active.action;
@@ -169,8 +185,9 @@ pub(super) async fn tick(app: &AppHandle) {
             guard.seen_busy = false;
             drop(guard);
             execute(app, fire, once).await;
+            Next::Write
         }
-        Some(_) => {}
+        Some(active) => Next::At(active.ends_at),
     }
 }
 

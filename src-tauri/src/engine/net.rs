@@ -253,7 +253,13 @@ impl TorrentEngine {
         let iface_up = downloads.bound_interface().is_none_or(guard::interface_up);
         let (flip, status) = {
             let mut guard = self.guard.lock().await;
-            (guard.observe(downloads, iface_up), guard.status(downloads))
+            let was_up = guard.link_up();
+            let flip = guard.observe(downloads, iface_up);
+            if flip.is_some() || was_up != iface_up {
+                // The tray menu says what the guard does.
+                crate::desktop::menu_changed();
+            }
+            (flip, guard.status(downloads))
         };
         let Some(holding) = flip else {
             // A pause can fail or miss a torrent that was still being added: sweep again.

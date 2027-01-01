@@ -45,7 +45,10 @@ pub fn leaves_out(seconds: &mut u32) -> bool {
 
 /// Takes over what Gaming mode is now. The power loop calls this at every look.
 pub fn settle(app: &AppHandle, gaming: bool) {
-    QUIET.send_if_modified(|on| std::mem::replace(on, gaming) != gaming);
+    if QUIET.send_if_modified(|on| std::mem::replace(on, gaming) != gaming) {
+        // The tray menu says whether it is on.
+        crate::desktop::menu_changed();
+    }
     rest(app, gaming && !in_use(app));
 }
 

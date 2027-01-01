@@ -449,9 +449,15 @@ impl DirectEngine {
             items.push(running.stats(*id));
         }
         let down_bps: i64 = items.iter().map(|item| item.download_bps).sum();
-        self.down_bps
-            .store(down_bps.max(0) as u64, Ordering::Relaxed);
-        let was_active = self.active.swap(items.len(), Ordering::Relaxed) > 0;
+        let down_bps = down_bps.max(0) as u64;
+        let was = (
+            self.active.swap(items.len(), Ordering::Relaxed),
+            self.down_bps.swap(down_bps, Ordering::Relaxed),
+        );
+        if was != (items.len(), down_bps) {
+            crate::desktop::menu_changed();
+        }
+        let was_active = was.0 > 0;
         // Once more when the last one stops, so nothing keeps showing its speed.
         if (was_active || !items.is_empty())
             && let Some(app) = app

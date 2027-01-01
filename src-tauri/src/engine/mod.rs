@@ -1706,8 +1706,13 @@ impl TorrentEngine {
     }
 
     fn publish_tray(&self, active: usize, down_bps: u64) {
-        self.tray_active.store(active, Ordering::Relaxed);
-        self.tray_down_bps.store(down_bps, Ordering::Relaxed);
+        let was = (
+            self.tray_active.swap(active, Ordering::Relaxed),
+            self.tray_down_bps.swap(down_bps, Ordering::Relaxed),
+        );
+        if was != (active, down_bps) {
+            crate::desktop::menu_changed();
+        }
     }
 
     /// Pauses in the backend. A row the session does not hold has nothing running to pause.

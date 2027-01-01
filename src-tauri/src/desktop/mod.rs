@@ -16,7 +16,7 @@ use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, State, Window, WindowEvent, Wry};
 use tauri_plugin_notification::NotificationExt;
-use tokio::sync::Mutex as AsyncMutex;
+use tokio::sync::{Mutex as AsyncMutex, Notify};
 
 use crate::db::Db;
 use crate::engine::{DirectEngine, GAMES_SUPPORTED, TorrentEngine};
@@ -28,6 +28,17 @@ use crate::settings::{Desktop, GamingMode, SettingsStore, WhenDoneAction};
 
 const TRAY_ID: &str = "enten-main";
 const GAMING_TITLE: &str = "Gaming mode";
+
+/// Signalled when the tray menu has something new to say, or the countdown something new to look at.
+static MENU_NEWS: Notify = Notify::const_new();
+
+/// The speed, the VPN guard, Gaming mode or what the user chose is no longer what the tray menu says. The menu loop
+/// writes it anew.
+///
+/// Trap: the loop does nothing until this is called. Whatever the menu shows has to call it where it changes.
+pub fn menu_changed() {
+    MENU_NEWS.notify_one();
+}
 
 /// The rows of the tray's "When downloads finish": menu id, label, what it does.
 const WHEN_DONE_ROWS: [(&str, &str, WhenDoneAction); 4] = [
@@ -135,6 +146,7 @@ impl DesktopService {
             guard.when_done_once = once;
             sync_when_checks(&guard, action);
         }
+        menu_changed();
     }
 
     fn when_done_prefs(&self) -> (WhenDoneAction, bool) {
@@ -158,6 +170,7 @@ impl DesktopService {
             sync_when_checks(&guard, settings.desktop.when_done);
             sync_gaming_checks(&guard);
         }
+        menu_changed();
     }
 }
 
@@ -336,6 +349,8 @@ fn ensure_tray(app: &AppHandle, service: &DesktopService, desktop: &Desktop) {
             guard.tray_available = true;
             guard.tray = Some(tray);
             service.tray_on.store(true, Ordering::Relaxed);
+            // A new menu says *Idle* until it is written.
+            menu_changed();
         }
         Err(e) => {
             tracing::warn!(error = %e, "tray icon unavailable");
@@ -677,17 +692,32 @@ pub(super) async fn toggle_pause_all(app: &AppHandle) -> Result<(), IpcError> {
     Ok(())
 }
 
+/// Writes the tray menu and follows the countdown, at most once a second.
+///
+/// Nothing in the menu changes by itself, so between two turns the loop waits until somebody says that something did
+/// ([`menu_changed`]). While Enten rests in Gaming mode the speed is told every fifth second only, and so it is written.
 fn start_menu_loop(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(1));
-        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-        let mut seconds = 0;
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        let mut written = app.state::<Db>().written();
         loop {
             interval.tick().await;
-            if !quiet::leaves_out(&mut seconds) {
-                refresh_menu(&app).await;
+            // Before the reads: what is written while they run is news for the next turn.
+            written.borrow_and_update();
+            refresh_menu(&app).await;
+            let next = when_done::tick(&app).await;
+            let moment = async {
+                match next {
+                    when_done::Next::At(at) => tokio::time::sleep_until(at.into()).await,
+                    _ => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                () = MENU_NEWS.notified() => {}
+                _ = written.changed(), if next != when_done::Next::Nothing => {}
+                () = moment => {}
             }
-            when_done::tick(&app).await;
         }
     });
 }
