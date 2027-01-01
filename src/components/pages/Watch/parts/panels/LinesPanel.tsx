@@ -1,5 +1,5 @@
 import { ArrowsInLineVerticalIcon, MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
-import { memo, useEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { clockText } from "@/components/session/utils/players.ts";
 import { ipcCode, cn } from "@/utils/functions/helpers.ts";
 import { useMotionValueEvent, useReducedMotion, type MotionValue } from "motion/react";
@@ -94,9 +94,17 @@ export default function LinesPanel({ state, position, reached, shielded, onSeek,
 	// Dependant Hooks
 	useMotionValueEvent(position, "change", look);
 
+	// Memoized Functions
+	const onLines = useEffectEvent(look);
+
 	// Effects
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the lines came, or come at another time now.
-	useEffect(look, [data, delays.subs, delays.stretch]);
+	// The lines came, or come at another time now.
+	useEffect(() => {
+		void data;
+		void delays.subs;
+		void delays.stretch;
+		onLines();
+	}, [data, delays.subs, delays.stretch]);
 
 	useEffect(() => {
 		if (!follows || wanted !== "" || place.now < 0) return;
