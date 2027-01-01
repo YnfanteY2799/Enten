@@ -2,7 +2,7 @@
 //! it likes, also of one beside the VPN. Here the question goes to the name servers of the chosen adapter, through it.
 
 use std::io;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, ToSocketAddrs};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use windows::Win32::Foundation::ERROR_BUFFER_OVERFLOW;
 use windows::Win32::NetworkManagement::Dns::{
@@ -33,11 +33,10 @@ pub async fn over_adapter(index: u32, name: String, v6: bool) -> io::Result<Vec<
     let asked = tokio::task::spawn_blocking(move || match name_servers(index) {
         NameServers::Own => ask(index, &name, v6),
         // A VPN that leaves the names to the system. The system's own name servers cannot be asked over a chosen
-        // adapter, so it is asked as it always was, and that may go beside the adapter.
-        NameServers::Nobody => Ok((name.as_str(), 0)
-            .to_socket_addrs()?
-            .map(|found| found.ip())
-            .collect()),
+        // adapter, and asked its own way the question may go beside the adapter. So nobody is asked.
+        NameServers::Nobody => Err(io::Error::other(
+            "the network adapter that downloads use has no name server of its own, so no name is looked up",
+        )),
         NameServers::NoAdapter => Err(io::Error::other(
             "the network adapter that downloads use is not there",
         )),
@@ -192,10 +191,9 @@ mod tests {
     async fn a_name_is_not_asked_beside_an_adapter_that_is_gone() {
         let gone = over_adapter(u32::MAX, "localhost".into(), false).await;
         assert!(gone.unwrap_err().to_string().contains("not there"));
-        // One without name servers leaves the names to the system.
-        let left = over_adapter(LOOPBACK, "localhost".into(), false).await;
-        let left = left.unwrap();
-        assert!(!left.is_empty() && left.iter().all(IpAddr::is_loopback));
+        // Nor beside one without a name server, though the system knows `localhost` by itself.
+        let nobody = over_adapter(LOOPBACK, "localhost".into(), false).await;
+        assert!(nobody.unwrap_err().to_string().contains("no name server"));
     }
 
     #[test]

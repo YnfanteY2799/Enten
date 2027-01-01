@@ -70,7 +70,18 @@ impl Bind {
         match self {
             #[cfg(windows)]
             Bind::To(address, Some(adapter)) => {
-                super::names::over_adapter(adapter, name.to_owned(), address.is_ipv6()).await
+                let v6 = address.is_ipv6();
+                // This computer is known without a question, also where the adapter has nobody to ask: a proxy
+                // that is written as `localhost` is reached.
+                if is_localhost(&name.trim_end_matches('.').to_ascii_lowercase()) {
+                    let here = if v6 {
+                        IpAddr::V6(std::net::Ipv6Addr::LOCALHOST)
+                    } else {
+                        IpAddr::V4(Ipv4Addr::LOCALHOST)
+                    };
+                    return Ok(vec![here]);
+                }
+                super::names::over_adapter(adapter, name.to_owned(), v6).await
             }
             Bind::Free | Bind::To(..) => Ok(tokio::net::lookup_host((name, 0))
                 .await?
@@ -767,12 +778,15 @@ fn is_this_computer(url: &Url) -> bool {
             let name = name.trim_end_matches('.').to_ascii_lowercase();
             // In an address that is not of the web, like `socks5://127.0.0.1`, the number comes as a name.
             let number = name.parse::<IpAddr>();
-            number.is_ok_and(|address| address.is_loopback())
-                || name == "localhost"
-                || name.ends_with(".localhost")
+            number.is_ok_and(|address| address.is_loopback()) || is_localhost(&name)
         }
         None => false,
     }
+}
+
+/// Whether `name`, in small letters and without a dot at its end, is a name of this computer.
+fn is_localhost(name: &str) -> bool {
+    name == "localhost" || name.ends_with(".localhost")
 }
 
 /// The error and every cause under it ("error sending request for url (…): … dns error: No such host is known"):
@@ -1055,20 +1069,17 @@ mod tests {
             "http://localhost:{}/",
             listener.local_addr().unwrap().port()
         );
-        // An adapter that is gone: the system knows `localhost` by itself, and would answer beside it.
+        // An adapter that is gone: the system is not asked beside it, which would say that no such host is known.
         http.bind(Bind::To(from, Some(u32::MAX))).unwrap();
-        let gone = http.client().get(&url).send().await.unwrap_err();
+        let gone = http.client().get("http://feed.example/").send().await;
+        let gone = gone.unwrap_err();
         assert!(format!("{gone:?}").contains("not there"), "{gone:?}");
         // The link of a source that may lead inside is not asked for beside it either.
         let link = Url::parse("https://feed.example/a.torrent").unwrap();
         assert!(!leads_inside(&link, Some(Bind::To(from, Some(u32::MAX)))).await);
         assert!(!leads_inside(&link, Some(Bind::Down)).await);
 
-        // Not on a computer without a network.
-        let Some(adapter) = super::super::names::with_name_servers() else {
-            return;
-        };
-        http.bind(Bind::To(from, Some(adapter))).unwrap();
+        // This computer needs no question, so it is found where the adapter has nobody to ask.
         let asked = http.client().get(&url).send();
         let (seen, answer) = tokio::join!(one_visitor(listener), asked);
         answer.unwrap();
