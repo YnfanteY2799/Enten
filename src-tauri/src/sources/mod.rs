@@ -40,6 +40,8 @@ use uuid::Uuid;
 const SEARCH_SOURCE_DEFAULT_MS: u64 = 4_000;
 /// Wall-clock budget before the UI should show what it has; late sources still stream.
 const SEARCH_OVERALL_BUDGET_MS: u64 = 6_000;
+/// The shortest time between two updates of a search that is not over: what answers within it goes out together.
+const SEARCH_UPDATE_GAP: Duration = Duration::from_millis(150);
 /// Source checks that run at once. Requests to one host still wait for its rate limit.
 const MAX_PARALLEL_CHECKS: usize = 6;
 /// Releases a tried search shows by name.
@@ -1164,6 +1166,10 @@ impl SourceEngine {
             let budget = tokio::time::sleep(Duration::from_millis(SEARCH_OVERALL_BUDGET_MS));
             tokio::pin!(budget);
             let mut budget_hit = false;
+            // Every update carries the whole list, sorted again. Answers that come in the same moment go out as one
+            // update, and the last one is never held back.
+            let mut told_at = Instant::now();
+            let mut untold = false;
 
             loop {
                 if !*cancel_rx.borrow() {
@@ -1191,6 +1197,11 @@ impl SourceEngine {
                             feed = None;
                         }
                         let is_done = finished >= expected;
+                        if !is_done && told_at.elapsed() < SEARCH_UPDATE_GAP {
+                            untold = true;
+                            continue;
+                        }
+                        (told_at, untold) = (Instant::now(), false);
                         let _ = tx.send(SearchUpdate {
                             status: if is_done { "done" } else { "partial" },
                             items: hits_so_far(&by_hash, &no_hash, &hints),
@@ -1265,6 +1276,11 @@ impl SourceEngine {
                             feed = None;
                         }
                         let is_done = finished >= expected && also.is_none();
+                        if !is_done && told_at.elapsed() < SEARCH_UPDATE_GAP {
+                            untold = true;
+                            continue;
+                        }
+                        (told_at, untold) = (Instant::now(), false);
                         let _ = tx.send(SearchUpdate {
                             status: if is_done { "done" } else { "partial" },
                             items: hits_so_far(&by_hash, &no_hash, &hints),
@@ -1279,6 +1295,17 @@ impl SourceEngine {
                     _ = &mut budget, if !budget_hit => {
                         budget_hit = true;
                         // Show what we have; keep waiting for late sources (they still emit partial/done).
+                        (told_at, untold) = (Instant::now(), false);
+                        let _ = tx.send(SearchUpdate {
+                            status: "partial",
+                            items: hits_so_far(&by_hash, &no_hash, &hints),
+                            errors: errors.clone(),
+                            sources: answers.clone(),
+                            also: more.clone(),
+                        });
+                    }
+                    () = tokio::time::sleep(SEARCH_UPDATE_GAP.saturating_sub(told_at.elapsed())), if untold => {
+                        (told_at, untold) = (Instant::now(), false);
                         let _ = tx.send(SearchUpdate {
                             status: "partial",
                             items: hits_so_far(&by_hash, &no_hash, &hints),
@@ -3019,6 +3046,61 @@ mod tests {
                 .is_some_and(|n| n.contains("5070") && n.contains("7030"))
         );
         assert!(result.item_count >= 1);
+    }
+
+    #[tokio::test]
+    async fn answers_of_the_same_moment_go_out_as_one_update() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let asked = 8;
+        for n in 0..asked {
+            let (id, base) = (format!("test.s{n}"), format!("https://s{n}.example"));
+            let path = dir.path().join(format!("{id}.json"));
+            std::fs::write(&path, fixture_manifest(&id, &base)).unwrap();
+            engine
+                .import_manifest(&db, path.to_str().unwrap(), None)
+                .await
+                .unwrap();
+            let url = format!("{base}/?page=rss&q=frieren");
+            engine.http().set_fixture(&url, NYAA_RSS.as_bytes());
+        }
+
+        let handle = format!("stream-{}", Uuid::new_v4());
+        let (alive_tx, _) = live_watch::channel(true);
+        engine.searches.lock().insert(handle.clone(), alive_tx);
+        let (tx, mut rx) = mpsc::unbounded_channel();
+        let began = Instant::now();
+        engine.spawn_search_workers(
+            db.clone(),
+            Mode::Anime,
+            "frieren".into(),
+            SearchFilters::default(),
+            handle.clone(),
+            tx,
+            false,
+            SearchUse::Search,
+            Asks::All,
+            None,
+        );
+        let mut updates = 0u128;
+        let mut last = None;
+        while let Some(update) = rx.recv().await {
+            updates += 1;
+            let is_over = update.status == "done" || update.status == "error";
+            last = Some(update);
+            if is_over {
+                break;
+            }
+        }
+        engine.searches.lock().remove(&handle);
+        // Who is asked, what is found at the end, and between them no more than one update for each gap that passed.
+        let gaps = began.elapsed().as_millis() / SEARCH_UPDATE_GAP.as_millis();
+        assert!(updates <= 2 + gaps, "{updates} updates in {gaps} gaps");
+        // The last one is whole: every source answered, and each gave the release.
+        let last = last.unwrap();
+        assert_eq!(last.status, "done");
+        assert!(last.sources.iter().all(|a| a.state == "answered"));
+        assert_eq!(last.items.first().map(|hit| hit.source_count), Some(asked));
     }
 
     #[tokio::test]
