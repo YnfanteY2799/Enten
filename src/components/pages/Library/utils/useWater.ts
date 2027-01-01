@@ -1,6 +1,6 @@
 import { forgetPicture, waterPainter, type WaterPicture } from "./waterPainter.ts";
 import { useInView, usePageInView, useReducedMotion } from "motion/react";
-import { useEffect, useEffectEvent, useRef, type RefObject } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type RefObject } from "react";
 import { everyFrame } from "./waterClock.ts";
 import { risen } from "./waterLevel.ts";
 import { loadReadable } from "./ink.ts";
@@ -43,7 +43,7 @@ function cut(picture: HTMLImageElement): WaterPicture {
 export default function useWater(canvasRef: RefObject<HTMLCanvasElement | null>, { cover, level, seed }: WaterOptions): void {
 	// Refs
 	/** What the page scrolls in: a margin only counts from its edges. */
-	const pageRef = useRef<HTMLElement | null>(document.getElementById("enten-main"));
+	const [pageRef] = useState<RefObject<HTMLElement | null>>(() => ({ current: document.getElementById("enten-main") }));
 	const pictureRef = useRef<WaterPicture | null>(null);
 	const nowRef = useRef({ time: 0, level });
 
