@@ -15,7 +15,8 @@
     "tauri": "tauri",
     "td": "tauri dev",
     "ccu": "bun tools/ccu.ts",
-    "fetch-mpv": "bun tools/fetch-mpv.ts"
+    "fetch-mpv": "bun tools/fetch-mpv.ts",
+    "rdoctor":"bun x --bun react-doctor@latest --verbose"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
