@@ -55,11 +55,14 @@ export default function useMarks({ detail }: Pick<SeriesPageModel, "detail">): M
 		).catch(failed);
 	}
 
+	/** All marks at once: no episode is in two of them, and each `save` tells of its own failure. */
 	async function putBack(units: ReadonlyArray<Unit>): Promise<void> {
-		for (const marker of [null, ...MARKERS]) {
-			const same = units.filter((unit) => unit.marker === marker);
-			if (same.length > 0) await save(same, marker);
-		}
+		await Promise.all(
+			[null, ...MARKERS].map(async (marker) => {
+				const same = units.filter((unit) => unit.marker === marker);
+				if (same.length > 0) await save(same, marker);
+			}),
+		);
 	}
 
 	function mark(units: ReadonlyArray<Unit>, marker: UnitMarker | null): void {
