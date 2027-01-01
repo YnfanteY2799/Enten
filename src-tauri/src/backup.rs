@@ -409,8 +409,11 @@ fn resolve_export_path(dest: &Path, stamp: &str) -> Result<PathBuf, IpcError> {
         return Ok(dest.join(name));
     }
     match dest.extension().and_then(|e| e.to_str()) {
-        Some("enten-backup") => Ok(dest.to_path_buf()),
-        _ => Ok(dest.join(name)),
+        Some(ending) if ending.eq_ignore_ascii_case("enten-backup") => Ok(dest.to_path_buf()),
+        // A name with another ending is a file too, not a folder of that name. It gets the ending that a restore
+        // looks for.
+        Some(_) => Ok(path_with_suffix(dest, ".enten-backup")),
+        None => Ok(dest.join(name)),
     }
 }
 
@@ -605,4 +608,30 @@ fn db_err(e: sqlx::Error) -> IpcError {
 
 fn invalid(message: impl Into<String>) -> IpcError {
     IpcError::new("backup_invalid", message)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_backup_goes_where_the_path_says() {
+        let dir = tempfile::tempdir().unwrap();
+        let at = |path: PathBuf| resolve_export_path(&path, "stamp").unwrap();
+        let named = "Enten-stamp.enten-backup";
+        // A folder, one that is there or one that is not yet.
+        assert_eq!(at(dir.path().to_path_buf()), dir.path().join(named));
+        assert_eq!(
+            at(dir.path().join("new")),
+            dir.path().join("new").join(named)
+        );
+        // A file.
+        let file = dir.path().join("mine.enten-backup");
+        assert_eq!(at(file.clone()), file);
+        let loud = dir.path().join("MINE.ENTEN-BACKUP");
+        assert_eq!(at(loud.clone()), loud);
+        // Another ending does not make a folder of that name.
+        let other = dir.path().join("my.backup");
+        assert_eq!(at(other), dir.path().join("my.backup.enten-backup"));
+    }
 }
