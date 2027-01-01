@@ -1,12 +1,10 @@
-import { CheckCircleIcon, CheckIcon, DownloadSimpleIcon, LinkSimpleIcon, SealCheckIcon, StackIcon, ArrowSquareOutIcon } from "@phosphor-icons/react";
-import { formatAge, formatUnitTag, hitSourceOrder, qualityTags, type GetPhase } from "../utils/index.ts";
-import LanguageBadges from "./LanguageBadges.tsx";
-import SignBadges from "./SignBadges.tsx";
+import { CheckCircleIcon, CheckIcon, DownloadSimpleIcon, LinkSimpleIcon, StackIcon, ArrowSquareOutIcon } from "@phosphor-icons/react";
+import { hitSourceOrder, type GetPhase } from "../utils/index.ts";
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
-import { cn, formatSizeBytes, sourceMonogram } from "@/utils/functions/helpers.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { cn } from "@/utils/functions/helpers.ts";
 import { useId, type ReactNode, type Ref } from "react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import SearchRowDetails from "./SearchRowDetails.tsx";
@@ -14,6 +12,7 @@ import FollowHeight from "./FollowHeight.tsx";
 import FoldBox from "./FoldBox.tsx";
 import useCopied from "../utils/useCopied.ts";
 import { ROW_VARIANTS } from "../utils/motion.ts";
+import RowFacts from "./RowFacts.tsx";
 
 import type { ParsedRelease } from "@/api/Parse/index.ts";
 import type { ReleaseSigns, SearchHit } from "@/api/Search/index.ts";
@@ -50,15 +49,6 @@ type SearchResultRowProps = {
 /** The line under a row that says how its Get goes. */
 const GET_LINE = { duration: 0.25, ease: MOTION_EASE_SMOOTH } as const;
 
-/** Seeder health, by count: plenty, fine, thin, none. */
-function seedTone(seeders: number | null): string {
-	if (seeders === null) return "text-muted-foreground";
-	if (seeders === 0) return "text-red-600 dark:text-red-400";
-	if (seeders < 5) return "text-amber-700 dark:text-amber-300";
-	if (seeders >= 50) return "text-emerald-700 dark:text-emerald-300";
-	return "text-foreground/85";
-}
-
 function escapeRegExp(text: string): string {
 	return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
@@ -76,14 +66,6 @@ function Marked({ text, terms }: { text: string; terms: ReadonlyArray<string> })
 		) : (
 			part
 		),
-	);
-}
-
-function Dot(): ReactNode {
-	return (
-		<span aria-hidden className="text-border">
-			·
-		</span>
 	);
 }
 
@@ -113,6 +95,49 @@ function GetButton({ phase, disabled, onGet }: { phase: GetPhase; disabled: bool
 			{phase === "queued" && <CheckIcon aria-hidden weight="bold" className="size-3.5" />}
 			{label}
 		</Button>
+	);
+}
+
+type GetLineProps = { phase: GetPhase; error: string | null; note: string | null };
+
+/** Get speaks on its row: a magnet can wait on peers for a while, and a failure has to say why. */
+function GetLine({ phase, error, note }: GetLineProps): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<AnimatePresence initial={false}>
+			{(phase === "loading" || (phase === "error" && error !== null)) && (
+				<FoldBox
+					as="p"
+					role="status"
+					key={phase}
+					leave={GET_LINE}
+					transition={GET_LINE}
+					className={cn("overflow-hidden pl-[3.25rem] text-[12.5px] max-sm:pl-0", phase === "error" ? "text-destructive" : "text-muted-foreground")}
+				>
+					<span className="block pb-3">{phase === "error" ? error : (note ?? t("search.row.asking"))}</span>
+				</FoldBox>
+			)}
+		</AnimatePresence>
+	);
+}
+
+/** What it is: already yours, a batch, or a single. */
+function RowTile({ isMine, isBatch }: { isMine: boolean; isBatch: boolean }): ReactNode {
+	// Constants
+	const Tile = isMine ? CheckCircleIcon : isBatch ? StackIcon : DownloadSimpleIcon;
+
+	return (
+		<span
+			aria-hidden
+			className={cn(
+				"grid size-10 place-items-center rounded-[12px]",
+				isMine ? "bg-sky-500/12 text-sky-700 dark:text-sky-300" : isBatch ? "bg-primary/12 text-primary" : "bg-foreground/[0.05] text-muted-foreground",
+			)}
+		>
+			<Tile weight={isMine || isBatch ? "duotone" : "bold"} className="size-[18px]" />
+		</span>
 	);
 }
 
@@ -169,20 +194,12 @@ export default function SearchResultRow(props: SearchResultRowProps): ReactNode 
 	const { onToggle, onGet, ref, rowKey, onFocusRow } = props;
 
 	// Hooks
-	const t = useT();
-	const { intl } = useIntl();
 	const detailsId = useId();
 	const reduced = Boolean(useReducedMotion());
 
 	// Constants
 	const [primary = hit.sourceId, ...others] = hitSourceOrder(hit, sourceFilter).map((id) => sourceNames[id] ?? id);
-	const unit = formatUnitTag(parsed, mode, t);
-	const tags = qualityTags(parsed);
-	const age = formatAge(hit.publishedUnix, Math.floor(Date.now() / 1000));
 	const dead = hit.seeders === 0;
-	const batch = parsed?.isBatch === true;
-	const isMine = inLibrary || signs?.onDisk === true || signs?.watched === true;
-	const Tile = isMine ? CheckCircleIcon : batch ? StackIcon : DownloadSimpleIcon;
 
 	return (
 		<m.li
@@ -203,15 +220,7 @@ export default function SearchResultRow(props: SearchResultRowProps): ReactNode 
 					expanded ? "bg-foreground/[0.035]" : "hover:bg-foreground/[0.025]",
 				)}
 			>
-				<span
-					aria-hidden
-					className={cn(
-						"grid size-10 place-items-center rounded-[12px]",
-						isMine ? "bg-sky-500/12 text-sky-700 dark:text-sky-300" : batch ? "bg-primary/12 text-primary" : "bg-foreground/[0.05] text-muted-foreground",
-					)}
-				>
-					<Tile weight={isMine || batch ? "duotone" : "bold"} className="size-[18px]" />
-				</span>
+				<RowTile isMine={inLibrary || signs?.onDisk === true || signs?.watched === true} isBatch={parsed?.isBatch === true} />
 				<button
 					type="button"
 					data-row-open
@@ -224,74 +233,14 @@ export default function SearchResultRow(props: SearchResultRowProps): ReactNode 
 					<span title={hit.title} className={cn("block truncate font-mono text-[13.5px]", dead ? "text-muted-foreground" : "text-foreground")}>
 						<Marked text={hit.title} terms={terms} />
 					</span>
-					<span className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-[12.5px] text-muted-foreground tabular-nums">
-						<span className="inline-flex items-center gap-1.5 rounded-full bg-foreground/[0.05] py-0.5 pr-2 pl-0.5 text-foreground/85">
-							<span className="grid size-[18px] place-items-center rounded-full bg-primary/15 font-heading text-[8.5px] font-bold text-primary">
-								{sourceMonogram(primary)}
-							</span>
-							{primary}
-							{others.length > 0 && (
-								<span title={others.join(", ")} className="rounded-full bg-primary/12 px-1.5 text-[11px] font-semibold text-primary">
-									{t("search.row.alsoOn", { count: others.length })}
-								</span>
-							)}
-						</span>
-						{parsed?.group && <span className="font-semibold text-foreground/90">{parsed.group}</span>}
-						{unit && <span className="rounded-md bg-primary/10 px-1.5 font-medium text-primary">{unit}</span>}
-						{tags.length > 0 && <span>{tags.join(" · ")}</span>}
-						<LanguageBadges languages={parsed?.languages} />
-						{hit.sizeBytes !== null && (
-							<>
-								<Dot />
-								<span>{formatSizeBytes(hit.sizeBytes)}</span>
-							</>
-						)}
-						<Dot />
-						<span
-							className={cn("font-medium", seedTone(hit.seeders))}
-							title={t("search.row.peers", { seeders: hit.seeders ?? 0, leechers: hit.leechers ?? 0 })}
-						>
-							{dead ? t("search.row.dead") : `↑ ${intl.formatNumber(hit.seeders ?? 0)}`}
-							{!dead && hit.leechers !== null && hit.leechers > 0 && (
-								<span className="ml-1.5 font-normal text-muted-foreground">↓ {intl.formatNumber(hit.leechers)}</span>
-							)}
-						</span>
-						{age && (
-							<>
-								<Dot />
-								<span>{age}</span>
-							</>
-						)}
-						{hit.trusted && (
-							<span className="inline-flex items-center gap-1 text-emerald-700 dark:text-emerald-300">
-								<SealCheckIcon aria-hidden weight="fill" className="size-3.5" />
-								{t("search.row.trusted")}
-							</span>
-						)}
-						{hit.remake && <span className="rounded-md bg-amber-500/12 px-1.5 font-medium text-amber-800 dark:text-amber-300">{t("search.row.remake")}</span>}
-						<SignBadges mode={mode} signs={signs} inLibrary={inLibrary} />
-					</span>
+					<RowFacts mode={mode} hit={hit} parsed={parsed} signs={signs} inLibrary={inLibrary} source={primary} others={others} />
 				</button>
 				<div className="flex items-center gap-1">
 					<RowActions hit={hit} open={expanded} />
 					<GetButton phase={getPhase} disabled={!hit.magnet && !hit.torrentUrl} onGet={onGet} />
 				</div>
 			</div>
-			{/* Get speaks on its row: a magnet can wait on peers for a while, and a failure has to say why. */}
-			<AnimatePresence initial={false}>
-				{(getPhase === "loading" || (getPhase === "error" && getError !== null)) && (
-					<FoldBox
-						as="p"
-						role="status"
-						key={getPhase}
-						leave={GET_LINE}
-						transition={GET_LINE}
-						className={cn("overflow-hidden pl-[3.25rem] text-[12.5px] max-sm:pl-0", getPhase === "error" ? "text-destructive" : "text-muted-foreground")}
-					>
-						<span className="block pb-3">{getPhase === "error" ? getError : (getNote ?? t("search.row.asking"))}</span>
-					</FoldBox>
-				)}
-			</AnimatePresence>
+			<GetLine phase={getPhase} error={getError} note={getNote} />
 			<AnimatePresence initial={false}>
 				{expanded && (
 					<FollowHeight key="details" id={detailsId}>

@@ -58,6 +58,9 @@ const PAGE_SIZE = { singles: 20, batches: 6 } as const;
 
 type GroupKind = keyof typeof PAGE_SIZE;
 
+/** The sign of an episode, or a chapter. */
+const SINGLE: Record<Mode, { icon: Icon; mark: string }> = { anime: { icon: FilmStripIcon, mark: "話" }, manga: { icon: BookOpenTextIcon, mark: "章" } };
+
 /**
  * A group arriving mid-search opens from nothing, so the group below slides down instead of jumping
  * (the whole season often answers after the episodes).
@@ -167,6 +170,12 @@ function ReleaseGroup({ still, kind, title, icon, mark, caption, rows, page, onP
 	);
 }
 
+/** What takes the place of the lists when there is no row to show. */
+function insteadOf(phase: SearchPhase, failed: ReactNode, empty: ReactNode): ReactNode {
+	if (phase === "error") return failed;
+	return phase === "done" ? empty : null;
+}
+
 /**
  * The releases, grouped (RC-11) and paged: the whole season (or volumes) in one first, then episode by episode (or chapter by chapter).
  *
@@ -258,6 +267,7 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 	const singles = placed.filter(({ key }) => parsedByKey[key]?.isBatch !== true);
 	const unit = mode === "anime" ? "anime" : "manga";
 	const still = left !== null;
+	const instead = keyed.length === 0 ? insteadOf(phase, failed, empty) : null;
 
 	// Memoized Functions
 	const onKey = useEffectEvent((event: KeyboardEvent): void => {
@@ -384,23 +394,14 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 				{placed.length > 0 && <KeysHint />}
 			</div>
 			{note}
-			{phase === "error" && keyed.length === 0 ? (
+			{instead !== null ? (
 				<m.div
 					initial={reduced ? false : { opacity: 0, y: 8 }}
 					animate={{ opacity: 1, y: 0 }}
 					transition={{ duration: 0.35, ease: MOTION_EASE_SMOOTH }}
 					className="pt-6"
 				>
-					{failed}
-				</m.div>
-			) : phase === "done" && keyed.length === 0 ? (
-				<m.div
-					initial={reduced ? false : { opacity: 0, y: 8 }}
-					animate={{ opacity: 1, y: 0 }}
-					transition={{ duration: 0.35, ease: MOTION_EASE_SMOOTH }}
-					className="pt-6"
-				>
-					{empty}
+					{instead}
 				</m.div>
 			) : (
 				<>
@@ -425,9 +426,9 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 							<ReleaseGroup
 								still={still}
 								kind="singles"
-								icon={mode === "anime" ? FilmStripIcon : BookOpenTextIcon}
+								icon={SINGLE[mode].icon}
 								title={t(`search.group.single.${unit}`)}
-								mark={mode === "anime" ? "話" : "章"}
+								mark={SINGLE[mode].mark}
 								caption={t(`search.group.order.${sort}`)}
 								rows={singles}
 								page={page.singles}
