@@ -134,10 +134,10 @@ type KaeruProps = {
 
 /**
  * Kaeru (蛙 frog, 帰る to return), Enten's mascot. Poke him and he croaks; poke him four times quickly and he hops off, then comes
- * back. Pick him up and he dangles; let go up high and he opens a parachute, then hops home.
+ * back. Pick him up and he dangles; let go up high and he comes down the way the palette has it, then hops home.
  *
- * He takes after the palette: his colours (`inks.ts`), what he wears, what drifts around him, two acts he does nowhere else, one for a light
- * page and one for a dark one (`themes.ts`), and what turns up in his stories (`casts.ts`, `timers.ts`).
+ * He takes after the palette: his colours (`inks.ts`), what he wears, what drifts around him, what slows his fall (`falls.ts`), two acts
+ * he does nowhere else, one for a light page and one for a dark one (`themes.ts`), and what turns up in his stories (`casts.ts`, `timers.ts`).
  *
  * Trap: one on screen at a time, and never over a video or a manga page.
  *
@@ -155,7 +155,11 @@ export default function Kaeru({ scene = "idle", arriving = false, from = "left",
 	const palette = useAppPalette();
 	const night = useResolvedDark(useTheme().theme);
 	const { phase, frame, croaks, poke } = useKaeru(scene, buttonRef, { palette, night, arriving, from });
-	const { flight, x, y, grab, wasGrabbed } = useFlight(buttonRef, { enabled: phase === "rest" || phase === "croak", reduce: Boolean(useReducedMotion()) });
+	const { flight, x, y, grab, wasGrabbed } = useFlight(buttonRef, {
+		enabled: phase === "rest" || phase === "croak",
+		reduce: Boolean(useReducedMotion()),
+		way: THEMES[palette].fall,
+	});
 
 	// Constants
 	const inks = inksFor(palette, night);

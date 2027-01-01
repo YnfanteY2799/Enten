@@ -1,5 +1,5 @@
 import { AHEAD, FPS, breathe, notes, rays, type Act, type Scene, type SceneFrame, type Stage } from "./acting.ts";
-import { KAERU_COLS, dots, line, stamp, type Ink, type Layer, type KaeruLook } from "./sprites.ts";
+import { dots, line, stamp, type Ink, type Layer, type KaeruLook } from "./sprites.ts";
 import { scatter } from "@/components/ui/dither/dither.ts";
 import { unboxing } from "./stories/unboxing.ts";
 import { shelving } from "./stories/shelving.ts";
@@ -327,47 +327,11 @@ export const hoppingFrame = (frame: SceneFrame, palette: EntenPalette, heading: 
 	props: [],
 });
 
-/** Cloth over his head and the lines down to his shoulders. Row 0 is the top of his eyes. */
-const CHUTE: ReadonlyArray<Layer> = [
-	line("N", [1, -9], [5, 1]),
-	line("N", [8, -9], [10, 3]),
-	line("N", [17, -9], [15, 3]),
-	line("N", [24, -9], [20, 1]),
-	...stamp(
-		[
-			"..........VVVVVV..........",
-			"......CCCVVVVVVVVCCC......",
-			"....CCCCCVVVVVVVVCCCCC....",
-			"...VCCCCVVVVVVVVVVCCCCV...",
-			"..VVCCCCVVVVVVVVVVCCCCVV..",
-			".VVVCCCCVVVVVVVVVVCCCCVVV.",
-			".VVVCCCCVVVVVVVVVVCCCCVVV.",
-			"VVVVCCCCVVVVVVVVVVCCCCVVVV",
-			"VVVVCCCCVVVVVVVVVVCCCCVVVV",
-			"UU..XXXX..UUUUUU..XXXX..UU",
-		],
-		0,
-		-18,
-	),
-];
-/** The same with the palette's picture on it. */
-const chuteOf = (palette: EntenPalette): ReadonlyArray<Layer> => [...CHUTE, ...stamp(THEMES[palette].token, 10, -16)];
-const CHUTE_OPENING: ReadonlyArray<Layer> = [
-	line("N", [11, -5], [10, 3]),
-	line("N", [14, -5], [15, 3]),
-	...stamp(["...VVVV...", "..CVVVVC..", ".CCVVVVCC.", ".CCVVVVCC.", ".CCVVVVCC.", "..XUUUUX.."], 8, -11),
-];
-/** After the landing it lies next to him. */
-const CHUTE_DOWN: ReadonlyArray<Layer> = stamp(
-	[".....CCVVV.......", "..VCCCCVVVVCC....", ".VVCCCCVVVVCCCVV.", "VVVCCCCVVVVCCCVVV", ".UUXXXXUUUUXXXUU."],
-	KAERU_COLS,
-	16,
-);
-
 /** The scene's frame, changed to what he does in the air. His things stay behind; his hat does not. */
-export function flightFrame(frame: SceneFrame, { stage, lean, chute }: Flight, palette: EntenPalette): SceneFrame {
+export function flightFrame(frame: SceneFrame, flight: Flight, palette: EntenPalette): SceneFrame {
 	const air: SceneFrame = { ...hoppingFrame(frame, palette), behind: [], bike: undefined, eyes: frame.eyes === "crossed" ? "crossed" : "open" };
-	const { lights } = THEMES[palette];
+	const { stage, lean, chute } = flight;
+	const { lights, fall } = THEMES[palette];
 	const hanging = lean < 0 ? "hangLeft" : lean > 0 ? "hangRight" : "hang";
 	switch (stage) {
 		case "held":
@@ -381,11 +345,13 @@ export function flightFrame(frame: SceneFrame, { stage, lean, chute }: Flight, p
 				behind: lights ? [4, 21].flatMap((x) => [line(lights[0], [x, -14], [x, 2]), line(lights[1], [x + 1, -8], [x + 1, 2])]) : [],
 			};
 		case "opening":
-			return { ...air, pose: hanging, eyes: "squeezed", mouth: "grit", worn: [...frame.worn, ...CHUTE_OPENING] };
+			return { ...air, ...fall.open(flight) };
 		case "gliding":
-			return { ...air, pose: hanging, eyes: "happy", worn: [...frame.worn, ...chuteOf(palette)] };
+			return { ...air, ...fall.glide(flight) };
 		case "landed":
-			return { ...air, pose: "sit", eyes: chute ? "happy" : "squeezed", mouth: chute ? "smile" : "flat", sink: 2, props: chute ? CHUTE_DOWN : [] };
+			return chute
+				? { ...air, pose: "sit", eyes: "happy", mouth: "smile", sink: 2, ...fall.land(flight) }
+				: { ...air, pose: "sit", eyes: "squeezed", mouth: "flat", sink: 2 };
 		default:
 			return { ...air, behind: dash(palette, lean < 0 ? -1 : 1) };
 	}

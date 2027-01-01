@@ -5,7 +5,7 @@
  * His things: W wood, D dark wood, G leaf, S gold, A water, C the palette's second colour, X that colour in shade, T pink, N the text's grey,
  * K ink, V pale paper or steel, U steel in shade, Y the light of a flame.
  */
-export type KaeruPose = "sit" | "wave" | "cheer" | "hold" | "hop" | "flop" | "back" | "hang" | "hangLeft" | "hangRight";
+export type KaeruPose = "sit" | "wave" | "cheer" | "hold" | "hop" | "flop" | "back" | "hang" | "hangLeft" | "hangRight" | "cling" | "clingLeft" | "clingRight";
 export type KaeruEyes = "open" | "calm" | "wide" | "half" | "closed" | "happy" | "fierce" | "wink" | "crossed" | "squeezed";
 /** Where the eyes point: right and down are 1. */
 export type KaeruLook = readonly [x: number, y: number];
@@ -45,6 +45,18 @@ const HANG_LEFT = [
 	"...HH.BLLLLLLLLLLLBHH.....",
 	"...FF.HBLLLLLLLLLBHFF.....",
 	"...F.HHHBBBBBBBBHHH.F.....",
+	"....HHH......HHH..........",
+	"...FFF......FFF...........",
+	"..FF.FF....FF.FF..........",
+];
+
+const CLING_LEFT = [
+	"....HHLLLLLLLLLLLLLLHH....",
+	"....HHLLLLLLLLLLLLLLHH....",
+	".....HLLLLLLLLLLLLLLH.....",
+	".....BLLLLLLLLLLLLBH......",
+	".....HBLLLLLLLLLBHH.......",
+	".....HHHBBBBBBBBHHH.......",
 	"....HHH......HHH..........",
 	"...FFF......FFF...........",
 	"..FF.FF....FF.FF..........",
@@ -128,6 +140,20 @@ const BODIES: Record<KaeruPose, ReadonlyArray<string>> = {
 	],
 	hangLeft: HANG_LEFT,
 	hangRight: mirrored(HANG_LEFT),
+	// The same with both arms up, holding on to what is over him.
+	cling: [
+		"....HHLLLLLLLLLLLLLLHH....",
+		"....HHLLLLLLLLLLLLLLHH....",
+		".....HLLLLLLLLLLLLLLH.....",
+		".....HBLLLLLLLLLLLLBH.....",
+		"......HBLLLLLLLLLLBH......",
+		".......HHBBBBBBBBHH.......",
+		".......HHH......HHH.......",
+		"......FFF........FFF......",
+		".....FF.FF......FF.FF.....",
+	],
+	clingLeft: CLING_LEFT,
+	clingRight: mirrored(CLING_LEFT),
 };
 
 /** The raised arm, swung out and swung in, from his shoulder to past his cheek. The hand is around column 28, row 9. */
@@ -269,7 +295,23 @@ export type Outfit = {
 };
 
 /** Rows at the end of a pose that are legs: no clothes there. */
-const BARE_ROWS: Record<KaeruPose, number> = { sit: 2, wave: 2, cheer: 2, hold: 2, hop: 4, flop: 1, back: 2, hang: 4, hangLeft: 4, hangRight: 4 };
+const BARE_ROWS: Record<KaeruPose, number> = {
+	sit: 2,
+	wave: 2,
+	cheer: 2,
+	hold: 2,
+	hop: 4,
+	flop: 1,
+	back: 2,
+	hang: 4,
+	hangLeft: 4,
+	hangRight: 4,
+	cling: 4,
+	clingLeft: 4,
+	clingRight: 4,
+};
+/** Both arms are up, and drawn on their own. */
+const ARMS_UP: ReadonlySet<KaeruPose> = new Set(["cheer", "cling", "clingLeft", "clingRight"]);
 /** The row of a sleeve that has the stripe, from the shoulder down and, on a raised arm, from the hand down. */
 const BAND_ROW = 2;
 const RAISED_BAND_ROW = 4;
@@ -325,8 +367,8 @@ export function drawBody({ pose, beat, outfit }: Pick<KaeruBody, "pose" | "beat"
 		...stamp(outfit ? dressed(pose, outfit) : BODIES[pose], 0, top),
 		...(outfit?.patch && pose !== "back" && pose !== "flop" ? stamp(outfit.patch, 6, top + 1) : []),
 		...(outfit && pose === "back" ? stamp(outfit.emblem, 13 - Math.floor((outfit.emblem[0]?.length ?? 0) / 2), top) : []),
-		...(pose === "wave" || pose === "cheer" ? stamp(arm, 21, top - 5) : []),
-		...(pose === "cheer" ? stamp(mirrored(arm), -4, top - 5) : []),
+		...(pose === "wave" || ARMS_UP.has(pose) ? stamp(arm, 21, top - 5) : []),
+		...(ARMS_UP.has(pose) ? stamp(mirrored(arm), -4, top - 5) : []),
 	];
 }
 

@@ -294,28 +294,28 @@ export const OUTFITS = {
 	},
 } satisfies Record<string, Outfit>;
 
-/** A living branch across his back: it forks into a ring of twigs with leaves on it, and a lit bellflower hangs inside. */
+/** The end of a living branch: it forks into a ring of twigs with leaves on it, and a lit bellflower hangs inside. */
+export const crookHead = (bell: Ink, light: Ink): Array<string> =>
+	[
+		"......GG.......",
+		".....GGWWWW....",
+		"...WWWW...WWGG.",
+		"..WW...D....WGG",
+		".GW....D.....W.",
+		"GGW...bbb....W.",
+		".WW..bbbbb...D.",
+		".WW..bbbbb..WD.",
+		".WWW.bylyb.GG..",
+		"..WWW..y..GGD..",
+		"..WWWW....D....",
+		".WWW...........",
+	].map((row) => row.replace(/b/g, bell).replace(/[yl]/g, light));
+
+/** The whole branch, across his back. */
 const crook = (bell: Ink, light: Ink): Array<Layer> => [
 	line("W", [-5, 17], [23, -5]),
 	line("D", [-4, 17], [24, -5]),
-	...stamp(
-		[
-			"......GG.......",
-			".....GGWWWW....",
-			"...WWWW...WWGG.",
-			"..WW...D....WGG",
-			".GW....D.....W.",
-			"GGW...bbb....W.",
-			".WW..bbbbb...D.",
-			".WW..bbbbb..WD.",
-			".WWW.bylyb.GG..",
-			"..WWW..y..GGD..",
-			"..WWWW....D....",
-			".WWW...........",
-		].map((row) => row.replace(/b/g, bell).replace(/[yl]/g, light)),
-		20,
-		-16,
-	),
+	...stamp(crookHead(bell, light), 20, -16),
 ];
 
 export const SLUNG = { bellCrook: crook("T", "Y"), moonCrook: crook("A", "Y") };

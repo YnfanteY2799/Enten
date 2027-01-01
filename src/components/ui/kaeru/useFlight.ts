@@ -1,26 +1,42 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type RefObject } from "react";
 import { KAERU_COLS, KAERU_ROWS, SCALE } from "./sprites.ts";
 import { useMotionValue, type MotionValue } from "motion/react";
+import { FPS } from "./acting.ts";
 
-/** held: by the head. falling. opening, gliding: the parachute. landed. homeward: hopping back to his place. */
+import type { Fall } from "./falls.ts";
+
+/** held: by the head. falling. opening, gliding: what the palette has to bring him down. landed. homeward: hopping back to his place. */
 export type FlightStage = "held" | "falling" | "opening" | "gliding" | "landed" | "homeward";
-/** `lean`: the side his legs swing out to, or the way he is going when he is homeward. `chute`: it is over him, or on the floor next to him. */
-export type Flight = { stage: FlightStage; lean: -1 | 0 | 1; chute: boolean };
+export type Flight = {
+	stage: FlightStage;
+	/** The side his legs swing out to, or the way he is going when he is homeward. */
+	lean: -1 | 0 | 1;
+	/** Something slows him down, or did until he landed. */
+	chute: boolean;
+	/** Frames in this stage. */
+	at: number;
+	/** Sprite rows between his feet and the floor while he is slowed down. It stops at `NEAR`, but not for a fall that is `late`. */
+	gap: number;
+};
 
 const WIDTH = KAERU_COLS * SCALE;
 const HEIGHT = KAERU_ROWS * SCALE;
 
 /** Pixels the pointer moves before a poke becomes a grab. */
 const GRIP = 6;
-/** Falls longer than this (px) get the parachute. */
+/** Falls longer than this (px) get slowed down. */
 const CHUTE_DROP = 150;
-/** He falls this long (s) before he pulls the cord. */
+/** He falls this long (s) before he does something about it. */
 const CORD_AFTER = 0.18;
 const OPENING = 0.16;
 const LANDED = 0.5;
 /** px/s², then px/s. */
 const GRAVITY = 1900;
 const GLIDE = 120;
+const SWAY = 34;
+/** A late fall is braked this near the floor (px), and sooner by what he needs to slow down. */
+const LATE = 130;
+const BRAKE = 9;
 const THROW = 520;
 /** One hop on the way home. */
 const HOP_PX = 80;
@@ -48,6 +64,10 @@ type Body = {
 
 const clamp = (value: number, low: number, high: number): number => Math.min(high, Math.max(low, value));
 
+/** Rows. Farther from the floor than this, nothing he has reaches it. */
+const NEAR = 24;
+const gapOf = ({ floor, y }: Body, { late }: Fall): number => Math.min(late ? Number.POSITIVE_INFINITY : NEAR, Math.max(0, Math.round((floor - y) / SCALE)));
+
 type UseFlight = {
 	/** Null while he is in his place. */
 	flight: Flight | null;
@@ -63,12 +83,15 @@ type UseFlight = {
 /**
  * Picks Kaeru up, drops him and brings him home.
  *
- * Dropped over his place he falls to its level, dropped under it he falls to the bottom of the window. A long fall opens the parachute, and he can be
- * caught again on the way. With reduced motion he is back in his place as soon as you let go.
+ * Dropped over his place he falls to its level, dropped under it he falls to the bottom of the window. A long fall is slowed down
+ * the way the palette has it (`falls.ts`), and he can be caught again on the way. With reduced motion he is back in his place as soon as you let go.
  *
  * @param homeRef The element that keeps his place while he is out.
  */
-export default function useFlight(homeRef: RefObject<HTMLElement | null>, { enabled, reduce }: { enabled: boolean; reduce: boolean }): UseFlight {
+export default function useFlight(
+	homeRef: RefObject<HTMLElement | null>,
+	{ enabled, reduce, way }: { enabled: boolean; reduce: boolean; way: Fall },
+): UseFlight {
 	// State
 	const [flight, setFlight] = useState<Flight | null>(null);
 
@@ -96,23 +119,34 @@ export default function useFlight(homeRef: RefObject<HTMLElement | null>, { enab
 			const chute = stage === "opening" || stage === "gliding" || (stage === "landed" && body.stage !== "falling");
 			body.stage = stage;
 			body.age = 0;
-			setFlight({ stage, lean: 0, chute });
+			setFlight({ stage, lean: 0, chute, at: 0, gap: chute ? gapOf(body, way) : 0 });
 		};
 		const lean = (next: Flight["lean"]): void => setFlight((now) => (now && now.lean !== next ? { ...now, lean: next } : now));
+		const tick = (body: Body): void => {
+			const at = Math.floor(body.age * FPS);
+			const gap = body.stage === "opening" || body.stage === "gliding" ? gapOf(body, way) : 0;
+			setFlight((now) => (now && (now.at !== at || now.gap !== gap) ? { ...now, at, gap } : now));
+		};
+		/** Time to slow down? */
+		const due = ({ stage, vy, age, floor, y: top }: Body): boolean =>
+			stage === "falling" &&
+			vy > 0 &&
+			age > CORD_AFTER &&
+			(way.late ? floor - top > CHUTE_DROP / 2 && floor - top < LATE + vy / BRAKE : floor - top > CHUTE_DROP);
 
-		/** One step of the fall, with or without the parachute. */
+		/** One step of the fall, slowed down or not. */
 		const fall = (body: Body, dt: number): void => {
 			if (body.stage === "falling") body.vy += GRAVITY * dt;
-			else body.vy += (GLIDE - body.vy) * Math.min(1, dt * 9);
+			else body.vy += ((way.speed ?? GLIDE) - body.vy) * Math.min(1, dt * BRAKE);
 			body.vx *= Math.max(0, 1 - dt * 1.6);
-			const sway = body.stage === "gliding" ? Math.cos(body.age * 2.4) * 34 : 0;
+			const sway = body.stage === "gliding" ? Math.cos(body.age * 2.4) * (way.sway ?? SWAY) : 0;
 			body.x = clamp(body.x + (body.vx + sway) * dt, EDGE, window.innerWidth - WIDTH - EDGE);
 			body.y += body.vy * dt;
 			if (body.stage === "gliding") lean(sway > 12 ? -1 : sway < -12 ? 1 : 0);
 			if (body.y >= body.floor) {
 				body.y = body.floor;
 				enter(body, "landed");
-			} else if (body.stage === "falling" && body.vy > 0 && body.age > CORD_AFTER && body.floor - body.y > CHUTE_DROP) enter(body, "opening");
+			} else if (due(body)) enter(body, "opening");
 			else if (body.stage === "opening" && body.age > OPENING) enter(body, "gliding");
 		};
 
@@ -155,6 +189,7 @@ export default function useFlight(homeRef: RefObject<HTMLElement | null>, { enab
 					return;
 				}
 			} else fall(body, dt);
+			tick(body);
 
 			x.set(Math.round(body.x));
 			y.set(Math.round(body.y));
@@ -162,7 +197,7 @@ export default function useFlight(homeRef: RefObject<HTMLElement | null>, { enab
 		};
 		request = requestAnimationFrame(step);
 		return (): void => cancelAnimationFrame(request);
-	}, [flying, homeRef, x, y]);
+	}, [flying, homeRef, way, x, y]);
 
 	// Functions
 	function hold(clientX: number, clientY: number): void {
@@ -175,7 +210,7 @@ export default function useFlight(homeRef: RefObject<HTMLElement | null>, { enab
 		x.set(body.x);
 		y.set(body.y);
 		grabbedRef.current = true;
-		setFlight({ stage: "held", lean: 0, chute: false });
+		setFlight({ stage: "held", lean: 0, chute: false, at: 0, gap: 0 });
 	}
 
 	function drop(): void {
@@ -192,7 +227,7 @@ export default function useFlight(homeRef: RefObject<HTMLElement | null>, { enab
 		body.floor = body.y <= home.top ? Math.min(home.top, bottom) : Math.max(body.y, bottom);
 		body.vx = clamp(body.vx, -THROW, THROW);
 		body.vy = clamp(body.vy, -THROW, THROW);
-		setFlight({ stage: "falling", lean: 0, chute: false });
+		setFlight({ stage: "falling", lean: 0, chute: false, at: 0, gap: 0 });
 	}
 
 	function grab(event: ReactPointerEvent): void {
