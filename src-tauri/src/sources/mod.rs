@@ -57,6 +57,7 @@ const REPO_INDEX_MAX_AGE: Duration = Duration::from_secs(24 * 60 * 60);
 const REPO_LOOK_EVERY: Duration = Duration::from_secs(60 * 60);
 
 use self::aggregate::SourceRules;
+pub use self::http::Bind;
 use self::http::{SourceHttp, host_key};
 use self::manifest::{Manifest, parse_manifest};
 use self::types::RawRelease;
@@ -409,6 +410,8 @@ impl SourceEngine {
         };
         let (ok, error) = match tokio::time::timeout(timeout, probe).await {
             Ok(Ok(())) => (true, None),
+            // Nothing was asked: it says nothing of the source.
+            Ok(Err(e)) if e.code == "vpn_down" => return Err(e),
             Ok(Err(e)) => (false, Some(e.message)),
             Err(_) => (false, Some(format!("timed out after {timeout_sec} s"))),
         };
@@ -492,7 +495,9 @@ impl SourceEngine {
                 let Ok(settings) = store.get().await else {
                     continue;
                 };
+                // While the adapter that everything leaves through is down, no source and no repository is asked.
                 if quiet::is_on()
+                    || engine.http.is_down()
                     || crate::engine::TorrentEngine::power_status(&settings).battery_saver
                 {
                     continue;
@@ -1800,7 +1805,9 @@ impl SourceAsk {
                 return;
             }
             let ms = start.elapsed().as_millis() as u32;
-            if !is_more {
+            // A source that was not asked, because the adapter for it is down, did not fail.
+            let asked = !result.as_ref().is_err_and(|e| e.code == "vpn_down");
+            if !is_more && asked {
                 let error = result.as_ref().err().map(|e| e.message.as_str());
                 let _ = health::record_probe(&db, &src.id, error.is_none(), Some(ms), None, error)
                     .await;
@@ -4100,6 +4107,41 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(asked[0].checks.len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_source_that_was_not_asked_because_the_adapter_is_down_did_not_fail() {
+        let (db, dir) = temp_db().await;
+        let engine = SourceEngine::new().unwrap();
+        let path = dir.path().join("m.json");
+        std::fs::write(&path, fixture_manifest("test.v", "https://v.example")).unwrap();
+        engine
+            .import_manifest(&db, path.to_str().unwrap(), None)
+            .await
+            .unwrap();
+        let url = "https://v.example/?page=rss&q=frieren";
+        engine.http().set_fixture(url, NYAA_RSS.as_bytes());
+        engine.http().bind(Bind::Down).unwrap();
+
+        let filters = SearchFilters::default();
+        let search =
+            |purpose| engine.search_collect(&db, Mode::Anime, "frieren", &filters, false, purpose);
+        assert!(search(SearchUse::Search).await.unwrap().is_empty());
+        assert!(search(SearchUse::Auto).await.unwrap().is_empty());
+        let check = engine.check_source(None, &db, "test.v", 5).await;
+        assert_eq!(check.unwrap_err().code, "vpn_down");
+        // None of it counts against the source.
+        let health = health::snapshots(&db, ["test.v".to_string()])
+            .await
+            .unwrap();
+        assert_eq!(health[0].check_count, 0);
+
+        engine.http().bind(Bind::Free).unwrap();
+        assert!(!search(SearchUse::Search).await.unwrap().is_empty());
+        let health = health::snapshots(&db, ["test.v".to_string()])
+            .await
+            .unwrap();
+        assert_eq!((health[0].check_count, health[0].answered_pct), (1, 100));
     }
 
     #[tokio::test]

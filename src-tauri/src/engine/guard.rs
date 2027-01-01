@@ -11,6 +11,7 @@ use tokio::sync::watch;
 
 use crate::clock::now_ms;
 use crate::settings::Downloads;
+use crate::sources::Bind;
 
 /// One network adapter for the Settings bind picker.
 #[derive(Debug, Clone, Serialize)]
@@ -91,6 +92,16 @@ impl VpnGuard {
         self.holding = should_hold;
         self.since_ms = if should_hold { now_ms() } else { 0 };
         Some(should_hold)
+    }
+}
+
+/// Where searches and the looks of the rules leave: through the adapter that downloads are bound to, like them.
+pub fn bind_of(downloads: &Downloads) -> Bind {
+    match downloads.bound_interface() {
+        None => Bind::Free,
+        Some(name) => adapter_id(name)
+            .and_then(|adapter| adapter.ip())
+            .map_or(Bind::Down, Bind::To),
     }
 }
 
@@ -277,6 +288,16 @@ mod tests {
             per_transfer_limits: true,
             get_from: Default::default(),
         }
+    }
+
+    #[test]
+    fn searches_leave_through_the_bound_adapter_or_not_at_all() {
+        assert_eq!(bind_of(&downloads(None, false)), Bind::Free);
+        assert_eq!(bind_of(&downloads(Some(""), true)), Bind::Free);
+        // Also without the kill switch: an adapter that is chosen is the only way out.
+        let gone = Some("an adapter that is not there");
+        assert_eq!(bind_of(&downloads(gone, false)), Bind::Down);
+        assert_eq!(bind_of(&downloads(gone, true)), Bind::Down);
     }
 
     #[tokio::test]

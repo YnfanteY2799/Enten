@@ -67,14 +67,21 @@ pub async fn fetch(http: &SourceHttp, dir: &Path, url: &str) -> Result<PathBuf, 
             "torrentUrl must be an http or https link",
         ));
     }
-    http.check_link(url.trim(), &parsed).await?;
     let path = path_for(dir, url.trim());
-    if age(&path).is_some_and(|a| a < KEEP_FOR) {
+    let kept = age(&path).is_some_and(|a| a < KEEP_FOR);
+    if !kept {
+        // Before anything is asked, a name server too. The magnet is tried then, and the VPN guard holds that like
+        // every download.
+        http.may_leave(&parsed)
+            .map_err(|e| IpcError::new("torrent_url", e.message))?;
+    }
+    http.check_link(url.trim(), &parsed).await?;
+    if kept {
         return Ok(path);
     }
 
     let mut response = http
-        .client()
+        .client_for(&parsed)
         .get(parsed)
         .timeout(TIMEOUT)
         .send()

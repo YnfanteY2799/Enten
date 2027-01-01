@@ -24,6 +24,7 @@ use crate::db::Db;
 use crate::error::IpcError;
 use crate::quiet;
 use crate::settings::{Downloads, SeedAction, Settings, SettingsStore, Storage};
+use crate::sources::SourceEngine;
 
 const GUARD_POLL: Duration = Duration::from_secs(1);
 /// The power loop never looks more often than this.
@@ -116,6 +117,12 @@ impl TorrentEngine {
     }
 
     /// HTTP proxy URL for sources / metadata clients when `network.proxy.sources` is on.
+    /// Through which adapter the requests to sources and trackers leave (F93). The guard keeps it up to date while
+    /// Enten runs; this is for the start, before anything is asked.
+    pub fn source_bind(settings: &Settings) -> crate::sources::Bind {
+        guard::bind_of(&settings.downloads)
+    }
+
     pub async fn http_proxy_url(settings: &Settings) -> Option<String> {
         let password = proxy::load_password().await.ok().flatten();
         proxy::http_proxy_url(&settings.network.proxy, password.as_deref())
@@ -283,6 +290,12 @@ impl TorrentEngine {
         let downloads = &settings.downloads;
         // Before the look: the loops that wait for a bound adapter go on from here.
         guard::set_bound(downloads.bound_interface().is_some());
+        // Searches and the looks of the rules leave through the same adapter, or do not leave.
+        if let Some(sources) = app.and_then(|app| app.try_state::<SourceEngine>())
+            && let Err(e) = sources.http().bind(guard::bind_of(downloads))
+        {
+            tracing::warn!(error = %e.message, "binding the searches to the adapter failed");
+        }
         let iface_up = downloads.bound_interface().is_none_or(guard::interface_up);
         let (flip, status) = {
             let mut guard = self.guard.lock().await;

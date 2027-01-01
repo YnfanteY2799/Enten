@@ -1,5 +1,5 @@
 use std::collections::{HashMap, VecDeque};
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -9,6 +9,7 @@ use reqwest::Client;
 use reqwest::header::{
     ETAG, HeaderMap, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED, LOCATION, RETRY_AFTER,
 };
+use tokio::sync::watch;
 use url::Url;
 
 use super::redact;
@@ -28,6 +29,30 @@ const LINKS_MAX: usize = 8192;
 /// come back later.
 const RETRY_WAIT_MOST: Duration = Duration::from_secs(15);
 
+/// An address that no adapter has: it is kept for examples (RFC 5737). A socket cannot be bound to it, so a client
+/// that is made with it sends nothing.
+const NOWHERE: IpAddr = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
+
+/// Through which network adapter the requests leave this computer (F93). It is the adapter that downloads are bound
+/// to, so a search or a look of the rules does not go out beside the VPN that the torrents go through.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Bind {
+    /// No adapter is chosen.
+    #[default]
+    Free,
+    /// The address of the chosen adapter.
+    To(IpAddr),
+    /// An adapter is chosen, and it is not connected: nothing leaves.
+    Down,
+}
+
+/// What the clients are made from.
+#[derive(Default)]
+struct Route {
+    proxy_url: Option<String>,
+    bind: Bind,
+}
+
 /// A response body. Shared with the cache, so a repeated search does not copy a whole feed.
 pub type Body = Arc<Vec<u8>>;
 
@@ -35,6 +60,12 @@ pub type Body = Arc<Vec<u8>>;
 pub struct SourceHttp {
     /// Swappable so F100 can change the proxy without rebuilding rate/ETag caches.
     client: Arc<Mutex<Client>>,
+    /// For a host on this computer, like a Jackett that runs here: never bound to an adapter. Nothing leaves the
+    /// computer, and Windows refuses a connection to `127.0.0.1` from the address of an adapter.
+    local: Arc<Mutex<Client>>,
+    route: Arc<Mutex<Route>>,
+    /// Whether the adapter that everything leaves through is down ([`Bind::Down`]).
+    down: Arc<watch::Sender<bool>>,
     pace: Arc<Mutex<HashMap<String, Pace>>>,
     /// What Enten asks by itself. It lets what the user asked go first ([`SourceHttp::behind_the_user`]).
     behind: bool,
@@ -92,8 +123,16 @@ impl SourceHttp {
 
     /// Builds a client; when `proxy_url` is set (socks5 / socks5h / http), all source traffic uses it.
     pub fn with_proxy_url(proxy_url: Option<&str>) -> Result<Self, IpcError> {
+        let route = Route {
+            proxy_url: proxy_url.map(str::to_owned),
+            bind: Bind::Free,
+        };
+        let (bound, local) = build_clients(&route)?;
         Ok(Self {
-            client: Arc::new(Mutex::new(build_client(proxy_url)?)),
+            client: Arc::new(Mutex::new(bound)),
+            local: Arc::new(Mutex::new(local)),
+            route: Arc::new(Mutex::new(route)),
+            down: Arc::new(watch::Sender::new(false)),
             pace: Arc::new(Mutex::new(HashMap::new())),
             behind: false,
             cache: Arc::new(Mutex::new(HashMap::new())),
@@ -104,9 +143,68 @@ impl SourceHttp {
         })
     }
 
-    /// The current client, proxy included (F100). Cheap: a `Client` is a handle. For callers with their own request shape, like AniList's POST.
+    /// The current client, proxy and adapter included (F100, F93). Cheap: a `Client` is a handle. For callers with
+    /// their own request shape, like AniList's POST. While the adapter is down it cannot send.
     pub fn client(&self) -> Client {
         self.client.lock().clone()
+    }
+
+    /// The client for a request to `url`: the one for this computer, or the one for everything that leaves it.
+    pub(super) fn client_for(&self, url: &Url) -> Client {
+        if is_this_computer(url) {
+            self.local.lock().clone()
+        } else {
+            self.client()
+        }
+    }
+
+    /// Refuses a request that would leave this computer while the adapter for it is down.
+    pub(super) fn may_leave(&self, url: &Url) -> Result<(), IpcError> {
+        if self.is_down() && !is_this_computer(url) {
+            return Err(IpcError::new(
+                "vpn_down",
+                "The network adapter that downloads use is not connected.",
+            ));
+        }
+        Ok(())
+    }
+
+    /// Whether an adapter is chosen for everything that leaves, and it is not connected.
+    pub fn is_down(&self) -> bool {
+        *self.down.borrow()
+    }
+
+    /// Waits while the adapter is down. At once when it is up, or none is chosen.
+    pub async fn until_up(&self) {
+        // The sender lives in `self`.
+        let _ = self.down.subscribe().wait_for(|down| !*down).await;
+    }
+
+    /// Takes over where requests leave. Called at the start and at every look of the VPN guard: a VPN that comes back
+    /// often has a new address.
+    pub fn bind(&self, bind: Bind) -> Result<(), IpcError> {
+        let mut route = self.route.lock();
+        if route.bind == bind {
+            return Ok(());
+        }
+        let next = Route {
+            proxy_url: route.proxy_url.clone(),
+            bind,
+        };
+        self.take(&mut route, next)
+    }
+
+    fn take(&self, route: &mut Route, next: Route) -> Result<(), IpcError> {
+        let (bound, local) = build_clients(&next)?;
+        *self.client.lock() = bound;
+        *self.local.lock() = local;
+        self.proxied
+            .store(next.proxy_url.is_some(), Ordering::Relaxed);
+        let is_down = next.bind == Bind::Down;
+        self.down
+            .send_if_modified(|down| std::mem::replace(down, is_down) != is_down);
+        *route = next;
+        Ok(())
     }
 
     /// The same client for what Enten asks by itself: the looks of the rules, a swap of a stalled download. Its
@@ -120,9 +218,12 @@ impl SourceHttp {
 
     /// Swaps the HTTP client for a new proxy (F100). Rate limits and ETag cache stay.
     pub fn apply_proxy(&self, proxy_url: Option<&str>) -> Result<(), IpcError> {
-        *self.client.lock() = build_client(proxy_url)?;
-        self.proxied.store(proxy_url.is_some(), Ordering::Relaxed);
-        Ok(())
+        let mut route = self.route.lock();
+        let next = Route {
+            proxy_url: proxy_url.map(str::to_owned),
+            bind: route.bind,
+        };
+        self.take(&mut route, next)
     }
 
     /// Remembers that a source with these `hosts` gave these `.torrent` links in its results.
@@ -170,7 +271,10 @@ impl SourceHttp {
         if lists.iter().any(|hosts| ensure_allowed(url, hosts).is_ok()) {
             return Ok(());
         }
-        if leads_inside(url, !self.proxied.load(Ordering::Relaxed)).await {
+        // No name is asked for through a proxy, which does that itself, nor while the adapter is down: the question
+        // would leave beside it.
+        let look_up = !self.proxied.load(Ordering::Relaxed) && !self.is_down();
+        if leads_inside(url, look_up).await {
             return Err(IpcError::new(
                 "torrent_url",
                 "this link of a source leads into your own network, and the source does not list that host",
@@ -232,6 +336,7 @@ impl SourceHttp {
     ) -> Result<Body, IpcError> {
         let parsed = Url::parse(url).map_err(|e| IpcError::new("bad_url", e.to_string()))?;
         ensure_allowed(&parsed, hosts)?;
+        self.may_leave(&parsed)?;
 
         #[cfg(test)]
         if let Some(fx) = self.fixtures.lock().get(url).cloned() {
@@ -257,13 +362,15 @@ impl SourceHttp {
         };
 
         let mut current = url.to_string();
+        let mut at = parsed.clone();
         let mut redirects = 0u32;
         let mut attempt = 0u32;
         loop {
             attempt += 1;
+            // Each hop: a Jackett on this computer can send on to a host that is not.
+            self.may_leave(&at)?;
             let mut req = self
-                .client
-                .lock()
+                .client_for(&at)
                 .get(&current)
                 .timeout(Duration::from_millis(timeout_ms.max(1)));
             if let Some(ref tag) = etag {
@@ -302,6 +409,7 @@ impl SourceHttp {
                     .map_err(|e| IpcError::new("bad_url", e.to_string()))?;
                 ensure_allowed(&next, hosts)?;
                 current = next.to_string();
+                at = next;
                 attempt = 0;
                 continue;
             }
@@ -508,13 +616,60 @@ async fn read_body_capped(mut resp: reqwest::Response) -> Result<Vec<u8>, IpcErr
     Ok(body)
 }
 
-fn build_client(proxy_url: Option<&str>) -> Result<Client, IpcError> {
+/// The client for what leaves this computer, and the one for what stays on it.
+fn build_clients(route: &Route) -> Result<(Client, Client), IpcError> {
+    let proxy = route.proxy_url.as_deref();
+    let local = build_client(proxy, None)?;
+    let proxy_is_here = proxy
+        .and_then(|proxy| Url::parse(proxy).ok())
+        .is_some_and(|proxy| is_this_computer(&proxy));
+    let bound = match route.bind {
+        Bind::Free => local.clone(),
+        // A proxy on this computer is reached from this computer. Where it sends things on is its own matter.
+        Bind::To(_) if proxy_is_here => local.clone(),
+        Bind::To(address) => build_client(proxy, Some(address))?,
+        Bind::Down => build_client(proxy, Some(NOWHERE))?,
+    };
+    Ok((bound, local))
+}
+
+fn build_client(proxy_url: Option<&str>, bind: Option<IpAddr>) -> Result<Client, IpcError> {
     // Manual redirects in `get` so every hop is allowlist + scheme checked.
-    http_client::builder(proxy_url)
+    let builder = http_client::builder(proxy_url)
         .map_err(|e| IpcError::new("proxy_failed", e.to_string()))?
-        .redirect(reqwest::redirect::Policy::none())
+        .local_address(bind)
+        .redirect(reqwest::redirect::Policy::none());
+    // Nowhere to go, so no name is asked for either: the question to the name server would leave beside the adapter.
+    let builder = if bind == Some(NOWHERE) {
+        builder.dns_resolver(NoNames)
+    } else {
+        builder
+    };
+    builder
         .build()
         .map_err(|e| IpcError::new("http", e.to_string()))
+}
+
+/// Finds no host. For the client of [`Bind::Down`].
+struct NoNames;
+
+impl reqwest::dns::Resolve for NoNames {
+    fn resolve(&self, _: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        Box::pin(async { Err("the network adapter that downloads use is not connected".into()) })
+    }
+}
+
+/// Whether a request to `url` stays on this computer.
+fn is_this_computer(url: &Url) -> bool {
+    match url.host() {
+        Some(url::Host::Ipv4(address)) => address.is_loopback(),
+        Some(url::Host::Ipv6(address)) => address.is_loopback(),
+        Some(url::Host::Domain(name)) => {
+            let name = name.trim_end_matches('.').to_ascii_lowercase();
+            name == "localhost" || name.ends_with(".localhost")
+        }
+        None => false,
+    }
 }
 
 /// The error and every cause under it ("error sending request for url (…): … dns error: No such host is known"):
@@ -722,6 +877,95 @@ mod tests {
     async fn may_fetch(http: &SourceHttp, link: &str) -> bool {
         let url = Url::parse(link).unwrap();
         http.check_link(link, &url).await.is_ok()
+    }
+
+    /// Takes one connection, answers it, and says from which address it came.
+    async fn one_visitor(listener: tokio::net::TcpListener) -> IpAddr {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (mut socket, from) = listener.accept().await.unwrap();
+        let mut request = vec![0; 4096];
+        let _ = socket.read(&mut request).await.unwrap();
+        socket
+            .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n")
+            .await
+            .unwrap();
+        from.ip()
+    }
+
+    // macOS has only 127.0.0.1 of them.
+    #[cfg(not(target_os = "macos"))]
+    #[tokio::test]
+    async fn requests_leave_from_the_address_of_the_adapter() {
+        let http = SourceHttp::new().unwrap();
+        // The whole of 127/8 is this computer, so this "adapter" is there on every machine.
+        let adapter = IpAddr::V4(Ipv4Addr::new(127, 0, 0, 2));
+        http.bind(Bind::To(adapter)).unwrap();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        let asked = http.client().get(&url).send();
+        let (from, answer) = tokio::join!(one_visitor(listener), asked);
+        answer.unwrap();
+        assert_eq!(from, adapter);
+    }
+
+    #[tokio::test]
+    async fn nothing_leaves_while_the_adapter_is_down() {
+        let http = SourceHttp::new().unwrap();
+        let hosts = vec!["feed.example".to_string(), "127.0.0.1".to_string()];
+        let (feed, jackett) = ("https://feed.example/rss", "http://127.0.0.1/rss");
+        http.set_fixture(feed, b"feed");
+        http.set_fixture(jackett, b"jackett");
+        http.bind(Bind::Down).unwrap();
+        assert!(http.is_down());
+        let refused = http.get(feed, &hosts, 10.0, 1000, 0).await.unwrap_err();
+        assert_eq!(refused.code, "vpn_down");
+        // A Jackett on this computer is not outside.
+        let here = http.get(jackett, &hosts, 10.0, 1000, 0).await.unwrap();
+        assert_eq!(*here, b"jackett");
+
+        // Who takes the client itself cannot send with it: not to a listener that is there, and not to a name,
+        // which is not even asked for.
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/", listener.local_addr().unwrap());
+        assert!(http.client().get(&url).send().await.is_err());
+        let named = http.client().get("http://feed.example/").send().await;
+        let why = format!("{:?}", named.unwrap_err());
+        assert!(why.contains("not connected"), "{why}");
+
+        // The looks of the rules wait here, until the adapter is back or none is chosen.
+        let soon = Duration::from_millis(50);
+        assert!(tokio::time::timeout(soon, http.until_up()).await.is_err());
+        http.bind(Bind::Free).unwrap();
+        tokio::time::timeout(soon, http.until_up()).await.unwrap();
+        assert!(!http.is_down());
+        assert_eq!(
+            *http.get(feed, &hosts, 10.0, 1000, 0).await.unwrap(),
+            b"feed"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_proxy_on_this_computer_is_reached_without_the_adapter() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy = format!("http://{}", listener.local_addr().unwrap());
+        let http = SourceHttp::with_proxy_url(Some(&proxy)).unwrap();
+        // No adapter has this address: bound to it, nothing would arrive.
+        let adapter = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 7));
+        http.bind(Bind::To(adapter)).unwrap();
+        let asked = http.client().get("http://feed.example/a").send();
+        let (from, answer) = tokio::join!(one_visitor(listener), asked);
+        answer.unwrap();
+        assert!(from.is_loopback());
+    }
+
+    #[test]
+    fn this_computer_is_known_by_its_addresses_and_its_name() {
+        let here = |url: &str| is_this_computer(&Url::parse(url).unwrap());
+        assert!(here("http://127.0.0.1:9117/a") && here("http://127.8.8.8/"));
+        assert!(here("http://[::1]:8080/") && here("http://localhost:9696/"));
+        assert!(here("http://jackett.localhost/") && here("socks5://LOCALHOST.:1080"));
+        assert!(!here("http://192.168.1.10/") && !here("https://feed.example/"));
+        assert!(!here("http://localhost.example/"));
     }
 
     #[tokio::test]

@@ -241,6 +241,8 @@ impl Rules {
                 let by_user = rules.0.asked.lock().by_user;
                 if !by_user {
                     quiet::over().await;
+                    // The adapter that everything leaves through is down (F93): the look waits until it is back.
+                    app.state::<SourceEngine>().http().until_up().await;
                 }
                 let asked = std::mem::take(&mut *rules.0.asked.lock());
                 let all = now_ms() >= due;
