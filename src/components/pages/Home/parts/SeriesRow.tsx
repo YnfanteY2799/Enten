@@ -42,6 +42,34 @@ function Pips({ count, finale }: { count: number; finale: boolean }): ReactNode 
 	);
 }
 
+function RowPicture({ item, style }: Required<Pick<SeriesRowProps, "item" | "style">>): ReactNode {
+	switch (style) {
+		case "spine":
+			return <span aria-hidden className="h-12 w-2.5 shrink-0 rounded-[3px] bg-primary" style={{ backgroundColor: item.color }} />;
+		case "banner":
+			return <Cover wide item={item} className="h-14 w-25 shrink-0 rounded-(--pic,12px) ring-1 ring-foreground/10" />;
+		case "minimal":
+			return null;
+		default:
+			return <Cover item={item} className="h-15 w-10 shrink-0 rounded-(--pic,10px) ring-1 ring-foreground/10" />;
+	}
+}
+
+/** What is left, in dots while they can be counted, or how far along it is. */
+function RowLeft({ item: { note, progress } }: { item: HomeBlockItem }): ReactNode {
+	// Constants
+	const left = note?.kind === "left" || note?.kind === "finale" ? note.count : 0;
+
+	if (left > 0 && left <= MAX_PIPS) return <Pips count={left} finale={note?.kind === "finale"} />;
+	return (
+		progress !== undefined && (
+			<span aria-hidden className="h-1 w-24 shrink-0 overflow-hidden rounded-full bg-foreground/12 @max-md:hidden">
+				<span className="block h-full origin-left bg-primary" style={{ transform: `scaleX(${progress})` }} />
+			</span>
+		)
+	);
+}
+
 /**
  * A series as one line of a list. *Almost finished* and *Finale soon* count down what is left in dots, and what *Continue* goes on with, when it is
  * on this computer has its button at the end.
@@ -59,7 +87,6 @@ export default function SeriesRow({ mode, type, item, index, placed = isOrdered(
 	// Constants
 	const note = noteText(item.note, mode, words);
 	const both = (style === "info" || style === "minimal") && item.native !== item.title;
-	const left = item.note?.kind === "left" || item.note?.kind === "finale" ? item.note.count : 0;
 
 	return (
 		<Arrive className="flex items-center gap-1 border-b border-border/50 last:border-b-0">
@@ -75,28 +102,14 @@ export default function SeriesRow({ mode, type, item, index, placed = isOrdered(
 						{index + 1}
 					</span>
 				)}
-				{style === "spine" ? (
-					<span aria-hidden className="h-12 w-2.5 shrink-0 rounded-[3px] bg-primary" style={{ backgroundColor: item.color }} />
-				) : style === "banner" ? (
-					<Cover wide item={item} className="h-14 w-25 shrink-0 rounded-(--pic,12px) ring-1 ring-foreground/10" />
-				) : (
-					style !== "minimal" && <Cover item={item} className="h-15 w-10 shrink-0 rounded-(--pic,10px) ring-1 ring-foreground/10" />
-				)}
+				<RowPicture item={item} style={style} />
 				<span className="min-w-0 flex-1">
 					<span className="block truncate text-[14.5px] font-semibold text-foreground">{item.title}</span>
 					<span className="mt-0.5 block truncate text-[12.5px] text-muted-foreground tabular-nums">
 						{[both && item.native, item.unit && unitTag(item.unit.number, mode, item.unit.kind), note].filter(Boolean).join(" · ")}
 					</span>
 				</span>
-				{left > 0 && left <= MAX_PIPS ? (
-					<Pips count={left} finale={item.note?.kind === "finale"} />
-				) : (
-					item.progress !== undefined && (
-						<span aria-hidden className="h-1 w-24 shrink-0 overflow-hidden rounded-full bg-foreground/12 @max-md:hidden">
-							<span className="block h-full origin-left bg-primary" style={{ transform: `scaleX(${item.progress})` }} />
-						</span>
-					)
-				)}
+				<RowLeft item={item} />
 				{!way && (
 					<CaretRightIcon aria-hidden weight="bold" className="size-3.5 shrink-0 text-muted-foreground transition-transform group-hover/row:translate-x-0.5" />
 				)}

@@ -24,6 +24,43 @@ type WideCardProps = {
 	className?: string;
 };
 
+type WideWordsProps = Required<Pick<WideCardProps, "mode" | "item" | "lead">> & {
+	/** Over the button that fills the card: only the name is a link. */
+	isOver: boolean;
+};
+
+/** Its cover when it is the large one, its name, and how much is left. */
+function WideWords({ mode, item, lead, isOver }: WideWordsProps): ReactNode {
+	// Constants
+	const note = noteText(item.note, mode, useIntl());
+	const name = cn("line-clamp-2 font-heading font-bold", lead ? "text-[26px] leading-tight text-balance" : "text-[17px] leading-snug");
+
+	return (
+		<span className={cn("flex items-end gap-5 text-white", isOver && "pointer-events-none relative", lead ? "p-5 @3xl:p-6" : "px-4 pb-4")}>
+			{lead && (item.frame ?? item.banner) && <Cover item={item} className="aspect-2/3 w-26 shrink-0 rounded-(--pic,14px) shadow-lg ring-1 ring-white/20" />}
+			<span className="min-w-0 pb-0.5">
+				{isOver ? (
+					<Link
+						title={item.title}
+						to={itemPath(item)}
+						className={cn(
+							name,
+							"pointer-events-auto rounded-sm underline-offset-4 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-white",
+						)}
+					>
+						{item.title}
+					</Link>
+				) : (
+					<span title={item.title} className={name}>
+						{item.title}
+					</span>
+				)}
+				{note && <span className={cn("mt-1 block truncate text-white/85 tabular-nums", lead ? "text-[14px]" : "text-[12.5px]")}>{note}</span>}
+			</span>
+		</span>
+	);
+}
+
 /**
  * A series you are in the middle of, on its wide picture: where you are, its name, and how much is left (Continue, Tonight).
  *
@@ -39,13 +76,10 @@ type WideCardProps = {
  */
 export default function WideCard({ mode, item, lead = false, place, drift, className }: WideCardProps): ReactNode {
 	// Hooks
-	const words = useIntl();
 	const way = useCardOpen(item, mode);
 
 	// Constants
-	const note = noteText(item.note, mode, words);
 	const tag = place ?? (item.unit && unitTag(item.unit.number, mode, item.unit.kind));
-	const name = cn("line-clamp-2 font-heading font-bold", lead ? "text-[26px] leading-tight text-balance" : "text-[17px] leading-snug");
 	const frame = cn(
 		"group/card relative isolate flex min-w-0 flex-col justify-end overflow-hidden rounded-(--pic,24px) shadow-[0_18px_36px_-24px_rgb(0_0_0/0.6)] ring-1 ring-foreground/10",
 		lead ? "h-full" : "aspect-16/9",
@@ -81,28 +115,7 @@ export default function WideCard({ mode, item, lead = false, place, drift, class
 				/>
 			)}
 			{way && <PlayMark busy={way.busy} icon={way.icon} large={lead} />}
-			<span className={cn("flex items-end gap-5 text-white", way && "pointer-events-none relative", lead ? "p-5 @3xl:p-6" : "px-4 pb-4")}>
-				{lead && (item.frame ?? item.banner) && <Cover item={item} className="aspect-2/3 w-26 shrink-0 rounded-(--pic,14px) shadow-lg ring-1 ring-white/20" />}
-				<span className="min-w-0 pb-0.5">
-					{way ? (
-						<Link
-							title={item.title}
-							to={itemPath(item)}
-							className={cn(
-								name,
-								"pointer-events-auto rounded-sm underline-offset-4 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-white",
-							)}
-						>
-							{item.title}
-						</Link>
-					) : (
-						<span title={item.title} className={name}>
-							{item.title}
-						</span>
-					)}
-					{note && <span className={cn("mt-1 block truncate text-white/85 tabular-nums", lead ? "text-[14px]" : "text-[12.5px]")}>{note}</span>}
-				</span>
-			</span>
+			<WideWords mode={mode} item={item} lead={lead} isOver={Boolean(way)} />
 			{item.progress !== undefined && (
 				<span aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-white/25">
 					<span className="block h-full origin-left bg-primary" style={{ transform: `scaleX(${item.progress})` }} />

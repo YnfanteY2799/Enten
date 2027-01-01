@@ -23,6 +23,7 @@ import Cover from "./Cover.tsx";
 import type { InkSky } from "@/components/ui/cards/ink/utils/types.ts";
 import type { HomeBlockItem } from "@/api/Home/index.ts";
 import type { Mode } from "@/types/common.ts";
+import type { IntlState } from "@/utils/i18n/types.ts";
 
 type SpotlightProps = {
 	mode: Mode;
@@ -81,23 +82,69 @@ function Welcome({ mode, hasSource }: { mode: Mode; hasSource: boolean }): React
 	);
 }
 
+/** Of a download what it was parsed to, of a series its own name. */
+function factsOf({ torrentId, parsed, sizeBytes, native }: HomeBlockItem): Array<string | null | undefined> {
+	return torrentId === undefined ? [native] : [parsed?.group, qualityTags(parsed)[0], sizeBytes ? formatSizeBytes(sizeBytes) : null];
+}
+
+/** Go on with it, open its folder, or see all of it. */
+function LitActions({ mode, item, unit }: { mode: Mode; item: HomeBlockItem; unit: string | null }): ReactNode {
+	// Hooks
+	const t = useT();
+	const way = useCardOpen(item, mode);
+
+	// Constants
+	const { torrentId } = item;
+	const download = torrentId !== undefined;
+	const unknown = item.seriesId === undefined;
+	/** Files that did not pass stay in quarantine: there is no folder to open. */
+	const folder = download && item.safetyBadge !== "blocked" ? torrentId : null;
+
+	return (
+		<div className="mt-6 flex flex-wrap gap-3">
+			{way && (
+				<button type="button" onClick={way.open} className={PRIMARY}>
+					<way.icon aria-hidden weight={way.busy ? "bold" : "fill"} className={cn("size-4", way.busy && "motion-safe:animate-spin")} />
+					{wayText(item, mode, unit, t)}
+				</button>
+			)}
+			{folder !== null && (
+				<button type="button" onClick={(): void => void revealDownload(folder, t("downloads.folder.missing"))} className={PRIMARY}>
+					<FolderOpenIcon aria-hidden weight="bold" className="size-4" />
+					{t("downloads.menu.folder")}
+				</button>
+			)}
+			<Link to={itemPath(item)} className={folder === null && !way ? PRIMARY : SECONDARY}>
+				{download ? (
+					<DownloadSimpleIcon aria-hidden weight="bold" className="size-4" />
+				) : (
+					unknown && <MagnifyingGlassIcon aria-hidden weight="bold" className="size-4" />
+				)}
+				{t(download ? "home.spot.open" : unknown ? "home.spot.find" : "home.spot.series")}
+				{!download && <ArrowRightIcon aria-hidden weight="bold" className="size-3.5" />}
+			</Link>
+		</div>
+	);
+}
+
+/** "Read Ch. 12", "Resume E4". */
+function wayText(item: HomeBlockItem, mode: Mode, unit: string | null, t: IntlState["t"]): string {
+	if (mode === "manga") return t("reader.read", { unit: item.unit ? unitName(item.unit, t) : "" });
+	return t((item.progress ?? 0) > 0 ? "home.play.resume" : "home.play.watch", { unit: unit ?? "" });
+}
+
 /** The one in the light, in words. */
 function Lit({ mode, item }: { mode: Mode; item: HomeBlockItem }): ReactNode {
 	// Hooks
 	const words = useIntl();
 	const { t } = words;
-	const way = useCardOpen(item, mode);
 
 	// Constants
 	const note = noteText(item.note, mode, words);
-	const { torrentId, parsed, safetyBadge } = item;
-	const download = torrentId !== undefined;
+	const { parsed, safetyBadge } = item;
 	const unit = item.unit ? unitTag(item.unit.number, mode, item.unit.kind) : formatUnitTag(parsed, mode, t);
 	const eyebrow = [t(eyebrowKey(item)), unit].filter(Boolean).join(" · ");
-	const facts = download ? [parsed?.group, qualityTags(parsed)[0], item.sizeBytes ? formatSizeBytes(item.sizeBytes) : null] : [item.native];
-	const line = [...facts, note].filter(Boolean).join(" · ");
-	/** Files that did not pass stay in quarantine: there is no folder to open. */
-	const folder = download && safetyBadge !== "blocked" ? torrentId : null;
+	const line = [...factsOf(item), note].filter(Boolean).join(" · ");
 
 	return (
 		<>
@@ -115,31 +162,7 @@ function Lit({ mode, item }: { mode: Mode; item: HomeBlockItem }): ReactNode {
 					<SafetyBadgeChip badge={safetyBadge} />
 				</div>
 			)}
-			<div className="mt-6 flex flex-wrap gap-3">
-				{way && (
-					<button type="button" onClick={way.open} className={PRIMARY}>
-						<way.icon aria-hidden weight={way.busy ? "bold" : "fill"} className={cn("size-4", way.busy && "motion-safe:animate-spin")} />
-						{mode === "manga"
-							? t("reader.read", { unit: item.unit ? unitName(item.unit, t) : "" })
-							: t((item.progress ?? 0) > 0 ? "home.play.resume" : "home.play.watch", { unit: unit ?? "" })}
-					</button>
-				)}
-				{folder !== null && (
-					<button type="button" onClick={(): void => void revealDownload(folder, t("downloads.folder.missing"))} className={PRIMARY}>
-						<FolderOpenIcon aria-hidden weight="bold" className="size-4" />
-						{t("downloads.menu.folder")}
-					</button>
-				)}
-				<Link to={itemPath(item)} className={folder === null && !way ? PRIMARY : SECONDARY}>
-					{download ? (
-						<DownloadSimpleIcon aria-hidden weight="bold" className="size-4" />
-					) : (
-						item.seriesId === undefined && <MagnifyingGlassIcon aria-hidden weight="bold" className="size-4" />
-					)}
-					{t(download ? "home.spot.open" : item.seriesId === undefined ? "home.spot.find" : "home.spot.series")}
-					{!download && <ArrowRightIcon aria-hidden weight="bold" className="size-3.5" />}
-				</Link>
-			</div>
+			<LitActions mode={mode} item={item} unit={unit} />
 		</>
 	);
 }
