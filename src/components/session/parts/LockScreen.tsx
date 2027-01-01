@@ -1,7 +1,5 @@
-﻿import { DEFAULT_SAFE } from "@/components/ui/animated/backgrounds/asciiEnten/utils/presets.ts";
-import AsciiSharks from "@/components/ui/animated/backgrounds/asciiEnten/index.tsx";
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+﻿import { AnimatePresence, m, useReducedMotion } from "motion/react";
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
 import { EASE_OUT_STRONG } from "@/utils/consts/ease.ts";
 import { lockClearBypass } from "@/api/Lock/index.ts";
 import { useSessionStore } from "@/stores/sessionStore.ts";
@@ -11,6 +9,9 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import LockAuthSheet from "./LockAuthSheet.tsx";
 import LockMark from "./LockMark.tsx";
 import { createPortal } from "react-dom";
+
+/** The pond is a large piece of code and most starts never lock, so it comes with the first lock and not with the shell. */
+const LockPond = lazy(() => import("./LockPond.tsx"));
 
 type MarkMood = "idle" | "error" | "success";
 
@@ -173,21 +174,10 @@ export default function LockScreen(): ReactNode {
 					className="fixed inset-0 z-400 grid place-items-center overflow-hidden bg-[#07090e] text-foreground outline-none"
 				>
 					<div className="pointer-events-none absolute inset-0 z-0 overflow-hidden" aria-hidden>
-						<AsciiSharks
-							grabbable={true}
-							appColors={false}
-							easterEgg={false}
-							colorScheme="dark"
-							interactive={false}
-							safeArea={DEFAULT_SAFE}
-							decorations="medium"
-							background="#07090e"
-							className="size-full"
-							variant="progressive"
-							introAnimation={!reduce}
-							paused={reduce}
-							backdrop="xl"
-						/>
+						{/* The layer under it is already dark and whole, so nothing of the app shows while the pond's code arrives. */}
+						<Suspense fallback={null}>
+							<LockPond reduce={reduce} />
+						</Suspense>
 						{/* Mode wash on top of the pond vignette. */}
 						<div className="absolute inset-0 bg-[color-mix(in_oklab,var(--primary)_6%,transparent)]" />
 					</div>
