@@ -1,17 +1,7 @@
-import {
-	filtersFromParams,
-	libraryMatches,
-	parseSort,
-	parseSourceFilter,
-	sameSavedFilters,
-	summarizeReleases,
-	writeFiltersToParams,
-	type SearchSort,
-} from "./utils/index.ts";
-import { savedSearchesAdd, savedSearchesOptions, savedSearchesRemove, seriesByGenreOptions, seriesMatchOptions } from "@/api/Search/index.ts";
-import type { SavedSearch, SavedSearchFilters } from "@/api/Search/index.ts";
-import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { libraryMatches, summarizeReleases, type SearchSort } from "./utils/index.ts";
+import { seriesByGenreOptions, seriesMatchOptions } from "@/api/Search/index.ts";
+import { useMemo, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
@@ -41,21 +31,15 @@ import PlanToWatch from "./parts/PlanToWatch.tsx";
 import SourceRulesNote from "./parts/SourceRulesNote.tsx";
 import SourceAnswers from "./parts/SourceAnswers.tsx";
 import useSourceAnswers from "./utils/useSourceAnswers.ts";
-import useSearchGet from "./utils/useSearchGet.ts";
-import useSearchRun from "./utils/useSearchRun.ts";
-import { mergeLeftOut, splitLeftOut } from "./utils/leftOut.ts";
-import usePasted from "./utils/usePasted.ts";
+import useSaveSearch from "./utils/useSaveSearch.ts";
+import useSearchForm from "./utils/useSearchForm.ts";
 import SearchHero from "./parts/SearchHero.tsx";
 import FoldBox from "./parts/FoldBox.tsx";
 import { FOLD, STATE_VARIANTS } from "./utils/motion.ts";
-import { recallChoices, recallSearch, rememberChoices } from "./utils/searchMemory.ts";
-import { readIds, writeIds } from "@/utils/functions/flags.ts";
 
 import type { SearchFilters } from "@/api/Search/index.ts";
-import type { Source } from "@/api/Sources/index.ts";
 import type { Mode } from "@/types/common.ts";
 
-const EMPTY_FILTERS: SearchFilters = {};
 const NO_RECENT: ReadonlyArray<string> = [];
 const BANNER_LEAVES = { duration: 0.25 } as const;
 const SOURCES_SWAP = { duration: 0.18 } as const;
@@ -74,11 +58,6 @@ function countActive(filters: SearchFilters, sort: SearchSort, sources: Readonly
 		sort !== "seeders",
 		sources.length > 0,
 	].filter(Boolean).length;
-}
-
-/** The picked sources Search can ask in this mode, by id. Empty = all. */
-function askable(ids: ReadonlyArray<string>, sources: ReadonlyArray<Source>): Array<string> {
-	return ids.filter((id) => sources.some((source) => source.id === id && source.enabled));
 }
 
 type SearchScreenProps = { mode: Mode; onModeChange: (mode: Mode) => void };
@@ -100,48 +79,25 @@ type SearchScreenProps = { mode: Mode; onModeChange: (mode: Mode) => void };
  * the hero has room for it, so the page never shows both at once.
  */
 function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
-	// Hooks — searchParams before state so URL can seed the first paint.
+	// Hooks
 	const t = useT();
-	const client = useQueryClient();
 	const reduced = Boolean(useReducedMotion());
-	const [searchParams, patchParams] = useUrlParams();
-	// Read once, on arrival: the search kept from the last visit, and whether the URL came without words (then it brings its own).
-	const [arrival] = useState(() => {
-		const fromUrl = searchParams.get("q")?.trim() ?? "";
-		const picks = searchParams.has("src") ? parseSourceFilter(searchParams.get("src")) : readIds(`enten.search.sources.${mode}`);
-		const kept = recallSearch(mode, fromUrl, filtersFromParams(searchParams), picks);
-		return { kept, picks, bare: kept !== null && fromUrl === "", choices: recallChoices(mode) };
-	});
-	const { kept } = arrival;
-	const search = useSearchRun(mode, kept);
+	const [searchParams] = useUrlParams();
 	const { items: library, keys: libraryKeys } = useLibraryKeys(mode);
 	const { value: prefs } = useSettingsSlice("search");
-	const get = useSearchGet(mode);
 	const { data: sources = [], isLoading: sourcesLoading } = useQuery(sourcesListOptions(mode));
 	const { data: health = [] } = useQuery(sourcesHealthOptions(mode));
+	const form = useSearchForm({ mode, sources, onModeChange });
+	const { query, sort, filters, shownSources, searching, searchedQuery, search, get, paste, kept, pickRecent } = form;
 	useAmbientFocus(null, "calm");
-
-	// State
-	const [query, setQuery] = useState<string>(() => kept?.query ?? searchParams.get("q")?.trim() ?? "");
-	const [sort, setSort] = useState<SearchSort>(() => (arrival.bare && arrival.choices ? arrival.choices.sort : parseSort(searchParams.get("sort"))));
-	const [filters, setFilters] = useState<SearchFilters>(() => (arrival.bare && kept ? kept.filters : filtersFromParams(searchParams)));
-	const [sourceFilter, setSourceFilter] = useState<Array<string>>(() => (arrival.bare && arrival.choices ? arrival.choices.sources : arrival.picks));
-
-	// Hooks
-	const paste = usePasted(mode, query, clearQuery);
 
 	// Constants
 	const { phase } = search;
 	const hasSources = sources.length > 0;
-	const searching = phase !== "idle";
-	const searchedQuery = searching ? (searchParams.get("q")?.trim() ?? "") : "";
 	const desktop = isTauriRuntime();
-	const savedOptions = savedSearchesOptions(mode);
 
 	// Memoized Constants
 	const sourceNames = useMemo<Record<string, string>>(() => Object.fromEntries(sources.map((source) => [source.id, source.name])), [sources]);
-	// Ids of the other mode (a link), or of a source that is off or gone: Search cannot ask them, so they pick nothing.
-	const shownSources = useMemo(() => askable(sourceFilter, sources), [sourceFilter, sources]);
 	const parsedByKey = useParsedTitles(search.items, mode);
 	const releases = useMemo(() => summarizeReleases(search.items, parsedByKey, shownSources), [search.items, parsedByKey, shownSources]);
 	const owned = useMemo(() => new Set(library.map(seriesKey)), [library]);
@@ -154,169 +110,23 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 
 	// Queries
 	const { data: match = null } = useQuery({ ...seriesMatchOptions(mode, searchedQuery), enabled: desktop && searchedQuery !== "" });
-	const { data: saved = [] } = useQuery({ ...savedOptions, enabled: desktop });
 	// The same shelves *Wander by genre* reads: Plan to Watch offers to go there only when that section is on the page.
 	const { data: shelves = [] } = useQuery({ ...seriesByGenreOptions(mode), enabled: desktop });
 	const canBrowse = !searching && shelves.some((shelf) => shelf.series.length > 0);
-	// *Save search* keeps the words in the box with the filters on screen (D-76 b), searched or not yet. Filters alone are not a search to
-	// keep: with no words there is no Save. One saved search per words: saving them with other filters updates it.
-	const saveQuery = paste.pasted === null ? query.trim() || searchedQuery : searchedQuery;
-	const saveFilters: SavedSearchFilters = { ...filters, sort, sources: shownSources.length > 0 ? shownSources : undefined };
-	const savedEntry = saved.find((entry) => entry.query === saveQuery) ?? null;
-	const savedChanged = savedEntry !== null && !sameSavedFilters(savedEntry.filters, saveFilters);
 
-	// Mutations
-	const saveToggle = useMutation({
-		mutationFn: () => (savedEntry && !savedChanged ? savedSearchesRemove(mode, savedEntry.id) : savedSearchesAdd(mode, saveQuery, saveFilters)),
-		onSuccess: (next) => client.setQueryData(savedOptions.queryKey, next),
+	// Dependant Hooks
+	// *Save search* keeps the words in the box with the filters on screen (D-76 b), searched or not yet.
+	const save = useSaveSearch(mode, paste.pasted === null ? query.trim() || searchedQuery : searchedQuery, {
+		...filters,
+		sort,
+		sources: shownSources.length > 0 ? shownSources : undefined,
 	});
-
-	// Memoized Functions
-	const restoreUrl = useEffectEvent((): void => {
-		if (arrival.bare && kept) syncUrl(kept.query, filters, sort, sourceFilter);
-	});
-
-	const autoRunFromUrl = useEffectEvent((): void => {
-		if (phase !== "idle") return;
-		const fromUrl = searchParams.get("q")?.trim() ?? "";
-		if (fromUrl && query === fromUrl) submit(false);
-	});
-
-	// Effects
-	// Search opened without words shows the kept search, so the URL says what is on screen (and Back / reload keep it).
-	useEffect(() => {
-		restoreUrl();
-	}, []);
-
-	useEffect(() => {
-		rememberChoices(mode, { sort, sources: sourceFilter });
-	}, [mode, sort, sourceFilter]);
-
-	// A link with `?q=` searches on arrival, once the sources have loaded. No event marks that moment.
-	// react-doctor-disable-next-line react-doctor/no-event-handler
-	useEffect(() => {
-		if (!hasSources) return;
-		autoRunFromUrl();
-	}, [hasSources]);
 
 	// Functions
-	function syncUrl(q: string, nextFilters: SearchFilters, nextSort: SearchSort, nextSources: ReadonlyArray<string>): void {
-		patchParams((params) => {
-			if (q) params.set("q", q);
-			else params.delete("q");
-			writeFiltersToParams(params, nextFilters, nextSort, nextSources);
-		});
-	}
-
-	function runSearch(text: string, nextFilters: SearchFilters, nextSort: SearchSort = sort, nextSources: ReadonlyArray<string> = sourceFilter): void {
-		const q = text.trim();
-		if (!q || !hasSources) return;
-		syncUrl(q, nextFilters, nextSort, nextSources);
-		get.reset();
-		void search.run(q, nextFilters, askable(nextSources, sources));
-	}
-
-	/** Enter, or the button of the box. `-720p` among the words becomes a chip, and a link is not searched. */
-	function submit(byUser = true): void {
-		if (paste.pasted !== null) {
-			// A link that came with the address waits for a press, as every other.
-			if (byUser) paste.act();
-			return;
-		}
-		const { words, leftOut } = splitLeftOut(query);
-		const next: SearchFilters = {
-			...filters,
-			exclude: leftOut.length > 0 ? mergeLeftOut(filters.exclude, leftOut) : filters.exclude,
-			// Asking only the typed words was meant for those words.
-			exact: byUser && words.trim() !== searchedQuery ? null : filters.exact,
-		};
-		setQuery(words);
-		setFilters(next);
-		if (words.trim()) runSearch(words, next);
-		else syncUrl("", next, sort, sourceFilter);
-	}
-
-	/** What the page searches now: not a link somebody just pasted. */
-	function currentWords(): string {
-		return paste.pasted === null ? query : searchedQuery;
-	}
-
-	function changeFilters(next: SearchFilters): void {
-		setFilters(next);
-		syncUrl(currentWords().trim(), next, sort, sourceFilter);
-		if (searching) runSearch(currentWords(), next);
-	}
-
-	/** Searches the sources for the series of a link, in the mode it is of. */
-	function searchPasted(): void {
-		if (paste.pasted?.kind !== "series" || paste.pasted.name === null) return;
-		const { name, mode: there } = paste.pasted;
-		if (there === mode) {
-			pickRecent(name);
-			return;
-		}
-		patchParams((params) => {
-			params.set("q", name);
-			params.delete("src");
-		});
-		onModeChange(there);
-	}
-
-	function changeSort(next: SearchSort): void {
-		setSort(next);
-		syncUrl(currentWords().trim(), filters, next, sourceFilter);
-	}
-
-	function changeSourceFilter(next: Array<string>): void {
-		const words = currentWords().trim() || searchedQuery;
-		setSourceFilter(next);
-		writeIds(`enten.search.sources.${mode}`, next);
-		syncUrl(words, filters, sort, next);
-		if (searching && !search.covers(next)) runSearch(words, filters, sort, next);
-	}
-
-	function resetFilters(): void {
-		setFilters(EMPTY_FILTERS);
-		setSort("seeders");
-		setSourceFilter([]);
-		writeIds(`enten.search.sources.${mode}`, []);
-		if (searching) runSearch(currentWords(), EMPTY_FILTERS, "seeders", []);
-		else syncUrl(currentWords().trim(), EMPTY_FILTERS, "seeders", []);
-	}
-
 	/** To *Wander by genre*, with the keyboard on its chosen genre. */
 	function browseGenres(): void {
 		document.getElementById("wander-by-genre")?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
 		document.querySelector<HTMLElement>('[aria-labelledby="wander-by-genre"] [aria-selected="true"]')?.focus({ preventScroll: true });
-	}
-
-	function clearQuery(): void {
-		setQuery("");
-		syncUrl("", filters, sort, sourceFilter);
-		get.reset();
-		search.reset();
-	}
-
-	function pickRecent(value: string): void {
-		setQuery(value);
-		runSearch(value, filters);
-	}
-
-	function runSaved(entry: SavedSearch): void {
-		const { sort: savedSort, sources: savedSources, ...savedFilters } = entry.filters;
-		const nextSort = parseSort(savedSort ?? null);
-		const nextSources = savedSources ?? [];
-		setQuery(entry.query);
-		setFilters(savedFilters);
-		setSort(nextSort);
-		setSourceFilter(nextSources);
-		runSearch(entry.query, savedFilters, nextSort, nextSources);
-	}
-
-	function lookInOtherMode(): void {
-		// Source ids belong to one mode; the query and the filters carry over.
-		patchParams((params) => params.delete("src"));
-		onModeChange(mode === "anime" ? "manga" : "anime");
 	}
 
 	return (
@@ -340,20 +150,16 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 					answers={search.answers}
 					items={search.items}
 					activeFilters={activeFilters}
-					save={
-						desktop && saveQuery !== ""
-							? { saved: savedEntry !== null, changed: savedChanged, busy: saveToggle.isPending, onToggle: (): void => saveToggle.mutate() }
-							: undefined
-					}
-					onQueryChange={setQuery}
-					onSubmit={submit}
+					save={save}
+					onQueryChange={form.setQuery}
+					onSubmit={form.submit}
 					paste={paste}
-					onSearchPasted={searchPasted}
-					onClear={clearQuery}
-					onFiltersChange={changeFilters}
-					onResetFilters={resetFilters}
-					onSortChange={changeSort}
-					onSourcesChange={changeSourceFilter}
+					onSearchPasted={form.searchPasted}
+					onClear={form.clear}
+					onFiltersChange={form.changeFilters}
+					onResetFilters={form.resetFilters}
+					onSortChange={form.changeSort}
+					onSourcesChange={form.changeSources}
 					onRecentPick={pickRecent}
 					onRecentForget={search.forgetRecent}
 					onRecentClear={search.clearRecent}
@@ -448,21 +254,21 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 																	<AlsoAsked
 																		also={search.also}
 																		exact={filters.exact === true}
-																		onExactChange={(exact): void => changeFilters({ ...filters, exact: exact ? true : null })}
+																		onExactChange={(exact): void => form.changeFilters({ ...filters, exact: exact ? true : null })}
 																	/>
 																	<SourceRulesNote sources={shownSources.length > 0 ? sources.filter((source) => askedIds.has(source.id)) : sources} />
 																</>
 															}
-															failed={<SearchFailed onRetry={(): void => runSearch(searchedQuery, filters)} />}
+															failed={<SearchFailed onRetry={form.retry} />}
 															empty={
 																<NothingFound
 																	mode={mode}
 																	query={searchedQuery}
 																	filtered={activeFilters > 0}
-																	onLookInOther={lookInOtherMode}
-																	onResetFilters={resetFilters}
-																	onAskAll={shownSources.length > 0 ? (): void => changeSourceFilter([]) : undefined}
-																	onClear={clearQuery}
+																	onLookInOther={form.lookInOtherMode}
+																	onResetFilters={form.resetFilters}
+																	onAskAll={shownSources.length > 0 ? (): void => form.changeSources([]) : undefined}
+																	onClear={form.clear}
 																/>
 															}
 														/>
@@ -470,7 +276,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 												) : (
 													// Level with the side card's title (its border and padding), so the two columns' titles read as one line.
 													<div className="flex flex-col gap-10 @min-[68rem]:pt-[21px]">
-														<SavedSearches mode={mode} sourceNames={sourceNames} onRun={runSaved} />
+														<SavedSearches mode={mode} sourceNames={sourceNames} onRun={form.runSaved} />
 														<FreshReleases
 															mode={mode}
 															sourceNames={sourceNames}
