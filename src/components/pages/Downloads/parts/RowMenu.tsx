@@ -35,6 +35,28 @@ type RowMenuProps = {
 	commands: RowCommands;
 };
 
+/** Only for one that waits for its turn: take it out of the line, or move it in it. */
+function QueuedItems({ id, ahead, commands }: Pick<RowMenuProps, "ahead" | "commands"> & { id: number }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<>
+			<MenuItem icon={PauseIcon} onClick={(): void => commands.pause(id)}>
+				{t("downloads.row.pause")}
+			</MenuItem>
+			{ahead !== 0 && (
+				<MenuItem icon={ArrowLineUpIcon} onClick={(): void => commands.moveToEnd(id, "front")}>
+					{t("downloads.row.front")}
+				</MenuItem>
+			)}
+			<MenuItem icon={ArrowLineDownIcon} onClick={(): void => commands.moveToEnd(id, "back")}>
+				{t("downloads.menu.back")}
+			</MenuItem>
+		</>
+	);
+}
+
 function MenuItems({ torrent, state, ahead, commands }: Omit<RowMenuProps, "name" | "busy">): ReactNode {
 	// Hooks
 	const t = useT();
@@ -44,7 +66,7 @@ function MenuItems({ torrent, state, ahead, commands }: Omit<RowMenuProps, "name
 	// Constants
 	const { id, options } = torrent;
 	const opens = canWatch(torrent, state);
-	const canMark = safety.hashList && torrent.completedAt !== null;
+	const isHere = torrent.completedAt !== null && !isHeld(torrent, state);
 	const waits = state === "queued" || (canResume(torrent, state) && torrent.completedAt === null);
 
 	return (
@@ -67,21 +89,7 @@ function MenuItems({ torrent, state, ahead, commands }: Omit<RowMenuProps, "name
 					{t("downloads.menu.startNow")}
 				</MenuItem>
 			)}
-			{state === "queued" && (
-				<MenuItem icon={PauseIcon} onClick={(): void => commands.pause(id)}>
-					{t("downloads.row.pause")}
-				</MenuItem>
-			)}
-			{state === "queued" && ahead !== 0 && (
-				<MenuItem icon={ArrowLineUpIcon} onClick={(): void => commands.moveToEnd(id, "front")}>
-					{t("downloads.row.front")}
-				</MenuItem>
-			)}
-			{state === "queued" && (
-				<MenuItem icon={ArrowLineDownIcon} onClick={(): void => commands.moveToEnd(id, "back")}>
-					{t("downloads.menu.back")}
-				</MenuItem>
-			)}
+			{state === "queued" && <QueuedItems id={id} ahead={ahead} commands={commands} />}
 			{(waits || state === "downloading") && (
 				<>
 					<MenuRule />
@@ -107,7 +115,7 @@ function MenuItems({ torrent, state, ahead, commands }: Omit<RowMenuProps, "name
 				</>
 			)}
 			<MenuRule />
-			{torrent.completedAt !== null && !isHeld(torrent, state) && (
+			{isHere && (
 				<MenuItem icon={FolderOpenIcon} onClick={(): void => commands.openFolder(id)}>
 					{t("downloads.menu.folder")}
 				</MenuItem>
@@ -119,7 +127,7 @@ function MenuItems({ torrent, state, ahead, commands }: Omit<RowMenuProps, "name
 				{t("downloads.menu.copyName")}
 			</MenuItem>
 			<MenuRule />
-			{canMark && !isHeld(torrent, state) && (
+			{safety.hashList && isHere && (
 				<MenuItem icon={ProhibitIcon} onClick={(): void => commands.markBad(id)}>
 					{t("safety.bad.action")}
 				</MenuItem>
