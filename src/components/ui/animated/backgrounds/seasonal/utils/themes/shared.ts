@@ -27,7 +27,8 @@ export function cached(slot: Slot, c: SceneContext, w: number, h: number, paint:
 	const canvas = document.createElement("canvas");
 	canvas.width = Math.max(1, Math.ceil(w * scale));
 	canvas.height = Math.max(1, Math.ceil(h * scale));
-	const ctx = canvas.getContext("2d");
+	// In memory, like the scene's own canvas: drawing a GPU canvas onto one that is read back every frame copies it across each time.
+	const ctx = canvas.getContext("2d", { willReadFrequently: true });
 	if (ctx) {
 		ctx.setTransform(scale, 0, 0, scale, 0, 0);
 		paint(ctx);

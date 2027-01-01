@@ -66,7 +66,8 @@ export function glow(ctx: CanvasRenderingContext2D, rgb: string, x: number, y: n
 		stamp = document.createElement("canvas");
 		stamp.width = GLOW_SIZE;
 		stamp.height = GLOW_SIZE;
-		const g = stamp.getContext("2d");
+		// In memory, like the scene's canvas it is stamped on.
+		const g = stamp.getContext("2d", { willReadFrequently: true });
 		const half = GLOW_SIZE / 2;
 		const light = g?.createRadialGradient(half, half, 0, half, half, half);
 		light?.addColorStop(0, `rgba(${rgb},1)`);

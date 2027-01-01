@@ -22,7 +22,8 @@ export function renderPaper(spec: PaperSpec): HTMLCanvasElement {
 	const dpr = 1;
 	canvas.width = Math.max(1, Math.floor(spec.w * dpr));
 	canvas.height = Math.max(1, Math.floor(spec.h * dpr));
-	const ctx = canvas.getContext("2d");
+	// Kept in memory like the canvas it is drawn on, which is read back every frame: a GPU one would be copied across each time.
+	const ctx = canvas.getContext("2d", { willReadFrequently: true });
 	if (!ctx) return canvas;
 	ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 	paintWashi(ctx, spec);

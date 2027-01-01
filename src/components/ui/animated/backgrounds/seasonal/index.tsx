@@ -27,6 +27,8 @@ type SeasonalLayerProps = {
 
 const FRAME_MS = 1000 / 30;
 const CLOCK_MS = 60_000;
+/** `--primary` cross-fades for 700 ms on <html> (app.css). The colour is read again each frame for this long after a change. */
+const PRIMARY_SETTLE_MS = 900;
 
 function hashId(id: string): number {
 	let h = 2166136261;
@@ -47,6 +49,9 @@ function hashId(id: string): number {
  *
  * Every frame is dithered: the scene is painted at one sample per ~2px cell, run through a Bayer matrix
  * (`utils/dither.ts`) and scaled up with hard pixel edges. Painting a quarter of the pixels pays for the readback.
+ *
+ * Trap: the accent is not read from the page on every frame, which asks for its style each time. It is kept, and read again while
+ * it can still be changing: after the theme, the palette or the mode changed, and when the loop starts.
  *
  * Trap: live `date` / `hemisphere` / `hour` are read through refs so the
  * rAF loop is not torn down on every clock tick or demo override.
@@ -95,7 +100,14 @@ export default function SeasonalLayer(props: SeasonalLayerProps): ReactNode {
 		let clockHour = localHour();
 
 		const darkOf = (): boolean => document.documentElement.classList.contains("dark");
-		const primaryOf = (): string => getComputedStyle(document.documentElement).getPropertyValue("--primary").trim() || "#b8361e";
+		const readPrimary = (): string => getComputedStyle(document.documentElement).getPropertyValue("--primary").trim() || "#b8361e";
+		let primary = readPrimary();
+		let primaryMovesUntil = 0;
+		let settled = 0;
+		const primaryOf = (now: number): string => {
+			if (now < primaryMovesUntil) primary = readPrimary();
+			return primary;
+		};
 		const inkOf = (dark: boolean): string => (dark ? "rgba(237,230,214,1)" : "rgba(40,32,24,1)");
 		const hourOf = (): number => (typeof hourRef.current === "number" ? hourRef.current : clockHour);
 		const weatherOf = (): CityWeather => cityWeatherForDate(dateRef.current ?? new Date(), hemiRef.current);
@@ -164,7 +176,7 @@ export default function SeasonalLayer(props: SeasonalLayerProps): ReactNode {
 				pointer,
 				hour: hourOf(),
 				dark: darkOf(),
-				primary: primaryOf(),
+				primary: primaryOf(now),
 				weather: weatherOf(),
 				reduced: reducedMotion,
 			});
@@ -191,6 +203,7 @@ export default function SeasonalLayer(props: SeasonalLayerProps): ReactNode {
 			if (running || reducedMotion || !visible || !intersecting) return;
 			running = true;
 			last = performance.now();
+			primaryMovesUntil = last + PRIMARY_SETTLE_MS;
 			raf = requestAnimationFrame(loop);
 		};
 
@@ -239,11 +252,21 @@ export default function SeasonalLayer(props: SeasonalLayerProps): ReactNode {
 		window.addEventListener("pointermove", onPointer, { passive: true });
 		window.addEventListener("pointerleave", onPointerLeave);
 
+		/** The accent once its cross-fade is over, for a scene that is not running and so would keep the colour of the first moment. */
+		const paintSettled = (): void => {
+			primary = readPrimary();
+			if (!running) paint(performance.now());
+		};
+
 		const themeWatch = new MutationObserver(() => {
+			const now = performance.now();
+			primaryMovesUntil = now + PRIMARY_SETTLE_MS;
 			rebuildPaper(w, h);
-			paint(performance.now());
+			paint(now);
+			window.clearTimeout(settled);
+			settled = window.setTimeout(paintSettled, PRIMARY_SETTLE_MS);
 		});
-		themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-palette"] });
+		themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "data-palette", "data-mode"] });
 
 		const clock = window.setInterval(() => {
 			clockHour = localHour();
@@ -266,6 +289,7 @@ export default function SeasonalLayer(props: SeasonalLayerProps): ReactNode {
 			io.disconnect();
 			themeWatch.disconnect();
 			window.clearInterval(clock);
+			window.clearTimeout(settled);
 			document.removeEventListener("visibilitychange", onVis);
 			window.removeEventListener("pointermove", onPointer);
 			window.removeEventListener("pointerleave", onPointerLeave);
