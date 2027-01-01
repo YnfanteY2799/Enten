@@ -108,13 +108,23 @@ function Rows({ hours }: { hours: boolean }): ReactNode {
 	);
 }
 
+const LINES = [
+	{ id: 1, width: "w-3/5" },
+	{ id: 2, width: "w-2/5" },
+	{ id: 3, width: "w-1/2" },
+	{ id: 4, width: "w-2/3" },
+	{ id: 5, width: "w-2/5" },
+	{ id: 6, width: "w-3/5" },
+	{ id: 7, width: "w-1/2" },
+	{ id: 8, width: "w-2/5" },
+] as const;
+
 /** Two columns of lines, each a name and its facts. */
 function Lines(): ReactNode {
 	return (
 		<span className="grid h-full min-w-60 flex-1 grid-cols-2 items-center gap-x-8">
-			{["w-3/5", "w-2/5", "w-1/2", "w-2/3", "w-2/5", "w-3/5", "w-1/2", "w-2/5"].map((width, index) => (
-				// biome-ignore lint/suspicious/noArrayIndexKey: the lines never move.
-				<span key={index} className="flex items-center gap-2">
+			{LINES.map(({ id, width }) => (
+				<span key={id} className="flex items-center gap-2">
 					<Line className={width} />
 					<span className="h-1 flex-1 bg-[radial-gradient(currentColor_0.7px,transparent_0.9px)] bg-size-[5px_4px] text-foreground/25" />
 					<Line className="w-6" />
