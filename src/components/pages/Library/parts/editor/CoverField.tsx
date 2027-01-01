@@ -64,7 +64,7 @@ export default function CoverField({ item, onSave }: CoverFieldProps): ReactNode
 		requestAnimationFrame(() => chooseRef.current?.focus());
 	}
 
-	async function use(place: Placing): Promise<void> {
+	async function save(place: Placing): Promise<void> {
 		if (!picture) return;
 		try {
 			onSave(await cutCover(picture, place));
@@ -107,7 +107,7 @@ export default function CoverField({ item, onSave }: CoverFieldProps): ReactNode
 		>
 			<h3 className="mb-1.5 text-[13.5px] font-semibold">{t("library.cover")}</h3>
 			{picture ? (
-				<CoverPlace key={picture.src} picture={picture} onUse={(place): void => void use(place)} onCancel={close} />
+				<CoverPlace key={picture.src} picture={picture} onUse={(place): void => void save(place)} onCancel={close} />
 			) : (
 				<div className="flex items-center gap-4">
 					<ShelfPicture item={item} className="aspect-2/3 w-20 shrink-0 rounded-[10px] ring-1 ring-foreground/10" />
