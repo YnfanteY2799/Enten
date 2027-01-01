@@ -1,6 +1,6 @@
-import { libraryMatches, summarizeReleases, type SearchSort } from "./utils/index.ts";
-import { seriesByGenreOptions, seriesMatchOptions } from "@/api/Search/index.ts";
-import { useMemo, type ReactNode } from "react";
+import { summarizeReleases, type SearchSort } from "./utils/index.ts";
+import { seriesByGenreOptions, seriesMatchOptions, type SearchFilters, type SeriesMatch } from "@/api/Search/index.ts";
+import { useMemo, type ReactNode, type ComponentProps } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
@@ -14,33 +14,25 @@ import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import useParsedTitles from "./utils/useParsedTitles.ts";
 import SavedSearches from "./parts/SavedSearches.tsx";
 import FreshReleases from "./parts/FreshReleases.tsx";
-import PresenceShield from "./parts/PresenceShield.tsx";
 import WanderByGenre from "./parts/WanderByGenre.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import NothingFound from "./parts/NothingFound.tsx";
-import AlsoAsked from "./parts/AlsoAsked.tsx";
-import SearchFailed from "./parts/SearchFailed.tsx";
 import useLibraryKeys from "./utils/useLibraryKeys.ts";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
-import InYourLibrary from "./parts/InYourLibrary.tsx";
-import SearchResults from "./parts/SearchResults.tsx";
 import PlanToWatch from "./parts/PlanToWatch.tsx";
-import SourceRulesNote from "./parts/SourceRulesNote.tsx";
 import SourceAnswers from "./parts/SourceAnswers.tsx";
 import useSourceAnswers from "./utils/useSourceAnswers.ts";
-import useSaveSearch from "./utils/useSaveSearch.ts";
 import useSearchForm from "./utils/useSearchForm.ts";
-import SearchHero from "./parts/SearchHero.tsx";
 import FoldBox from "./parts/FoldBox.tsx";
-import { FOLD, STATE_VARIANTS } from "./utils/motion.ts";
+import { FOLD } from "./utils/motion.ts";
+import SearchTop from "./parts/SearchTop.tsx";
+import StateSwap from "./parts/StateSwap.tsx";
+import SearchFound from "./parts/SearchFound.tsx";
 
-import type { SearchFilters } from "@/api/Search/index.ts";
 import type { Mode } from "@/types/common.ts";
 
-const NO_RECENT: ReadonlyArray<string> = [];
 const BANNER_LEAVES = { duration: 0.25 } as const;
 const SOURCES_SWAP = { duration: 0.18 } as const;
 
@@ -58,6 +50,62 @@ function countActive(filters: SearchFilters, sort: SearchSort, sources: Readonly
 		sort !== "seeders",
 		sources.length > 0,
 	].filter(Boolean).length;
+}
+
+/** The page, or that there is no source to ask. */
+function SourcesFade({ children }: { children: ReactNode }): ReactNode {
+	// Hooks
+	const reduced = Boolean(useReducedMotion());
+
+	return (
+		<m.div initial={reduced ? false : { opacity: 0 }} animate={{ opacity: 1 }} exit={reduced ? undefined : { opacity: 0 }} transition={SOURCES_SWAP}>
+			{children}
+		</m.div>
+	);
+}
+
+/** The series the words name. It unfolds once it is known, and folds away with the search. */
+function FoundSeries({ match, ...rest }: Omit<ComponentProps<typeof SeriesMatchBanner>, "match"> & { match: SeriesMatch | null }): ReactNode {
+	return (
+		<AnimatePresence initial={false}>
+			{match !== null && (
+				<FoldBox
+					key={`${rest.mode}:${rest.query}`}
+					leave={BANNER_LEAVES}
+					transition={FOLD}
+					className="overflow-clip [overflow-clip-margin:16px] @min-[68rem]:col-span-2"
+				>
+					<div className="pb-8">
+						<SeriesMatchBanner match={match} {...rest} />
+					</div>
+				</FoldBox>
+			)}
+		</AnimatePresence>
+	);
+}
+
+/** What the Safety Check asks before a Get, and before a link that was pasted. */
+function SearchDialogs({ get, paste }: Pick<ReturnType<typeof useSearchForm>, "get" | "paste">): ReactNode {
+	return (
+		<>
+			<GetConfirmDialog
+				title={get.pending?.hit.title}
+				pending={get.pending?.torrent ?? null}
+				busy={get.busy}
+				error={get.error}
+				onConfirm={get.confirm}
+				onCancel={get.cancelPending}
+			/>
+			<GetConfirmDialog
+				title={paste.pasted?.name ?? undefined}
+				pending={paste.torrent.pending}
+				busy={paste.torrent.busy}
+				error={paste.torrent.confirmError}
+				onConfirm={paste.confirm}
+				onCancel={paste.torrent.cancelPending}
+			/>
+		</>
+	);
 }
 
 type SearchScreenProps = { mode: Mode; onModeChange: (mode: Mode) => void };
@@ -88,7 +136,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	const { data: sources = [], isLoading: sourcesLoading } = useQuery(sourcesListOptions(mode));
 	const { data: health = [] } = useQuery(sourcesHealthOptions(mode));
 	const form = useSearchForm({ mode, sources, onModeChange });
-	const { query, sort, filters, shownSources, searching, searchedQuery, search, get, paste, kept, pickRecent } = form;
+	const { sort, filters, shownSources, searching, searchedQuery, search, get, paste, pickRecent } = form;
 	useAmbientFocus(null, "calm");
 
 	// Constants
@@ -101,26 +149,16 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	const parsedByKey = useParsedTitles(search.items, mode);
 	const releases = useMemo(() => summarizeReleases(search.items, parsedByKey, shownSources), [search.items, parsedByKey, shownSources]);
 	const owned = useMemo(() => new Set(library.map(seriesKey)), [library]);
-	const mine = useMemo(() => libraryMatches(library, searchedQuery), [library, searchedQuery]);
 	const answers = useSourceAnswers({ sources, health, answers: search.answers, startedAt: search.startedAt, items: search.items });
 
 	// Constants
 	const activeFilters = countActive(filters, sort, shownSources);
-	const askedIds = new Set(shownSources);
 
 	// Queries
 	const { data: match = null } = useQuery({ ...seriesMatchOptions(mode, searchedQuery), enabled: desktop && searchedQuery !== "" });
 	// The same shelves *Wander by genre* reads: Plan to Watch offers to go there only when that section is on the page.
 	const { data: shelves = [] } = useQuery({ ...seriesByGenreOptions(mode), enabled: desktop });
-	const canBrowse = !searching && shelves.some((shelf) => shelf.series.length > 0);
-
-	// Dependant Hooks
-	// *Save search* keeps the words in the box with the filters on screen (D-76 b), searched or not yet.
-	const save = useSaveSearch(mode, paste.pasted === null ? query.trim() || searchedQuery : searchedQuery, {
-		...filters,
-		sort,
-		sources: shownSources.length > 0 ? shownSources : undefined,
-	});
+	const browse = !searching && shelves.some((shelf) => shelf.series.length > 0) ? browseGenres : undefined;
 
 	// Functions
 	/** To *Wander by genre*, with the keyboard on its chosen genre. */
@@ -135,57 +173,17 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 				<PageHeader title={t("search.title")} mark="探" eyebrow={t(mode === "anime" ? "search.eyebrow.anime" : "search.eyebrow.manga")} />
 			</PageShell.Item>
 			<PageShell.Item>
-				<SearchHero
-					mode={mode}
-					query={query}
-					busy={phase === "searching" || phase === "partial"}
-					isNew={query.trim() !== "" && query.trim() !== search.words}
-					disabled={!hasSources && !sourcesLoading}
-					compact={searching}
-					sources={sources}
-					filters={filters}
-					sort={sort}
-					sourceFilter={shownSources}
-					recent={prefs.recent ? search.recent : NO_RECENT}
-					answers={search.answers}
-					items={search.items}
-					activeFilters={activeFilters}
-					save={save}
-					onQueryChange={form.setQuery}
-					onSubmit={form.submit}
-					paste={paste}
-					onSearchPasted={form.searchPasted}
-					onClear={form.clear}
-					onFiltersChange={form.changeFilters}
-					onResetFilters={form.resetFilters}
-					onSortChange={form.changeSort}
-					onSourcesChange={form.changeSources}
-					onRecentPick={pickRecent}
-					onRecentForget={search.forgetRecent}
-					onRecentClear={search.clearRecent}
-				/>
+				<SearchTop mode={mode} form={form} sources={sources} loading={sourcesLoading} activeFilters={activeFilters} />
 			</PageShell.Item>
 			<PageShell.Item>
 				{/* The sources can turn out to be none after the page is up: it fades before the empty state takes its place. */}
 				<AnimatePresence mode="wait" initial={false}>
 					{!sourcesLoading && !hasSources ? (
-						<m.div
-							key="no-sources"
-							initial={reduced ? false : { opacity: 0 }}
-							animate={{ opacity: 1 }}
-							exit={reduced ? undefined : { opacity: 0 }}
-							transition={SOURCES_SWAP}
-						>
+						<SourcesFade key="no-sources">
 							<SearchEmptySources />
-						</m.div>
+						</SourcesFade>
 					) : (
-						<m.div
-							key="page"
-							initial={reduced ? false : { opacity: 0 }}
-							animate={{ opacity: 1 }}
-							exit={reduced ? undefined : { opacity: 0 }}
-							transition={SOURCES_SWAP}
-						>
+						<SourcesFade key="page">
 							{/* The side column stays put in both states, so the chart keeps drawing while the open page gives way to the results.
 							    The columns split on the page's own width, not the window's: with the sidebar open, a 1280 px window left the results
 							    about 570 px and cut every release name. */}
@@ -193,111 +191,52 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 								<div className="grid items-start gap-x-8 @min-[68rem]:grid-cols-[minmax(0,7fr)_minmax(22rem,3fr)]">
 									{/* What arrives above the results unfolds (the banner, a group), so nothing below it jumps. The list itself grows
 							    freely: easing the whole height clipped the rows as they streamed in. */}
-									<AnimatePresence initial={false}>
-										{searching && match !== null && (
-											<FoldBox
-												key={`${mode}:${searchedQuery}`}
-												leave={BANNER_LEAVES}
-												transition={FOLD}
-												className="overflow-clip [overflow-clip-margin:16px] @min-[68rem]:col-span-2"
-											>
-												<div className="pb-8">
-													<SeriesMatchBanner
+									<FoundSeries
+										mode={mode}
+										query={searchedQuery}
+										match={searching ? match : null}
+										releases={releases}
+										owned={owned}
+										settling={phase !== "done" && phase !== "error"}
+										openPick={searchParams.get("pick") === "1"}
+									/>
+									<AnimatePresence mode="wait" initial={false}>
+										<StateSwap key={searching ? "results" : "open"} className="min-w-0">
+											{searching ? (
+												<SearchFound
+													mode={mode}
+													form={form}
+													sources={sources}
+													library={library}
+													sourceNames={sourceNames}
+													libraryKeys={libraryKeys}
+													parsedByKey={parsedByKey}
+													activeFilters={activeFilters}
+												/>
+											) : (
+												// Level with the side card's title (its border and padding), so the two columns' titles read as one line.
+												<div className="flex flex-col gap-10 @min-[68rem]:pt-[21px]">
+													<SavedSearches mode={mode} sourceNames={sourceNames} onRun={form.runSaved} />
+													<FreshReleases
 														mode={mode}
-														query={searchedQuery}
-														match={match}
-														releases={releases}
-														owned={owned}
-														settling={phase !== "done" && phase !== "error"}
-														openPick={searchParams.get("pick") === "1"}
+														sourceNames={sourceNames}
+														filters={filters}
+														sourceFilter={shownSources}
+														ready={!sourcesLoading}
+														libraryKeys={libraryKeys}
+														getPhases={get.phases}
+														getErrors={get.errors}
+														getNotes={get.notes}
+														onGet={(hit, key): void => void get.start(hit, key)}
 													/>
 												</div>
-											</FoldBox>
-										)}
-									</AnimatePresence>
-									<AnimatePresence mode="wait" initial={false}>
-										<m.div
-											key={searching ? "results" : "open"}
-											variants={STATE_VARIANTS}
-											initial={reduced ? false : "hidden"}
-											animate="shown"
-											exit={reduced ? undefined : "gone"}
-											className="min-w-0"
-										>
-											{/* Shielded: something mounting in the leaving state (Fresh answering mid-switch) must not hold the next one back. */}
-											<PresenceShield>
-												{searching ? (
-													<>
-														{prefs.libraryFirst && <InYourLibrary items={mine} />}
-														<SearchResults
-															key={search.startedAt ?? 0}
-															runId={search.startedAt ?? 0}
-															resumed={kept !== null && search.startedAt === kept.startedAt}
-															query={searchedQuery}
-															mode={mode}
-															phase={phase}
-															items={search.items}
-															sort={sort}
-															sourceFilter={shownSources}
-															sourceNames={sourceNames}
-															libraryKeys={libraryKeys}
-															parsedByKey={parsedByKey}
-															libraryFirst={prefs.libraryFirst}
-															error={search.error}
-															getPhases={get.phases}
-															getErrors={get.errors}
-															getNotes={get.notes}
-															onGet={(hit, key): void => void get.start(hit, key)}
-															also={search.also}
-															note={
-																<>
-																	<AlsoAsked
-																		also={search.also}
-																		exact={filters.exact === true}
-																		onExactChange={(exact): void => form.changeFilters({ ...filters, exact: exact ? true : null })}
-																	/>
-																	<SourceRulesNote sources={shownSources.length > 0 ? sources.filter((source) => askedIds.has(source.id)) : sources} />
-																</>
-															}
-															failed={<SearchFailed onRetry={form.retry} />}
-															empty={
-																<NothingFound
-																	mode={mode}
-																	query={searchedQuery}
-																	filtered={activeFilters > 0}
-																	onLookInOther={form.lookInOtherMode}
-																	onResetFilters={form.resetFilters}
-																	onAskAll={shownSources.length > 0 ? (): void => form.changeSources([]) : undefined}
-																	onClear={form.clear}
-																/>
-															}
-														/>
-													</>
-												) : (
-													// Level with the side card's title (its border and padding), so the two columns' titles read as one line.
-													<div className="flex flex-col gap-10 @min-[68rem]:pt-[21px]">
-														<SavedSearches mode={mode} sourceNames={sourceNames} onRun={form.runSaved} />
-														<FreshReleases
-															mode={mode}
-															sourceNames={sourceNames}
-															filters={filters}
-															sourceFilter={shownSources}
-															ready={!sourcesLoading}
-															libraryKeys={libraryKeys}
-															getPhases={get.phases}
-															getErrors={get.errors}
-															getNotes={get.notes}
-															onGet={(hit, key): void => void get.start(hit, key)}
-														/>
-													</div>
-												)}
-											</PresenceShield>
-										</m.div>
+											)}
+										</StateSwap>
 									</AnimatePresence>
 									{/* Under the page, the two cards sit side by side once there is room for both. */}
 									<aside className="grid items-start gap-4 @max-[68rem]:pt-8 @min-[44rem]:@max-[68rem]:grid-cols-2 @min-[68rem]:sticky @min-[68rem]:top-6">
 										<SourceAnswers view={answers} />
-										{prefs.showPlanList && <PlanToWatch mode={mode} compact={searching} onFind={pickRecent} onBrowse={canBrowse ? browseGenres : undefined} />}
+										{prefs.showPlanList && <PlanToWatch mode={mode} compact={searching} onFind={pickRecent} onBrowse={browse} />}
 									</aside>
 								</div>
 							</div>
@@ -305,40 +244,16 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 						    the sticky column stops above them instead of sliding over them. */}
 							<AnimatePresence initial={false}>
 								{!searching && (
-									<m.div
-										key="wander"
-										variants={STATE_VARIANTS}
-										initial={reduced ? false : "hidden"}
-										animate="shown"
-										exit={reduced ? undefined : "gone"}
-										className="pt-12"
-									>
-										<PresenceShield>
-											<WanderByGenre mode={mode} onPick={pickRecent} />
-										</PresenceShield>
-									</m.div>
+									<StateSwap key="wander" className="pt-12">
+										<WanderByGenre mode={mode} onPick={pickRecent} />
+									</StateSwap>
 								)}
 							</AnimatePresence>
-						</m.div>
+						</SourcesFade>
 					)}
 				</AnimatePresence>
 			</PageShell.Item>
-			<GetConfirmDialog
-				title={get.pending?.hit.title}
-				pending={get.pending?.torrent ?? null}
-				busy={get.busy}
-				error={get.error}
-				onConfirm={get.confirm}
-				onCancel={get.cancelPending}
-			/>
-			<GetConfirmDialog
-				title={paste.pasted?.name ?? undefined}
-				pending={paste.torrent.pending}
-				busy={paste.torrent.busy}
-				error={paste.torrent.confirmError}
-				onConfirm={paste.confirm}
-				onCancel={paste.torrent.cancelPending}
-			/>
+			<SearchDialogs get={get} paste={paste} />
 		</PageShell>
 	);
 }
