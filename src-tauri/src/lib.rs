@@ -26,6 +26,7 @@ pub mod saved_searches;
 pub mod series;
 pub mod settings;
 pub mod sources;
+mod start_failure;
 pub mod trackers;
 
 use std::path::{Path, PathBuf};
@@ -379,112 +380,7 @@ pub fn run() {
             desktop::clipboard::clipboard_watch,
             desktop::media_session::media_session_update,
         ])
-        .setup(|app| {
-            let dir = app.path().app_data_dir()?;
-            std::fs::create_dir_all(&dir)?;
-            dropped::clear(&dir);
-            backup::apply_pending_on_launch(&dir)?;
-            if let Err(e) = tauri::async_runtime::block_on(backup::auto::before_update(&dir)) {
-                tracing::warn!(error = %e.message, "the backup before the database changes failed");
-            }
-            let db = tauri::async_runtime::block_on(db::open(&dir.join("enten.db")))?;
-            let settings = settings::SettingsStore::new(
-                dir.join("settings.json"),
-                settings::Folders {
-                    anime: default_media_folder(app.path().video_dir(), &dir, "Enten"),
-                    manga: default_media_folder(app.path().document_dir(), &dir, "Enten Manga"),
-                    more: Default::default(),
-                },
-            );
-            let loaded = tauri::async_runtime::block_on(settings.get())?;
-            let hints = safety::ReleaseHints::new();
-            let engine = sources::SourceEngine::with_hints(hints.clone())
-                .map_err(|e| std::io::Error::other(e.message))?;
-            // F100: apply saved proxy to source HTTP before any fetch.
-            let proxy_url =
-                tauri::async_runtime::block_on(engine::TorrentEngine::http_proxy_url(&loaded));
-            engine
-                .apply_proxy(proxy_url.as_deref())
-                .map_err(|e| std::io::Error::other(e.message))?;
-            engine.apply_defaults(&loaded.sources);
-            engine.start_health_loop(app.handle().clone(), db.clone());
-            let torrent_engine = tauri::async_runtime::block_on(engine::TorrentEngine::new(
-                dir.clone(),
-                &loaded,
-                hints.clone(),
-                &db,
-            ))
-            .map_err(|e| std::io::Error::other(e.message))?;
-            tauri::async_runtime::block_on(torrent_engine.settle_sharing(&db, &loaded.downloads))
-                .map_err(|e| std::io::Error::other(e.message))?;
-            tauri::async_runtime::block_on(torrent_engine.reconcile(
-                None,
-                &db,
-                loaded.downloads.max_active.get(),
-            ))
-            .map_err(|e| std::io::Error::other(e.message))?;
-            // The session restored its torrents running: hold them now if the bound adapter is down.
-            tauri::async_runtime::block_on(torrent_engine.guard_step(None, &db, &loaded));
-            torrent_engine.start_network_loops(app.handle().clone(), db.clone());
-            torrent_engine.start_intake(app.handle().clone(), db.clone(), &loaded);
-            let direct_engine = engine::DirectEngine::new(dir.clone(), torrent_engine.clone());
-            let lock = tauri::async_runtime::block_on(lock::LockService::open(
-                dir.join("lock.json"),
-                &settings,
-            ))
-            .map_err(|e| std::io::Error::other(e.message))?;
-            tauri::async_runtime::block_on(library::follow_skip(&db, loaded.skips_filler()))
-                .map_err(|e| std::io::Error::other(e.message))?;
-            tauri::async_runtime::block_on(library::settle_hidden(&db, &lock))
-                .map_err(|e| std::io::Error::other(e.message))?;
-            app.manage(db.clone());
-            app.manage(settings);
-            app.manage(engine);
-            app.manage(torrent_engine.clone());
-            app.manage(direct_engine.clone());
-            app.manage(hints);
-            app.manage(lock);
-            let matcher = series::SeriesMatcher::default();
-            tauri::async_runtime::block_on(trackers::service::begin(
-                &db,
-                matcher.trackers(),
-                loaded.trackers.main,
-            ));
-            app.manage(matcher);
-            let pictures = series::pictures::Pictures::new(&dir);
-            app.manage(pictures.clone());
-            app.manage(library::Frames::new(&dir));
-            let library = library::Library::default();
-            app.manage(library.clone());
-            if let Some(window) = app.get_webview_window("main") {
-                drop_paths::listen(&window);
-            }
-            app.manage(player::Players::default());
-            app.manage(reader::sitting::Reading::default());
-            app.manage(backup::auto::Troubles::default());
-            let watching = player::watch::Watching::default();
-            app.manage(watching.clone());
-            watching.install(app.handle());
-            let rules = rules::Rules::default();
-            app.manage(rules.clone());
-            // These finish what the last run left in the Safety Check, and filing asks the state above for the
-            // folders and the series.
-            torrent_engine.start_stats_loop(app.handle().clone(), db.clone());
-            direct_engine.start(app.handle().clone(), db.clone());
-            library.start(app.handle().clone(), db.clone());
-            pictures.start(app.handle().clone(), db.clone());
-            rules.start(app.handle().clone(), db.clone());
-            backup::auto::start(app.handle().clone(), db);
-            lock_os::install(app.handle());
-            desktop::install(app.handle());
-            // F105: `--hidden` (autostart tray) starts with no window.
-            if std::env::args().any(|a| a == "--hidden")
-                && let Some(window) = app.get_webview_window("main")
-            {
-                let _ = window.hide();
-            }
-            Ok(())
-        })
+        .setup(|app| start(app).map_err(|e| start_failure::tell(app, e.as_ref())))
         .on_window_event(|window, event| {
             lock_os::handle_window_event(window, event);
             desktop::handle_window_event(window, event);
@@ -504,6 +400,112 @@ pub fn run() {
                 keep_totals(app);
             }
         });
+}
+
+/// Everything that must be there before the window can be used. What fails here is told to the user
+/// ([`start_failure::tell`]): a release build has no console, and the app would close without a word.
+fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let dir = app.path().app_data_dir()?;
+    std::fs::create_dir_all(&dir)?;
+    dropped::clear(&dir);
+    backup::apply_pending_on_launch(&dir)?;
+    if let Err(e) = tauri::async_runtime::block_on(backup::auto::before_update(&dir)) {
+        tracing::warn!(error = %e.message, "the backup before the database changes failed");
+    }
+    let db = tauri::async_runtime::block_on(db::open(&dir.join("enten.db")))?;
+    let settings = settings::SettingsStore::new(
+        dir.join("settings.json"),
+        settings::Folders {
+            anime: default_media_folder(app.path().video_dir(), &dir, "Enten"),
+            manga: default_media_folder(app.path().document_dir(), &dir, "Enten Manga"),
+            more: Default::default(),
+        },
+    );
+    let loaded = tauri::async_runtime::block_on(settings.get())?;
+    let hints = safety::ReleaseHints::new();
+    let engine = sources::SourceEngine::with_hints(hints.clone())
+        .map_err(|e| std::io::Error::other(e.message))?;
+    // F100: apply saved proxy to source HTTP before any fetch.
+    let proxy_url = tauri::async_runtime::block_on(engine::TorrentEngine::http_proxy_url(&loaded));
+    engine
+        .apply_proxy(proxy_url.as_deref())
+        .map_err(|e| std::io::Error::other(e.message))?;
+    engine.apply_defaults(&loaded.sources);
+    engine.start_health_loop(app.handle().clone(), db.clone());
+    let torrent_engine = tauri::async_runtime::block_on(engine::TorrentEngine::new(
+        dir.clone(),
+        &loaded,
+        hints.clone(),
+        &db,
+    ))
+    .map_err(|e| std::io::Error::other(e.message))?;
+    tauri::async_runtime::block_on(torrent_engine.settle_sharing(&db, &loaded.downloads))
+        .map_err(|e| std::io::Error::other(e.message))?;
+    tauri::async_runtime::block_on(torrent_engine.reconcile(
+        None,
+        &db,
+        loaded.downloads.max_active.get(),
+    ))
+    .map_err(|e| std::io::Error::other(e.message))?;
+    // The session restored its torrents running: hold them now if the bound adapter is down.
+    tauri::async_runtime::block_on(torrent_engine.guard_step(None, &db, &loaded));
+    torrent_engine.start_network_loops(app.handle().clone(), db.clone());
+    torrent_engine.start_intake(app.handle().clone(), db.clone(), &loaded);
+    let direct_engine = engine::DirectEngine::new(dir.clone(), torrent_engine.clone());
+    let lock =
+        tauri::async_runtime::block_on(lock::LockService::open(dir.join("lock.json"), &settings))
+            .map_err(|e| std::io::Error::other(e.message))?;
+    tauri::async_runtime::block_on(library::follow_skip(&db, loaded.skips_filler()))
+        .map_err(|e| std::io::Error::other(e.message))?;
+    tauri::async_runtime::block_on(library::settle_hidden(&db, &lock))
+        .map_err(|e| std::io::Error::other(e.message))?;
+    app.manage(db.clone());
+    app.manage(settings);
+    app.manage(engine);
+    app.manage(torrent_engine.clone());
+    app.manage(direct_engine.clone());
+    app.manage(hints);
+    app.manage(lock);
+    let matcher = series::SeriesMatcher::default();
+    tauri::async_runtime::block_on(trackers::service::begin(
+        &db,
+        matcher.trackers(),
+        loaded.trackers.main,
+    ));
+    app.manage(matcher);
+    let pictures = series::pictures::Pictures::new(&dir);
+    app.manage(pictures.clone());
+    app.manage(library::Frames::new(&dir));
+    let library = library::Library::default();
+    app.manage(library.clone());
+    if let Some(window) = app.get_webview_window("main") {
+        drop_paths::listen(&window);
+    }
+    app.manage(player::Players::default());
+    app.manage(reader::sitting::Reading::default());
+    app.manage(backup::auto::Troubles::default());
+    let watching = player::watch::Watching::default();
+    app.manage(watching.clone());
+    watching.install(app.handle());
+    let rules = rules::Rules::default();
+    app.manage(rules.clone());
+    // These finish what the last run left in the Safety Check, and filing asks the state above for the
+    // folders and the series.
+    torrent_engine.start_stats_loop(app.handle().clone(), db.clone());
+    direct_engine.start(app.handle().clone(), db.clone());
+    library.start(app.handle().clone(), db.clone());
+    pictures.start(app.handle().clone(), db.clone());
+    rules.start(app.handle().clone(), db.clone());
+    backup::auto::start(app.handle().clone(), db);
+    lock_os::install(app.handle());
+    desktop::install(app.handle());
+    // F105: `--hidden` (autostart tray) starts with no window.
+    if std::env::args().any(|a| a == "--hidden")
+        && let Some(window) = app.get_webview_window("main")
+    {
+        let _ = window.hide();
+    }
+    Ok(())
 }
 
 /// The last write of how much was shared. Enten does not wait long for it.
