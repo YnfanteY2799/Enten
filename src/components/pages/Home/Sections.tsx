@@ -1,4 +1,4 @@
-import { homeBlockDataOptions, homeBuilderOptions } from "@/api/Home/index.ts";
+import { homeBuilderOptions, type HomeWidth } from "@/api/Home/index.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import PageHeader from "@/components/ui/Shell/PageHeader.tsx";
 import { HouseIcon } from "@phosphor-icons/react";
@@ -6,14 +6,12 @@ import { sourcesListOptions } from "@/api/Sources/index.ts";
 import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
-import { useQueries, useQuery } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { exampleItems, examplePool, libraryEmpty, nothingYet } from "./utils/examples.ts";
-import { seriesByGenreOptions } from "@/api/Search/index.ts";
-import { sectionKey, sectionKind } from "./utils/catalog.ts";
+import { sectionKey, type SectionKind } from "./utils/catalog.ts";
 import { showToast } from "@/stores/undoStore.ts";
 import AddSection from "./parts/AddSection.tsx";
 import ReadyMade from "./parts/ReadyMade.tsx";
@@ -28,9 +26,7 @@ import { useNavigate } from "react-router";
 import useSize from "./utils/useSize.ts";
 import useBoard from "./utils/useBoard.ts";
 import { widthsFor } from "./utils/width.ts";
-
-import type { SectionKind } from "./utils/catalog.ts";
-import type { HomeWidth } from "@/api/Home/index.ts";
+import useSectionFacts from "./utils/useSectionFacts.ts";
 
 const PAPER = "rounded-[26px] border border-border/70 bg-card/85 p-5";
 const PILL = "h-10 rounded-full px-4 text-[13.5px]";
@@ -79,26 +75,8 @@ export default function HomeSectionsPage(): ReactNode {
 	const toAdd = searchParams.get("add") === "1";
 	const hidden = blocks.filter((block) => block.config.hidden).length;
 
-	/** What the preview's sections asked for: names for the list, and which ones need examples. It asks for the selected one itself. */
-	const known = useQueries({
-		queries: blocks.map((block) => ({ ...homeBlockDataOptions(mode, block.id), enabled: isTauriRuntime() && block.id === selected?.id })),
-	});
-	const abouts = Object.fromEntries(blocks.map((block, index) => [block.id, known[index]?.data?.about]));
-	const total = selected ? known[blocks.indexOf(selected)]?.data?.total : undefined;
-
-	const lacking = builder?.previews.some((preview) => preview.items.length === 0) ?? false;
-	const shelves = useQuery({ ...seriesByGenreOptions(mode), enabled: isTauriRuntime() && lacking });
-	const pool = useMemo(() => examplePool(shelves.data ?? []), [shelves.data]);
-
-	/** A rule of your own that finds nothing in a library with series says so: that is its answer. */
-	const bare = builder !== undefined && libraryEmpty(builder);
-	const examples = Object.fromEntries(
-		blocks.flatMap((block, index) => {
-			if (!builder || !nothingYet(known[index]?.data) || (sectionKind(block.type).many && !bare)) return [];
-			const items = exampleItems(block.type, pool, mode, block.config.limit);
-			return items.length > 0 ? [[block.id, items]] : [];
-		}),
-	);
+	// Dependant Hooks
+	const { abouts, total, pool, examples, isLoading } = useSectionFacts({ mode, blocks, builder, selected });
 
 	// Effects
 	useEffect(() => {
@@ -156,7 +134,7 @@ export default function HomeSectionsPage(): ReactNode {
 					builder={builder}
 					onAdd={(kind): void => add(kind, false)}
 					onRemove={board.remove}
-					loading={builder === undefined || (lacking && shelves.isPending)}
+					loading={isLoading}
 				/>
 			</PageShell.Item>
 
