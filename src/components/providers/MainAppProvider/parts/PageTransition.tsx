@@ -1,7 +1,8 @@
 import { MOTION_EASE_EXIT, MOTION_EASE_SMOOTH, REDUCED_FADE_ENTER, REDUCED_FADE_EXIT } from "@/components/ui/animated/shared/motion-presets.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import { Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
-import { UNSAFE_LocationContext as LocationContext, useLocation, useNavigationType, useOutlet } from "react-router";
+import { UNSAFE_LocationContext as LocationContext, useLocation, useMatches, useNavigationType, useOutlet } from "react-router";
+import { preloadPage } from "@/utils/functions/pageCode.ts";
 import { idFromPath } from "@/utils/functions/helpers.ts";
 
 import type { Transition, Variants } from "motion/react";
@@ -84,6 +85,8 @@ function ResetMainScroll(): null {
  * element, and the address is given inside that element, so the page under it does not hear of the next one. Without that every
  * part of it that reads the address was drawn once more, with an address that is not its own, for a page about to go.
  *
+ * Trap: the next page is drawn after the fade, but its code is asked for at once (`preloadPage`), so a first visit does not wait twice.
+ *
  * @example
  * ```tsx
  * <main>
@@ -98,6 +101,7 @@ export default function PageTransition(): ReactNode {
 	// Hooks
 	const location = useLocation();
 	const navigationType = useNavigationType();
+	const matches = useMatches();
 	const outlet = useOutlet();
 	const reduce = Boolean(useReducedMotion());
 
@@ -112,6 +116,10 @@ export default function PageTransition(): ReactNode {
 	useEffect(() => {
 		travelRef.current = { path: location.pathname, direction };
 	}, [location.pathname, direction]);
+
+	useEffect(() => {
+		for (const { handle } of matches) preloadPage(handle);
+	}, [matches]);
 
 	return (
 		// Clip scale paint so it does not expand `#enten-main` scroll overflow mid-route.

@@ -2,8 +2,8 @@ import MainAppProvider from "@/components/providers/MainAppProvider/index.tsx";
 import { FLYOUT_SLOTS } from "@/components/ui/sidebar/utils/flyoutSlots.ts";
 import NavBadge from "@/components/ui/sidebar/parts/NavBadge.tsx";
 import PageError from "@/components/session/parts/PageError.tsx";
+import { lazyPage, pageHandle } from "@/utils/functions/pageCode.ts";
 import { redirect } from "react-router";
-import { lazy } from "react";
 import {
 	BooksIcon,
 	HeartIcon,
@@ -29,26 +29,26 @@ import type { LoaderFunctionArgs, RouteObject } from "react-router";
 
 /* Imports Pages */
 
-const StadisticsPage = lazy(() => import("./Stadistics/index.tsx"));
-const SeriesPage = lazy(() => import("./Series/index.tsx"));
-const ProfilePage = lazy(() => import("./People/Profile.tsx"));
-const DownloadsPage = lazy(() => import("./Downloads/index.tsx"));
-const FollowingPage = lazy(() => import("./Following/index.tsx"));
-const SettingsPage = lazy(() => import("./Settings/index.tsx"));
-const CalendarPage = lazy(() => import("./Calendar/index.tsx"));
-const SourcesPage = lazy(() => import("./Sources/index.tsx"));
-const LibraryPage = lazy(() => import("./Library/index.tsx"));
-const UnsortedPage = lazy(() => import("./Library/Unsorted.tsx"));
-const HistoryPage = lazy(() => import("./History/index.tsx"));
-const HomeSectionsPage = lazy(() => import("./Home/Sections.tsx"));
-const HomeRoute = lazy(() => import("./Home/HomeRoute.tsx"));
-const SplashPage = lazy(() => import("./Splash/index.tsx"));
-const PeoplePage = lazy(() => import("./People/index.tsx"));
-const SearchPage = lazy(() => import("./Search/index.tsx"));
-const SetupPage = lazy(() => import("./Setup/index.tsx"));
-const ReadPage = lazy(() => import("./Read/index.tsx"));
-const WatchPage = lazy(() => import("./Watch/index.tsx"));
-const SoonPage = lazy(() => import("./Soon/index.tsx"));
+const StadisticsPage = lazyPage(() => import("./Stadistics/index.tsx"));
+const SeriesPage = lazyPage(() => import("./Series/index.tsx"));
+const ProfilePage = lazyPage(() => import("./People/Profile.tsx"));
+const DownloadsPage = lazyPage(() => import("./Downloads/index.tsx"));
+const FollowingPage = lazyPage(() => import("./Following/index.tsx"));
+const SettingsPage = lazyPage(() => import("./Settings/index.tsx"));
+const CalendarPage = lazyPage(() => import("./Calendar/index.tsx"));
+const SourcesPage = lazyPage(() => import("./Sources/index.tsx"));
+const LibraryPage = lazyPage(() => import("./Library/index.tsx"));
+const UnsortedPage = lazyPage(() => import("./Library/Unsorted.tsx"));
+const HistoryPage = lazyPage(() => import("./History/index.tsx"));
+const HomeSectionsPage = lazyPage(() => import("./Home/Sections.tsx"));
+const HomeRoute = lazyPage(() => import("./Home/HomeRoute.tsx"));
+const SplashPage = lazyPage(() => import("./Splash/index.tsx"));
+const PeoplePage = lazyPage(() => import("./People/index.tsx"));
+const SearchPage = lazyPage(() => import("./Search/index.tsx"));
+const SetupPage = lazyPage(() => import("./Setup/index.tsx"));
+const ReadPage = lazyPage(() => import("./Read/index.tsx"));
+const WatchPage = lazyPage(() => import("./Watch/index.tsx"));
+const SoonPage = lazyPage(() => import("./Soon/index.tsx"));
 
 /* Imports Pages */
 
@@ -123,9 +123,12 @@ function toHome({ request }: LoaderFunctionArgs): Response {
 	return redirect(`/${new URL(request.url).search}`);
 }
 
-/** Each page catches its own errors, so one that breaks does not take the sidebar and the other pages with it. */
+/**
+ * Each page catches its own errors, so one that breaks does not take the sidebar and the other pages with it.
+ * And each says how to fetch its code, so that can start before the page is drawn (`PageTransition`).
+ */
 function guarded(route: RouteObject): RouteObject {
-	return { ...route, errorElement: <PageError /> };
+	return { ...route, errorElement: <PageError />, handle: pageHandle(route.element) };
 }
 
 export const TOTAL_APP_ROUTES: Array<RouteObject> = [
