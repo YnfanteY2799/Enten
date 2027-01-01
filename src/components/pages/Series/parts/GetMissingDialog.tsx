@@ -28,6 +28,147 @@ type GetMissingDialogProps = {
 	onClose: () => void;
 };
 type Outcome = "adding" | "added" | "failed" | "look";
+type GetMissingBodyProps = {
+	page: SeriesPageModel;
+	only: ReadonlyArray<Unit> | null;
+	/** How each release went, by its key. */
+	outcomes: Readonly<Record<string, Outcome>>;
+	working: boolean;
+	error: string | null;
+	onStart: (left: ReadonlyArray<Release>) => void;
+};
+
+/** What it found, and the button that gets it. It is mounted anew each time the dialog opens, so every opening reads what is missing then. */
+function GetMissingBody({ page, only, outcomes, working, error, onStart }: GetMissingBodyProps): ReactNode {
+	const { mode, counted } = page.detail;
+
+	// Hooks
+	const t = useT();
+	const plan = useMissingPlan(page, only);
+
+	// Constants
+	const { way, pack, rows, looking, total } = plan;
+	const singles = rows.flatMap(({ release }) => (release ? [release] : []));
+	const chosen: ReadonlyArray<Release> = way === "pack" ? (pack ? [pack.release] : []) : singles;
+	const left = chosen.filter(({ key }) => outcomes[key] !== "added" && outcomes[key] !== "look");
+	const bytes = chosen.reduce((sum, { hit }) => sum + (hit.sizeBytes ?? 0), 0);
+
+	// Functions
+	function lead(): string {
+		if (page.releasesState === "off") return t("series.releases.off", { mode });
+		if (way === "pack" && pack) return t("series.missing.pack", { kind: counted, count: pack.holds, total });
+		if (looking) return t("series.missing.looking", { done: rows.length, total });
+		return t("series.missing.found", { kind: counted, count: singles.length, total });
+	}
+
+	function renderOutcome(release: Release): ReactNode {
+		switch (outcomes[release.key]) {
+			case "adding":
+				return <SpinnerGapIcon aria-label={t("search.row.getting")} weight="bold" className="size-4 motion-safe:animate-spin" />;
+			case "added":
+				return <CheckIcon aria-label={t("search.row.queued")} weight="bold" className="size-4 text-primary" />;
+			case "failed":
+				return <WarningIcon aria-label={t("series.missing.failed")} weight="fill" className="size-4 text-destructive" />;
+			case "look":
+				return <WarningIcon aria-label={t("series.missing.look")} weight="bold" className="size-4 text-amber-700 dark:text-amber-400" />;
+			default:
+				return null;
+		}
+	}
+
+	function renderRelease(release: Release): ReactNode {
+		const { hit, parsed } = release;
+		return (
+			<>
+				<span className="min-w-0 flex-1">
+					<span title={hit.title} className="block truncate text-[14px]">
+						<span className="font-semibold">{parsed.group ?? hit.title}</span>
+						<span className="text-muted-foreground"> {qualityTags(parsed).join(" · ")}</span>
+					</span>
+				</span>
+				<span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">{hit.sizeBytes === null ? "" : formatSizeBytes(hit.sizeBytes)}</span>
+				<span className="grid size-5 shrink-0 place-items-center">{renderOutcome(release)}</span>
+			</>
+		);
+	}
+
+	return (
+		<>
+			<Header className="shrink-0 gap-0">
+				<Title className="font-heading text-[23px] leading-tight font-bold tracking-tight">{t("series.missing.title", { kind: counted, count: total })}</Title>
+				<Description role="status" className="mt-2 text-[14px] leading-relaxed text-muted-foreground tabular-nums">
+					{lead()}
+				</Description>
+			</Header>
+			{pack && (
+				<Segmented<MissingWay>
+					value={way}
+					disabled={working}
+					onValueChange={plan.setWay}
+					aria-label={t("series.missing.way")}
+					className="mt-4 shrink-0 self-start"
+					options={[
+						{ value: "single", label: t("series.missing.way.single") },
+						{ value: "pack", label: t("series.missing.way.pack") },
+					]}
+				/>
+			)}
+			{plan.aside.count > 0 && (
+				<div className="mt-4 flex shrink-0 items-center justify-between gap-4 text-[14px]">
+					<span aria-hidden>{t("series.missing.filler", { count: plan.aside.count })}</span>
+					<Switch
+						disabled={working}
+						checked={plan.aside.on}
+						onCheckedChange={plan.aside.set}
+						ariaLabel={t("series.missing.filler", { count: plan.aside.count })}
+					/>
+				</div>
+			)}
+			<ul
+				aria-label={t("series.missing.list")}
+				className="m-0 mt-4 min-h-24 flex-1 list-none divide-y divide-border/50 overflow-y-auto rounded-[18px] border border-border/60 px-4 py-1"
+			>
+				{way === "pack" && pack ? (
+					<li className="flex items-center gap-4 py-3">{renderRelease(pack.release)}</li>
+				) : (
+					rows.map(({ unit, release }) => (
+						<li key={unit.id} className="flex items-center gap-4 py-2.5">
+							<span className="w-26 shrink-0 text-[14px] font-medium tabular-nums">{unitLabel(unit, t)}</span>
+							{release ? renderRelease(release) : <span className="text-[14px] text-muted-foreground">{t("series.missing.nothing")}</span>}
+						</li>
+					))
+				)}
+				{looking && (
+					<li className="flex items-center gap-2.5 py-3 text-[14px] text-muted-foreground">
+						<SpinnerGapIcon aria-hidden weight="bold" className="size-4 motion-safe:animate-spin" />
+						{t("series.releases.asking")}
+					</li>
+				)}
+			</ul>
+			<FormError>{error}</FormError>
+			<Footer className="shrink-0 items-center justify-end gap-2">
+				{bytes > 0 && (
+					<span className="mr-auto text-[13.5px] text-muted-foreground tabular-nums">{t("series.missing.size", { size: formatSizeBytes(bytes) })}</span>
+				)}
+				<Close
+					render={
+						<Button type="button" variant="ghost" className="h-9 rounded-full px-4 text-[13px]">
+							{t(working ? "series.missing.stop" : "series.cancel")}
+						</Button>
+					}
+				/>
+				<Button
+					type="button"
+					disabled={working || looking || left.length === 0}
+					className="h-9 rounded-full px-5 text-[13px]"
+					onClick={(): void => onStart(left)}
+				>
+					{t(working ? "series.missing.working" : way === "pack" ? "series.missing.startPack" : "series.missing.start", { count: left.length })}
+				</Button>
+			</Footer>
+		</>
+	);
+}
 
 /**
  * *Get missing* (F7): finds a release for every episode or chapter that is out and not here, or one pack with all of them, shows the list,
@@ -40,7 +181,7 @@ type Outcome = "adding" | "added" | "failed" | "look";
  */
 export default function GetMissingDialog({ page, open, only = null, onClose }: GetMissingDialogProps): ReactNode {
 	const { detail } = page;
-	const { mode, series, counted } = detail;
+	const { mode, series } = detail;
 
 	// Refs
 	const stopRef = useRef<boolean>(false);
@@ -54,15 +195,9 @@ export default function GetMissingDialog({ page, open, only = null, onClose }: G
 
 	// Hooks
 	const t = useT();
-	const plan = useMissingPlan(page, open, only);
 	const { value: downloads } = useSettingsSlice("downloads");
 
 	// Constants
-	const { way, pack, rows, looking, total } = plan;
-	const singles = rows.flatMap(({ release }) => (release ? [release] : []));
-	const chosen: ReadonlyArray<Release> = way === "pack" ? (pack ? [pack.release] : []) : singles;
-	const left = chosen.filter(({ key }) => outcomes[key] !== "added" && outcomes[key] !== "look");
-	const bytes = chosen.reduce((sum, { hit }) => sum + (hit.sizeBytes ?? 0), 0);
 	const question = questions[0] ?? null;
 
 	// Functions
@@ -78,7 +213,7 @@ export default function GetMissingDialog({ page, open, only = null, onClose }: G
 		onClose();
 	}
 
-	async function start(): Promise<void> {
+	async function start(left: ReadonlyArray<Release>): Promise<void> {
 		stopRef.current = false;
 		setWorking(true);
 		setError(null);
@@ -125,44 +260,6 @@ export default function GetMissingDialog({ page, open, only = null, onClose }: G
 		setQuestions((prev) => prev.slice(1));
 	}
 
-	function lead(): string {
-		if (page.releasesState === "off") return t("series.releases.off", { mode });
-		if (way === "pack" && pack) return t("series.missing.pack", { kind: counted, count: pack.holds, total });
-		if (looking) return t("series.missing.looking", { done: rows.length, total });
-		return t("series.missing.found", { kind: counted, count: singles.length, total });
-	}
-
-	function renderOutcome(release: Release): ReactNode {
-		switch (outcomes[release.key]) {
-			case "adding":
-				return <SpinnerGapIcon aria-label={t("search.row.getting")} weight="bold" className="size-4 motion-safe:animate-spin" />;
-			case "added":
-				return <CheckIcon aria-label={t("search.row.queued")} weight="bold" className="size-4 text-primary" />;
-			case "failed":
-				return <WarningIcon aria-label={t("series.missing.failed")} weight="fill" className="size-4 text-destructive" />;
-			case "look":
-				return <WarningIcon aria-label={t("series.missing.look")} weight="bold" className="size-4 text-amber-700 dark:text-amber-400" />;
-			default:
-				return null;
-		}
-	}
-
-	function renderRelease(release: Release): ReactNode {
-		const { hit, parsed } = release;
-		return (
-			<>
-				<span className="min-w-0 flex-1">
-					<span title={hit.title} className="block truncate text-[14px]">
-						<span className="font-semibold">{parsed.group ?? hit.title}</span>
-						<span className="text-muted-foreground"> {qualityTags(parsed).join(" · ")}</span>
-					</span>
-				</span>
-				<span className="shrink-0 text-[13px] text-muted-foreground tabular-nums">{hit.sizeBytes === null ? "" : formatSizeBytes(hit.sizeBytes)}</span>
-				<span className="grid size-5 shrink-0 place-items-center">{renderOutcome(release)}</span>
-			</>
-		);
-	}
-
 	return (
 		<>
 			<Dialog open={open} onOpenChange={(next): void => (next ? undefined : close())}>
@@ -175,80 +272,7 @@ export default function GetMissingDialog({ page, open, only = null, onClose }: G
 					backdrop="blur"
 					className="max-h-[min(720px,85dvh)]"
 				>
-					<Header className="shrink-0 gap-0">
-						<Title className="font-heading text-[23px] leading-tight font-bold tracking-tight">
-							{t("series.missing.title", { kind: counted, count: total })}
-						</Title>
-						<Description role="status" className="mt-2 text-[14px] leading-relaxed text-muted-foreground tabular-nums">
-							{lead()}
-						</Description>
-					</Header>
-					{pack && (
-						<Segmented<MissingWay>
-							value={way}
-							disabled={working}
-							onValueChange={plan.setWay}
-							aria-label={t("series.missing.way")}
-							className="mt-4 shrink-0 self-start"
-							options={[
-								{ value: "single", label: t("series.missing.way.single") },
-								{ value: "pack", label: t("series.missing.way.pack") },
-							]}
-						/>
-					)}
-					{plan.aside.count > 0 && (
-						<div className="mt-4 flex shrink-0 items-center justify-between gap-4 text-[14px]">
-							<span aria-hidden>{t("series.missing.filler", { count: plan.aside.count })}</span>
-							<Switch
-								disabled={working}
-								checked={plan.aside.on}
-								onCheckedChange={plan.aside.set}
-								ariaLabel={t("series.missing.filler", { count: plan.aside.count })}
-							/>
-						</div>
-					)}
-					<ul
-						aria-label={t("series.missing.list")}
-						className="m-0 mt-4 min-h-24 flex-1 list-none divide-y divide-border/50 overflow-y-auto rounded-[18px] border border-border/60 px-4 py-1"
-					>
-						{way === "pack" && pack ? (
-							<li className="flex items-center gap-4 py-3">{renderRelease(pack.release)}</li>
-						) : (
-							rows.map(({ unit, release }) => (
-								<li key={unit.id} className="flex items-center gap-4 py-2.5">
-									<span className="w-26 shrink-0 text-[14px] font-medium tabular-nums">{unitLabel(unit, t)}</span>
-									{release ? renderRelease(release) : <span className="text-[14px] text-muted-foreground">{t("series.missing.nothing")}</span>}
-								</li>
-							))
-						)}
-						{looking && (
-							<li className="flex items-center gap-2.5 py-3 text-[14px] text-muted-foreground">
-								<SpinnerGapIcon aria-hidden weight="bold" className="size-4 motion-safe:animate-spin" />
-								{t("series.releases.asking")}
-							</li>
-						)}
-					</ul>
-					<FormError>{error}</FormError>
-					<Footer className="shrink-0 items-center justify-end gap-2">
-						{bytes > 0 && (
-							<span className="mr-auto text-[13.5px] text-muted-foreground tabular-nums">{t("series.missing.size", { size: formatSizeBytes(bytes) })}</span>
-						)}
-						<Close
-							render={
-								<Button type="button" variant="ghost" className="h-9 rounded-full px-4 text-[13px]">
-									{t(working ? "series.missing.stop" : "series.cancel")}
-								</Button>
-							}
-						/>
-						<Button
-							type="button"
-							disabled={working || looking || left.length === 0}
-							className="h-9 rounded-full px-5 text-[13px]"
-							onClick={(): void => void start()}
-						>
-							{t(working ? "series.missing.working" : way === "pack" ? "series.missing.startPack" : "series.missing.start", { count: left.length })}
-						</Button>
-					</Footer>
+					<GetMissingBody page={page} only={only} outcomes={outcomes} working={working} error={error} onStart={(left): void => void start(left)} />
 				</Content>
 			</Dialog>
 			<GetConfirmDialog

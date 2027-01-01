@@ -13,6 +13,9 @@ const PACK_FROM = 8;
 export type MissingWay = "single" | "pack";
 export type MissingRow = { unit: Unit; release: Release | null };
 
+/** `withAside`: filler and recaps count as missing too, so they start in the list. */
+type Asked = { all: ReadonlyArray<Unit>; aside: ReadonlySet<number>; withAside: boolean };
+
 export type MissingPlan = {
 	way: MissingWay;
 	setWay: (way: MissingWay) => void;
@@ -25,6 +28,15 @@ export type MissingPlan = {
 	looking: boolean;
 	total: number;
 };
+
+/** What is missing at this moment, in order, and which of it is filler or a recap. `only`: these units, whatever else is missing. */
+function readMissing({ units, missing, aside }: SeriesPageModel, only: ReadonlyArray<Unit> | null): Asked {
+	const wanted = new Set(missing);
+	const withAside = aside.some((unit) => wanted.has(unit));
+	if (only) return { all: only, aside: new Set(), withAside };
+	const asideIds = new Set(aside.map(({ id }) => id));
+	return { all: units.filter((unit) => wanted.has(unit) || asideIds.has(unit.id)), aside: asideIds, withAside };
+}
 
 /** The pack that holds the most of `units`. A pack nobody shares is no use. */
 function bestPack(releases: ReadonlyArray<Release>, units: ReadonlyArray<Unit>): MissingPlan["pack"] {
@@ -57,25 +69,32 @@ export function pickReleases(found: ReadonlyArray<{ unit: Unit; releases: Readon
 }
 
 /**
- * What *Get missing* would get: one release for each unit, or one pack. It looks only while the dialog is open. `only`: these units instead
- * of all that is missing.
+ * What *Get missing* would get: one release for each unit, or one pack. `only`: these units instead of all that is missing.
+ *
+ * Trap: it reads what is missing once, when it mounts, and looks until it unmounts. Use it in what is mounted anew each time the dialog
+ * opens, not beside the dialog.
  *
  * @example
  * ```ts
- * const plan = useMissingPlan(page, open);
+ * const plan = useMissingPlan(page, only);
  * ```
  */
-export default function useMissingPlan(page: SeriesPageModel, open: boolean, only: ReadonlyArray<Unit> | null = null): MissingPlan {
-	const { detail, missing, aside, quality, seriesReleases, onlySources } = page;
+export default function useMissingPlan(page: SeriesPageModel, only: ReadonlyArray<Unit> | null = null): MissingPlan {
+	const { detail, quality, seriesReleases, onlySources } = page;
 
 	// State
-	const [asked, setAsked] = useState<{ all: ReadonlyArray<Unit>; aside: ReadonlySet<number> }>({ all: [], aside: new Set() });
-	const [withAside, setWithAside] = useState<boolean>(false);
+	/** Read once: the list must not change under the pointer as downloads start. */
+	const [asked] = useState<Asked>(() => readMissing(page, only));
+	/** `null`: nobody used the switch yet. */
+	const [turned, setTurned] = useState<boolean | null>(null);
 	const [found, setFound] = useState<ReadonlyMap<number, ReadonlyArray<Release>>>(new Map());
 	const [chosen, setChosen] = useState<MissingWay | null>(null);
 
 	// Hooks
 	const client = useQueryClient();
+
+	// Constants
+	const withAside = turned ?? asked.withAside;
 
 	// Memoized Constants
 	const units = useMemo(() => (withAside ? asked.all : asked.all.filter(({ id }) => !asked.aside.has(id))), [asked, withAside]);
@@ -100,22 +119,10 @@ export default function useMissingPlan(page: SeriesPageModel, open: boolean, onl
 		[units, found, quality],
 	);
 
-	// Constants
+	// Dependant Constants
 	const way = pack ? (chosen ?? (units.length >= PACK_FROM && pack.holds >= units.length * 0.9 ? "pack" : "single")) : "single";
 
 	// Memoized Functions
-	const readMissing = useEffectEvent((): void => {
-		const wanted = new Set(missing);
-		setAsked(
-			only
-				? { all: only, aside: new Set() }
-				: { all: page.units.filter((unit) => wanted.has(unit) || aside.includes(unit)), aside: new Set(aside.map(({ id }) => id)) },
-		);
-		setWithAside(aside.some((unit) => wanted.has(unit)));
-		setFound(new Map());
-		setChosen(null);
-	});
-
 	/** One event for the whole search: the facts of the series may refresh meanwhile; the questions stay the same. */
 	const search = useEffectEvent((isStale: () => boolean): void => {
 		const waiting = [...units];
@@ -134,24 +141,19 @@ export default function useMissingPlan(page: SeriesPageModel, open: boolean, onl
 	});
 
 	// Effects
-	// What is missing is read once, when it opens: the list must not change under the pointer as downloads start.
 	useEffect(() => {
-		if (open) readMissing();
-	}, [open]);
-
-	useEffect(() => {
-		if (!open || way !== "single" || units.length === 0) return;
+		if (way !== "single" || units.length === 0) return;
 		let stopped = false;
 		search(() => stopped);
 		return (): void => {
 			stopped = true;
 		};
-	}, [open, way, units]);
+	}, [way, units]);
 
 	return {
 		way,
 		setWay: setChosen,
-		aside: { count: asked.aside.size, on: withAside, set: setWithAside },
+		aside: { count: asked.aside.size, on: withAside, set: setTurned },
 		pack,
 		rows,
 		total: units.length,
