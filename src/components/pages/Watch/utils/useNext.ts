@@ -16,6 +16,13 @@ function between(detail: SeriesDetail | undefined, from: number, to: number): Ne
 	return { file: { id: fileId, path: null }, kind, number, title, ...(of && { of: { ...of, cover: null } }) };
 }
 
+/** After the last one of an OVA: back to the series it goes in, to the first that was not watched. */
+function goesBack(host: SeriesDetail["placedIn"], whole: SeriesDetail | undefined): NextUp | null {
+	if (!host || !whole) return null;
+	const after = playable(whole).find(({ number, progress, skipped }) => number > host.after && !progress?.completed && !skipped);
+	return after ? { ...after, of: { ...host.series, cover: whole.series.cover } } : null;
+}
+
 /**
  * What plays after this file. `null`: there is nothing.
  *
@@ -42,9 +49,7 @@ export default function useNext(units: ReadonlyArray<Playable>, fileId: number |
 	if (now) {
 		const special = between(detail, now.number, next?.number ?? Number.POSITIVE_INFINITY);
 		if (special ?? next) return special ?? next;
-		// The last one of an OVA: back to the series it goes in.
-		const after = host && playable(whole).find(({ number, progress, skipped }) => number > host.after && !progress?.completed && !skipped);
-		return after && whole && host ? { ...after, of: { ...host.series, cover: whole.series.cover } } : null;
+		return goesBack(host, whole);
 	}
 	// A special: the series goes on after its place.
 	const mine = detail?.units.find(({ file }) => file?.id === fileId);

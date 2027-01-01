@@ -38,6 +38,18 @@ function lastPart(marks: ReadonlyArray<SkipMark>, durationS: number): SkipMark |
 }
 
 /**
+ * What is done about the next one. `goes`: it starts by itself, and nobody said that this one stays. `asks`: first whether someone is there.
+ * `here`: the last part plays.
+ */
+function planOf({ goes, asks, here, ended }: { goes: boolean; asks: boolean; here: boolean; ended: boolean }): {
+	offers: boolean;
+	counts: boolean;
+	asks: boolean;
+} {
+	return { offers: ended || (here && goes), counts: goes && !asks && (ended || here), asks: asks && goes };
+}
+
+/**
  * The next episode by itself (F43): at the ending a card counts down, or, without one, right at the end. After some episodes in a row that
  * nobody touched it asks first. `missing`: an episode in between that is not here, so the card only offers what comes after it.
  *
@@ -68,7 +80,8 @@ export default function useAutoPlay({ state, position, act }: Live, next: NextUp
 	const itself = prefs.enabled && missing === null && !sleeps;
 	const takesEnding = itself && next !== null && ending !== null;
 	const asks = prefs.stillWatchingAfter > 0 && alone + 1 >= prefs.stillWatchingAfter;
-	const counts = itself && next !== null && (ended || place === "near") && !stays && !asks;
+	const plan = planOf({ goes: itself && !stays, asks, here: place === "near", ended });
+	const counts = plan.counts && next !== null;
 
 	// Functions
 	function where(now: number): typeof place {
@@ -121,9 +134,6 @@ export default function useAutoPlay({ state, position, act }: Live, next: NextUp
 		return (): void => window.clearInterval(timer);
 	}, [counts]);
 
-	// Constants
-	const offers = next !== null && (ended || (place === "near" && itself && !stays));
-
 	return {
 		takesEnding,
 		play: () => go(false),
@@ -131,6 +141,6 @@ export default function useAutoPlay({ state, position, act }: Live, next: NextUp
 		present: () => {
 			if (usePlayerStore.getState().alone > 0) usePlayerStore.setState({ alone: 0 });
 		},
-		card: offers ? { unit: next, missing, asks: asks && itself && !stays, leftS: counts ? Math.max(0, leftS) : null } : null,
+		card: plan.offers && next ? { unit: next, missing, asks: plan.asks, leftS: counts ? Math.max(0, leftS) : null } : null,
 	};
 }

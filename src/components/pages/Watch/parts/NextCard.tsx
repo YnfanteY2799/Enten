@@ -19,6 +19,33 @@ type NextCardProps = UpNext & {
 	className?: string;
 };
 
+/** *Play now* with the seconds that are left, and *Cancel*. */
+function NextButtons({ asks, leftS, className, onPlay, onCancel }: Pick<NextCardProps, "asks" | "leftS" | "className" | "onPlay" | "onCancel">): ReactNode {
+	// Hooks
+	const t = useT();
+
+	// Constants
+	const starts = leftS === null ? t("watch.next.play") : t("watch.next.in", { n: Math.ceil(leftS) });
+
+	return (
+		<div className={cn("flex items-center gap-2", className)}>
+			<button
+				type="button"
+				onClick={onPlay}
+				className={`${RING} inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-4 text-[13.5px] font-semibold whitespace-nowrap text-black tabular-nums`}
+			>
+				<PlayIcon aria-hidden weight="fill" className="size-4" />
+				{asks ? t("watch.next.goOn") : starts}
+			</button>
+			{(leftS !== null || asks) && (
+				<button type="button" onClick={onCancel} className={`${RING} h-9 rounded-full px-3.5 text-[13.5px] font-medium whitespace-nowrap hover:bg-white/15`}>
+					{t(asks ? "watch.next.stop" : "watch.next.cancel")}
+				</button>
+			)}
+		</div>
+	);
+}
+
 /**
  * What comes next (F43): how long until it starts by itself, *Play now* and *Cancel*, or the question whether someone still watches.
  *
@@ -34,7 +61,6 @@ export default function NextCard({ seriesId, unit, missing, leftS, asks, small =
 	const reduce = Boolean(useReducedMotion());
 
 	// Constants
-	const seconds = leftS === null ? null : Math.ceil(leftS);
 	const label = unitLabel(unit, t);
 	// One of the queue can be from anywhere in its series; any other is the one to go on with.
 	const title = shield.titleOf({ ...unit, seriesId: unit.of?.seriesId ?? seriesId ?? 0, seen: false, next: !unit.of?.queued });
@@ -58,21 +84,7 @@ export default function NextCard({ seriesId, unit, missing, leftS, asks, small =
 				{!small && title && <span className="mt-0.5 block truncate text-[13px] font-normal text-white/80">{title}</span>}
 			</p>
 			{missing !== null && <p className="m-0 mt-1 text-[12.5px] leading-snug text-amber-200">{t("watch.next.missing", { n: missing })}</p>}
-			<div className={cn("flex items-center gap-2", small ? "mt-2" : "mt-3")}>
-				<button
-					type="button"
-					onClick={onPlay}
-					className={`${RING} inline-flex h-9 items-center gap-1.5 rounded-full bg-white px-4 text-[13.5px] font-semibold whitespace-nowrap text-black tabular-nums`}
-				>
-					<PlayIcon aria-hidden weight="fill" className="size-4" />
-					{asks ? t("watch.next.goOn") : seconds === null ? t("watch.next.play") : t("watch.next.in", { n: seconds })}
-				</button>
-				{(seconds !== null || asks) && (
-					<button type="button" onClick={onCancel} className={`${RING} h-9 rounded-full px-3.5 text-[13.5px] font-medium whitespace-nowrap hover:bg-white/15`}>
-						{t(asks ? "watch.next.stop" : "watch.next.cancel")}
-					</button>
-				)}
-			</div>
+			<NextButtons asks={asks} leftS={leftS} className={small ? "mt-2" : "mt-3"} onPlay={onPlay} onCancel={onCancel} />
 		</m.section>
 	);
 }
