@@ -1,6 +1,6 @@
 import { byBest, covers, hasQuality, isPack, seriesReleasesOptions, unitReleasesOptions, type Release } from "./releases.ts";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useState } from "react";
 
 import type { SeriesPageModel } from "./useSeriesPage.ts";
 import type { Unit } from "@/api/Library/index.ts";
@@ -103,11 +103,8 @@ export default function useMissingPlan(page: SeriesPageModel, open: boolean, onl
 	// Constants
 	const way = pack ? (chosen ?? (units.length >= PACK_FROM && pack.holds >= units.length * 0.9 ? "pack" : "single")) : "single";
 
-	// Effects
-	// What is missing is read once, when it opens: the list must not change under the pointer as downloads start.
-	// biome-ignore lint/correctness/useExhaustiveDependencies: see above.
-	useEffect(() => {
-		if (!open) return;
+	// Memoized Functions
+	const readMissing = useEffectEvent((): void => {
 		const wanted = new Set(missing);
 		setAsked(
 			only
@@ -117,18 +114,16 @@ export default function useMissingPlan(page: SeriesPageModel, open: boolean, onl
 		setWithAside(aside.some((unit) => wanted.has(unit)));
 		setFound(new Map());
 		setChosen(null);
-	}, [open]);
+	});
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: the facts of the series may refresh meanwhile; the questions stay the same.
-	useEffect(() => {
-		if (!open || way !== "single" || units.length === 0) return;
-		let stopped = false;
+	/** One event for the whole search: the facts of the series may refresh meanwhile; the questions stay the same. */
+	const search = useEffectEvent((isStale: () => boolean): void => {
 		const waiting = [...units];
 		async function lane(): Promise<void> {
-			for (let unit = waiting.shift(); unit && !stopped; unit = waiting.shift()) {
+			for (let unit = waiting.shift(); unit && !isStale(); unit = waiting.shift()) {
 				const { id } = unit;
 				const releases = await client.fetchQuery(unitReleasesOptions(client, detail, unit, onlySources)).catch(() => []);
-				if (!stopped) setFound((prev) => new Map(prev).set(id, releases));
+				if (!isStale()) setFound((prev) => new Map(prev).set(id, releases));
 			}
 		}
 		// The series' own search first: it answers for most of them, and both lanes wait for it.
@@ -136,6 +131,18 @@ export default function useMissingPlan(page: SeriesPageModel, open: boolean, onl
 			.fetchQuery(seriesReleasesOptions(detail, onlySources))
 			.catch(() => [])
 			.then(() => Promise.all(Array.from({ length: LANES }, lane)));
+	});
+
+	// Effects
+	// What is missing is read once, when it opens: the list must not change under the pointer as downloads start.
+	useEffect(() => {
+		if (open) readMissing();
+	}, [open]);
+
+	useEffect(() => {
+		if (!open || way !== "single" || units.length === 0) return;
+		let stopped = false;
+		search(() => stopped);
 		return (): void => {
 			stopped = true;
 		};
