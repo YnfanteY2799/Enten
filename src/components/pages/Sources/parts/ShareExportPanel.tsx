@@ -1,9 +1,9 @@
-import { groupPlaces, groupState, ShareGroup, ShareSourceRow } from "./ShareRows.tsx";
-import { needsKey, repoKey, staysHere } from "../utils/shareList.ts";
+import { ShareGroup, ShareSourceRow } from "./ShareRows.tsx";
+import { groupState, needsKey, repoKey, staysHere } from "../utils/shareList.ts";
 import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
 import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import { CaretRightIcon } from "@phosphor-icons/react";
-import { ROW_RISE } from "../utils/shareMotion.ts";
+import { groupPlaces, ROW_RISE } from "../utils/shareMotion.ts";
 import { m } from "motion/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 

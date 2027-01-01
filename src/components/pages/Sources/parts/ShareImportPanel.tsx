@@ -1,5 +1,6 @@
-import { byMode, canPick, needsKey, type ImportRow } from "../utils/shareList.ts";
-import { groupPlaces, groupState, ShareGroup, ShareSourceRow } from "./ShareRows.tsx";
+import { byMode, canPick, groupState, needsKey, type ImportRow } from "../utils/shareList.ts";
+import { groupPlaces } from "../utils/shareMotion.ts";
+import { ShareGroup, ShareSourceRow } from "./ShareRows.tsx";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { FileArrowUpIcon } from "@phosphor-icons/react";

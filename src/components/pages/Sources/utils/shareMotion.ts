@@ -26,6 +26,13 @@ export const ROW_RISE: Variants = {
 	shown: (place: number) => ({ opacity: 1, y: 0, transition: { duration: 0.3, ease: MOTION_EASE_SMOOTH, delay: Math.min(place, LAST_IN_LINE) * 0.028 } }),
 };
 
+/** Where each group's heading stands in the whole list, and last, where the next thing after them does. */
+export function groupPlaces(groups: ReadonlyArray<{ rows: ReadonlyArray<unknown> }>): Array<number> {
+	const places = [0];
+	for (const { rows } of groups) places.push(places[places.length - 1] + rows.length + 1);
+	return places;
+}
+
 /** `false` until `on` has been true for `ms`. */
 function useAfter(on: boolean, ms: number): boolean {
 	// State

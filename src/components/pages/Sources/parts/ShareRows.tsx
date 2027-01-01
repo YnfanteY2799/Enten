@@ -95,16 +95,3 @@ export function ShareSourceRow({ source, note, noteTone = "quiet", place, checke
 		</m.li>
 	);
 }
-
-/** Where each group's heading stands in the whole list, and last, where the next thing after them does. */
-export function groupPlaces(groups: ReadonlyArray<{ rows: ReadonlyArray<unknown> }>): Array<number> {
-	const places = [0];
-	for (const { rows } of groups) places.push(places[places.length - 1] + rows.length + 1);
-	return places;
-}
-
-/** All of `ids` ticked, some, or none. */
-export function groupState(ids: ReadonlyArray<string>, isOn: (id: string) => boolean): "all" | "some" | "none" {
-	const on = ids.filter(isOn).length;
-	return on === 0 ? "none" : on === ids.length ? "all" : "some";
-}

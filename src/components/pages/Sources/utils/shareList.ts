@@ -117,3 +117,9 @@ export function removedByReplace(mine: ReadonlyArray<SharedSource>, picked: Read
 	const feeds = new Set(picked.filter(isFeed).map(feedOf));
 	return mine.filter((source) => !ids.has(source.id) && !(isFeed(source) && feeds.has(feedOf(source))));
 }
+
+/** All of `ids` ticked, some, or none. */
+export function groupState(ids: ReadonlyArray<string>, isOn: (id: string) => boolean): "all" | "some" | "none" {
+	const on = ids.filter(isOn).length;
+	return on === 0 ? "none" : on === ids.length ? "all" : "some";
+}
