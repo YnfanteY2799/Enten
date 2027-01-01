@@ -287,6 +287,10 @@ async fn load_bytes(
 type IpRange = (IpAddr, IpAddr);
 
 /// Parses P2P text, gzip'd P2P, eMule text DAT, or PeerGuardian-style binary DAT.
+///
+/// A public list has hundreds of thousands of lines, written by many hands: a name in an old 8-bit encoding, a comment
+/// in another style, a line that was cut. Only the range of a line must be right, and a line that has none is left
+/// out. A file where most lines have none is not a blocklist, and is refused.
 fn parse_and_validate(bytes: &[u8]) -> Result<Vec<IpRange>, IpcError> {
     let raw = if bytes.starts_with(&[0x1f, 0x8b]) {
         Cow::Owned(decompress_gzip(bytes)?)
@@ -296,24 +300,41 @@ fn parse_and_validate(bytes: &[u8]) -> Result<Vec<IpRange>, IpcError> {
     if looks_binary(&raw) {
         return parse_dat_binary(&raw);
     }
-    let text = std::str::from_utf8(&raw).map_err(|e| bad_list(format!("not UTF-8 text: {e}")))?;
     let mut ranges = Vec::new();
-    for (idx, line) in text.lines().enumerate() {
-        let trimmed = line.trim();
-        if trimmed.is_empty() || trimmed.starts_with('#') {
+    let (mut left_out, mut first) = (0usize, None);
+    for (idx, line) in raw.split(|&byte| byte == b'\n').enumerate() {
+        // The addresses are plain ASCII. What else a name is written in does not matter.
+        let line = String::from_utf8_lossy(line);
+        let trimmed = line.trim().trim_start_matches('\u{feff}');
+        let is_comment = ["#", "//", ";"]
+            .iter()
+            .any(|mark| trimmed.starts_with(mark));
+        if trimmed.is_empty() || is_comment {
             continue;
         }
         match parse_p2p_line(trimmed).or_else(|| parse_emule_dat_line(trimmed)) {
             Some(range) => ranges.push(range),
             None => {
-                return Err(bad_list(format!("corrupt line {}: {trimmed}", idx + 1)));
+                left_out += 1;
+                first.get_or_insert(idx + 1);
             }
         }
     }
-    if ranges.is_empty() {
-        return Err(bad_list("list has no IP ranges"));
+    match first {
+        None if ranges.is_empty() => Err(bad_list("list has no IP ranges")),
+        Some(line) if left_out > ranges.len() => Err(bad_list(format!(
+            "this is not a list of IP ranges: {left_out} lines are none, the first is line {line}"
+        ))),
+        Some(line) => {
+            tracing::warn!(
+                left_out,
+                first = line,
+                "lines of a blocklist that are no IP range were left out"
+            );
+            Ok(ranges)
+        }
+        None => Ok(ranges),
     }
-    Ok(ranges)
 }
 
 fn looks_binary(raw: &[u8]) -> bool {
@@ -423,10 +444,28 @@ mod tests {
         let ranges = parse_and_validate(good).expect("parses");
         assert_eq!(ranges.len(), 2);
 
-        let bad = b"Evil:1.2.3.0-1.2.3.255\nnot-a-range\n";
+        let bad = b"Evil:1.2.3.0-1.2.3.255\nnot-a-range\n<html>\n";
         let err = parse_and_validate(bad).expect_err("corrupt");
         assert_eq!(err.code, "bad_blocklist");
         assert!(err.message.contains("line 2"));
+        let err = parse_and_validate(b"<html>\n<body>\n").expect_err("a page");
+        assert!(err.message.contains("line 1"));
+    }
+
+    #[test]
+    fn a_line_that_is_no_range_is_left_out_and_the_rest_is_taken() {
+        let mut list = Vec::new();
+        list.extend(b"\xef\xbb\xbf1.2.3.0 - 1.2.3.255 , 000 , First\r\n");
+        // A name in Latin-1, which is no UTF-8.
+        list.extend(b"Soci\xe9t\xe9 G\xe9n\xe9rale:10.0.0.1-10.0.0.9\r\n");
+        list.extend(b"// a comment in another style\r\n; and one more\r\n");
+        list.extend(b"Fine:10.1.0.1-10.1.0.9\r\n");
+        // The download ended in the middle of a line.
+        list.extend(b"Cut:10.2.0.1-10.2");
+        let ranges = parse_and_validate(&list).expect("the good lines are taken");
+        assert_eq!(ranges.len(), 3);
+        assert_eq!(ranges[0].0, Ipv4Addr::new(1, 2, 3, 0));
+        assert_eq!(ranges[1].1, Ipv4Addr::new(10, 0, 0, 9));
     }
 
     #[test]
