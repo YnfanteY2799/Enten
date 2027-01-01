@@ -247,7 +247,7 @@ pub async fn ask(
     let mut running = JoinSet::new();
     for (source, before, titles) in sources {
         running.spawn(ask_one(
-            engine.clone(),
+            engine.behind_the_user(),
             db.clone(),
             mode,
             source,

@@ -135,6 +135,15 @@ impl SourceEngine {
         &self.http
     }
 
+    /// The same engine for what Enten asks by itself, like the looks of the rules: at every site its requests wait
+    /// while one of the user waits.
+    pub(crate) fn behind_the_user(&self) -> Self {
+        Self {
+            http: self.http.behind_the_user(),
+            ..self.clone()
+        }
+    }
+
     /// F100: routes source/metadata HTTP through the configured proxy (or clears it).
     pub fn apply_proxy(&self, proxy_url: Option<&str>) -> Result<(), IpcError> {
         self.http.apply_proxy(proxy_url)
@@ -1036,7 +1045,11 @@ impl SourceEngine {
         asks: Asks,
         mut also: Option<Also>,
     ) {
-        let http = self.http.clone();
+        // A search that Enten makes by itself lets the searches of the user go first at every site.
+        let http = match purpose {
+            SearchUse::Search => self.http.clone(),
+            SearchUse::Auto => self.http.behind_the_user(),
+        };
         let hints = self.hints.clone();
         let defaults = self.defaults.lock().clone();
         let searches = Arc::clone(&self.searches);

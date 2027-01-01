@@ -6,7 +6,9 @@ use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use reqwest::Client;
-use reqwest::header::{ETAG, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED, LOCATION};
+use reqwest::header::{
+    ETAG, HeaderMap, IF_MODIFIED_SINCE, IF_NONE_MATCH, LAST_MODIFIED, LOCATION, RETRY_AFTER,
+};
 use url::Url;
 
 use super::redact;
@@ -21,6 +23,10 @@ const CACHE_MAX_ENTRIES: usize = 256;
 /// How many `.torrent` links of sources are remembered. The oldest go first.
 const LINKS_MAX: usize = 8192;
 
+/// The longest wait that a host may ask for with `Retry-After` and still get a second try. A longer one is an answer:
+/// come back later.
+const RETRY_WAIT_MOST: Duration = Duration::from_secs(15);
+
 /// A response body. Shared with the cache, so a repeated search does not copy a whole feed.
 pub type Body = Arc<Vec<u8>>;
 
@@ -28,7 +34,9 @@ pub type Body = Arc<Vec<u8>>;
 pub struct SourceHttp {
     /// Swappable so F100 can change the proxy without rebuilding rate/ETag caches.
     client: Arc<Mutex<Client>>,
-    next_ok: Arc<Mutex<HashMap<String, Instant>>>,
+    pace: Arc<Mutex<HashMap<String, Pace>>>,
+    /// What Enten asks by itself. It lets what the user asked go first ([`SourceHttp::behind_the_user`]).
+    behind: bool,
     cache: Arc<Mutex<HashMap<String, Cached>>>,
     /// The `.torrent` links that sources gave, for [`SourceHttp::check_link`].
     links: Arc<Mutex<Links>>,
@@ -37,6 +45,15 @@ pub struct SourceHttp {
     /// Test hook: exact URL → canned response (skips live HTTP).
     #[cfg(test)]
     fixtures: Arc<Mutex<HashMap<String, Fixture>>>,
+}
+
+/// The pace of the requests to one host.
+#[derive(Default)]
+struct Pace {
+    /// When the next request may go out. `None` until the first one.
+    next_free: Option<Instant>,
+    /// How many requests of the user wait for their turn.
+    users: u32,
 }
 
 /// For each `.torrent` link of a result, the host lists of the sources that gave it.
@@ -74,7 +91,8 @@ impl SourceHttp {
     pub fn with_proxy_url(proxy_url: Option<&str>) -> Result<Self, IpcError> {
         Ok(Self {
             client: Arc::new(Mutex::new(build_client(proxy_url)?)),
-            next_ok: Arc::new(Mutex::new(HashMap::new())),
+            pace: Arc::new(Mutex::new(HashMap::new())),
+            behind: false,
             cache: Arc::new(Mutex::new(HashMap::new())),
             links: Arc::new(Mutex::new(Links::default())),
             proxied: Arc::new(AtomicBool::new(proxy_url.is_some())),
@@ -86,6 +104,15 @@ impl SourceHttp {
     /// The current client, proxy included (F100). Cheap: a `Client` is a handle. For callers with their own request shape, like AniList's POST.
     pub fn client(&self) -> Client {
         self.client.lock().clone()
+    }
+
+    /// The same client for what Enten asks by itself: the looks of the rules, a swap of a stalled download. Its
+    /// requests wait while one of the user waits for the same host.
+    pub fn behind_the_user(&self) -> Self {
+        Self {
+            behind: true,
+            ..self.clone()
+        }
     }
 
     /// Swaps the HTTP client for a new proxy (F100). Rate limits and ETag cache stay.
@@ -212,7 +239,7 @@ impl SourceHttp {
         if let Some(body) = self.fresh(url, cache_sec) {
             return Ok(body);
         }
-        throttle(&self.next_ok, &host_key(&parsed), rps).await;
+        throttle(&self.pace, &host_key(&parsed), rps, self.behind).await;
         // The same request may have been answered during the wait.
         if let Some(body) = self.fresh(url, cache_sec) {
             return Ok(body);
@@ -287,7 +314,26 @@ impl SourceHttp {
                     ));
                 }
                 let backoff = Duration::from_millis(200 * u64::from(attempt) * u64::from(attempt));
-                tokio::time::sleep(backoff).await;
+                let asked = retry_after(resp.headers());
+                if asked.is_some_and(|wait| wait > RETRY_WAIT_MOST) {
+                    return Err(IpcError::new(
+                        "network",
+                        format!(
+                            "HTTP {status} for {}: the site asks to wait",
+                            redact_url(url)
+                        ),
+                    ));
+                }
+                // The second try is a request like any other: it waits for its turn, and so does every other request
+                // to this host, which just said that it has too much to do.
+                let host =
+                    Url::parse(&current).map_or_else(|_| host_key(&parsed), |u| host_key(&u));
+                hold(
+                    &self.pace,
+                    &host,
+                    asked.map_or(backoff, |wait| wait.max(backoff)),
+                );
+                throttle(&self.pace, &host, rps, self.behind).await;
                 continue;
             }
             if !status.is_success() {
@@ -586,22 +632,77 @@ fn host_matches(rule: &str, key: &str, host_only: &str) -> bool {
     false
 }
 
-async fn throttle(map: &Mutex<HashMap<String, Instant>>, host: &str, rps: f64) {
+/// `Retry-After` in seconds. The form with a date is rare, and is treated as none.
+fn retry_after(headers: &HeaderMap) -> Option<Duration> {
+    let seconds = headers
+        .get(RETRY_AFTER)?
+        .to_str()
+        .ok()?
+        .trim()
+        .parse()
+        .ok()?;
+    Some(Duration::from_secs(seconds))
+}
+
+/// No request to `host` goes out for `wait`.
+fn hold(map: &Mutex<HashMap<String, Pace>>, host: &str, wait: Duration) {
+    let until = Instant::now() + wait;
+    let mut paces = map.lock();
+    let pace = paces.entry(host.to_string()).or_default();
+    pace.next_free = Some(pace.next_free.map_or(until, |free| free.max(until)));
+}
+
+/// A request of the user that waits for its turn. It is counted until it goes out or is dropped.
+struct Waiting<'a> {
+    map: &'a Mutex<HashMap<String, Pace>>,
+    host: &'a str,
+}
+
+impl<'a> Waiting<'a> {
+    fn new(map: &'a Mutex<HashMap<String, Pace>>, host: &'a str) -> Self {
+        map.lock().entry(host.to_string()).or_default().users += 1;
+        Self { map, host }
+    }
+}
+
+impl Drop for Waiting<'_> {
+    fn drop(&mut self) {
+        if let Some(pace) = self.map.lock().get_mut(self.host) {
+            pace.users = pace.users.saturating_sub(1);
+        }
+    }
+}
+
+/// Waits until a request to `host` may go out, at most `rps` of them in a second.
+///
+/// Nobody holds a place in a line: who waits looks again when the host is free, and the first one takes the turn. So
+/// a request that was dropped meanwhile (the user typed on) costs nothing. A request of Enten itself (`behind`) lets
+/// every waiting request of the user go first: after a long pause the rules ask many pages of one site, and a search
+/// would be answered after all of them.
+async fn throttle(map: &Mutex<HashMap<String, Pace>>, host: &str, rps: f64, behind: bool) {
     let gap = if rps <= 0.0 {
         Duration::from_secs(1)
     } else {
         Duration::from_secs_f64(1.0 / rps)
     };
-    let wait_until = {
-        let mut g = map.lock();
-        let now = Instant::now();
-        let start = g.get(host).copied().unwrap_or(now).max(now);
-        g.insert(host.to_string(), start + gap);
-        start
-    };
-    let now = Instant::now();
-    if wait_until > now {
-        tokio::time::sleep(wait_until - now).await;
+    let _waiting = (!behind).then(|| Waiting::new(map, host));
+    loop {
+        let wait = {
+            let mut paces = map.lock();
+            let pace = paces.entry(host.to_string()).or_default();
+            let now = Instant::now();
+            let free = pace.next_free.unwrap_or(now);
+            if free > now {
+                free - now
+            } else if behind && pace.users > 0 {
+                // The turn is the user's. A short look later: their request takes it at once.
+                gap.min(Duration::from_millis(50))
+            } else {
+                pace.next_free = Some(now + gap);
+                return;
+            }
+        };
+        tokio::time::sleep(wait).await;
     }
 }
 
@@ -672,6 +773,77 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_request_that_was_dropped_holds_no_turn() {
+        let paces = Mutex::new(HashMap::new());
+        // Five in a second. The first goes out at once.
+        throttle(&paces, "example.com", 5.0, false).await;
+        // Six searches that the user typed over: each waited a moment and was dropped.
+        for _ in 0..6 {
+            let dropped = throttle(&paces, "example.com", 5.0, false);
+            assert!(
+                tokio::time::timeout(Duration::from_millis(5), dropped)
+                    .await
+                    .is_err()
+            );
+        }
+        assert_eq!(paces.lock()["example.com"].users, 0);
+        let began = Instant::now();
+        throttle(&paces, "example.com", 5.0, false).await;
+        // The next turn, not the seventh.
+        assert!(
+            began.elapsed() < Duration::from_millis(400),
+            "{:?}",
+            began.elapsed()
+        );
+    }
+
+    #[tokio::test]
+    async fn the_user_goes_before_what_enten_asks_by_itself() {
+        let paces = Arc::new(Mutex::new(HashMap::new()));
+        let order = Arc::new(Mutex::new(Vec::new()));
+        throttle(&paces, "example.com", 5.0, false).await;
+        let mut running = tokio::task::JoinSet::new();
+        // Three looks of the rules wait first, then the search comes.
+        for who in ["rules", "rules", "rules", "user"] {
+            let (paces, order) = (Arc::clone(&paces), Arc::clone(&order));
+            running.spawn(async move {
+                throttle(&paces, "example.com", 5.0, who == "rules").await;
+                order.lock().push(who);
+            });
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        while running.join_next().await.is_some() {}
+        assert_eq!(*order.lock(), ["user", "rules", "rules", "rules"]);
+    }
+
+    #[tokio::test]
+    async fn a_host_that_asks_to_wait_is_left_alone_by_everyone() {
+        let paces = Mutex::new(HashMap::new());
+        hold(&paces, "example.com", Duration::from_millis(300));
+        let began = Instant::now();
+        throttle(&paces, "example.com", 100.0, false).await;
+        assert!(
+            began.elapsed() >= Duration::from_millis(290),
+            "{:?}",
+            began.elapsed()
+        );
+        // Another host does not wait.
+        let began = Instant::now();
+        throttle(&paces, "other.example", 100.0, false).await;
+        assert!(began.elapsed() < Duration::from_millis(100));
+
+        let mut headers = HeaderMap::new();
+        assert_eq!(retry_after(&headers), None);
+        headers.insert(RETRY_AFTER, "7".parse().unwrap());
+        assert_eq!(retry_after(&headers), Some(Duration::from_secs(7)));
+        headers.insert(
+            RETRY_AFTER,
+            "Wed, 21 Oct 2026 07:28:00 GMT".parse().unwrap(),
+        );
+        assert_eq!(retry_after(&headers), None);
+    }
+
+    #[tokio::test]
     async fn fixture_304_serves_cached_body() {
         let http = SourceHttp::new().unwrap();
         let url = "https://example.com/feed.xml";
@@ -696,7 +868,7 @@ mod tests {
         let hosts = vec!["example.com".into()];
         http.store_cache(url, Arc::new(b"v1".to_vec()), None, None, 60);
         // The next request to this host may go out in ten minutes.
-        throttle(&http.next_ok, "example.com", 1.0 / 600.0).await;
+        throttle(&http.pace, "example.com", 1.0 / 600.0, false).await;
         let cached = http.get(url, &hosts, 1.0, 1000, 60);
         let body = tokio::time::timeout(Duration::from_secs(5), cached)
             .await
