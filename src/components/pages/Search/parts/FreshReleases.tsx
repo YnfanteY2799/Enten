@@ -47,7 +47,7 @@ const PAGE_SIZE = 20;
 const lastView = new Map<Mode, { all: boolean; page: number }>();
 
 /** Keys of these rows, apart from the results' keys. */
-export function freshKey(hit: SearchHit, index: number): string {
+function freshKey(hit: SearchHit, index: number): string {
 	return `fresh:${hitKey(hit, index)}`;
 }
 
