@@ -2,7 +2,7 @@ import { m, useMotionValueEvent, useTransform, type MotionValue } from "motion/r
 import { clockText } from "@/components/session/utils/players.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
-import { useRef, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { MARK_SHORT } from "../utils/words.ts";
 import SeekPreview from "./SeekPreview.tsx";
 
@@ -40,7 +40,8 @@ type SeekBarProps = {
 export default function SeekBar({ position, durationS, fileId, marks, chapters, loop, part: taken, arrived, shielded, onSeek }: SeekBarProps): ReactNode {
 	// Refs
 	const inputRef = useRef<HTMLInputElement>(null);
-	const furthest = useRef<number>(position.get());
+	const [startedAt] = useState<number>(() => position.get());
+	const furthest = useRef<number>(startedAt);
 
 	// Hooks
 	const t = useT();
