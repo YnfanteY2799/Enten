@@ -4,7 +4,7 @@ import { useMotionValue, type MotionValue } from "motion/react";
 
 /** held: by the head. falling. opening, gliding: the parachute. landed. homeward: hopping back to his place. */
 export type FlightStage = "held" | "falling" | "opening" | "gliding" | "landed" | "homeward";
-/** `lean`: the side his legs swing out to. `chute`: it is over him, or on the floor next to him. */
+/** `lean`: the side his legs swing out to, or the way he is going when he is homeward. `chute`: it is over him, or on the floor next to him. */
 export type Flight = { stage: FlightStage; lean: -1 | 0 | 1; chute: boolean };
 
 const WIDTH = KAERU_COLS * SCALE;
@@ -145,6 +145,7 @@ export default function useFlight(homeRef: RefObject<HTMLElement | null>, { enab
 				}
 			} else if (body.stage === "homeward") {
 				const done = Math.min(1, body.age / (body.hops * HOP_SECONDS));
+				lean(home.left < body.from.x ? -1 : 1);
 				// Toward where his place is now: the page may have scrolled.
 				body.x = body.from.x + (home.left - body.from.x) * done;
 				body.y = body.from.y + (home.top - body.from.y) * done - Math.abs(Math.sin(done * body.hops * Math.PI)) * HOP_HEIGHT;

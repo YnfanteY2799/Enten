@@ -65,7 +65,7 @@ function useCursorSide(ref: RefObject<HTMLElement | null>, enabled: boolean): ()
 export default function useKaeru(
 	scene: KaeruScene,
 	ref: RefObject<HTMLElement | null>,
-	{ palette, night, arriving = false }: { palette: EntenPalette; night: boolean; arriving?: boolean },
+	{ palette, night, arriving = false, from = "left" }: { palette: EntenPalette; night: boolean; arriving?: boolean; from?: "left" | "right" },
 ): Kaeru {
 	// Hooks
 	const reduce = Boolean(useReducedMotion());
@@ -125,7 +125,8 @@ export default function useKaeru(
 	const played = playScene(scene, { frame: clock.frame, seed, night, palette });
 	const frame: SceneFrame = !played.busy && clock.cursor ? { ...played, look: clock.cursor } : played;
 
-	if (phase === "leave" || phase === "return") return { phase, croaks, poke, frame: hoppingFrame(frame) };
+	if (phase === "leave" || phase === "return")
+		return { phase, croaks, poke, frame: hoppingFrame(frame, palette, phase === "return" && from === "right" ? -1 : 1) };
 	if (phase === "croak") return { phase, croaks, poke, frame: pokedFrame(frame, scene, croaks, palette) };
 	return { phase, croaks, poke, frame };
 }

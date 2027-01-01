@@ -6,7 +6,7 @@ import { doubleBass, drums, gramophone, groove, karaoke, piano, sax, trumpet } f
 import { DRIFT, OUTFITS, SLUNG, WEAR } from "./wardrobe.ts";
 
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
-import type { Layer, Outfit } from "./sprites.ts";
+import type { Ink, Layer, Outfit } from "./sprites.ts";
 import type { Act } from "./acting.ts";
 import type { Rows } from "./casts.ts";
 
@@ -29,6 +29,8 @@ export type KaeruTheme = {
 	 */
 	day: Act;
 	night: Act;
+	/** The lights on his suit. They leave a trail when he hops. */
+	lights?: readonly [outer: Ink, inner: Ink];
 	/** The palette in one small picture. He dreams of it, and it is on his parachute. */
 	token: Rows;
 };
@@ -105,6 +107,7 @@ export const THEMES: Record<EntenPalette, KaeruTheme> = {
 		wear: WEAR.goggles,
 		outfit: OUTFITS.racer,
 		fixed: true,
+		lights: ["S", "Y"],
 		drift: DRIFT.streaks,
 		day: bike,
 		night: ride,
@@ -114,6 +117,7 @@ export const THEMES: Record<EntenPalette, KaeruTheme> = {
 		wear: WEAR.goggles,
 		outfit: OUTFITS.neonRacer,
 		fixed: true,
+		lights: ["C", "T"],
 		drift: DRIFT.neon,
 		day: graffiti,
 		night: searchlight,

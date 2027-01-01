@@ -1,5 +1,5 @@
 import { AHEAD, FPS, breathe, notes, rays, type Act, type Scene, type SceneFrame, type Stage } from "./acting.ts";
-import { KAERU_COLS, dots, line, stamp, type Layer, type KaeruLook } from "./sprites.ts";
+import { KAERU_COLS, dots, line, stamp, type Ink, type Layer, type KaeruLook } from "./sprites.ts";
 import { scatter } from "@/components/ui/dither/dither.ts";
 import { unboxing } from "./stories/unboxing.ts";
 import { shelving } from "./stories/shelving.ts";
@@ -192,6 +192,29 @@ function compose(scene: KaeruScene, { frame, seed, night, palette }: Moment): Sc
 	};
 }
 
+/** Frames that the lights of his suit stay in the air, and the columns they fall behind in each. */
+const GLOW = 9;
+const GLOW_STEP = 4;
+
+/** The lights of his suit, like a photo that took too long: the line of his hop, drawn out to his left. */
+function hopTrail([outer, inner]: readonly [Ink, Ink], past: ReadonlyArray<SceneFrame>): Array<Layer> {
+	const height = (index: number): number => (past[index]?.pose === "hop" ? (past[index]?.lift ?? 0) : 0);
+	return past.slice(1).flatMap((_, index) => {
+		const [now, before] = [height(index), height(index + 1)];
+		if (now === 0 && before === 0) return [];
+		const from = 2 - index * GLOW_STEP;
+		const ribbon = (ink: Ink, y: number): Layer => line(ink, [from, y - now], [from - GLOW_STEP, y - before]);
+		return index > GLOW - 4 ? [ribbon(outer, 17)] : [ribbon(outer, 17), ribbon(inner, 18)];
+	});
+}
+
+/** The same lights when he covers ground. `heading` is where he is going, so they are on the other side. */
+function dashTrail([outer, inner]: readonly [Ink, Ink], heading: -1 | 1): Array<Layer> {
+	const behind = (ink: Ink, y: number, from: number, to: number): Layer =>
+		heading > 0 ? line(ink, [3 - from, y], [3 - to, y]) : line(ink, [22 + from, y], [22 + to, y]);
+	return [behind(outer, 15, 0, 30), behind(inner, 16, 0, 20), behind(inner, 18, 2, 14), behind(outer, 15, 33, 35)];
+}
+
 /** Dust at both sides, `age` frames after he came down. */
 const dust = (age: number): Array<Layer> => [
 	dots(
@@ -223,12 +246,18 @@ export function playScene(scene: KaeruScene, moment: Moment): SceneFrame {
 		moment.frame >= back ? compose(scene, { ...moment, frame: moment.frame - back }) : now,
 	);
 	const landed = now.lift > 0 ? 0 : first.lift > 0 ? 1 : second.lift > 0 ? 2 : third.lift > 0 ? 3 : 0;
+	const trail = theme.lights
+		? hopTrail(
+				theme.lights,
+				Array.from({ length: GLOW + 1 }, (_, back) => (moment.frame >= back ? compose(scene, { ...moment, frame: moment.frame - back }) : now)),
+			)
+		: [];
 	const waking = (now.eyes === "open" || now.eyes === "calm") && first.eyes === "closed" && second.eyes === "closed" && third.eyes === "closed";
 	return {
 		...now,
 		eyes: waking ? "half" : now.eyes,
 		loose: now.lift > 0 && first.lift > now.lift && !(theme.fixed && now.worn === theme.wear) ? 1 : 0,
-		behind: [...theme.drift(moment.frame % LOOP, moment.seed), ...now.behind],
+		behind: [...theme.drift(moment.frame % LOOP, moment.seed), ...now.behind, ...trail],
 		props: landed > 0 ? [...now.props, ...dust(landed)] : now.props,
 	};
 }
@@ -264,8 +293,14 @@ export function pokedFrame(frame: SceneFrame, scene: KaeruScene, count: number, 
 	};
 }
 
-/** Hopping off or coming back: his things stay behind, his hat does not. */
-export const hoppingFrame = (frame: SceneFrame): SceneFrame => ({
+/** The lights of his suit in this palette, if it has any. */
+const dash = (palette: EntenPalette, heading: -1 | 1): Array<Layer> => {
+	const { lights } = THEMES[palette];
+	return lights ? dashTrail(lights, heading) : [];
+};
+
+/** Hopping off or coming back, to the right unless `heading` says otherwise: his things stay behind, his hat does not. */
+export const hoppingFrame = (frame: SceneFrame, palette: EntenPalette, heading: -1 | 1 = 1): SceneFrame => ({
 	...frame,
 	pose: "hop",
 	eyes: "open",
@@ -276,7 +311,7 @@ export const hoppingFrame = (frame: SceneFrame): SceneFrame => ({
 	lift: 0,
 	puffed: false,
 	loose: 0,
-	behind: [],
+	behind: dash(palette, heading),
 	held: [],
 	props: [],
 });
@@ -320,14 +355,20 @@ const CHUTE_DOWN: ReadonlyArray<Layer> = stamp(
 
 /** The scene's frame, changed to what he does in the air. His things stay behind; his hat does not. */
 export function flightFrame(frame: SceneFrame, { stage, lean, chute }: Flight, palette: EntenPalette): SceneFrame {
-	const air: SceneFrame = { ...hoppingFrame(frame), eyes: frame.eyes === "crossed" ? "crossed" : "open" };
+	const air: SceneFrame = { ...hoppingFrame(frame, palette), behind: [], eyes: frame.eyes === "crossed" ? "crossed" : "open" };
+	const { lights } = THEMES[palette];
 	const hanging = lean < 0 ? "hangLeft" : lean > 0 ? "hangRight" : "hang";
 	switch (stage) {
 		case "held":
 			// Swung about, he enjoys it.
 			return { ...air, pose: hanging, look: [lean === 0 ? 0 : lean, -1], mouth: lean === 0 ? "smile" : "laugh", eyes: lean === 0 ? air.eyes : "happy" };
 		case "falling":
-			return { ...air, eyes: "wide", mouth: "yawn" };
+			return {
+				...air,
+				eyes: "wide",
+				mouth: "yawn",
+				behind: lights ? [4, 21].flatMap((x) => [line(lights[0], [x, -14], [x, 2]), line(lights[1], [x + 1, -8], [x + 1, 2])]) : [],
+			};
 		case "opening":
 			return { ...air, pose: hanging, eyes: "squeezed", mouth: "grit", worn: [...frame.worn, ...CHUTE_OPENING] };
 		case "gliding":
@@ -335,6 +376,6 @@ export function flightFrame(frame: SceneFrame, { stage, lean, chute }: Flight, p
 		case "landed":
 			return { ...air, pose: "sit", eyes: chute ? "happy" : "squeezed", mouth: chute ? "smile" : "flat", sink: 2, props: chute ? CHUTE_DOWN : [] };
 		default:
-			return air;
+			return { ...air, behind: dash(palette, lean < 0 ? -1 : 1) };
 	}
 }

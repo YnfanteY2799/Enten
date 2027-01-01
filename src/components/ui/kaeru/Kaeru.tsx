@@ -132,7 +132,7 @@ export default function Kaeru({ scene = "idle", arriving = false, from = "left",
 	const t = useT();
 	const palette = useAppPalette();
 	const night = useResolvedDark(useTheme().theme);
-	const { phase, frame, croaks, poke } = useKaeru(scene, buttonRef, { palette, night, arriving });
+	const { phase, frame, croaks, poke } = useKaeru(scene, buttonRef, { palette, night, arriving, from });
 	const { flight, x, y, grab, wasGrabbed } = useFlight(buttonRef, { enabled: phase === "rest" || phase === "croak", reduce: Boolean(useReducedMotion()) });
 
 	// Constants
