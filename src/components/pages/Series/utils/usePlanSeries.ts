@@ -98,7 +98,10 @@ export default function usePlanSeries({ mode, series: from }: SeriesPageModel["d
 				text: t("series.story.planned", { count: added.length, mode }),
 				undo: () =>
 					void run(from.title, async () => {
-						for (const id of added) await libraryRemove(id, false);
+						// Settled, not all: one failure must not hold back the rest, and the page is read again after the last one.
+						const results = await Promise.allSettled(added.map((id) => libraryRemove(id, false)));
+						const failed = results.find((result) => result.status === "rejected");
+						if (failed) throw failed.reason;
 					}),
 			});
 		await client.invalidateQueries({ queryKey: [LIBRARY_KEY, mode] });
