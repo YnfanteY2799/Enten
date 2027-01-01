@@ -2,7 +2,7 @@ import { clockText } from "@/components/session/utils/players.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import RoundButton, { RING } from "./RoundButton.tsx";
-import { m, useTransform } from "motion/react";
+import { m, useTransform, type MotionValue } from "motion/react";
 import { useEffect, type ReactNode } from "react";
 import SeekBar from "./SeekBar.tsx";
 import {
@@ -30,7 +30,6 @@ import {
 
 import type { Part } from "../utils/useCapture.ts";
 import type { WatchState } from "@/api/Player/index.ts";
-import type { MotionValue } from "motion/react";
 
 export type PanelId = "episodes" | "subs" | "sound" | "playback" | "capture" | "anime4k" | "elsewhere" | "safety" | "info" | "keys" | "lines";
 
@@ -70,6 +69,33 @@ type WatchControlsProps = {
 	onMini: () => void;
 };
 
+type VolumeButtonProps = { volume: number; muted: boolean; open: boolean; onOpen: () => void };
+
+/** How loud it is, and the way to *Sound*. */
+function VolumeButton({ volume, muted, open, onOpen }: VolumeButtonProps): ReactNode {
+	// Hooks
+	const t = useT();
+
+	// Constants
+	const silent = muted || volume === 0;
+
+	return (
+		<button
+			type="button"
+			data-tool="sound"
+			aria-pressed={open}
+			onClick={onOpen}
+			aria-label={t("watch.sound.open", { percent: silent ? 0 : Math.round(volume) })}
+			className={`${RING} ms-2 inline-flex h-10 items-center gap-1.5 rounded-full px-2.5 hover:bg-white/15 ${open ? "bg-white/20" : ""}`}
+		>
+			{silent ? <SpeakerXIcon aria-hidden className="size-5" /> : <SpeakerHighIcon aria-hidden className="size-5" />}
+			<span aria-hidden className={cn("font-mono text-[12.5px] tabular-nums", !muted && volume > 100 && "font-semibold text-amber-300")}>
+				{muted ? 0 : Math.round(volume)}%
+			</span>
+		</button>
+	);
+}
+
 /**
  * The bottom of the Watch page: the seek bar and the buttons.
  *
@@ -88,7 +114,6 @@ export default function WatchControls(props: WatchControlsProps): ReactNode {
 	const clock = useTransform(position, (now) => clockText(now));
 
 	// Constants
-	const silent = muted || volume === 0;
 	const tools = TOOLS.filter(([id]) => (id === "episodes" ? seriesId !== null : id === "elsewhere" ? fileId !== null : true));
 
 	// Effects
@@ -132,19 +157,7 @@ export default function WatchControls(props: WatchControlsProps): ReactNode {
 						<span className="max-[900px]:hidden"> / {clockText(durationS)}</span>
 					</span>
 				)}
-				<button
-					type="button"
-					data-tool="sound"
-					aria-pressed={panel === "sound"}
-					onClick={(): void => onPanel("sound")}
-					aria-label={t("watch.sound.open", { percent: silent ? 0 : Math.round(volume) })}
-					className={`${RING} ms-2 inline-flex h-10 items-center gap-1.5 rounded-full px-2.5 hover:bg-white/15 ${panel === "sound" ? "bg-white/20" : ""}`}
-				>
-					{silent ? <SpeakerXIcon aria-hidden className="size-5" /> : <SpeakerHighIcon aria-hidden className="size-5" />}
-					<span aria-hidden className={cn("font-mono text-[12.5px] tabular-nums", !muted && volume > 100 && "font-semibold text-amber-300")}>
-						{muted ? 0 : Math.round(volume)}%
-					</span>
-				</button>
+				<VolumeButton volume={volume} muted={muted} open={panel === "sound"} onOpen={(): void => onPanel("sound")} />
 				<span className="flex-1" />
 				{tools.map(([id, icon]) => (
 					<RoundButton
