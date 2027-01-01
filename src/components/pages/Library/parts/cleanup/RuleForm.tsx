@@ -1,5 +1,5 @@
 import useCleanupSet, { USUAL, type CleanupTarget } from "../../utils/cleanup.ts";
-import { cleanupLookOptions, libraryListOptions, type CleanupRule } from "@/api/Library/index.ts";
+import { cleanupLookOptions, libraryListOptions, type CleanupRule, type CleanupLook, type LibraryItem } from "@/api/Library/index.ts";
 import { formatSizeBytes, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import Segmented from "@/components/ui/animated/form/segmented/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
@@ -22,6 +22,27 @@ type RuleFormProps = {
 
 /** How many series the look names. */
 const NAMED = 4;
+
+/** What would go now, by name unless it is the rule of one series. */
+function CleanupSay({ look, items, isOne }: { look: CleanupLook | undefined; items: ReadonlyArray<LibraryItem>; isOne: boolean }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	// Constants
+	const titles = new Map(items.map((item) => [item.seriesId, item.title]));
+	const named = (look?.series ?? []).slice(0, NAMED).flatMap((one) => titles.get(one.seriesId) ?? []);
+	const more = (look?.series.length ?? 0) - named.length;
+
+	return (
+		<div role="status" className="rounded-[14px] bg-primary/8 px-4 py-3 text-[13.5px] leading-relaxed tabular-nums">
+			<p className="font-medium">{look ? t("library.cleanup.look", { count: look.files, size: formatSizeBytes(look.bytes) }) : t("library.cleanup.looking")}</p>
+			{named.length > 0 && !isOne && (
+				<p className="text-foreground/80">{more > 0 ? t("library.cleanup.look.more", { list: named.join(", "), count: more }) : named.join(", ")}</p>
+			)}
+			<p className="mt-1 text-foreground/80">{t("library.cleanup.safe")}</p>
+		</div>
+	);
+}
 
 /**
  * One cleanup rule: nothing of its own, after some days, or never. Before it is saved it says what would go now (D-93).
@@ -50,9 +71,6 @@ export default function RuleForm({ mode, target, was, onBack }: RuleFormProps): 
 	const { data: items = [] } = useQuery({ ...libraryListOptions(mode), enabled: isTauriRuntime() });
 
 	// Constants
-	const titles = new Map(items.map((item) => [item.seriesId, item.title]));
-	const named = (look?.series ?? []).slice(0, NAMED).flatMap((one) => titles.get(one.seriesId) ?? []);
-	const more = (look?.series.length ?? 0) - named.length;
 	const kinds: Array<Kind> = all ? ["none", "clean"] : ["none", "clean", "never"];
 
 	// Functions
@@ -97,15 +115,7 @@ export default function RuleForm({ mode, target, was, onBack }: RuleFormProps): 
 				<>
 					{renderNumber("days", 365)}
 					{renderNumber("keep", 99)}
-					<div role="status" className="rounded-[14px] bg-primary/8 px-4 py-3 text-[13.5px] leading-relaxed tabular-nums">
-						<p className="font-medium">
-							{look ? t("library.cleanup.look", { count: look.files, size: formatSizeBytes(look.bytes) }) : t("library.cleanup.looking")}
-						</p>
-						{named.length > 0 && !target.seriesId && (
-							<p className="text-foreground/80">{more > 0 ? t("library.cleanup.look.more", { list: named.join(", "), count: more }) : named.join(", ")}</p>
-						)}
-						<p className="mt-1 text-foreground/80">{t("library.cleanup.safe")}</p>
-					</div>
+					<CleanupSay look={look} items={items} isOne={Boolean(target.seriesId)} />
 				</>
 			) : (
 				<p role="status" className="rounded-[14px] bg-primary/8 px-4 py-3 text-[13.5px] leading-relaxed">
