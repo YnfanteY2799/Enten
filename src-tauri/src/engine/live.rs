@@ -397,10 +397,15 @@ impl LiveBackend {
     pub async fn pause(&self, infohash: &str) -> Result<(), IpcError> {
         let _op = self.op.lock().await;
         let handle = self.handle(infohash)?;
-        if is_stopped(&handle) {
+        if !is_stopped(&handle) {
+            stop(&self.session()?, &handle).await?;
+        }
+        // Looked at after the stop: the file check can end during it.
+        if !is_parked(&handle) {
             return Ok(());
         }
-        stop(&self.session()?, &handle).await
+        // librqbit has no call that pauses a parked torrent, so it goes back in, paused.
+        self.put_back(infohash, handle, true, "torrent_pause").await
     }
 
     /// Resuming a torrent that already runs is fine; librqbit calls it an error.
@@ -415,7 +420,7 @@ impl LiveBackend {
         let session = self.session()?;
         start(&session, &handle).await?;
         if checking {
-            tokio::spawn(start_after_check(session, handle));
+            tokio::spawn(start_after_check(session, Arc::clone(&self.op), handle));
         }
         Ok(())
     }
@@ -440,18 +445,34 @@ impl LiveBackend {
     /// Limits one torrent. Every later `add` of it gets the same limit.
     ///
     /// librqbit reads a torrent's limit once, when it is added, so this takes the torrent out and puts it
-    /// back. Its list of finished pieces goes along: without it every file would be read from disk again.
+    /// back.
     pub async fn set_limit(&self, infohash: &str, kbps: Option<u32>) -> Result<(), IpcError> {
         let key = infohash.to_ascii_lowercase();
         match kbps {
-            Some(kbps) => self.limits.lock().insert(key.clone(), kbps),
+            Some(kbps) => self.limits.lock().insert(key, kbps),
             None => self.limits.lock().remove(&key),
         };
         let _op = self.op.lock().await;
         let Ok(handle) = self.handle(infohash) else {
             return Ok(());
         };
-        let failed = |e: String| IpcError::new("torrent_limit", e);
+        let paused = handle.is_paused();
+        self.put_back(infohash, handle, paused, "torrent_limit")
+            .await
+    }
+
+    /// Takes a torrent out of the session and puts it back, paused or not. The caller holds `op`.
+    ///
+    /// Its list of finished pieces goes along: without it every file would be read from disk again.
+    async fn put_back(
+        &self,
+        infohash: &str,
+        handle: Handle,
+        paused: bool,
+        code: &'static str,
+    ) -> Result<(), IpcError> {
+        let key = infohash.to_ascii_lowercase();
+        let failed = |e: String| IpcError::new(code, e);
         let session = self.session()?;
         let api = librqbit::api::Api::new(Arc::clone(&session), None);
         let id: TorrentIdOrHash = handle.info_hash().into();
@@ -465,7 +486,7 @@ impl LiveBackend {
             Err(_) => std::fs::read(&have_file).ok(),
         };
         let opts = AddTorrentOptions {
-            paused: handle.is_paused(),
+            paused,
             overwrite: true,
             output_folder: Some(handle.output_folder().to_string_lossy().into_owned()),
             only_files: handle.only_files(),
@@ -767,25 +788,38 @@ async fn stop(session: &Arc<Session>, handle: &Handle) -> Result<(), IpcError> {
     }
 }
 
+/// True for a torrent that was resumed during its file check, once the check has ended: librqbit leaves
+/// it stopped, and [`start_after_check`] starts it.
+///
+/// Trap: to librqbit this torrent is not paused. A pause that leaves it like this is lost: the wait
+/// starts it, a new speed limit starts it, and so does the next run of the app.
+fn is_parked(handle: &Handle) -> bool {
+    !handle.is_paused()
+        && handle.with_state(|state| matches!(state, ManagedTorrentState::Paused(_)))
+}
+
 /// A torrent added paused parks itself when its file check ends, even if it was resumed during
 /// the check. This starts it then, unless something paused it again in the meantime.
-async fn start_after_check(session: Arc<Session>, handle: Handle) {
-    while !handle.is_paused() {
-        let parked = handle.with_state(|state| match state {
-            ManagedTorrentState::Initializing(_) => Some(false),
-            ManagedTorrentState::Paused(_) => Some(true),
-            _ => None,
-        });
-        match parked {
-            Some(false) => tokio::time::sleep(CHECK_POLL).await,
-            Some(true) => {
+///
+/// Trap: it looks and starts with `op` held, as every pause does. Without it a pause that came between
+/// the look and the start was lost.
+async fn start_after_check(session: Arc<Session>, op: Arc<tokio::sync::Mutex<()>>, handle: Handle) {
+    loop {
+        {
+            let _op = op.lock().await;
+            if is_parked(&handle) {
                 if let Err(e) = start(&session, &handle).await {
                     tracing::warn!(error = %e.message, "starting a torrent after its file check failed");
                 }
                 return;
             }
-            None => return,
+            let checking =
+                handle.with_state(|state| matches!(state, ManagedTorrentState::Initializing(_)));
+            if handle.is_paused() || !checking {
+                return;
+            }
         }
+        tokio::time::sleep(CHECK_POLL).await;
     }
 }
 
@@ -1313,6 +1347,59 @@ mod tests {
         .await;
         stop(&backend.session().unwrap(), &handle).await.unwrap();
         assert!(is_stopped(&handle) && handle.is_paused());
+    }
+
+    /// A torrent that was resumed during its file check, after the check: librqbit has parked it.
+    async fn parked() -> (tempfile::TempDir, LiveBackend, Handle) {
+        for _ in 0..10 {
+            let dir = tempfile::tempdir().unwrap();
+            let (backend, handle) = with_one(dir.path(), true).await;
+            // What `resume` does, without the wait that starts it later.
+            let session = backend.session().unwrap();
+            session.unpause(&handle).await.unwrap();
+            until(&handle, |state| {
+                !matches!(state, ManagedTorrentState::Initializing(_))
+            })
+            .await;
+            // A check that ended before the resume leaves it running: once more then.
+            if is_parked(&handle) {
+                return (dir, backend, handle);
+            }
+        }
+        panic!("the file check ended before the resume, ten times");
+    }
+
+    #[tokio::test]
+    async fn a_pause_right_after_the_file_check_is_not_lost() {
+        let (_dir, backend, handle) = parked().await;
+        let hash = handle.info_hash().as_string();
+        backend.pause(&hash).await.unwrap();
+        // The wait looks after the pause, and finds nothing to start.
+        let (session, op) = (backend.session().unwrap(), Arc::clone(&backend.op));
+        start_after_check(session, op, handle).await;
+
+        let now = backend.handle(&hash).unwrap();
+        now.wait_until_initialized().await.unwrap();
+        assert!(is_stopped(&now), "it runs");
+        assert!(
+            now.is_paused(),
+            "librqbit starts it with the next run of the app"
+        );
+        let pieces = backend.details(&hash).pieces.unwrap();
+        assert_eq!(pieces.have, pieces.total, "the pieces were not kept");
+    }
+
+    #[tokio::test]
+    async fn the_start_after_a_file_check_waits_for_the_call_that_runs() {
+        let (_dir, backend, handle) = parked().await;
+        let running = backend.op.clone().lock_owned().await;
+        let (session, op) = (backend.session().unwrap(), Arc::clone(&backend.op));
+        let wait = tokio::spawn(start_after_check(session, op, Arc::clone(&handle)));
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(is_parked(&handle), "it started during another call");
+        drop(running);
+        wait.await.unwrap();
+        assert!(is_live(&handle));
     }
 
     #[tokio::test]
