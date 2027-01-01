@@ -10,6 +10,9 @@ import type { Mode } from "@/types/common.ts";
 
 export type TidySeries = { seriesId: number; title: string; files: ReadonlyArray<TidyFile> };
 
+/** "2" goes before "10". */
+const names = new Intl.Collator(undefined, { numeric: true });
+
 /** The lines whose tick is not the one they came with. */
 export const AS_THEY_CAME: ReadonlySet<number> = new Set();
 
@@ -23,7 +26,6 @@ function bySeries(files: ReadonlyArray<TidyFile>): ReadonlyArray<TidySeries> {
 		if (group) group.files.push(file);
 		else groups.set(file.seriesId, { seriesId: file.seriesId, title: file.title, files: [file] });
 	}
-	const names = new Intl.Collator(undefined, { numeric: true });
 	for (const group of groups.values()) group.files.sort((a, b) => names.compare(a.to, b.to));
 	return [...groups.values()].sort((a, b) => names.compare(a.title, b.title));
 }
