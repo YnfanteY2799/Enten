@@ -1479,8 +1479,8 @@ impl SettingsStore {
         }
     }
 
-    /// Keeps the broken file as `settings.json.bad-<ms>`, then rebuilds from defaults plus every top-level key
-    /// from the old file that still validates. Non-JSON files have no keys to salvage, so they get defaults only.
+    /// Keeps the broken file as `settings.json.bad-<ms>`, then rebuilds from defaults plus everything from the old
+    /// file that still validates ([`salvage`]). Non-JSON files have nothing to salvage, so they get defaults only.
     async fn recover(&self, saved: Value) -> Result<Settings, IpcError> {
         let stamp = clock::now_ms();
         tokio::fs::rename(
@@ -1493,18 +1493,52 @@ impl SettingsStore {
         let mut value = defaults(&self.folders);
         if let Value::Object(fields) = saved {
             for (key, field) in fields {
-                let mut trial = value.clone();
-                if let Value::Object(map) = &mut trial {
-                    map.insert(key, field);
-                }
-                if parse(trial.clone()).is_ok() {
-                    value = trial;
-                }
+                salvage(&mut value, &mut vec![key], field);
             }
         }
         let settings = parse(value)?;
         write_atomic(&self.path, &settings).await?;
         Ok(settings)
+    }
+}
+
+/// How deep [`salvage`] looks into a group. What is deeper is taken or left as a whole.
+const SALVAGE_DEPTH: usize = 4;
+
+/// Puts `field` at `path` when the settings still validate with it. When they do not and it is a group, each of its own
+/// fields is tried the same way. So one value that this Enten does not understand (a typo by hand, a setting of a newer
+/// build) goes back to its default alone, and does not take its whole group with it: for `downloads` that would be the
+/// kill switch and the adapter that downloads are bound to.
+fn salvage(value: &mut Value, path: &mut Vec<String>, field: Value) {
+    let mut trial = value.clone();
+    let mut place = &mut trial;
+    for key in path.iter() {
+        if !place.is_object() {
+            *place = json!({});
+        }
+        place = &mut place[key.as_str()];
+    }
+    match field {
+        Value::Object(fields) if path.len() < SALVAGE_DEPTH => {
+            *place = Value::Object(fields.clone());
+            if parse(trial.clone()).is_ok() {
+                *value = trial;
+                return;
+            }
+            for (key, inner) in fields {
+                path.push(key);
+                salvage(value, path, inner);
+                path.pop();
+            }
+        }
+        field => {
+            *place = field;
+            if parse(trial.clone()).is_ok() {
+                *value = trial;
+            } else {
+                tracing::warn!(setting = %path.join("."), "a saved setting was not understood and is back at its default");
+            }
+        }
     }
 }
 
@@ -1756,6 +1790,42 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// A file that does not validate loses what is wrong in it, and nothing else.
+    #[test]
+    fn one_value_that_is_not_understood_goes_alone() {
+        let folders = Folders {
+            anime: "a".into(),
+            manga: "m".into(),
+            more: Default::default(),
+        };
+        let saved = json!({
+            "mode": "manga",
+            "sidebar": 7,
+            "downloads": { "killSwitch": true, "maxActive": 5, "ofALaterEnten": 1, "seedHours": "many" },
+            "theme": { "base": "dark", "palette": "no such palette" },
+            "nobodyKnowsThis": { "a": 1 },
+        });
+        let mut value = defaults(&folders);
+        let before = parse(value.clone()).unwrap();
+        for (key, field) in saved.as_object().unwrap().clone() {
+            salvage(&mut value, &mut vec![key], field);
+        }
+        let after = serde_json::to_value(parse(value).unwrap()).unwrap();
+        let before = serde_json::to_value(before).unwrap();
+        assert_eq!(after["mode"], "manga");
+        assert_eq!(after["sidebar"], before["sidebar"]);
+        assert_eq!(after["downloads"]["killSwitch"], true);
+        assert_eq!(after["downloads"]["maxActive"], 5);
+        assert_eq!(
+            after["downloads"]["seedHours"],
+            before["downloads"]["seedHours"]
+        );
+        assert_eq!(after["downloads"].get("ofALaterEnten"), None);
+        assert_eq!(after["theme"]["base"], "dark");
+        assert_eq!(after["theme"]["palette"], before["theme"]["palette"]);
+        assert_eq!(after.get("nobodyKnowsThis"), None);
     }
 
     #[test]
