@@ -1,5 +1,5 @@
 import { boxIn, MOST_ZOOM, moved, type Placing } from "../../utils/picture.ts";
-import { useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -32,6 +32,7 @@ export default function CoverPlace({ picture, onUse, onCancel }: CoverPlaceProps
 	// Refs
 	const wrapRef = useRef<HTMLDivElement>(null);
 	const frameRef = useRef<HTMLButtonElement>(null);
+	const pictureRef = useRef<HTMLSpanElement>(null);
 	const gripRef = useRef<{ x: number; y: number } | null>(null);
 
 	// State
@@ -83,6 +84,9 @@ export default function CoverPlace({ picture, onUse, onCancel }: CoverPlaceProps
 	}
 
 	// Effects
+	// The opened picture itself: its address is gone by now.
+	useLayoutEffect(() => pictureRef.current?.replaceChildren(picture), [picture]);
+
 	useEffect(() => frameRef.current?.focus(), []);
 
 	const onEscape = useEffectEvent((event: globalThis.KeyboardEvent): void => {
@@ -129,12 +133,11 @@ export default function CoverPlace({ picture, onUse, onCancel }: CoverPlaceProps
 					"relative shrink-0 cursor-grab touch-none overflow-hidden rounded-[12px] bg-white ring-1 ring-foreground/15 active:cursor-grabbing",
 				)}
 			>
-				<img
-					alt=""
-					src={picture.src}
-					draggable={false}
+				<span
+					aria-hidden
+					ref={pictureRef}
 					style={{ width: box.width, height: box.height, transform: `translate(${box.left}px, ${box.top}px)` }}
-					className="pointer-events-none absolute top-0 left-0 max-w-none select-none"
+					className="pointer-events-none absolute top-0 left-0 block select-none *:size-full *:max-w-none"
 				/>
 			</button>
 			<div className="flex min-w-0 flex-1 flex-col">

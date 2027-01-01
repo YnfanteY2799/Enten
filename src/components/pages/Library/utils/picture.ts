@@ -34,19 +34,23 @@ export function moved(place: Placing, box: Box, wide: number, high: number, dx: 
 	return { ...place, x: part(place.x, dx, box.width - wide), y: part(place.y, dy, box.height - high) };
 }
 
-/** Opens a picture file. `null` when it is not one. Its address has to be let go of. */
+/**
+ * Opens a picture file. `null` when it is not one.
+ *
+ * Trap: its address is let go of once it is decoded. Show the element itself, its `src` does not load again.
+ */
 export async function openPicture(file: File): Promise<HTMLImageElement | null> {
 	if (file.size > MOST_FILE || file.type === "image/svg+xml") return null;
 	const picture = new Image();
-	picture.src = URL.createObjectURL(file);
-	try {
-		await picture.decode();
-		if (picture.naturalWidth > 0 && picture.naturalHeight > 0) return picture;
-	} catch {
-		// Not a picture, or not one this webview knows.
-	}
-	URL.revokeObjectURL(picture.src);
-	return null;
+	const url = URL.createObjectURL(file);
+	picture.src = url;
+	// It fails when this is not a picture, or not one this webview knows.
+	const opened = await picture.decode().then(
+		() => true,
+		() => false,
+	);
+	URL.revokeObjectURL(url);
+	return opened && picture.naturalWidth > 0 && picture.naturalHeight > 0 ? picture : null;
 }
 
 /** The colour of a picture: its middle, where strong colours count for more than grey ones. */

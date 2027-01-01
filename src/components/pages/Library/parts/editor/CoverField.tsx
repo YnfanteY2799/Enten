@@ -31,8 +31,6 @@ export default function CoverField({ item, onSave }: CoverFieldProps): ReactNode
 	// Refs
 	const inputRef = useRef<HTMLInputElement>(null);
 	const chooseRef = useRef<HTMLButtonElement>(null);
-	/** Its address is let go of when the next one comes, or when this goes. */
-	const openRef = useRef<HTMLImageElement | null>(null);
 
 	// State
 	const [picture, setPicture] = useState<HTMLImageElement | null>(null);
@@ -46,20 +44,14 @@ export default function CoverField({ item, onSave }: CoverFieldProps): ReactNode
 	const own = item.cover !== item.anilistCover;
 
 	// Functions
-	function show(next: HTMLImageElement | null): void {
-		if (openRef.current) URL.revokeObjectURL(openRef.current.src);
-		openRef.current = next;
-		setPicture(next);
-	}
-
 	async function open(file: File): Promise<void> {
 		const next = await openPicture(file);
 		setWrong(next === null);
-		if (next) show(next);
+		if (next) setPicture(next);
 	}
 
 	function close(): void {
-		show(null);
+		setPicture(null);
 		// The button is back once this is drawn.
 		requestAnimationFrame(() => chooseRef.current?.focus());
 	}
@@ -88,13 +80,6 @@ export default function CoverField({ item, onSave }: CoverFieldProps): ReactNode
 		window.addEventListener("paste", listen);
 		return (): void => window.removeEventListener("paste", listen);
 	}, []);
-
-	useEffect(
-		() => (): void => {
-			if (openRef.current) URL.revokeObjectURL(openRef.current.src);
-		},
-		[],
-	);
 
 	return (
 		<section
