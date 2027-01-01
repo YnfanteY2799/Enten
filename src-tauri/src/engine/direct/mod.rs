@@ -783,6 +783,12 @@ impl DirectEngine {
         let series = store::series_id(db, id).await?;
         let filed = {
             let _filing = self.torrents.filing.lock().await;
+            // Its turn can come late, behind a season that is copied to another drive. Removed meanwhile: what is
+            // filed now would stay in the library with no download that it belongs to.
+            if store::by_key(db, &row.key).await?.is_none() {
+                let _ = tokio::fs::remove_dir_all(&root).await;
+                return Ok(());
+            }
             library::file_release(app, db, &self.app_data, series, release).await
         };
         match filed {
