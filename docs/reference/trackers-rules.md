@@ -206,12 +206,35 @@ They have the frame of every page: `PageHeader`, one Koi Ink hero, quiet tabs. T
 - **Each view has an arrangement of its own** (D-122). Timeline and Season: the three cards in a row under the days. Week and Month: the three cards in a column beside the days, under the filters, which stay as wide as both. The day that is pressed in a month is under the month. Where the page is narrower than 68 rem the column is under the days.
 - **Every part under the title can be moved** (D-121, D-122): the hero, the days and the three cards. The handle is always there, inside the part, in its top right corner (the days: at the end of the filters). Drag it, or focus it and press the arrow keys. The others stay where they are and a line shows where it lands, as in the preview of Home, whose drag it is (`usePreviewDrag`). A card can go into the column and out of it; while the column is empty it shows as a dashed place when a card is held. The column goes along with the days. Saved in `calendar.layouts` by view, one for both modes; a part that a mode does not have keeps its place.
 
+**The pages of the calendar** (D-124)
+
+- *Schedule* (`#/Calendar`), *Season planner*, *Seasonal chart* and *Season recap*: rows under Calendar in the sidebar and in ⌘K, and one line of tabs under the title of each.
+- The planner and the recap are of anime, so in manga only *Schedule* and *Seasonal chart* are listed. One that is open when the mode changes stays open.
+
 **Season planner** (`#/Calendar/Planner`, F74, D-120)
 
 - What starts in this season or the next one. Up to the third week it opens with this season, after that with the next one. *Keep*, *Maybe* and *Skip* on each; pressing the same again takes it back. What is shown is in the address (`?season=`, `?show=`).
 - *Send to Plan to Watch* puts what is kept in the plan, in the order it was kept, and follows it with the defaults of the mode. What is followed already is left as it is. When one fails it stops there and says so.
 - It needs a main tracker that knows seasons. In Local it says that nobody tells.
-- Not built of F74: how well a series fits, the recap at the end of the season, the question after three episodes, and a switch for following by itself.
+- Not built of F74: how well a series fits, the question after three episodes, and a switch for following by itself.
+
+**Seasonal chart** (`#/Calendar/Chart`, F28, D-124)
+
+- What starts in a season, at most 50, from four seasons back to two ahead. By *Most awaited* (the order of the tracker), *Score* or *Start day*; what nobody has said it of comes last. *Score* is off while nothing has one. In the address: `?step=` (seasons from now) and `?sort=`.
+- On the cover: the day and the studio, the score, *Yours*, and *Popular* on the first three when there are at least nine. Under it: *Follow* and *Plan*, as on every entry (D-123), and the trailer.
+- **The trailer opens in the browser.** Nothing is embedded, and the site that has it hears nothing before the press. Only YouTube and Dailymotion, and only an ID of letters, digits, `-` and `_`. MyAnimeList tells no trailers.
+- For manga it has what starts in those three months, which only AniList tells. With another main tracker, and in Local, it says so.
+- Not built of F28: the player inside Enten, and `.ics`.
+
+**Season recap** (`#/Calendar/Recap`, F74, D-124)
+
+- It opens with the last season that is over, and from week 12 with the one that is ending. Back to four seasons ago (`?step=`).
+- **What is in it:** every anime of that season in the library, picked or not, and what was *Keep* or *Maybe* and never came to the library. What was skipped is in it only when it is in the library.
+- **How each one went:** *Finished*, *Up to date*, *n behind*, *Paused*, *Dropped*, *Not started*, *Not in your library*, with what was planned and how far it came. Of a series that is over every episode counts as out, also one that Enten never saw.
+- *Finished* can be rated there. What was kept and never added can be planned.
+- **In numbers:** how many of them were finished, episodes, hours (24 minutes each when the length is not known), the best score, and how much of what was kept was finished. That last one only once the season is over.
+- It works without a tracker and asks one only for the name and cover of what is not in the library.
+- Not built of F74: carrying over (what is behind stays in *Watching* by itself), archiving, and the share card, which waits for F38.
 
 **Elsewhere:** *Follow* and the rule on the Series page. The sidebar and Home's sections *New from Following*, *This week* and *Airing today* get real data, with no new kind of section.
 
@@ -503,7 +526,7 @@ Rust is written in a copy of the tree, as always: the app of `bun td` runs on th
 | `following.design`, F154 | One design | §14 |
 | `prefetch.enabled` on | Off | D-104 and the build doc: the user switches it on |
 
-**Not in M09:** signing in and syncing lists (M12), other trackers, an inbox (F169), `.ics` (F77), the rest of the season planner (F74, §9), SeaDex (F73), noticing games by itself (`bandwidth.onGame`), rules for categories, and direct downloads by a rule.
+**Not in M09:** signing in and syncing lists (M12), other trackers, an inbox (F169), `.ics` (F77), the rest of the season planner and of the recap (F74, §9), SeaDex (F73), noticing games by itself (`bandwidth.onGame`), rules for categories, and direct downloads by a rule.
 
 ## 14. Decided
 

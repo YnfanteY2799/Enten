@@ -1,5 +1,15 @@
 # Changelog — Enten docs
 
+## v1.67 · 1 Jan 2027 — Calendar: seasonal chart and season recap
+
+**Why:** Yassett asked for three sub routes under the Calendar (D-124).
+
+- **Seasonal chart** (`#/Calendar/Chart`, F28): what starts in a season by how many wait for it, score or day, with *Follow*, *Plan* and the trailer in the browser. Anime and manga.
+- **Season recap** (`#/Calendar/Recap`, F74): how each anime of a season went, its numbers, and rating what is finished.
+- **Season planner** keeps its address. All of them are under Calendar in the sidebar and are tabs on the page.
+- `series_season`: at most 50, with `score` and `trailer`. No migration, command or setting.
+- Changed: `reference/trackers-rules.md` §9, `reference/ipc.md`, `DECISIONS.md`, `STATUS.md`.
+
 ## v1.66 · 1 Jan 2027 — Calendar: follow, plan and download on every entry
 
 **Why:** Yassett asked for the check and the download button of the design on the entries of the views (D-123).

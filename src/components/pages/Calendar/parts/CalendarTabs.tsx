@@ -6,11 +6,12 @@ import { NavLink, useLocation } from "react-router";
 import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
 
-/** `only`: seasons are planned in anime. */
+/** `only`: seasons are planned and looked back on in anime. */
 const PAGES: ReadonlyArray<{ id: string; to: string; only?: Mode }> = [
 	{ id: "schedule", to: "/Calendar" },
 	{ id: "planner", to: "/Calendar/Planner", only: "anime" },
 	{ id: "chart", to: "/Calendar/Chart" },
+	{ id: "recap", to: "/Calendar/Recap", only: "anime" },
 ];
 
 /**

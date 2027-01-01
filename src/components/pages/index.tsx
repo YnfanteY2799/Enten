@@ -24,6 +24,7 @@ import {
 	StackIcon,
 	FlameIcon,
 	CompassIcon,
+	FlagCheckeredIcon,
 } from "@phosphor-icons/react";
 
 import type { NavItemDef } from "@/types/nav.ts";
@@ -46,6 +47,7 @@ const HistoryPage = lazyPage(() => import("./History/index.tsx"));
 const HomeSectionsPage = lazyPage(() => import("./Home/Sections.tsx"));
 const PlannerPage = lazyPage(() => import("./Calendar/Planner.tsx"));
 const ChartPage = lazyPage(() => import("./Calendar/Chart.tsx"));
+const RecapPage = lazyPage(() => import("./Calendar/Recap.tsx"));
 const HomeRoute = lazyPage(() => import("./Home/HomeRoute.tsx"));
 const SplashPage = lazyPage(() => import("./Splash/index.tsx"));
 const PeoplePage = lazyPage(() => import("./People/index.tsx"));
@@ -118,6 +120,7 @@ const APP_NAV: ReadonlyArray<NavItemDef> = [
 			{ id: "calendar-schedule", to: "/Calendar", default: true, labelKey: "nav.calendar.schedule", icon: CalendarDotsIcon },
 			{ id: "calendar-planner", to: "/Calendar/Planner", only: "anime", labelKey: "nav.calendar.planner", icon: CompassIcon },
 			{ id: "calendar-chart", to: "/Calendar/Chart", labelKey: "nav.calendar.chart", icon: FlameIcon },
+			{ id: "calendar-recap", to: "/Calendar/Recap", only: "anime", labelKey: "nav.calendar.recap", icon: FlagCheckeredIcon },
 		],
 	},
 	{ id: "history", kanji: "履歴", labelKey: "nav.history", icon: ClockCounterClockwiseIcon, group: "more", descriptionKey: "nav.history.about" },
@@ -190,6 +193,7 @@ export const TOTAL_APP_ROUTES: Array<RouteObject> = [
 			{ path: "/Calendar", element: <CalendarPage /> },
 			{ path: "/Calendar/Planner", element: <PlannerPage /> },
 			{ path: "/Calendar/Chart", element: <ChartPage /> },
+			{ path: "/Calendar/Recap", element: <RecapPage /> },
 			{ path: "/Following", element: <FollowingPage /> },
 			{ path: "/Foryou", element: <ForYouPage /> },
 			{ path: "/Downloads", element: <DownloadsPage /> },
