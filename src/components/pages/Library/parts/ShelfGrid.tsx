@@ -160,7 +160,8 @@ export default function ShelfGrid({ mode, groups, by, franchises, look, layout, 
 					aria-label={name ?? label}
 					className={`relative m-0 list-none p-0 ${grid} ${franchises.length > 0 ? "grid-flow-row-dense" : ""}`}
 				>
-					<AnimatePresence mode="popLayout" custom={deal}>
+					{/* Without `moves` nothing glides, so a card need not hear of the others: by default each one is drawn again whenever this list is. */}
+					<AnimatePresence mode="popLayout" custom={deal} presenceAffectsLayout={moves}>
 						{renderSlots(slots, start)}
 					</AnimatePresence>
 				</ul>
