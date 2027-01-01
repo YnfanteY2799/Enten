@@ -1,15 +1,14 @@
 import { Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
 import { sourcesMatchTitles, sourcesMoveTitles, type Source, type TitleMatch } from "@/api/Sources/index.ts";
-import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import Select from "@/components/ui/Select.tsx";
-import { cn, ipcMessage } from "@/utils/functions/helpers.ts";
+import { ipcMessage } from "@/utils/functions/helpers.ts";
 import { ArrowRightIcon } from "@phosphor-icons/react";
 import { showToast } from "@/stores/undoStore.ts";
-import EmptyNote from "@/components/ui/EmptyNote.tsx";
 import FormError from "@/components/ui/FormError.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import MoveTitlesList from "./MoveTitlesList.tsx";
 
 import type { Mode } from "@/types/common.ts";
 
@@ -177,37 +176,17 @@ export default function MoveTitlesDialog({ open, mode, sources, fromId, onOpenCh
 				</div>
 
 				<div className="min-h-0 flex-1 overflow-y-auto" data-test="move-titles-list">
-					{fromSource === null ? (
-						<EmptyNote>{t("sources.move.pickFrom")}</EmptyNote>
-					) : titleCount === 0 ? (
-						<EmptyNote>{t("sources.move.none", { name: fromSource.name })}</EmptyNote>
-					) : targets.length === 0 ? (
-						<EmptyNote>{t("sources.move.noTarget")}</EmptyNote>
-					) : to === null ? (
-						<EmptyNote>{t("sources.move.pickTo")}</EmptyNote>
-					) : loading ? (
-						<p role="status" className="text-[13.5px] text-muted-foreground">
-							{chosenTo === null
-								? t("sources.move.lookingMany", { count: titleCount, sources: candidates.length })
-								: t("sources.move.looking", { count: titleCount, name: toSource?.name ?? "" })}
-						</p>
-					) : (
-						<ul className="divide-y divide-border/60 rounded-2xl border border-border/60">
-							{rows.map((row) => (
-								<li key={row.seriesId} className={cn("flex items-center gap-3 px-4 py-2.5", !row.found && "opacity-60")}>
-									<Checkbox
-										checked={row.found && !unticked.has(row.seriesId)}
-										disabled={!row.found}
-										label={row.title}
-										onCheckedChange={(): void => toggle(row.seriesId)}
-									/>
-									<span className={cn("ms-auto shrink-0 text-[12.5px]", row.found ? "font-medium text-foreground/80" : "text-amber-700 dark:text-amber-400")}>
-										{row.found ? t("sources.move.found", { name: toSource?.name ?? "" }) : t("sources.move.notFound", { name: toSource?.name ?? "" })}
-									</span>
-								</li>
-							))}
-						</ul>
-					)}
+					<MoveTitlesList
+						to={to}
+						rows={rows}
+						from={fromSource}
+						loading={loading}
+						unticked={unticked}
+						onToggle={toggle}
+						hasTarget={targets.length > 0}
+						toName={toSource?.name ?? ""}
+						candidates={chosenTo === null ? candidates.length : 0}
+					/>
 				</div>
 
 				<FormError className="mt-2 text-[12.5px]">{error}</FormError>
