@@ -1,31 +1,29 @@
-import { seriesDetailOptions, type LibraryFile, type SeriesDetail } from "@/api/Library/index.ts";
-import { ipcCode, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { seriesDetailOptions, type LibraryFile, type SeriesDetail, type Unit } from "@/api/Library/index.ts";
+import { ipcCode, ipcMessage, isTauriRuntime, cn } from "@/utils/functions/helpers.ts";
 import RuleDialog from "@/components/pages/Following/parts/rule/RuleDialog.tsx";
 import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
 import useRule from "@/components/pages/Following/utils/useRule.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import SeriesEditor from "@/components/pages/Library/parts/SeriesEditor.tsx";
 import BinDialog from "@/components/pages/Library/parts/BinDialog.tsx";
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject, type ComponentProps } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
 import { Link, useNavigate, useParams } from "react-router";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
-import useSeriesPage from "./utils/useSeriesPage.ts";
+import useSeriesPage, { type SeriesPageModel } from "./utils/useSeriesPage.ts";
 import useSideColumn from "./utils/useSideColumn.ts";
 import { groupsOf } from "./utils/groups.ts";
 import { shareFiles } from "./utils/share.ts";
-import { PILL } from "./parts/card.ts";
 import useComparison from "./utils/useComparison.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useSeveral, withWaiting } from "@/components/pages/Library/utils/several.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { nextWhen } from "./utils/words.ts";
-import { ArrowLeftIcon, CalendarBlankIcon, ShareNetworkIcon } from "@phosphor-icons/react";
-import { cn } from "@/utils/functions/helpers.ts";
+import { ArrowLeftIcon, CalendarBlankIcon } from "@phosphor-icons/react";
 import { useScroll } from "motion/react";
 
 import PartsStrip from "./parts/joining/PartsStrip.tsx";
@@ -69,11 +67,39 @@ import HeroMenu from "./parts/HeroMenu.tsx";
 import Synopsis from "./parts/Synopsis.tsx";
 import UnitTabs from "./parts/UnitTabs.tsx";
 import HeroArt from "./parts/HeroArt.tsx";
+import ShareButton from "./parts/ShareButton.tsx";
+
+import type { IntlState } from "@/utils/i18n/types.ts";
 
 const PILL_LINK = cn(
 	FOCUS_RING,
 	"inline-flex h-9 items-center gap-2 rounded-full border border-border/70 bg-card/80 px-4 text-[14px] font-semibold transition-colors hover:bg-foreground/8",
 );
+
+/** The missing ones the address asks for: by their ids, or all that were left out. */
+function wantedUnits(asked: string, { gaps, detail }: SeriesPageModel): ReadonlyArray<Unit> {
+	const wanted = new Set(asked.split(","));
+	return wanted.has("gaps") ? gaps : detail.units.filter(({ id }) => wanted.has(String(id))).sort((a, b) => a.number - b.number);
+}
+
+type CardFacts = {
+	page: SeriesPageModel;
+	/** The next one has a date. */
+	soon: boolean;
+	/** It is followed. */
+	ruled: boolean;
+};
+
+/** What is in the column at the side. */
+function cardsOf({ page, soon, ruled }: CardFacts, t: IntlState["t"]): ComponentProps<typeof SeriesColumns>["cards"] {
+	return [
+		...(soon ? [{ id: "next" as const, name: t("series.next.label", { mode: page.detail.mode }) }] : []),
+		...(ruled ? [{ id: "rule" as const, name: t("rules.card") }] : []),
+		{ id: "releases", name: t("series.releases") },
+		...(page.item ? [{ id: "note" as const, name: t("library.note.title") }] : []),
+		{ id: "details", name: t("series.info") },
+	];
+}
 
 /** The page once the series is known. */
 function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
@@ -109,21 +135,15 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 	const files = [...new Map([...units.flatMap((unit) => (unit.file ? [unit.file] : [])), ...extras].map((file) => [file.id, file])).values()];
 	const shared = shareFiles(detail, t);
 	const shares = detail.inLibrary?.shares ?? [];
-	const sharesNow = shares.length > 0;
-	const firstShared =
-		(sharesNow ? shared.find(({ file }) => shares.some(({ fileIds }) => fileIds.includes(file.id))) : undefined) ??
-		shared.find(({ file }) => file.id === page.selected?.file?.id) ??
-		shared[0];
 	const Hero = mode === "anime" ? AnimeHero : MangaHero;
 	// The Library sends here for files that are gone (F60), and for numbers left out in the middle (D-93).
 	const asked = params.get("get");
-	const wanted = asked === null ? null : new Set(asked.split(","));
-	const only = wanted?.has("gaps") ? page.gaps : wanted ? units.filter(({ id }) => wanted.has(String(id))).sort((a, b) => a.number - b.number) : null;
+	const only = asked === null ? null : wantedUnits(asked, page);
 
 	// Functions
 	function closeGetting(): void {
 		setGetting(false);
-		if (wanted) patchParams({ get: null });
+		if (asked !== null) patchParams({ get: null });
 	}
 
 	function onShare({ id }: LibraryFile): void {
@@ -145,12 +165,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 							<StatusMenu page={page} />
 							<FollowButton follow={follow} onOpen={(): void => setRuling(true)} />
 							<CategoriesButton page={page} />
-							{firstShared && (
-								<button type="button" data-share onClick={(): void => onShare(firstShared.file)} className={cn(FOCUS_RING, PILL)}>
-									<ShareNetworkIcon aria-hidden weight={sharesNow ? "fill" : "bold"} className={cn("size-4.5", sharesNow && "text-primary")} />
-									{t(sharesNow ? "series.share.now" : "series.share.action")}
-								</button>
-							)}
+							<ShareButton page={page} files={shared} shares={shares} onShare={onShare} />
 							<HeroMenu page={page} onWrongSeries={(): void => setMoving(true)} />
 						</>
 					}
@@ -158,13 +173,7 @@ function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 			</PageShell.Item>
 			<SeriesColumns
 				side={side}
-				cards={[
-					...(soon ? [{ id: "next" as const, name: t("series.next.label", { mode }) }] : []),
-					...(follow.rule ? [{ id: "rule" as const, name: t("rules.card") }] : []),
-					{ id: "releases", name: t("series.releases") },
-					...(page.item ? [{ id: "note" as const, name: t("library.note.title") }] : []),
-					{ id: "details", name: t("series.info") },
-				]}
+				cards={cardsOf({ page, soon: soon !== null, ruled: Boolean(follow.rule) }, t)}
 				aside={
 					<>
 						{soon && (
