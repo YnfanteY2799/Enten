@@ -21,10 +21,46 @@ import GapStrip from "./GapStrip.tsx";
 import MarksBar from "./marks/MarksBar.tsx";
 
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
-import type { LibraryFile, Unit } from "@/api/Library/index.ts";
+import type { LibraryFile, Unit, SeriesDetail } from "@/api/Library/index.ts";
+import type { IntlState } from "@/utils/i18n/types.ts";
+import type { Mode } from "@/types/common.ts";
 
 type UnitTabsProps = { page: SeriesPageModel; onShare: (file: LibraryFile) => void };
 type Tab = "units" | "volumes" | "specials" | "packs" | "extras";
+
+type TabEntry = { value: Tab; label: string; count: number };
+
+function mainLabel({ mode, counted }: SeriesDetail): string {
+	if (counted === "volume") return "series.tab.volumes";
+	return mode === "anime" ? "series.tab.episodes" : "series.tab.chapters";
+}
+
+/** What it is counted in is always there. */
+function tabsOf({ detail, units, volumes, specials }: SeriesPageModel, packs: number, t: IntlState["t"]): ReadonlyArray<TabEntry> {
+	const others: ReadonlyArray<TabEntry> = [
+		{ value: "volumes", label: t("series.tab.volumes"), count: volumes.length },
+		{ value: "specials", label: t("series.tab.specials"), count: specials.length },
+		{ value: "packs", label: t("series.tab.packs"), count: packs },
+		{ value: "extras", label: t("series.tab.extras"), count: detail.extras.length },
+	];
+	return [{ value: "units", label: t(mainLabel(detail)), count: units.length }, ...others.filter(({ count }) => count > 0)];
+}
+
+/** Nobody knows of an episode or chapter, or nobody was asked yet. */
+function NoUnits({ mode, asking }: { mode: Mode; asking: boolean }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<KaomojiEmpty
+			compact
+			kind="series-units"
+			faces={["(・_・)ノ", "( ˙꒳˙ )?", "(￣▽￣*)ゞ"]}
+			line={t(asking ? "series.asking" : "series.units.none", { mode })}
+			hint={asking ? undefined : t("series.units.noneHint", { mode })}
+		/>
+	);
+}
 
 /**
  * The episodes or chapters of the series, its volumes, its packs and its other files, one tab each. A tab with nothing in it is not shown.
@@ -36,7 +72,7 @@ type Tab = "units" | "volumes" | "specials" | "packs" | "extras";
  */
 export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 	const { detail, units, volumes, specials, seriesReleases } = page;
-	const { mode, counted, extras, freshness } = detail;
+	const { mode, counted, freshness } = detail;
 
 	// Hooks
 	const t = useT();
@@ -53,14 +89,8 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 		[page.next, ...units].flatMap((unit) => (unit?.file ? [unit.file] : [])),
 	);
 	const most = packs.reduce((top, { hit }) => Math.max(top, hit.seeders ?? 0), 0);
-	const main = t(`series.tab.${counted === "volume" ? "volumes" : mode === "anime" ? "episodes" : "chapters"}`);
-	const tabs: ReadonlyArray<{ value: Tab; label: string; count: number }> = [
-		{ value: "units", label: main, count: units.length },
-		...(volumes.length > 0 ? [{ value: "volumes" as const, label: t("series.tab.volumes"), count: volumes.length }] : []),
-		...(specials.length > 0 ? [{ value: "specials" as const, label: t("series.tab.specials"), count: specials.length }] : []),
-		...(packs.length > 0 ? [{ value: "packs" as const, label: t("series.tab.packs"), count: packs.length }] : []),
-		...(extras.length > 0 ? [{ value: "extras" as const, label: t("series.tab.extras"), count: extras.length }] : []),
-	];
+	const main = t(mainLabel(detail));
+	const tabs = tabsOf(page, packs.length, t);
 	const tab = tabs.find((one) => one.value === params.get("tab"))?.value ?? "units";
 
 	// Functions
@@ -135,13 +165,7 @@ export default function UnitTabs({ page, onShare }: UnitTabsProps): ReactNode {
 							)}
 						</>
 					) : (
-						<KaomojiEmpty
-							compact
-							kind="series-units"
-							faces={["(・_・)ノ", "( ˙꒳˙ )?", "(￣▽￣*)ゞ"]}
-							line={t(freshness === "asking" ? "series.asking" : "series.units.none", { mode })}
-							hint={freshness === "asking" ? undefined : t("series.units.noneHint", { mode })}
-						/>
+						<NoUnits mode={mode} asking={freshness === "asking"} />
 					)}
 				</Tabs.Content>
 				<Tabs.Content tabStop={false} value="volumes" className="mt-6">
