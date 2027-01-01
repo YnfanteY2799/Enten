@@ -28,7 +28,7 @@ export default function NameForm({ first, label, action, onSave, onClose }: Name
 	const inputRef = useRef<HTMLInputElement>(null);
 
 	// State
-	const [name, setName] = useState<string>(first.slice(0, SHELF_NAME_MAX));
+	const [name, setName] = useState<string>(() => first.slice(0, SHELF_NAME_MAX));
 
 	const [problem, setProblem] = useState<string | null>(null);
 
