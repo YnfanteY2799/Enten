@@ -3,13 +3,11 @@ import { memo, useCallback, useEffect, useRef, useState, useSyncExternalStore, t
 import { clockText } from "@/components/session/utils/players.ts";
 import { ipcCode, cn } from "@/utils/functions/helpers.ts";
 import { useReducedMotion, type MotionValue } from "motion/react";
-import { linesOptions } from "@/api/Player/index.ts";
-import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
+import { linesOptions, type WatchState } from "@/api/Player/index.ts";
+import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useQuery } from "@tanstack/react-query";
 import { PILL, RING } from "../RoundButton.tsx";
 import { fold } from "../../utils/words.ts";
-
-import type { WatchState } from "@/api/Player/index.ts";
 
 /** What only these can say. Anything else that went wrong is said in one way. */
 const KNOWN: ReadonlyArray<string | null> = ["no_subtitles", "subtitle_pictures"];
@@ -31,6 +29,127 @@ type LinesPanelProps = {
 	onSubs: () => void;
 	onClose: () => void;
 };
+
+/** Why there are no lines, and what can be done. */
+function LinesProblem({ code, onSubs, onAgain }: { code: string | null; onSubs: () => void; onAgain: () => void }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<div data-watch-lines className="flex flex-col items-start gap-3">
+			<p role="status" className="m-0 text-pretty">
+				{t(KNOWN.includes(code) ? `watch.lines.${String(code)}` : "watch.lines.failed")}
+			</p>
+			{KNOWN.includes(code) ? (
+				<button type="button" onClick={onSubs} className={PILL}>
+					{t("watch.panel.subs")}
+				</button>
+			) : (
+				<button type="button" onClick={onAgain} className={PILL}>
+					{t("watch.again")}
+				</button>
+			)}
+		</div>
+	);
+}
+
+/** The box that looks for words in them. Esc empties it, and then closes the panel. */
+function LineSearch({ query, onSearch, onClose }: { query: string; onSearch: (text: string) => void; onClose: () => void }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<search className="flex h-10 shrink-0 items-center gap-2.5 rounded-full border border-white/20 ps-3.5 pe-1.5 focus-within:border-white">
+			<MagnifyingGlassIcon aria-hidden className="size-4 shrink-0 text-white/70" />
+			<input
+				type="text"
+				value={query}
+				maxLength={100}
+				spellCheck={false}
+				autoComplete="off"
+				enterKeyHint="search"
+				aria-label={t("watch.lines.find")}
+				placeholder={t("watch.lines.find")}
+				onChange={(event): void => onSearch(event.target.value)}
+				onKeyDown={(event): void => {
+					if (event.key !== "Escape") return;
+					event.preventDefault();
+					if (query === "") onClose();
+					else onSearch("");
+				}}
+				className="h-full w-full min-w-0 bg-transparent text-[14px] outline-none select-text placeholder:text-white/60"
+			/>
+			{query !== "" && (
+				<button
+					type="button"
+					onClick={(): void => onSearch("")}
+					aria-label={t("watch.lines.find.clear")}
+					className={`${RING} grid size-7 shrink-0 place-items-center rounded-full hover:bg-white/15`}
+				>
+					<XIcon aria-hidden className="size-3.5" />
+				</button>
+			)}
+		</search>
+	);
+}
+
+type LinesCountProps = {
+	/** The subtitles were read. */
+	read: boolean;
+	all: number;
+	/** Without the ones that are still hidden. */
+	known: number;
+	/** How many have the words. `null`: nothing is looked for. */
+	found: number | null;
+};
+
+/** How many lines there are. While all of them show, only a screen reader hears it. */
+function LinesCount({ read, all, known, found }: LinesCountProps): ReactNode {
+	// Hooks
+	const t = useT();
+
+	// Functions
+	function text(): string {
+		if (!read) return t("watch.lines.reading");
+		if (all === 0) return t("watch.lines.none");
+		return found === null ? t("watch.lines.count", { count: known }) : t("watch.lines.found", { count: found });
+	}
+
+	return (
+		<p role="status" className={cn("m-0 shrink-0 text-[12.5px] text-white/70", read && found === null && all > 0 && "sr-only")}>
+			{text()}
+		</p>
+	);
+}
+
+type LinesFootProps = {
+	/** Only some of the lines are here. */
+	part: boolean;
+	arriving: boolean;
+	/** How many would say what was not seen yet. */
+	hidden: number;
+	onShow: () => void;
+};
+
+/** What is not in the list, and why. */
+function LinesFoot({ part, arriving, hidden, onShow }: LinesFootProps): ReactNode {
+	// Hooks
+	const { t, intl } = useIntl();
+
+	return (
+		<>
+			{part && <p className="m-0 shrink-0 text-[12.5px] text-pretty text-white/70">{t(arriving ? "watch.lines.arriving" : "watch.lines.part")}</p>}
+			{hidden > 0 && (
+				<div data-lines-hidden className="flex shrink-0 items-center gap-3">
+					<p className="m-0 flex-1 text-[12.5px] text-pretty text-white/70">{t("watch.lines.hidden", { count: intl.formatNumber(hidden) })}</p>
+					<button type="button" onClick={onShow} className={PILL}>
+						{t("watch.lines.show")}
+					</button>
+				</div>
+			)}
+		</>
+	);
+}
 
 /**
  * *All the lines* of the subtitles that are shown (F44): to read, to search, and to go to where one is said. The list follows the video until it
@@ -54,7 +173,7 @@ export default function LinesPanel({ state, position, reached, shielded, onSeek,
 	const [uncovered, setUncovered] = useState<boolean>(false);
 
 	// Hooks
-	const { t, intl } = useIntl();
+	const { t } = useIntl();
 	const reduce = useReducedMotion();
 	const subs = tracks.find(({ kind, selected }) => kind === "subs" && selected)?.id ?? null;
 	const { data, error, refetch } = useQuery({ ...linesOptions(`${String(fileId)}|${name}`, subs), enabled: subs !== null });
@@ -112,66 +231,12 @@ export default function LinesPanel({ state, position, reached, shielded, onSeek,
 		list.scrollBy({ top: by, behavior: reduce || Math.abs(by) > list.clientHeight ? "instant" : "smooth" });
 	}, [now, follows, wanted, reduce]);
 
-	if (code !== null || error)
-		return (
-			<div data-watch-lines className="flex flex-col items-start gap-3">
-				<p role="status" className="m-0 text-pretty">
-					{t(KNOWN.includes(code) ? `watch.lines.${String(code)}` : "watch.lines.failed")}
-				</p>
-				{KNOWN.includes(code) ? (
-					<button type="button" onClick={onSubs} className={PILL}>
-						{t("watch.panel.subs")}
-					</button>
-				) : (
-					<button type="button" onClick={(): void => void refetch()} className={PILL}>
-						{t("watch.again")}
-					</button>
-				)}
-			</div>
-		);
+	if (code !== null || error) return <LinesProblem code={code} onSubs={onSubs} onAgain={(): void => void refetch()} />;
 
 	return (
 		<div data-watch-lines className="flex h-full flex-col gap-3">
-			<search className="flex h-10 shrink-0 items-center gap-2.5 rounded-full border border-white/20 ps-3.5 pe-1.5 focus-within:border-white">
-				<MagnifyingGlassIcon aria-hidden className="size-4 shrink-0 text-white/70" />
-				<input
-					type="text"
-					value={query}
-					maxLength={100}
-					spellCheck={false}
-					autoComplete="off"
-					enterKeyHint="search"
-					aria-label={t("watch.lines.find")}
-					placeholder={t("watch.lines.find")}
-					onChange={(event): void => search(event.target.value)}
-					onKeyDown={(event): void => {
-						if (event.key !== "Escape") return;
-						event.preventDefault();
-						if (query === "") onClose();
-						else search("");
-					}}
-					className="h-full w-full min-w-0 bg-transparent text-[14px] outline-none select-text placeholder:text-white/60"
-				/>
-				{query !== "" && (
-					<button
-						type="button"
-						onClick={(): void => search("")}
-						aria-label={t("watch.lines.find.clear")}
-						className={`${RING} grid size-7 shrink-0 place-items-center rounded-full hover:bg-white/15`}
-					>
-						<XIcon aria-hidden className="size-3.5" />
-					</button>
-				)}
-			</search>
-			<p role="status" className={cn("m-0 shrink-0 text-[12.5px] text-white/70", data && wanted === "" && lines.length > 0 && "sr-only")}>
-				{!data
-					? t("watch.lines.reading")
-					: lines.length === 0
-						? t("watch.lines.none")
-						: wanted !== ""
-							? t("watch.lines.found", { count: found.length })
-							: t("watch.lines.count", { count: known.length })}
-			</p>
+			<LineSearch query={query} onSearch={search} onClose={onClose} />
+			<LinesCount read={data !== undefined} all={lines.length} known={known.length} found={wanted === "" ? null : found.length} />
 			<div className="relative -mx-2 min-h-0 flex-1">
 				<ol
 					data-lines
@@ -200,17 +265,7 @@ export default function LinesPanel({ state, position, reached, shielded, onSeek,
 					</button>
 				)}
 			</div>
-			{data && !data.whole && (
-				<p className="m-0 shrink-0 text-[12.5px] text-pretty text-white/70">{t(arriving ? "watch.lines.arriving" : "watch.lines.part")}</p>
-			)}
-			{hidden > 0 && (
-				<div data-lines-hidden className="flex shrink-0 items-center gap-3">
-					<p className="m-0 flex-1 text-[12.5px] text-pretty text-white/70">{t("watch.lines.hidden", { count: intl.formatNumber(hidden) })}</p>
-					<button type="button" onClick={(): void => setUncovered(true)} className={PILL}>
-						{t("watch.lines.show")}
-					</button>
-				</div>
-			)}
+			<LinesFoot part={data !== undefined && !data.whole} arriving={arriving !== null} hidden={hidden} onShow={(): void => setUncovered(true)} />
 		</div>
 	);
 }

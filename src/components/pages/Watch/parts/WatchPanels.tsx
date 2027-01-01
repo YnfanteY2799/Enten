@@ -1,5 +1,5 @@
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { AnimatePresence } from "motion/react";
+import { AnimatePresence, type MotionValue } from "motion/react";
 import useFit from "../utils/useFit.ts";
 
 import Anime4kPanel from "./panels/Anime4kPanel.tsx";
@@ -18,7 +18,7 @@ import SoundPanel from "./panels/SoundPanel.tsx";
 import TracksPanel from "./panels/TracksPanel.tsx";
 import WatchPanel from "./WatchPanel.tsx";
 
-import type { Anime4kPreset, Dialogue, PlayerKind } from "@/api/Player/index.ts";
+import type { Anime4kPreset, Dialogue, PlayerKind, WatchState } from "@/api/Player/index.ts";
 import type { NextUp, Playable } from "../utils/episodes.ts";
 import type { Captures } from "../utils/useCapture.ts";
 import type { Live } from "../utils/useLive.ts";
@@ -49,6 +49,27 @@ type WatchPanelsProps = {
 	onOpenIn: (kind: PlayerKind) => void;
 };
 
+/** How much of a download is here, and what the file is. */
+function AboutFile({ state, file }: { state: WatchState } & Pick<WatchPanelsProps, "file">): ReactNode {
+	return (
+		<>
+			{state.arriving && <ArrivingRow arriving={state.arriving} />}
+			<InfoPanel state={state} path={file.path} bytes={file.bytes} />
+		</>
+	);
+}
+
+type EpisodesProps = { state: WatchState; position: MotionValue<number> } & Pick<WatchPanelsProps, "units" | "onOpen">;
+
+/** The queue, the episodes, and where the opening and the ending of this one are. */
+function Episodes({ state, position, units, onOpen }: EpisodesProps): ReactNode {
+	return (
+		<EpisodesPanel seriesId={state.seriesId} units={units} fileId={state.fileId} onOpen={onOpen} before={<QueueList fileId={state.fileId} onOpen={onOpen} />}>
+			{state.unitId !== null && <MarksEditor unitId={state.unitId} marks={state.marks} position={position} />}
+		</EpisodesPanel>
+	);
+}
+
 /**
  * The panel that is open at the side of the video.
  *
@@ -70,17 +91,7 @@ export default function WatchPanels(props: WatchPanelsProps): ReactNode {
 		<AnimatePresence mode="wait">
 			{state && panel && (
 				<WatchPanel key={panel} title={t(`watch.panel.${panel}`)} onClose={(): void => onPanel(null)}>
-					{panel === "episodes" && (
-						<EpisodesPanel
-							seriesId={state.seriesId}
-							units={units}
-							fileId={state.fileId}
-							onOpen={onOpen}
-							before={<QueueList fileId={state.fileId} onOpen={onOpen} />}
-						>
-							{state.unitId !== null && <MarksEditor unitId={state.unitId} marks={state.marks} position={position} />}
-						</EpisodesPanel>
-					)}
+					{panel === "episodes" && <Episodes state={state} units={units} position={position} onOpen={onOpen} />}
 					{panel === "subs" && (
 						<TracksPanel
 							act={act}
@@ -113,8 +124,7 @@ export default function WatchPanels(props: WatchPanelsProps): ReactNode {
 					{panel === "elsewhere" && <ElsewherePanel onOpen={onOpenIn} />}
 					{panel === "safety" && <SafetyPanel arriving={state.arriving !== null} />}
 					{panel === "keys" && <KeysPanel />}
-					{panel === "info" && state.arriving && <ArrivingRow arriving={state.arriving} />}
-					{panel === "info" && <InfoPanel state={state} path={file.path} bytes={file.bytes} />}
+					{panel === "info" && <AboutFile state={state} file={file} />}
 				</WatchPanel>
 			)}
 		</AnimatePresence>
