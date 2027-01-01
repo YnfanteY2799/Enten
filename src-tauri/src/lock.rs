@@ -5,11 +5,11 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use argon2::password_hash::{PasswordHasher, PasswordVerifier, phc::PasswordHash};
 use argon2::{Algorithm, Argon2, Params, Version};
+use parking_lot::Mutex;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -253,7 +253,7 @@ impl LockService {
     }
 
     pub fn require_unlocked(&self) -> Result<(), IpcError> {
-        let inner = self.inner.lock().expect("lock poisoned");
+        let inner = self.inner.lock();
         if inner.locked {
             return Err(IpcError::new("locked", "Enten is locked"));
         }
@@ -261,7 +261,7 @@ impl LockService {
     }
 
     pub fn has_pin(&self) -> bool {
-        self.inner.lock().expect("lock poisoned").enabled
+        self.inner.lock().enabled
     }
 
     /// Windows Hello can be asked in place of the PIN.
@@ -271,7 +271,7 @@ impl LockService {
 
     /// The hidden categories are out of sight. Never without a PIN: nothing could show them again.
     pub fn veils(&self) -> bool {
-        let inner = self.inner.lock().expect("lock poisoned");
+        let inner = self.inner.lock();
         inner.enabled && (inner.locked || !inner.revealed)
     }
 
@@ -311,7 +311,7 @@ impl LockService {
             self.verify.clone().lock_owned().await
         };
         self.clear_tries().await;
-        let mut inner = self.inner.lock().expect("lock poisoned");
+        let mut inner = self.inner.lock();
         // It can have locked while Hello asked.
         if inner.locked {
             return Err(IpcError::new("locked", "Enten is locked"));
@@ -321,13 +321,13 @@ impl LockService {
     }
 
     pub fn conceal(&self) {
-        self.inner.lock().expect("lock poisoned").revealed = false;
+        self.inner.lock().revealed = false;
     }
 
     /// Drop a Forgot bypass. Holds `verify` so it cannot land between `set_pin`'s check and its write.
     pub async fn clear_bypass(&self) {
         let _flight = self.verify.clone().lock_owned().await;
-        self.inner.lock().expect("lock poisoned").os_bypass_until_ms = None;
+        self.inner.lock().os_bypass_until_ms = None;
     }
 
     /// Temp file, fsync, then rename, so a crash cannot leave a half-written `lock.json` that refuses to boot.
@@ -356,7 +356,7 @@ impl LockService {
     /// be written, with a full disk for example. The file then says the old count until the next write.
     async fn clear_tries(&self) {
         let snapshot = {
-            let mut inner = self.inner.lock().expect("lock poisoned");
+            let mut inner = self.inner.lock();
             inner.file.wrong_tries = 0;
             inner.file.wait_until_ms = None;
             inner.file.wait_until = None;
@@ -370,7 +370,7 @@ impl LockService {
     /// For a new PIN: clears the pause and writes it. Rolls the in-memory copy back if the write fails.
     async fn write_cleared_tries(&self) -> Result<(), IpcError> {
         let (previous, snapshot) = {
-            let mut inner = self.inner.lock().expect("lock poisoned");
+            let mut inner = self.inner.lock();
             let previous = inner.file.clone();
             inner.file.wrong_tries = 0;
             inner.file.wait_until_ms = None;
@@ -378,7 +378,7 @@ impl LockService {
             (previous, inner.file.clone())
         };
         if let Err(e) = Self::persist_blocking(&self.path, &snapshot).await {
-            self.inner.lock().expect("lock poisoned").file = previous;
+            self.inner.lock().file = previous;
             return Err(e);
         }
         Ok(())
@@ -431,7 +431,7 @@ impl LockService {
     /// Minimize / system-lock hooks keep using the cache; status and `lock_now` call this so an external delete cannot lie forever.
     async fn sync_enabled_from_keychain(&self) -> Result<bool, IpcError> {
         let had = keychain::get(KEYCHAIN_REF).await?.is_some();
-        let mut inner = self.inner.lock().expect("lock poisoned");
+        let mut inner = self.inner.lock();
         let cleared = inner.locked && !had;
         inner.enabled = had;
         if !had {
@@ -443,7 +443,7 @@ impl LockService {
 
     async fn status_inner(&self, settings: &SettingsStore) -> Result<LockStatus, IpcError> {
         let flags = flags_from_settings(settings).await?;
-        let inner = self.inner.lock().expect("lock poisoned");
+        let inner = self.inner.lock();
         Ok(LockStatus {
             enabled: inner.enabled,
             locked: inner.locked,
@@ -476,7 +476,7 @@ impl LockService {
             // Permit covers the hash and the keychain write, so disable/change cannot interleave.
             let _flight = self.verify.clone().lock_owned().await;
             let (enabled, bypass) = {
-                let inner = self.inner.lock().expect("lock poisoned");
+                let inner = self.inner.lock();
                 (inner.enabled, Self::bypass_live(inner.os_bypass_until_ms))
             };
             if enabled && !bypass {
@@ -489,7 +489,7 @@ impl LockService {
             // File first. A failed write leaves the keychain unchanged, so a retry still works.
             self.write_cleared_tries().await?;
             keychain::set(KEYCHAIN_REF, &hash).await?;
-            let mut inner = self.inner.lock().expect("lock poisoned");
+            let mut inner = self.inner.lock();
             inner.os_bypass_until_ms = None;
             inner.enabled = true;
             // Setup / Forgot must not lock the session.
@@ -517,7 +517,7 @@ impl LockService {
             let hash = pin_worker(move || argon_hash(&pin)).await?;
             self.write_cleared_tries().await?;
             keychain::set(KEYCHAIN_REF, &hash).await?;
-            let mut inner = self.inner.lock().expect("lock poisoned");
+            let mut inner = self.inner.lock();
             inner.os_bypass_until_ms = None;
             inner.locked
         };
@@ -537,7 +537,7 @@ impl LockService {
             self.verify_while_held(pin).await?;
             keychain::delete(KEYCHAIN_REF).await?;
             let snapshot = {
-                let mut inner = self.inner.lock().expect("lock poisoned");
+                let mut inner = self.inner.lock();
                 inner.locked = false;
                 inner.enabled = false;
                 inner.os_bypass_until_ms = None;
@@ -565,7 +565,7 @@ impl LockService {
             let _flight = self.verify.clone().lock_owned().await;
             self.verify_while_held(pin).await?;
             self.clear_tries().await;
-            let mut inner = self.inner.lock().expect("lock poisoned");
+            let mut inner = self.inner.lock();
             inner.locked = false;
             // A successful PIN unlock cancels a Forgot bypass that was never used.
             inner.os_bypass_until_ms = None;
@@ -585,7 +585,7 @@ impl LockService {
             return self.status_inner(settings).await;
         }
         let newly_locked = {
-            let mut inner = self.inner.lock().expect("lock poisoned");
+            let mut inner = self.inner.lock();
             if !inner.enabled {
                 return Err(IpcError::new("lock_off", "App lock is off"));
             }
@@ -615,7 +615,7 @@ impl LockService {
         trigger: LockTrigger,
     ) -> Result<(), IpcError> {
         {
-            let inner = self.inner.lock().expect("lock poisoned");
+            let inner = self.inner.lock();
             if !inner.enabled || inner.locked {
                 return Ok(());
             }
@@ -665,13 +665,13 @@ impl LockService {
                     reason: Some("Passkey / Windows Hello is turned off in Settings.".into()),
                 });
             }
-            let enabled = self.inner.lock().expect("lock poisoned").enabled;
+            let enabled = self.inner.lock().enabled;
             if !enabled {
                 return Err(IpcError::new("lock_off", "App lock is off"));
             }
         }
 
-        let locked_at_start = self.inner.lock().expect("lock poisoned").locked;
+        let locked_at_start = self.inner.lock().locked;
         // Unlock button: Hello only (PIN is the other path). Forgot / Settings probe: CredUI fallback.
         let password_fallback = !unlock;
         let message = if unlock {
@@ -706,13 +706,13 @@ impl LockService {
         if unlock {
             self.clear_tries().await;
             {
-                let mut inner = self.inner.lock().expect("lock poisoned");
+                let mut inner = self.inner.lock();
                 inner.locked = false;
                 inner.os_bypass_until_ms = None;
             }
             Self::emit_changed(app, false);
         } else {
-            let mut inner = self.inner.lock().expect("lock poisoned");
+            let mut inner = self.inner.lock();
             // A PIN unlock during the dialog, or a Settings probe, must not arm a reset.
             if locked_at_start && inner.locked {
                 inner.os_bypass_until_ms = Some(now_ms().saturating_add(BYPASS_TTL_MS));
@@ -727,7 +727,7 @@ impl LockService {
     /// Caller holds `verify` for the whole mutation that follows a successful guess.
     async fn verify_while_held(&self, pin: &str) -> Result<(), IpcError> {
         {
-            let inner = self.inner.lock().expect("lock poisoned");
+            let inner = self.inner.lock();
             let wait = Self::wait_remaining_s(&inner.file);
             if wait > 0 {
                 return Err(Self::wait_error(wait));
@@ -742,7 +742,7 @@ impl LockService {
             return Ok(());
         }
         let (previous, snapshot, tries, wait) = {
-            let mut inner = self.inner.lock().expect("lock poisoned");
+            let mut inner = self.inner.lock();
             let previous = inner.file.clone();
             inner.file.wrong_tries = inner.file.wrong_tries.saturating_add(1);
             let tries = inner.file.wrong_tries;
@@ -754,7 +754,7 @@ impl LockService {
             (previous, inner.file.clone(), tries, wait)
         };
         if let Err(e) = Self::persist_blocking(&self.path, &snapshot).await {
-            self.inner.lock().expect("lock poisoned").file = previous;
+            self.inner.lock().file = previous;
             return Err(e);
         }
         let tries_left = 5u32.saturating_sub(tries);
@@ -976,9 +976,9 @@ mod tests {
         let lock = LockService::with(path, tried, true, true);
         // A new PIN still asks for it, and leaves the count as it was.
         assert!(lock.write_cleared_tries().await.is_err());
-        assert_eq!(lock.inner.lock().unwrap().file.wrong_tries, 3);
+        assert_eq!(lock.inner.lock().file.wrong_tries, 3);
         lock.clear_tries().await;
-        assert_eq!(lock.inner.lock().unwrap().file.wrong_tries, 0);
+        assert_eq!(lock.inner.lock().file.wrong_tries, 0);
     }
 
     #[test]
@@ -1010,13 +1010,13 @@ mod tests {
         let lock = LockService::held(true);
         assert!(lock.veils());
         // Unlocking is not showing.
-        lock.inner.lock().unwrap().locked = false;
+        lock.inner.lock().locked = false;
         assert!(lock.veils());
-        lock.inner.lock().unwrap().revealed = true;
+        lock.inner.lock().revealed = true;
         assert!(!lock.veils());
-        lock.inner.lock().unwrap().locked = true;
+        lock.inner.lock().locked = true;
         assert!(lock.veils());
-        lock.inner.lock().unwrap().locked = false;
+        lock.inner.lock().locked = false;
         lock.conceal();
         assert!(lock.veils());
     }
