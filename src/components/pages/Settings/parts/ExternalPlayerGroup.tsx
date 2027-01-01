@@ -6,15 +6,15 @@ import SettingRow from "@/components/ui/settings/SettingRow.tsx";
 import StepperRow from "@/components/ui/settings/StepperRow.tsx";
 import SwitchRow from "@/components/ui/settings/SwitchRow.tsx";
 import { saveSliceNow, useSettingsSlice } from "@/stores/settingsStore.ts";
-import { playerDetectOptions } from "@/api/Player/index.ts";
+import { playerDetectOptions, type PlayerFound, type PlayerKind } from "@/api/Player/index.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { showToast } from "@/stores/undoStore.ts";
 import Select from "@/components/ui/Select.tsx";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import TextField from "./TextField.tsx";
 
-import type { PlayerKind } from "@/api/Player/index.ts";
 import type { ReactNode } from "react";
+import type { IntlState } from "@/utils/i18n/types.ts";
 
 /** What the program is started with when the user leaves it empty. */
 const FILE = "{file}";
@@ -26,6 +26,84 @@ const EXAMPLES: Partial<Record<PlayerKind, string>> = {
 	"mpc-hc": "/fullscreen",
 	iina: "--mpv-fullscreen",
 };
+
+type PlayerChoice = PlayerKind | "none" | "other";
+
+/** The programs Enten found, and the one in use when it is not among them. */
+function optionsOf(found: ReadonlyArray<PlayerFound> | undefined, kind: PlayerKind | "none", t: IntlState["t"]): Array<{ value: PlayerChoice; label: string }> {
+	const listed = (found ?? []).map((one) => ({ value: one.kind as PlayerChoice, label: one.name }));
+	const mine =
+		kind !== "none" && !listed.some(({ value }) => value === kind)
+			? [{ value: kind, label: kind === "custom" ? t("settings.playback.player.custom") : playerName(kind, t) }]
+			: [];
+	return [{ value: "none", label: t("settings.playback.player.none") }, ...listed, ...mine, { value: "other", label: t("settings.playback.player.other") }];
+}
+
+function hintOf(kind: PlayerKind | "none"): string {
+	if (kind === "none") return "settings.playback.player.hint.none";
+	if (kind === "enten") return "player.enten";
+	return tellsPosition(kind) ? "player.follows" : "player.blind";
+}
+
+type ProgramRowProps = {
+	path: string;
+	/** The user showed it to Enten, so it can be forgotten. */
+	own: boolean;
+	onForget: () => void;
+	onChoose: () => void;
+};
+
+/** Where the program is, and another one. */
+function ProgramRow({ path, own, onForget, onChoose }: ProgramRowProps): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<SettingRow title={t("settings.playback.program")} hint={<span className="break-all">{path}</span>}>
+			<span className="flex flex-wrap justify-end gap-2">
+				{own && (
+					<Button type="button" variant="ghost" className="h-9 rounded-full px-4 text-[13px]" onClick={onForget}>
+						{t("settings.playback.program.forget")}
+					</Button>
+				)}
+				<Button type="button" variant="outline" className="h-9 rounded-full px-4 text-[13px]" onClick={onChoose}>
+					{t("settings.playback.program.change")}
+				</Button>
+			</span>
+		</SettingRow>
+	);
+}
+
+type OptionsRowProps = {
+	player: PlayerKind;
+	value: string;
+	disabled: boolean;
+	onCommit: (next: string) => void;
+};
+
+/** What the program is started with, next to the file. */
+function OptionsRow({ player, value, disabled, onCommit }: OptionsRowProps): ReactNode {
+	// Hooks
+	const t = useT();
+
+	// Constants
+	const example = EXAMPLES[player];
+
+	return (
+		<SettingRow
+			title={t("settings.playback.options")}
+			hint={example ? t("settings.playback.options.hint", { example }) : t("settings.playback.options.potplayer")}
+		>
+			<TextField
+				disabled={disabled}
+				value={value}
+				placeholder={example}
+				ariaLabel={t("settings.playback.options")}
+				onCommit={(next): void => onCommit(next.trim())}
+			/>
+		</SettingRow>
+	);
+}
 
 /**
  * Settings → Playback → Watching (F20, F37, F124, F160): the program episodes open in, or Enten itself, when one counts as watched, and the pictures of where they
@@ -52,19 +130,6 @@ export default function ExternalPlayerGroup(): ReactNode {
 	// The one the user showed Enten, or the one it found by itself.
 	const shown = known && (external.path || paths[known] || "");
 	const path = known && (shown || found?.find((one) => one.kind === known)?.path);
-	const listed = (found ?? []).map((one) => ({ value: one.kind as PlayerKind | "none" | "other", label: one.name }));
-	const mine =
-		kind !== "none" && !listed.some(({ value }) => value === kind)
-			? [{ value: kind, label: kind === "custom" ? t("settings.playback.player.custom") : playerName(kind, t) }]
-			: [];
-	const options = [
-		{ value: "none" as const, label: t("settings.playback.player.none") },
-		...listed,
-		...mine,
-		{ value: "other" as const, label: t("settings.playback.player.other") },
-	];
-	const hint =
-		kind === "none" ? "settings.playback.player.hint.none" : kind === "enten" ? "player.enten" : tellsPosition(kind) ? "player.follows" : "player.blind";
 
 	// Functions
 	async function choose(): Promise<void> {
@@ -91,13 +156,13 @@ export default function ExternalPlayerGroup(): ReactNode {
 	return (
 		<>
 			<SettingGroupTitle>{t("settings.playback.group.external")}</SettingGroupTitle>
-			<SettingRow title={t("settings.playback.player")} hint={t(hint)}>
+			<SettingRow title={t("settings.playback.player")} hint={t(hintOf(kind))}>
 				<Select
 					value={kind}
 					disabled={!ready}
-					options={options}
+					options={optionsOf(found, kind, t)}
 					ariaLabel={t("settings.playback.player")}
-					onChange={(next: PlayerKind | "none" | "other"): void => {
+					onChange={(next: PlayerChoice): void => {
 						if (next === "other") void choose();
 						else {
 							patchPlayer({ builtin: next === "enten" });
@@ -106,20 +171,7 @@ export default function ExternalPlayerGroup(): ReactNode {
 					}}
 				/>
 			</SettingRow>
-			{path && (
-				<SettingRow title={t("settings.playback.program")} hint={<span className="break-all">{path}</span>}>
-					<span className="flex flex-wrap justify-end gap-2">
-						{shown && known !== "custom" && (
-							<Button type="button" variant="ghost" className="h-9 rounded-full px-4 text-[13px]" onClick={(): void => void forget()}>
-								{t("settings.playback.program.forget")}
-							</Button>
-						)}
-						<Button type="button" variant="outline" className="h-9 rounded-full px-4 text-[13px]" onClick={(): void => void choose()}>
-							{t("settings.playback.program.change")}
-						</Button>
-					</span>
-				</SettingRow>
-			)}
+			{path && <ProgramRow path={path} own={Boolean(shown) && known !== "custom"} onForget={(): void => void forget()} onChoose={(): void => void choose()} />}
 			{kind === "custom" && (
 				<SettingRow title={t("settings.playback.args")} hint={t("settings.playback.args.hint")}>
 					<TextField
@@ -131,18 +183,7 @@ export default function ExternalPlayerGroup(): ReactNode {
 				</SettingRow>
 			)}
 			{known && known !== "custom" && (
-				<SettingRow
-					title={t("settings.playback.options")}
-					hint={EXAMPLES[known] ? t("settings.playback.options.hint", { example: EXAMPLES[known] }) : t("settings.playback.options.potplayer")}
-				>
-					<TextField
-						disabled={!ready}
-						value={extra[known] ?? ""}
-						placeholder={EXAMPLES[known]}
-						ariaLabel={t("settings.playback.options")}
-						onCommit={(next): void => patch({ options: { ...extra, [known]: next.trim() } })}
-					/>
-				</SettingRow>
+				<OptionsRow player={known} value={extra[known] ?? ""} disabled={!ready} onCommit={(next): void => patch({ options: { ...extra, [known]: next } })} />
 			)}
 			<StepperRow
 				unit="%"
