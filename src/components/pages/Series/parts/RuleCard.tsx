@@ -18,7 +18,7 @@ import { effective } from "@/components/pages/Following/utils/prefs.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
-import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
+import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useState, type ReactNode } from "react";
 import { Menu } from "@base-ui/react/menu";
@@ -28,12 +28,50 @@ import FoldCard from "./FoldCard.tsx";
 import type { RuleModel } from "@/components/pages/Following/utils/useRule.ts";
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 import type { SideColumn } from "../utils/useSideColumn.ts";
-import type { RuleDecision } from "@/api/Rules/index.ts";
+import type { RuleDecision, FollowRule } from "@/api/Rules/index.ts";
 
 /** Questions shown at once. The others are behind *Why not?*. */
 const MOST_ASKS = 5;
 
 type RuleCardProps = { page: SeriesPageModel; side: SideColumn; follow: RuleModel; onEdit: () => void };
+
+/** The rest that can be done with the rule. */
+function RuleMenu({ rule, follow, asked }: { rule: FollowRule; follow: RuleModel; asked: boolean }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<Menu.Root modal={false}>
+			<Menu.Trigger
+				aria-label={t("rules.moreActions")}
+				className={cn(
+					FOCUS_RING,
+					"ml-auto grid size-9 place-items-center rounded-full text-foreground/70 transition-colors hover:bg-foreground/8 hover:text-foreground",
+				)}
+			>
+				<DotsThreeIcon aria-hidden weight="bold" className="size-5" />
+			</Menu.Trigger>
+			<Menu.Portal>
+				<Menu.Positioner align="end" sideOffset={6} className="z-50 outline-none">
+					<Menu.Popup className={MENU_POPUP}>
+						{rule.enabled && asked && !follow.looking && (
+							<MenuItem icon={ArrowsClockwiseIcon} onClick={follow.lookNow}>
+								{t("rules.lookNow")}
+							</MenuItem>
+						)}
+						<MenuItem icon={rule.enabled ? PauseIcon : PlayIcon} onClick={(): void => follow.rest(rule.enabled)}>
+							{t(rule.enabled ? "rules.rest" : "rules.wake")}
+						</MenuItem>
+						<MenuRule />
+						<MenuItem icon={XIcon} onClick={follow.unfollow}>
+							{t("rules.unfollow")}
+						</MenuItem>
+					</Menu.Popup>
+				</Menu.Positioner>
+			</Menu.Portal>
+		</Menu.Root>
+	);
+}
 
 /**
  * The rule of a series beside it: the rule as a sentence, what it is doing or waiting for, and the questions it has. Nothing while the
@@ -162,35 +200,7 @@ export default function RuleCard({ page, side, follow, onEdit }: RuleCardProps):
 							<ListMagnifyingGlassIcon aria-hidden weight="bold" className="size-4" />
 							{t("rules.log.title")}
 						</Button>
-						<Menu.Root modal={false}>
-							<Menu.Trigger
-								aria-label={t("rules.moreActions")}
-								className={cn(
-									FOCUS_RING,
-									"ml-auto grid size-9 place-items-center rounded-full text-foreground/70 transition-colors hover:bg-foreground/8 hover:text-foreground",
-								)}
-							>
-								<DotsThreeIcon aria-hidden weight="bold" className="size-5" />
-							</Menu.Trigger>
-							<Menu.Portal>
-								<Menu.Positioner align="end" sideOffset={6} className="z-50 outline-none">
-									<Menu.Popup className={MENU_POPUP}>
-										{rule.enabled && asked && !looking && (
-											<MenuItem icon={ArrowsClockwiseIcon} onClick={follow.lookNow}>
-												{t("rules.lookNow")}
-											</MenuItem>
-										)}
-										<MenuItem icon={rule.enabled ? PauseIcon : PlayIcon} onClick={(): void => follow.rest(rule.enabled)}>
-											{t(rule.enabled ? "rules.rest" : "rules.wake")}
-										</MenuItem>
-										<MenuRule />
-										<MenuItem icon={XIcon} onClick={follow.unfollow}>
-											{t("rules.unfollow")}
-										</MenuItem>
-									</Menu.Popup>
-								</Menu.Positioner>
-							</Menu.Portal>
-						</Menu.Root>
+						<RuleMenu rule={rule} follow={follow} asked={asked} />
 					</div>
 				</div>
 			</FoldCard>
