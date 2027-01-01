@@ -66,6 +66,63 @@ function Along({ along, cold }: { along: number; cold: boolean }): ReactNode {
 	);
 }
 
+type PicksOrNoneProps = TrayProps & {
+	pick: "tag" | "cat";
+	values: ReadonlyArray<string>;
+	/** What it says when there are none. */
+	none: "library.facet.noTags" | "library.facet.noCats";
+};
+
+/** Choices the library may not have any of. */
+function PicksOrNone({ pick, values, none, ...props }: PicksOrNoneProps): ReactNode {
+	// Hooks
+	const t = useT();
+
+	// Constants
+	const any = values.length > 0;
+
+	return (
+		<Facet title={t(`library.facet.${pick}`)} className="col-span-12">
+			{any && <Chips {...props} pick={pick} values={values} />}
+			<p className={any ? "mt-3 text-[12.5px] text-muted-foreground" : "text-[13.5px] text-muted-foreground"}>{t(any ? "library.pick.hint" : none)}</p>
+		</Facet>
+	);
+}
+
+/** The years, and for anime the seasons beside them. */
+function YearTray(props: TrayProps): ReactNode {
+	// Props
+	const { mode, items, filter, onChange } = props;
+
+	// Hooks
+	const t = useT();
+
+	// Constants
+	// With one year there is only a sentence, and the seasons take the room.
+	const one = new Set(items.map(({ year }) => year).filter((year) => year !== null)).size < 2;
+
+	return (
+		<>
+			<Facet title={t("library.facet.year")} className={mode === "manga" ? "col-span-12" : one ? "col-span-4" : "col-span-8 max-xl:col-span-12"}>
+				<YearPicks items={items} left={filterShelf(items, filter, "years")} value={filter.years} onChange={(years): void => onChange({ years })} />
+			</Facet>
+			{mode === "anime" && (
+				<Facet title={t("library.facet.season")} className={one ? "col-span-8" : "col-span-4 max-xl:col-span-12"}>
+					<DrawPick
+						low
+						{...props}
+						pick="season"
+						choices={SEASONS.map((value) => {
+							const Icon = SEASON_ICONS[value];
+							return { value, drawing: <Icon weight="duotone" className="size-8 self-center text-primary" /> };
+						})}
+					/>
+				</Facet>
+			)}
+		</>
+	);
+}
+
 /**
  * What is in an open drawer (D-80).
  *
@@ -91,50 +148,14 @@ export default function Tray({ drawer, ...props }: TrayProps & { drawer: DrawerK
 					<p className="mt-3 text-[12.5px] text-muted-foreground">{t("library.pick.hint")}</p>
 				</Facet>
 			);
-		case "tag": {
-			const tags = countWords(items.flatMap((item) => item.tags)).map(({ value }) => value);
+		case "tag":
 			return (
-				<Facet title={t("library.facet.tag")} className="col-span-12">
-					{tags.length > 0 && <Chips {...props} pick="tag" values={tags} />}
-					<p className={tags.length > 0 ? "mt-3 text-[12.5px] text-muted-foreground" : "text-[13.5px] text-muted-foreground"}>
-						{t(tags.length > 0 ? "library.pick.hint" : "library.facet.noTags")}
-					</p>
-				</Facet>
+				<PicksOrNone {...props} pick="tag" values={countWords(items.flatMap((item) => item.tags)).map(({ value }) => value)} none="library.facet.noTags" />
 			);
-		}
 		case "cat":
-			return (
-				<Facet title={t("library.facet.cat")} className="col-span-12">
-					{names.size > 0 && <Chips {...props} pick="cat" values={[...names.keys()]} />}
-					<p className={names.size > 0 ? "mt-3 text-[12.5px] text-muted-foreground" : "text-[13.5px] text-muted-foreground"}>
-						{t(names.size > 0 ? "library.pick.hint" : "library.facet.noCats")}
-					</p>
-				</Facet>
-			);
-		case "year": {
-			// With one year there is only a sentence, and the seasons take the room.
-			const one = new Set(items.map(({ year }) => year).filter((year) => year !== null)).size < 2;
-			return (
-				<>
-					<Facet title={t("library.facet.year")} className={mode === "manga" ? "col-span-12" : one ? "col-span-4" : "col-span-8 max-xl:col-span-12"}>
-						<YearPicks items={items} left={filterShelf(items, filter, "years")} value={filter.years} onChange={(years): void => onChange({ years })} />
-					</Facet>
-					{mode === "anime" && (
-						<Facet title={t("library.facet.season")} className={one ? "col-span-8" : "col-span-4 max-xl:col-span-12"}>
-							<DrawPick
-								low
-								{...props}
-								pick="season"
-								choices={SEASONS.map((value) => {
-									const Icon = SEASON_ICONS[value];
-									return { value, drawing: <Icon weight="duotone" className="size-8 self-center text-primary" /> };
-								})}
-							/>
-						</Facet>
-					)}
-				</>
-			);
-		}
+			return <PicksOrNone {...props} pick="cat" values={[...names.keys()]} none="library.facet.noCats" />;
+		case "year":
+			return <YearTray {...props} />;
 		case "length":
 			return (
 				<Facet title={t("library.facet.length")} className="col-span-12">
