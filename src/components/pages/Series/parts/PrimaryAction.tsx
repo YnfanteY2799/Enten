@@ -16,47 +16,35 @@ import { Link } from "react-router";
 
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 import type { ReactNode } from "react";
+import type { Unit } from "@/api/Library/index.ts";
 
-/**
- * Where to go on: watch the next episode from where it was left, read the next chapter, see how far its download is, or get it.
- *
- * @example
- * ```tsx
- * <PrimaryAction page={page} />
- * ```
- */
-export default function PrimaryAction({ page, compact = false }: { page: SeriesPageModel; compact?: boolean }): ReactNode {
+type Size = string | false;
+
+/** There is nothing left, or nothing yet. */
+function CaughtUp({ page: { units, done }, size }: { page: SeriesPageModel; size: Size }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	if (units.length === 0 || done === 0) return null;
+	return (
+		<span className={cn("inline-flex h-11 items-center gap-2 text-[14.5px] font-semibold", size)}>
+			<CheckCircleIcon aria-hidden weight="fill" className="size-5 text-primary" />
+			{t(done + units.filter((unit) => unit.skipped).length >= units.length ? "series.primary.finished" : "series.primary.upToDate")}
+		</span>
+	);
+}
+
+/** The next one: watch or read it when it is here, and else get it. One button for all of them, so it keeps the focus. */
+function UnitButton({ page, next, unit, size }: { page: SeriesPageModel; next: Unit; unit: string; size: Size }): ReactNode {
 	// Hooks
 	const t = useT();
 	const play = usePlay();
 	const read = useRead();
-	const fraction = useUnitFraction(page.next?.download ?? null);
 	const starting = usePlayerStore((state) => state.starting);
-	const now = usePlayerStore((state) => (page.next?.file ? (state.open.get(page.next.file.id) ?? null) : null));
+	const now = usePlayerStore((state) => (next.file ? (state.open.get(next.file.id) ?? null) : null));
 
 	// Constants
-	const { next, finding, getUnit, units, detail } = page;
-	const size = compact && "h-9 px-4 text-[13.5px]";
-
-	if (page.between) return <GoOnButton item={page.between} className={cn(PRIMARY, "max-w-80", size)} />;
-	if (!next) {
-		return units.length > 0 && page.done > 0 ? (
-			<span className={cn("inline-flex h-11 items-center gap-2 text-[14.5px] font-semibold", size)}>
-				<CheckCircleIcon aria-hidden weight="fill" className="size-5 text-primary" />
-				{t(page.done + units.filter((unit) => unit.skipped).length >= units.length ? "series.primary.finished" : "series.primary.upToDate")}
-			</span>
-		) : null;
-	}
-
-	const unit = unitName(next, t);
-	if (next.download) {
-		return (
-			<Link to={next.download.kind === "torrent" ? `/Downloads?t=${next.download.id}` : "/Downloads"} className={cn(FOCUS_RING, PILL, size)}>
-				<DownloadSimpleIcon aria-hidden weight="bold" className="size-4" />
-				{t("series.primary.coming", { unit, percent: Math.round(fraction * 100) })}
-			</Link>
-		);
-	}
+	const { finding, getUnit, detail } = page;
 	const { file } = next;
 	const target = targetOf(detail, file, next);
 	if (target && now) {
@@ -110,4 +98,38 @@ export default function PrimaryAction({ page, compact = false }: { page: SeriesP
 			{t(busy ? "series.primary.finding" : "series.primary.get", { unit, mode: detail.mode })}
 		</button>
 	);
+}
+
+/**
+ * Where to go on: watch the next episode from where it was left, read the next chapter, see how far its download is, or get it.
+ *
+ * @example
+ * ```tsx
+ * <PrimaryAction page={page} />
+ * ```
+ */
+export default function PrimaryAction({ page, compact = false }: { page: SeriesPageModel; compact?: boolean }): ReactNode {
+	// Hooks
+	const t = useT();
+	const fraction = useUnitFraction(page.next?.download ?? null);
+
+	// Constants
+	const { next } = page;
+	const size = compact && "h-9 px-4 text-[13.5px]";
+
+	if (page.between) return <GoOnButton item={page.between} className={cn(PRIMARY, "max-w-80", size)} />;
+	if (!next) {
+		return <CaughtUp page={page} size={size} />;
+	}
+
+	const unit = unitName(next, t);
+	if (next.download) {
+		return (
+			<Link to={next.download.kind === "torrent" ? `/Downloads?t=${next.download.id}` : "/Downloads"} className={cn(FOCUS_RING, PILL, size)}>
+				<DownloadSimpleIcon aria-hidden weight="bold" className="size-4" />
+				{t("series.primary.coming", { unit, percent: Math.round(fraction * 100) })}
+			</Link>
+		);
+	}
+	return <UnitButton page={page} next={next} unit={unit} size={size} />;
 }
