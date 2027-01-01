@@ -17,8 +17,9 @@ use crate::http_client;
 
 /// Hard cap on a single response body (search/probe/repo index).
 const MAX_BODY_BYTES: usize = 16 * 1024 * 1024;
-/// Soft cap on cached URL entries; expired rows are dropped first.
+/// The most answers that are kept, and the most memory for all of them. The one that was used longest ago goes first.
 const CACHE_MAX_ENTRIES: usize = 256;
+const CACHE_MAX_BYTES: usize = 32 * 1024 * 1024;
 
 /// How many `.torrent` links of sources are remembered. The oldest go first.
 const LINKS_MAX: usize = 8192;
@@ -66,6 +67,8 @@ struct Links {
 struct Cached {
     body: Body,
     expires: Instant,
+    /// When it was stored or served last.
+    used: Instant,
     etag: Option<String>,
     last_modified: Option<String>,
 }
@@ -371,11 +374,13 @@ impl SourceHttp {
     }
 
     fn fresh(&self, url: &str, cache_sec: u64) -> Option<Body> {
-        let cache = self.cache.lock();
-        cache
-            .get(url)
-            .filter(|hit| cache_sec > 0 && hit.expires > Instant::now())
-            .map(|hit| Arc::clone(&hit.body))
+        let now = Instant::now();
+        let mut cache = self.cache.lock();
+        let hit = cache
+            .get_mut(url)
+            .filter(|hit| cache_sec > 0 && hit.expires > now)?;
+        hit.used = now;
+        Some(Arc::clone(&hit.body))
     }
 
     #[cfg(test)]
@@ -453,24 +458,28 @@ impl SourceHttp {
             return;
         }
         let ttl = if cache_sec > 0 { cache_sec } else { 60 };
+        let now = Instant::now();
         let mut cache = self.cache.lock();
-        if cache.len() >= CACHE_MAX_ENTRIES {
-            let now = Instant::now();
-            cache.retain(|_, v| v.expires > now);
-            if cache.len() >= CACHE_MAX_ENTRIES {
-                // ponytail: drop arbitrary keys when every entry is still fresh; LRU is the upgrade.
-                let overflow = cache.len() + 1 - CACHE_MAX_ENTRIES;
-                let drop_keys: Vec<String> = cache.keys().take(overflow).cloned().collect();
-                for k in drop_keys {
-                    cache.remove(&k);
-                }
+        cache.remove(url);
+        // An answer with an `ETag` stays after its time, to ask "did it change?". So the count alone is no limit on
+        // the memory: 256 large pages are hundreds of megabytes.
+        let mut bytes: usize = cache.values().map(|kept| kept.body.len()).sum();
+        while cache.len() >= CACHE_MAX_ENTRIES || bytes + body.len() > CACHE_MAX_BYTES {
+            // ponytail: a look at every entry for each one that goes. Fine for 256; an ordered list is the upgrade.
+            let oldest = cache.iter().min_by_key(|(_, kept)| kept.used);
+            let Some(key) = oldest.map(|(key, _)| key.clone()) else {
+                break;
+            };
+            if let Some(gone) = cache.remove(&key) {
+                bytes -= gone.body.len();
             }
         }
         cache.insert(
             url.to_string(),
             Cached {
                 body,
-                expires: Instant::now() + Duration::from_secs(ttl),
+                expires: now + Duration::from_secs(ttl),
+                used: now,
                 etag,
                 last_modified,
             },
@@ -841,6 +850,34 @@ mod tests {
             "Wed, 21 Oct 2026 07:28:00 GMT".parse().unwrap(),
         );
         assert_eq!(retry_after(&headers), None);
+    }
+
+    #[test]
+    fn the_answers_kept_have_a_limit_in_bytes_and_the_one_used_longest_ago_goes() {
+        let http = SourceHttp::new().unwrap();
+        let large = || Arc::new(vec![0u8; CACHE_MAX_BYTES / 3 + 1]);
+        for name in ["a", "b", "c"] {
+            // Each with an `ETag`, so it would stay after its time.
+            http.store_cache(name, large(), Some("tag".into()), None, 60);
+            std::thread::sleep(Duration::from_millis(2));
+            // `a` is asked for again, so it is the one in use.
+            assert!(http.fresh("a", 60).is_some());
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        let cache = http.cache.lock();
+        let kept: usize = cache.values().map(|kept| kept.body.len()).sum();
+        assert!(kept <= CACHE_MAX_BYTES);
+        assert!(cache.contains_key("a") && cache.contains_key("c"));
+        assert!(!cache.contains_key("b"));
+    }
+
+    #[test]
+    fn no_more_answers_are_kept_than_the_limit() {
+        let http = SourceHttp::new().unwrap();
+        for n in 0..CACHE_MAX_ENTRIES + 10 {
+            http.store_cache(&format!("u{n}"), Arc::new(vec![0u8; 8]), None, None, 60);
+        }
+        assert_eq!(http.cache.lock().len(), CACHE_MAX_ENTRIES);
     }
 
     #[tokio::test]
