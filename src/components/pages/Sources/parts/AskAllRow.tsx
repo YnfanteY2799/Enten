@@ -23,6 +23,72 @@ function contentOf({ name, sizeBytes }: TrySearchItem): string {
 	return JSON.stringify([name, sizeBytes]);
 }
 
+/** What the source said: nothing yet, why it failed, or how many releases it has. */
+function AnswerFacts({ row, most }: Pick<AskAllRowProps, "row" | "most">): ReactNode {
+	// Hooks
+	const t = useT();
+	const { locale } = useIntl();
+
+	// Constants
+	const { result, onlyHere } = row;
+
+	if (result === null) {
+		return (
+			<span className="block h-2 w-full rounded-full bg-foreground/8 motion-safe:animate-pulse">
+				<span className="sr-only">{t("sources.ask.asking")}</span>
+			</span>
+		);
+	}
+	if (!result.ok) {
+		return (
+			<p title={result.error ?? undefined} className={cn("m-0 truncate text-[14px]", READING_TONE.failing)}>
+				{sentenceStart(failWords(result.reason, result.error, t) ?? t("sources.sheet.try.error"), locale)}
+			</p>
+		);
+	}
+
+	const { total } = result;
+	return (
+		<>
+			{total > 0 && (
+				<span aria-hidden className="flex h-2 overflow-hidden rounded-full bg-primary/30" style={{ width: `${Math.max(2, (total / most) * 100)}%` }}>
+					<span className="bg-primary" style={{ width: `${(onlyHere / total) * 100}%` }} />
+				</span>
+			)}
+			<p className={cn("m-0 text-[14px] leading-snug text-foreground/80 tabular-nums", total > 0 && "mt-1.5")}>
+				<span className="font-medium text-foreground">{t("sources.ask.found", { count: total })}</span>
+				{onlyHere > 0 && ` · ${t("sources.ask.onlyHere", { count: onlyHere })}`}
+				{result.newestOnly && <span className="text-foreground/65">{` · ${t("sources.ask.newestOnly")}`}</span>}
+			</p>
+		</>
+	);
+}
+
+/** The first names it found. */
+function AnswerNames({ id, result }: { id: string; result: NonNullable<AskedRow["result"]> }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	// Constants
+	const more = result.total - result.items.length;
+
+	return (
+		<ul id={id} className="m-0 mt-3 list-none space-y-1.5 rounded-xl bg-foreground/[0.035] px-4 py-3 @min-[48rem]:ms-13">
+			{withKeys(result.items, contentOf).map(({ item, key }) => (
+				<li key={key} className="flex min-w-0 items-baseline gap-3 text-[13.5px]">
+					<span title={item.name} className="min-w-0 flex-1 truncate text-foreground/90">
+						{item.name}
+					</span>
+					<span className="shrink-0 text-foreground/65 tabular-nums">
+						{[item.quality, item.sizeBytes === null ? "" : formatSizeBytes(item.sizeBytes)].filter(Boolean).join(" · ")}
+					</span>
+				</li>
+			))}
+			{more > 0 && <li className="text-[13px] text-foreground/65">{t("sources.sheet.try.more", { n: more })}</li>}
+		</ul>
+	);
+}
+
 /**
  * One source's answer to *Ask them all*: how many releases it has as a bar (the solid part is what only it has), the sharpest qualities, its
  * time, and the first names one fold away.
@@ -38,14 +104,12 @@ export default function AskAllRow({ row, most, onOpen }: AskAllRowProps): ReactN
 
 	// Hooks
 	const t = useT();
-	const { locale } = useIntl();
 	const listId = useId();
 
 	// Constants
-	const { source, result, onlyHere } = row;
+	const { source, result } = row;
 	const total = result?.ok ? result.total : 0;
 	const failed = result !== null && !result.ok;
-	const more = total - (result?.items.length ?? 0);
 	const facts = result?.ok ? [result.resolutions.slice(0, MAX_RESOLUTIONS).join(" · "), latencyText(result.ms, t)].filter(Boolean) : [];
 
 	return (
@@ -66,28 +130,7 @@ export default function AskAllRow({ row, most, onOpen }: AskAllRowProps): ReactN
 				</div>
 
 				<div className="col-span-3 row-start-2 min-w-0 @min-[48rem]:col-span-1 @min-[48rem]:row-start-auto">
-					{result === null ? (
-						<span className="block h-2 w-full rounded-full bg-foreground/8 motion-safe:animate-pulse">
-							<span className="sr-only">{t("sources.ask.asking")}</span>
-						</span>
-					) : failed ? (
-						<p title={result.error ?? undefined} className={cn("m-0 truncate text-[14px]", READING_TONE.failing)}>
-							{sentenceStart(failWords(result.reason, result.error, t) ?? t("sources.sheet.try.error"), locale)}
-						</p>
-					) : (
-						<>
-							{total > 0 && (
-								<span aria-hidden className="flex h-2 overflow-hidden rounded-full bg-primary/30" style={{ width: `${Math.max(2, (total / most) * 100)}%` }}>
-									<span className="bg-primary" style={{ width: `${(onlyHere / total) * 100}%` }} />
-								</span>
-							)}
-							<p className={cn("m-0 text-[14px] leading-snug text-foreground/80 tabular-nums", total > 0 && "mt-1.5")}>
-								<span className="font-medium text-foreground">{t("sources.ask.found", { count: total })}</span>
-								{onlyHere > 0 && ` · ${t("sources.ask.onlyHere", { count: onlyHere })}`}
-								{result.newestOnly && <span className="text-foreground/65">{` · ${t("sources.ask.newestOnly")}`}</span>}
-							</p>
-						</>
-					)}
+					<AnswerFacts row={row} most={most} />
 				</div>
 
 				<div className="col-start-3 row-start-1 size-9 @min-[48rem]:col-start-4">
@@ -107,21 +150,7 @@ export default function AskAllRow({ row, most, onOpen }: AskAllRowProps): ReactN
 				</div>
 			</div>
 
-			{open && result?.ok && (
-				<ul id={listId} className="m-0 mt-3 list-none space-y-1.5 rounded-xl bg-foreground/[0.035] px-4 py-3 @min-[48rem]:ms-13">
-					{withKeys(result.items, contentOf).map(({ item, key }) => (
-						<li key={key} className="flex min-w-0 items-baseline gap-3 text-[13.5px]">
-							<span title={item.name} className="min-w-0 flex-1 truncate text-foreground/90">
-								{item.name}
-							</span>
-							<span className="shrink-0 text-foreground/65 tabular-nums">
-								{[item.quality, item.sizeBytes === null ? "" : formatSizeBytes(item.sizeBytes)].filter(Boolean).join(" · ")}
-							</span>
-						</li>
-					))}
-					{more > 0 && <li className="text-[13px] text-foreground/65">{t("sources.sheet.try.more", { n: more })}</li>}
-				</ul>
-			)}
+			{open && result?.ok && <AnswerNames id={listId} result={result} />}
 		</>
 	);
 }
