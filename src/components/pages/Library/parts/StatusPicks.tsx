@@ -1,5 +1,5 @@
-import { BookmarkSimpleIcon, BookOpenIcon, CheckCircleIcon, PauseIcon, PlayIcon, ProhibitIcon, RepeatIcon, type Icon } from "@phosphor-icons/react";
-import { quickChoices } from "../utils/shelf.ts";
+import { BookOpenIcon } from "@phosphor-icons/react";
+import { GLYPHS, quickChoices } from "../utils/shelf.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -12,16 +12,6 @@ type StatusPicksProps = {
 	onChange: (status: ListStatus) => void;
 	/** On a cover: white on dark. Only the picked one has its name, where there is room for it. */
 	onArt?: boolean;
-};
-
-/** The drawing of each status. */
-export const GLYPHS: Record<ListStatus, Icon> = {
-	current: PlayIcon,
-	completed: CheckCircleIcon,
-	planning: BookmarkSimpleIcon,
-	dropped: ProhibitIcon,
-	paused: PauseIcon,
-	repeating: RepeatIcon,
 };
 
 /**

@@ -1,3 +1,4 @@
+import { BookmarkSimpleIcon, CheckCircleIcon, PauseIcon, PlayIcon, ProhibitIcon, RepeatIcon, type Icon } from "@phosphor-icons/react";
 import { seriesPath } from "@/components/pages/Series/utils/paths.ts";
 
 import type { LibraryItem, ListStatus } from "@/api/Library/index.ts";
@@ -26,6 +27,16 @@ const QUICK_STATUSES: ReadonlyArray<ListStatus> = ["current", "completed", "plan
 export function quickChoices(status: ListStatus): ReadonlyArray<ListStatus> {
 	return QUICK_STATUSES.includes(status) ? QUICK_STATUSES : [status, ...QUICK_STATUSES];
 }
+
+/** The drawing of each status. */
+export const GLYPHS: Record<ListStatus, Icon> = {
+	current: PlayIcon,
+	completed: CheckCircleIcon,
+	planning: BookmarkSimpleIcon,
+	dropped: ProhibitIcon,
+	paused: PauseIcon,
+	repeating: RepeatIcon,
+};
 
 /** The address of one of the user's own shelves: `?tab=own-3f2a`. */
 const OWN = "own-";

@@ -2,7 +2,7 @@ import { MENU_ITEM, MENU_POPUP, MenuItem, MenuRule } from "@/components/pages/Do
 import CategoryPopover from "../categories/CategoryPopover.tsx";
 import { ArrowBendUpRightIcon, BooksIcon, FolderSimpleIcon, HeartIcon, QueueIcon, TagSimpleIcon, TextAaIcon, TrashIcon } from "@phosphor-icons/react";
 import { MOTION_EASE_OUT } from "@/components/ui/animated/shared/motion-presets.ts";
-import { GLYPHS } from "../StatusPicks.tsx";
+import { GLYPHS } from "../../utils/shelf.ts";
 import { usePicked } from "../../utils/picked.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { countWords } from "../../utils/filter.ts";

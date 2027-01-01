@@ -4,7 +4,7 @@ import { MOST_UNITS } from "@/components/pages/Library/parts/editor/DoneField.ts
 import { FIELD_CLASS, FOCUS_RING } from "@/utils/consts/classes.ts";
 import NumberStepper from "@/components/ui/settings/NumberStepper.tsx";
 import StarScore from "@/components/pages/Library/parts/StarScore.tsx";
-import { GLYPHS } from "@/components/pages/Library/parts/StatusPicks.tsx";
+import { GLYPHS } from "@/components/pages/Library/utils/shelf.ts";
 import { dayOf } from "@/components/pages/Library/utils/days.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
