@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { readerPart, type NovelBlock } from "@/api/Reader/index.ts";
 import { ipcCode } from "@/utils/functions/helpers.ts";
 
@@ -29,6 +29,8 @@ type TextsProps = {
 export default function useTexts({ session, locked, onGone }: TextsProps): NovelTexts {
 	// Refs
 	const asked = useRef<Set<number>>(new Set());
+	/** As it is now: a text that was asked for earlier may only fail after the file has changed. */
+	const gone = useRef<TextsProps["onGone"]>(onGone);
 
 	// State
 	const [have, setHave] = useState<NovelTexts["have"]>(new Map());
@@ -42,7 +44,7 @@ export default function useTexts({ session, locked, onGone }: TextsProps): Novel
 			const code = ipcCode(cause);
 			if (code === "reader_closed" || code === "file_missing") {
 				asked.current.delete(part);
-				gone(code);
+				gone.current(code);
 				return;
 			}
 			text = "broken";
@@ -64,10 +66,11 @@ export default function useTexts({ session, locked, onGone }: TextsProps): Novel
 		}
 	}
 
-	// Memoized Functions
-	const gone = useEffectEvent(onGone);
-
 	// Effects
+	useLayoutEffect(() => {
+		gone.current = onGone;
+	}, [onGone]);
+
 	useEffect(() => {
 		if (!locked) return;
 		asked.current = new Set();
