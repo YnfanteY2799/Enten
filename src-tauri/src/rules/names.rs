@@ -166,51 +166,69 @@ fn titles_of(media: &Media) -> Vec<String> {
     media.titles().map(str::to_string).collect()
 }
 
-/// What the seasons before an entry have, and the parts of its own season.
-async fn before(
-    db: &Db,
+/// Everything that comes before these entries, as far as the graph knows.
+fn all_before(graph: &Graph, from: impl Iterator<Item = i64>) -> Vec<i64> {
+    let mut seen: HashSet<i64> = HashSet::new();
+    let mut next: Vec<i64> = from.collect();
+    while let Some(at) = next.pop() {
+        for id in graph.prequels(at) {
+            if seen.insert(id) {
+                next.push(id);
+            }
+        }
+    }
+    seen.into_iter().collect()
+}
+
+/// What the seasons before an entry have, and the parts of its own season. `media` is what is known of the entries
+/// of [`all_before`].
+fn before(
     graph: &Graph,
+    media: &HashMap<i64, Media>,
     anilist: i64,
     season: u32,
     mode: Mode,
-) -> Result<(Option<f64>, Option<f64>), IpcError> {
+) -> (Option<f64>, Option<f64>) {
     let (mut all, mut same, mut is_same) = (0.0, 0.0, true);
     let mut seen = HashSet::from([anilist]);
     let mut at = anilist;
     for _ in 0..MOST_SEASONS {
         // One that was never asked about could have others before it.
         if !graph.was_asked(at) {
-            return Ok((None, None));
+            return (None, None);
         }
         let earlier = graph.prequels(at);
         if earlier.is_empty() {
-            return Ok((Some(all), Some(same)));
+            return (Some(all), Some(same));
         }
-        let known = relations::media_of(db, &earlier).await?;
+        let known: HashMap<i64, &Media> = earlier
+            .iter()
+            .filter_map(|id| Some((*id, media.get(id)?)))
+            .collect();
         let is_serial = |media: &&Media| {
             matches!(
                 media.format.as_deref(),
                 Some("TV" | "TV_SHORT" | "ONA") | None
             )
         };
-        let mut serials = known.values().filter(is_serial);
+        let mut serials = known.values().copied().filter(is_serial);
         let next = match (serials.next(), serials.next()) {
             (Some(one), None) => one,
             // A film between two seasons counts for nothing.
             (None, None) if known.len() == 1 && earlier.len() == 1 => {
-                let Some(film) = known.values().next() else {
-                    return Ok((None, None));
+                let Some(film) = known.values().copied().next() else {
+                    return (None, None);
                 };
                 film
             }
-            _ => return Ok((None, None)),
+            _ => return (None, None),
         };
         if !seen.insert(next.id) {
-            return Ok((None, None));
+            return (None, None);
         }
         if is_serial(&next) {
             let Some(count) = next.episodes.filter(|count| *count > 0) else {
-                return Ok((None, None));
+                return (None, None);
             };
             all += count as f64;
             is_same = is_same && season_in(&titles_of(next), mode) == season;
@@ -220,7 +238,7 @@ async fn before(
         }
         at = next.id;
     }
-    Ok((None, None))
+    (None, None)
 }
 
 impl Book {
@@ -249,6 +267,15 @@ impl Book {
                 wanted.insert(rule.from_id);
             }
         }
+        // The seasons before the followed ones: one question for all of them, not one for each season of each.
+        let earlier = match &graph {
+            Some(graph) => {
+                let mine = all.iter().filter(|one| wanted.contains(&one.id));
+                let ids = all_before(graph, mine.filter_map(|one| one.anilist));
+                relations::media_of(db, &ids).await?
+            }
+            None => HashMap::new(),
+        };
         for mut one in all {
             let is_mine = wanted.contains(&one.id);
             if !is_mine && !one.on_shelf {
@@ -257,7 +284,7 @@ impl Book {
             let serial = !one.entry.single;
             let season = season_in(&one.titles, mode);
             if is_mine && let (Some(graph), Some(anilist)) = (&graph, one.anilist) {
-                let known = before(db, graph, anilist, season, mode).await?;
+                let known = before(graph, &earlier, anilist, season, mode);
                 (one.entry.before, one.entry.before_part) = known;
             }
             let mut names: Vec<String> = one.titles.clone();

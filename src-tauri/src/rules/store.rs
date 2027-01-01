@@ -553,6 +553,19 @@ pub async fn auto_units(db: &Db, series_id: i64) -> Result<Vec<AutoUnit>, IpcErr
     )
 }
 
+/// Of these series, the units of which a release was seen since `since` and none was taken. One question for all of
+/// them.
+pub async fn seen_since(db: &Db, series: &[i64], since: i64) -> Result<Vec<AutoUnit>, IpcError> {
+    Ok(sqlx::query_as(
+        "SELECT * FROM auto_units WHERE state = 'seen' AND first_seen_at > ?1 \
+         AND series_id IN (SELECT value FROM json_each(?2))",
+    )
+    .bind(since)
+    .bind(json_ids(series))
+    .fetch_all(&db.reader)
+    .await?)
+}
+
 /// The first release of these was seen now. One that is known keeps its time.
 pub async fn first_seen(
     db: &Db,

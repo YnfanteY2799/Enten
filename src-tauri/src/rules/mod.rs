@@ -787,22 +787,16 @@ impl Inner {
                 .map(|pool| pool.read(mode, book).0)
                 .unwrap_or_default()
         };
-        let mut out = Vec::new();
-        for one in rules {
-            let id = one.rule.series_id;
-            let units = store::auto_units(hands.db, id).await?;
-            let lost = units.iter().any(|auto| {
-                auto.state == "seen"
-                    && auto.first_seen_at > hands.now - PENDING
-                    && !found.iter().any(|release| {
-                        release.found.series_id == id && release.found.has(&auto.kind, auto.number)
-                    })
-            });
-            if lost {
-                out.push(id);
-            }
-        }
-        Ok(out)
+        let ids: Vec<i64> = rules.iter().map(|one| one.rule.series_id).collect();
+        let waiting = store::seen_since(hands.db, &ids, hands.now - PENDING).await?;
+        let lost = waiting.iter().filter(|auto| {
+            !found.iter().any(|release| {
+                release.found.series_id == auto.series_id
+                    && release.found.has(&auto.kind, auto.number)
+            })
+        });
+        let lost: HashSet<i64> = lost.map(|auto| auto.series_id).collect();
+        Ok(lost.into_iter().collect())
     }
 
     /// Forgets the waits of rules that rest or are gone.
