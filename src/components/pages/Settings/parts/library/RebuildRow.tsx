@@ -30,6 +30,7 @@ export default function RebuildRow({ mode }: { mode: Mode }): ReactNode {
 	// Hooks
 	const t = useT();
 	const job = useLibraryJobStore((state) => state.job);
+	// It answers when the rebuild has started. `enten:library-changed` refreshes the library when it ends (`useSidebarData`).
 	const { mutate, reset, error, isPending } = useMutation({ mutationFn: libraryRebuild, onSuccess: () => close() });
 
 	// Constants

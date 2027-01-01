@@ -22,6 +22,7 @@ export type PickedList = { path: string; look: ListLook };
 export default function ListImportRow(): ReactNode {
 	// Hooks
 	const t = useT();
+	// No query to refresh: it only looks at the file. `ImportDialog` writes, and refreshes the library.
 	const { mutate, data, error, isPending, reset } = useMutation({
 		mutationFn: async (): Promise<PickedList | null> => {
 			const path = await open({

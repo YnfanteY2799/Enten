@@ -32,6 +32,7 @@ export default function InfoFilesRow(): ReactNode {
 	// Hooks
 	const t = useT();
 	const { value: library, ready, patch } = useSettingsSlice("library");
+	// No query to refresh: none of them reads the info files.
 	const { mutate, reset, data, error, isPending } = useMutation({ mutationFn: libraryInfoClear, onSettled: () => close() });
 
 	// Constants

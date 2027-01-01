@@ -26,6 +26,7 @@ function Steps({ path, onClose }: { path: string; onClose: () => void }): ReactN
 		mutationFn: () => backupImport(path, true),
 		onSuccess: () => client.invalidateQueries({ queryKey: BACKUPS }),
 	});
+	// No query to refresh: the page is gone, and its cache with it.
 	const restart = useMutation({ mutationFn: appRestart });
 
 	// Constants
