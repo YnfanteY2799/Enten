@@ -174,106 +174,111 @@ export default function WanderByGenre({ mode, onPick }: WanderByGenreProps): Rea
 			<SectionTitle id="wander-by-genre" icon={CompassIcon} mark="分野" className="scroll-mt-6">
 				{t("search.genre.title")}
 			</SectionTitle>
-			{shelf === null ? (
-				<ShelfLoading label={t("search.genre.loading")} />
-			) : (
-				<div className="@container">
-					<div className="grid gap-4 @min-[60rem]:grid-cols-[13.5rem_minmax(0,1fr)] @min-[60rem]:gap-6">
-						<div
-							role="tablist"
-							aria-labelledby="wander-by-genre"
-							onKeyDown={onTabKey}
-							className="flex flex-wrap gap-1 @min-[60rem]:flex-col @min-[60rem]:flex-nowrap @min-[60rem]:gap-0.5 @min-[60rem]:py-1"
-						>
-							{filled.map((entry) => {
-								const active = entry === shelf;
-								const mark = GENRE_MARK[entry.genre];
-								return (
-									<button
-										key={entry.genre}
-										ref={(node): void => {
-											if (node) tabRefs.current.set(entry.genre, node);
-											else tabRefs.current.delete(entry.genre);
-										}}
-										type="button"
-										role="tab"
-										aria-selected={active}
-										aria-controls={panelId}
-										id={tabId(entry.genre)}
-										tabIndex={active ? 0 : -1}
-										onClick={(): void => choose(entry.genre)}
-										onPointerEnter={(): void => preload(entry)}
-										className={cn(
-											"group/tab relative flex items-baseline justify-between gap-4 rounded-full px-4 py-1.5 text-left transition-colors",
-											"focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none @min-[60rem]:rounded-2xl",
-											active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
-										)}
+			{/* The placeholders fade before the shelf takes their place. */}
+			<AnimatePresence mode="wait" initial={false}>
+				{shelf === null ? (
+					<m.div key="loading" exit={{ opacity: 0 }} transition={{ duration: 0.14 }}>
+						<ShelfLoading label={t("search.genre.loading")} />
+					</m.div>
+				) : (
+					<m.div key="shelves" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }} className="@container">
+						<div className="grid gap-4 @min-[60rem]:grid-cols-[13.5rem_minmax(0,1fr)] @min-[60rem]:gap-6">
+							<div
+								role="tablist"
+								aria-labelledby="wander-by-genre"
+								onKeyDown={onTabKey}
+								className="flex flex-wrap gap-1 @min-[60rem]:flex-col @min-[60rem]:flex-nowrap @min-[60rem]:gap-0.5 @min-[60rem]:py-1"
+							>
+								{filled.map((entry) => {
+									const active = entry === shelf;
+									const mark = GENRE_MARK[entry.genre];
+									return (
+										<button
+											key={entry.genre}
+											ref={(node): void => {
+												if (node) tabRefs.current.set(entry.genre, node);
+												else tabRefs.current.delete(entry.genre);
+											}}
+											type="button"
+											role="tab"
+											aria-selected={active}
+											aria-controls={panelId}
+											id={tabId(entry.genre)}
+											tabIndex={active ? 0 : -1}
+											onClick={(): void => choose(entry.genre)}
+											onPointerEnter={(): void => preload(entry)}
+											className={cn(
+												"group/tab relative flex items-baseline justify-between gap-4 rounded-full px-4 py-1.5 text-left transition-colors",
+												"focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none @min-[60rem]:rounded-2xl",
+												active ? "text-foreground" : "text-muted-foreground hover:text-foreground",
+											)}
+										>
+											{/* One mark that glides to the genre picked. */}
+											{active && (
+												<m.span
+													aria-hidden
+													layoutId={`${baseId}-mark`}
+													transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 460, damping: 38 }}
+													className="absolute inset-0 rounded-[inherit] border border-border/60 bg-card shadow-[0_1px_2px_rgb(0_0_0/0.05)] dark:bg-card/80"
+												/>
+											)}
+											<span className="relative font-heading text-[17px] font-semibold @min-[60rem]:text-[19px]">{t(`search.genre.${entry.genre}`)}</span>
+											{mark !== undefined && (
+												<span
+													aria-hidden
+													className={cn(
+														"relative font-heading text-[13px] transition-colors @max-[60rem]:hidden",
+														active ? "text-primary" : "text-muted-foreground/50 group-hover/tab:text-primary/70",
+													)}
+												>
+													{mark}
+												</span>
+											)}
+										</button>
+									);
+								})}
+							</div>
+							<div
+								id={panelId}
+								role="tabpanel"
+								aria-labelledby={tabId(shelf.genre)}
+								className="@container/shelf relative isolate flex flex-col overflow-hidden rounded-[24px] border border-border/60 bg-card/70 p-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55"
+							>
+								<AnimatePresence initial={false}>
+									<m.span
+										aria-hidden
+										key={shelf.genre}
+										exit={{ opacity: 0 }}
+										initial={{ opacity: 0 }}
+										animate={{ opacity: 1 }}
+										style={{ backgroundImage: shelfLight(shelf) }}
+										className="pointer-events-none absolute inset-0 -z-10"
+										transition={{ duration: reduced ? 0 : 0.6, ease: MOTION_EASE_SMOOTH }}
+									/>
+								</AnimatePresence>
+								<AnimatePresence mode="wait" initial={false}>
+									<m.ol
+										animate="shown"
+										key={shelf.genre}
+										variants={SHELF_VARIANTS}
+										exit={reduced ? undefined : "gone"}
+										initial={reduced ? false : "hidden"}
+										className="m-0 grid list-none grid-cols-3 gap-x-4 gap-y-5 p-0 @min-[40rem]/shelf:grid-cols-6"
 									>
-										{/* One mark that glides to the genre picked. */}
-										{active && (
-											<m.span
-												aria-hidden
-												layoutId={`${baseId}-mark`}
-												transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 460, damping: 38 }}
-												className="absolute inset-0 rounded-[inherit] border border-border/60 bg-card shadow-[0_1px_2px_rgb(0_0_0/0.05)] dark:bg-card/80"
-											/>
-										)}
-										<span className="relative font-heading text-[17px] font-semibold @min-[60rem]:text-[19px]">{t(`search.genre.${entry.genre}`)}</span>
-										{mark !== undefined && (
-											<span
-												aria-hidden
-												className={cn(
-													"relative font-heading text-[13px] transition-colors @max-[60rem]:hidden",
-													active ? "text-primary" : "text-muted-foreground/50 group-hover/tab:text-primary/70",
-												)}
-											>
-												{mark}
-											</span>
-										)}
-									</button>
-								);
-							})}
+										{shelf.series.map((series) => (
+											<Cover key={seriesKey(series)} series={series} onPick={onPick} />
+										))}
+									</m.ol>
+								</AnimatePresence>
+								{/* Under the covers it is about, at the panel's foot. */}
+								<p className="mt-auto pt-5 text-[12.5px] text-muted-foreground">
+									{t(mode === "anime" ? "search.genre.caption.anime" : "search.genre.caption.manga")}
+								</p>
+							</div>
 						</div>
-						<div
-							id={panelId}
-							role="tabpanel"
-							aria-labelledby={tabId(shelf.genre)}
-							className="@container/shelf relative isolate flex flex-col overflow-hidden rounded-[24px] border border-border/60 bg-card/70 p-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55"
-						>
-							<AnimatePresence initial={false}>
-								<m.span
-									aria-hidden
-									key={shelf.genre}
-									exit={{ opacity: 0 }}
-									initial={{ opacity: 0 }}
-									animate={{ opacity: 1 }}
-									style={{ backgroundImage: shelfLight(shelf) }}
-									className="pointer-events-none absolute inset-0 -z-10"
-									transition={{ duration: reduced ? 0 : 0.6, ease: MOTION_EASE_SMOOTH }}
-								/>
-							</AnimatePresence>
-							<AnimatePresence mode="wait" initial={false}>
-								<m.ol
-									animate="shown"
-									key={shelf.genre}
-									variants={SHELF_VARIANTS}
-									exit={reduced ? undefined : "gone"}
-									initial={reduced ? false : "hidden"}
-									className="m-0 grid list-none grid-cols-3 gap-x-4 gap-y-5 p-0 @min-[40rem]/shelf:grid-cols-6"
-								>
-									{shelf.series.map((series) => (
-										<Cover key={seriesKey(series)} series={series} onPick={onPick} />
-									))}
-								</m.ol>
-							</AnimatePresence>
-							{/* Under the covers it is about, at the panel's foot. */}
-							<p className="mt-auto pt-5 text-[12.5px] text-muted-foreground">
-								{t(mode === "anime" ? "search.genre.caption.anime" : "search.genre.caption.manga")}
-							</p>
-						</div>
-					</div>
-				</div>
-			)}
+					</m.div>
+				)}
+			</AnimatePresence>
 		</section>
 	);
 }
