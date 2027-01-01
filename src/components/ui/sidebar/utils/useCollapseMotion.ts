@@ -107,8 +107,9 @@ export function useCollapseChrome(index: number): Chrome {
 	// Refs
 	const shown = useRef<boolean>(!collapsed);
 
-	// Functions
-	function syncChrome(hidden: boolean): (() => void) | undefined {
+	// Memoized Functions
+	// Only a toggle runs it: a palette change mid-way must not stop a label half-faded.
+	const onToggle = useEffectEvent((hidden: boolean): (() => void) | undefined => {
 		if (shown.current === !hidden) return;
 		shown.current = !hidden;
 		const controls: Array<{ stop: () => void }> = [];
@@ -134,11 +135,9 @@ export function useCollapseChrome(index: number): Chrome {
 		return (): void => {
 			for (const control of controls) control.stop();
 		};
-	}
+	});
 
 	// Effects
-	// Only a toggle runs it: a palette change mid-way must not stop a label half-faded.
-	const onToggle = useEffectEvent(syncChrome);
 	useEffect(() => onToggle(collapsed), [collapsed]);
 
 	return { opacity, x, y, rotate, skewX, scale };
