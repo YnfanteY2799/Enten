@@ -626,8 +626,8 @@ pub enum Brought {
     ByDirect(i64),
 }
 
-/// Deletes from the disk what one download brought, with the folders that leaves empty. A file that cannot be deleted,
-/// because a player has it open for example, keeps its row.
+/// Sends to the recycle bin what one download brought, and removes the folders that leaves empty. A file that cannot
+/// go, because a player has it open or its drive has no bin, keeps its row.
 pub async fn delete_files(
     app: Option<&AppHandle>,
     db: &Db,
@@ -658,33 +658,38 @@ pub async fn delete_files(
     }
     let (folders, _) = places(app, app_data).await?;
     let roots: Arc<[PathBuf]> = paths_of(&folders).into();
+    let paths: Vec<PathBuf> = rows.iter().map(|row| PathBuf::from(&row.1)).collect();
+    let fates = bin_all(paths, Arc::clone(&roots)).await;
     let mut gone = Vec::new();
     let mut series: Vec<i64> = Vec::new();
-    for (id, path, series_id) in rows {
-        let path = PathBuf::from(path);
-        match delete_file(path.clone(), Arc::clone(&roots)).await {
-            Ok(()) => {}
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+    let mut moved: Vec<(i64, PathBuf, Option<i64>)> = Vec::new();
+    for ((id, path, series_id), fate) in rows.into_iter().zip(fates) {
+        match fate {
+            Fate::Stays => continue,
+            Fate::Gone => {}
+            Fate::Missing => {
                 // It may have moved to another folder since the rows were read.
                 let now: Option<String> =
                     sqlx::query_scalar("SELECT path FROM files WHERE id = ?1")
                         .bind(id)
                         .fetch_optional(&db.reader)
                         .await?;
-                if let Some(now) = now.map(PathBuf::from).filter(|now| *now != path)
-                    && let Err(e) = delete_file(now.clone(), Arc::clone(&roots)).await
-                {
-                    tracing::warn!(path = %now.display(), error = %e, "deleting a library file failed");
+                if let Some(now) = now.filter(|now| *now != path) {
+                    moved.push((id, PathBuf::from(now), series_id));
                     continue;
                 }
-            }
-            Err(e) => {
-                tracing::warn!(path = %path.display(), error = %e, "deleting a library file failed");
-                continue;
             }
         }
         gone.push(id);
         series.extend(series_id);
+    }
+    let paths: Vec<PathBuf> = moved.iter().map(|one| one.1.clone()).collect();
+    let fates = bin_all(paths, roots).await;
+    for ((id, _, series_id), fate) in moved.into_iter().zip(fates) {
+        if fate != Fate::Stays {
+            gone.push(id);
+            series.extend(series_id);
+        }
     }
     series.sort_unstable();
     series.dedup();
@@ -710,19 +715,47 @@ pub async fn delete_files(
     Ok(())
 }
 
-/// Deletes one file, and the folders that are empty without it (also when the file was gone already). On a thread for
-/// slow work: a disk that sleeps takes seconds to answer, and a season of manga is thousands of files.
-async fn delete_file(path: PathBuf, roots: Arc<[PathBuf]>) -> std::io::Result<()> {
+/// What became of a file that should go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Fate {
+    Gone,
+    /// It was not there.
+    Missing,
+    /// It could not go: a player has it open, or its drive has no bin.
+    Stays,
+}
+
+/// Sends files to the recycle bin in one go, as everything else that leaves the library, and removes the folders that
+/// are empty without them. On a thread for slow work: a disk that sleeps takes seconds to answer, and a season of
+/// manga is thousands of files.
+async fn bin_all(paths: Vec<PathBuf>, roots: Arc<[PathBuf]>) -> Vec<Fate> {
     let work = move || {
-        let deleted = std::fs::remove_file(&path);
-        if !matches!(&deleted, Err(e) if e.kind() != std::io::ErrorKind::NotFound) {
-            remove_empty_parents(&path, &roots);
+        let there: Vec<bool> = paths.iter().map(|path| path.exists()).collect();
+        let going = paths.iter().zip(&there).filter(|(_, there)| **there);
+        let going: Vec<PathBuf> = going.map(|(path, _)| path.clone()).collect();
+        let binned = if going.is_empty() {
+            Ok(())
+        } else if cfg!(test) {
+            // The tests delete: they must not fill the bin of who runs them.
+            let deleted = going.iter().try_for_each(std::fs::remove_file);
+            deleted.map_err(|e| e.to_string())
+        } else {
+            trash::delete_all(edit::whole_folders(going)).map_err(|e| e.to_string())
+        };
+        if let Err(e) = binned {
+            tracing::warn!(error = %e, "files of a download could not go to the bin");
         }
-        deleted
+        let fate = |(path, was_there): (&PathBuf, bool)| {
+            if path.exists() {
+                return Fate::Stays;
+            }
+            remove_empty_parents(path, &roots);
+            if was_there { Fate::Gone } else { Fate::Missing }
+        };
+        paths.iter().zip(there).map(fate).collect()
     };
-    tokio::task::spawn_blocking(work)
-        .await
-        .unwrap_or_else(|e| Err(std::io::Error::other(e)))
+    // Without an answer nothing is taken for gone.
+    tokio::task::spawn_blocking(work).await.unwrap_or_default()
 }
 
 /// Goes up from a deleted file and removes the folders that are empty now. Never a mode's own folder, nor anything

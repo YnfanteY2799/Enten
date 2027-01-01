@@ -418,7 +418,7 @@ pub(super) async fn bin_files(
 }
 
 /// A chapter of images goes as one folder, when nothing else is in it.
-fn whole_folders(paths: Vec<PathBuf>) -> Vec<PathBuf> {
+pub(super) fn whole_folders(paths: Vec<PathBuf>) -> Vec<PathBuf> {
     let ours: HashSet<String> = paths
         .iter()
         .map(|path| path_key(&path.to_string_lossy()))

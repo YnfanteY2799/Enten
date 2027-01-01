@@ -1041,7 +1041,7 @@
 	"downloads.remove.title": "¿Quitar {name}?",
 	"downloads.remove.body": "Sale de esta lista y deja de descargarse o compartirse.",
 	"downloads.remove.partialBody": "Sale de esta lista y se borra lo que haya llegado.",
-	"downloads.remove.files": "Borrar también sus archivos del disco",
+	"downloads.remove.files": "Enviar también sus archivos a la papelera",
 	"downloads.remove.cancel": "Dejarlo",
 	"downloads.remove.confirm": "Quitar",
 	"downloads.remove.confirmFiles": "Quitar y borrar archivos",
