@@ -14,8 +14,6 @@ import {
 	type Source,
 } from "@/api/Sources/index.ts";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import Input from "@/components/ui/animated/form/input/index.tsx";
-import Switch from "@/components/ui/animated/form/switch/index.tsx";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { showToast } from "@/stores/undoStore.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
@@ -28,23 +26,12 @@ import { useEffect, useEffectEvent, useMemo, useState, type ReactNode } from "re
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import RepoPreviewDialog from "./RepoPreviewDialog.tsx";
 import LegalNote from "@/components/ui/LegalNote.tsx";
-import { checkedWhen, failWords } from "../utils/index.ts";
-import { cn } from "@/utils/functions/helpers.ts";
+import RepoAddBox from "./RepoAddBox.tsx";
+import RepoRow from "./RepoRow.tsx";
 import { pendingUpdates } from "../utils/updates.ts";
 import useSourcesRefresh from "../utils/useSourcesRefresh.ts";
 
 import type { Mode } from "@/types/common.ts";
-
-type Translate = ReturnType<typeof useT>;
-
-/** Why a repository's updates wait, in a sentence for its row. */
-function problemText(repo: Repo, t: Translate): string {
-	const problem = repo.problem;
-	if (!problem) return "";
-	const when = checkedWhen(problem.since, t);
-	if (problem.kind !== "failing") return t(`sources.repos.problem.${problem.kind}`, { when });
-	return t("sources.repos.problem.failing", { when, why: failWords(problem.reason, problem.error, t) ?? problem.error });
-}
 
 type ReposTabProps = {
 	mode: Mode;
@@ -276,31 +263,18 @@ export default function ReposTab({ mode, repos, sources, onChanged, onOpenAvaila
 
 	return (
 		<div className="flex flex-col gap-5">
-			<div className="flex flex-col gap-3 rounded-2xl border border-border/70 bg-foreground/2.5 p-4">
-				<Input
-					label={t("setup.sources.repoUrl")}
-					onValueChange={(value: string): void => {
-						setRepoUrl(value);
-						setError(null);
-						setStatus(null);
-					}}
-					labelPlacement="outside-top"
-					placeholder="https://…"
-					spellCheck={false}
-					autoComplete="off"
-					value={repoUrl}
-				/>
-				<div className="flex flex-wrap gap-2">
-					<Button type="button" disabled={anyBusy || !repoUrl.trim()} className="rounded-full" onClick={lookInside}>
-						{busy === "look" ? t("sources.repos.looking") : t("sources.repos.lookInside")}
-					</Button>
-				</div>
-				{status && (
-					<p role="status" className="text-[13px] text-foreground">
-						{status}
-					</p>
-				)}
-			</div>
+			<RepoAddBox
+				url={repoUrl}
+				status={status}
+				disabled={anyBusy}
+				onLook={lookInside}
+				looking={busy === "look"}
+				onUrl={(value): void => {
+					setRepoUrl(value);
+					setError(null);
+					setStatus(null);
+				}}
+			/>
 
 			<div className="flex items-center justify-between gap-3">
 				<p className="text-[13px] text-muted-foreground">{t("sources.repos.count", { count: repos.length })}</p>
@@ -321,87 +295,19 @@ export default function ReposTab({ mode, repos, sources, onChanged, onOpenAvaila
 			) : (
 				<ul className="divide-y divide-border/60">
 					{repos.map((repo) => (
-						<li key={repo.url} className="flex flex-wrap items-center gap-3 py-3.5">
-							{/* On a phone the name keeps a line of its own and the controls wrap under it. */}
-							<div className="min-w-56 flex-1">
-								<div className="truncate text-[14.5px] font-medium">{repo.name}</div>
-								<div className="mt-0.5 truncate text-[12px] text-muted-foreground">{repo.url}</div>
-								<div className="mt-1 flex flex-wrap gap-2 text-[11.5px]">
-									<span className={repo.signed ? "text-foreground/80" : "font-medium text-amber-600 dark:text-amber-400"}>
-										{repo.signed ? t("setup.sources.signed") : t("setup.sources.unsigned")}
-									</span>
-									<span className="text-muted-foreground">
-										{t("sources.repos.plugins", { count: repo.pluginCount })}
-										{repo.local ? ` · ${t("sources.repos.local")}` : ""}
-										{!repo.local && repo.fetchedAt ? ` · ${t("sources.repos.fetched", { when: checkedWhen(repo.fetchedAt, t) })}` : ""}
-									</span>
-								</div>
-								{repo.problem && (
-									<p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px]" data-repo-problem={repo.problem.kind}>
-										<span
-											title={repo.problem.error}
-											className={cn("font-medium", repo.problem.kind === "failing" ? "text-amber-700 dark:text-amber-400" : "text-red-700 dark:text-red-400")}
-										>
-											{problemText(repo, t)}
-										</span>
-										{repo.problem.kind === "keyChanged" || repo.problem.kind === "unsignedNow" ? (
-											<button
-												type="button"
-												disabled={anyBusy}
-												onClick={(): void => patchParams({ preview: repo.url })}
-												className="rounded-full px-2.5 py-0.5 font-semibold text-primary ring-1 ring-primary/30 transition-colors hover:bg-primary/10 disabled:opacity-40"
-											>
-												{t("sources.repos.key.lookAgain")}
-											</button>
-										) : (
-											<button
-												type="button"
-												disabled={anyBusy}
-												onClick={(): void => void retry(repo)}
-												className="rounded-full px-2.5 py-0.5 font-medium text-foreground/80 ring-1 ring-border transition-colors hover:bg-foreground/[0.05] disabled:opacity-40"
-											>
-												{busy === repo.url ? t("sources.repos.refreshing") : t("sources.repos.tryAgain")}
-											</button>
-										)}
-									</p>
-								)}
-							</div>
-							{(updatesByRepo.get(repo.url) ?? 0) > 0 && (
-								<button
-									type="button"
-									data-repo-updates={repo.url}
-									onClick={onOpenAvailable}
-									aria-label={t("sources.repos.updatesFor", { count: updatesByRepo.get(repo.url) ?? 0, name: repo.name || repo.url })}
-									className="inline-flex h-7 items-center rounded-full bg-primary/10 px-3 text-[12.5px] font-semibold text-primary ring-1 ring-primary/25 transition-colors hover:bg-primary/15"
-								>
-									{t("sources.repos.updates", { count: updatesByRepo.get(repo.url) ?? 0 })}
-								</button>
-							)}
-							{!repo.local && (
-								<div className="flex items-center gap-2.5">
-									<div className="text-right">
-										<div className="text-[12.5px] font-medium">{t("sources.repos.autoUpdate")}</div>
-										{repo.autoUpdate === null && <div className="text-[11.5px] text-muted-foreground">{t("sources.repos.autoUpdateFollows")}</div>}
-									</div>
-									<Switch
-										checked={repo.autoUpdate ?? autoByDefault}
-										disabled={anyBusy}
-										ariaLabel={t("sources.repos.autoUpdateFor", { name: repo.name || repo.url })}
-										onCheckedChange={(next): void => void setAutoUpdate(repo, next)}
-									/>
-								</div>
-							)}
-							<Button
-								size="sm"
-								type="button"
-								variant="ghost"
-								disabled={anyBusy}
-								className="rounded-full text-destructive"
-								onClick={(): void => removeRepo(repo)}
-							>
-								{t("sources.repos.remove")}
-							</Button>
-						</li>
+						<RepoRow
+							key={repo.url}
+							repo={repo}
+							disabled={anyBusy}
+							retrying={busy === repo.url}
+							autoByDefault={autoByDefault}
+							updates={updatesByRepo.get(repo.url) ?? 0}
+							onRetry={(): void => void retry(repo)}
+							onRemove={(): void => removeRepo(repo)}
+							onOpenAvailable={onOpenAvailable}
+							onLookAgain={(): void => patchParams({ preview: repo.url })}
+							onAutoUpdate={(next): void => void setAutoUpdate(repo, next)}
+						/>
 					))}
 				</ul>
 			)}
