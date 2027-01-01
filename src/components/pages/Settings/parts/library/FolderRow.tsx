@@ -35,6 +35,21 @@ const ICON_BUTTON = cn(
 );
 const PILL = cn(FOCUS_RING, "h-8 rounded-full px-4 text-[13px] font-medium transition-colors disabled:opacity-50");
 
+/** A long path is cut in the middle: the end of it is the name of the folder. */
+function FolderPath({ path }: { path: string }): ReactNode {
+	// Constants
+	const cut = Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/"), 0);
+	/** The front takes no room worth sharing: then all the rest is for the name. */
+	const short = cut <= FRONT;
+
+	return (
+		<span title={path} className="flex min-w-0 text-[14px] font-medium">
+			<span className={cn("truncate whitespace-pre", short && "shrink-0")}>{path.slice(0, cut)}</span>
+			<span className={cn("truncate whitespace-pre", !short && "shrink-0", !short && path.length > LONG && "max-w-[70%]")}>{path.slice(cut)}</span>
+		</span>
+	);
+}
+
 /**
  * One folder of the library: where it is, what is in it, and whether it can be reached. Taking it away first says what leaves with it.
  *
@@ -58,10 +73,6 @@ export default function FolderRow({ folder, alone, fresh, busy, onRemove, onChan
 
 	// Constants
 	const { path, main, online, files, series, bytes, freeBytes } = folder;
-	/** A long path is cut in the middle: the end of it is the name of the folder. */
-	const cut = Math.max(path.lastIndexOf("\\"), path.lastIndexOf("/"), 0);
-	/** The front takes no room worth sharing: then all the rest is for the name. */
-	const short = cut <= FRONT;
 	const Icon = online ? HardDriveIcon : PlugsIcon;
 	const inside =
 		files === 0
@@ -97,10 +108,7 @@ export default function FolderRow({ folder, alone, fresh, busy, onRemove, onChan
 				<Icon aria-hidden weight="duotone" className={cn("size-6 shrink-0", online ? "text-primary" : "text-amber-700 dark:text-amber-400")} />
 				<div className="min-w-0 flex-1">
 					<div className="flex items-center gap-2.5">
-						<span title={path} className="flex min-w-0 text-[14px] font-medium">
-							<span className={cn("truncate whitespace-pre", short && "shrink-0")}>{path.slice(0, cut)}</span>
-							<span className={cn("truncate whitespace-pre", !short && "shrink-0", !short && path.length > LONG && "max-w-[70%]")}>{path.slice(cut)}</span>
-						</span>
+						<FolderPath path={path} />
 						{main && !alone && <span className="shrink-0 text-[12.5px] font-semibold text-primary">{t("settings.folders.main")}</span>}
 					</div>
 					<p className="mt-0.5 text-[12.5px] leading-snug text-muted-foreground tabular-nums">{facts}</p>
