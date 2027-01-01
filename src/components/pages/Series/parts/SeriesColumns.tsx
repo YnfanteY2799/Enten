@@ -1,7 +1,7 @@
 import { AnimatePresence, animate, m, useMotionValue, useMotionValueEvent, useReducedMotion } from "motion/react";
 import { BellSimpleIcon, CalendarBlankIcon, CaretLeftIcon, CaretRightIcon, InfoIcon, NoteIcon, StackIcon, type Icon } from "@phosphor-icons/react";
 import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
-import { useEffect, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import useMediaQuery from "@/utils/hooks/useMediaQuery.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
@@ -80,18 +80,22 @@ export default function SeriesColumns({ side, cards, aside, children }: SeriesCo
 		document.getElementById("enten-main")?.scrollBy({ top: by, behavior: reduce ? "auto" : "smooth" });
 	}
 
+	// Memoized Functions
+	const paintFirst = useEffectEvent((): void => paint(width.get()));
+	const showWanted = useEffectEvent(show);
+
 	// Effects
-	// biome-ignore lint/correctness/useExhaustiveDependencies: only the first width; from then on the value itself says so.
-	useLayoutEffect(() => paint(width.get()), []);
+	// Only the first width; from then on the value itself says so.
+	useLayoutEffect(() => paintFirst(), []);
 
 	useEffect(() => {
 		const run = animate(width, open ? openPx : STRIP_PX, reduce ? { duration: 0 } : { duration: 0.46, ease: MOTION_EASE_SMOOTH });
 		return (): void => run.stop();
 	}, [open, openPx, reduce, width]);
 
-	// biome-ignore lint/correctness/useExhaustiveDependencies: once each time a card is asked for.
+	// Once each time a card is asked for.
 	useEffect(() => {
-		if (wanted) show(wanted.id);
+		if (wanted) showWanted(wanted.id);
 	}, [wanted]);
 
 	return (
