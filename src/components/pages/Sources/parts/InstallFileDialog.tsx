@@ -1,16 +1,15 @@
 import { Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
-import { sourcesInstallPackage, sourcesReadFile, sourcesSetEnabled, type InstallEntry, type InstallPreview } from "@/api/Sources/index.ts";
+import { sourcesInstallPackage, sourcesReadFile, sourcesSetEnabled, type InstallPreview } from "@/api/Sources/index.ts";
 import Checkbox from "@/components/ui/animated/form/checkbox/index.tsx";
 import Button from "@/components/ui/animated/form/button/index.tsx";
-import { cn, ipcMessage } from "@/utils/functions/helpers.ts";
-import { useLayout } from "@/utils/hooks/useLayout.ts";
+import { ipcMessage } from "@/utils/functions/helpers.ts";
 import { showToast } from "@/stores/undoStore.ts";
-import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import Chip from "@/components/ui/Chip.tsx";
 import { useEffect, useState, type ReactNode } from "react";
+import InstallPreviewBody from "./InstallPreviewBody.tsx";
 
 import type { Mode } from "@/types/common.ts";
+import type { IntlState } from "@/utils/i18n/types.ts";
 
 type InstallFileDialogProps = {
 	/** The picked or dropped file; `null` keeps the sheet closed. */
@@ -25,10 +24,57 @@ type InstallFileDialogProps = {
 
 type Loaded = { preview: InstallPreview; picked: ReadonlySet<string> };
 
+type ReadError = { message: string; reason: string | null };
+
 /** The error's plain message, and the technical reason under *Details* when the backend gave one. */
-function readError(cause: unknown, fallback: string): { message: string; reason: string | null } {
+function readError(cause: unknown, fallback: string): ReadError {
 	const details = (cause as { details?: { reason?: unknown } } | null)?.details;
 	return { message: ipcMessage(cause, fallback), reason: typeof details?.reason === "string" ? details.reason : null };
+}
+
+function kindLine(next: InstallPreview, t: IntlState["t"]): string {
+	const n = next.entries.length;
+	switch (next.kind) {
+		case "package":
+			return t("sources.file.kind.package", { count: n });
+		case "manifest":
+			return t("sources.file.kind.manifest");
+		case "list":
+			return t("sources.file.kind.list", { count: n });
+		case "index":
+			return t("sources.file.kind.index", { count: n, name: next.name ?? "" });
+	}
+}
+
+/** The file cannot be used, and why. */
+function ReadProblem({ error }: { error: ReadError }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<div className="rounded-2xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-[13.5px]">
+			<p className="font-medium text-foreground">{error.message}</p>
+			{error.reason && (
+				<details className="mt-1.5 text-[12.5px] text-muted-foreground">
+					<summary className="cursor-pointer">{t("sources.file.details")}</summary>
+					<p className="mt-1 font-mono text-[11.5px] break-words">{error.reason}</p>
+				</details>
+			)}
+		</div>
+	);
+}
+
+/** Which of several dropped files it is. Nothing for the only one. */
+function FilePlace({ position }: Pick<InstallFileDialogProps, "position">): ReactNode {
+	// Hooks
+	const t = useT();
+
+	if (position === undefined || position.of < 2) return null;
+	return (
+		<span className="text-[13px] font-medium text-muted-foreground tabular-nums" data-test="install-file-position">
+			{t("sources.file.position", { at: position.at, of: position.of })}
+		</span>
+	);
 }
 
 /**
@@ -47,13 +93,12 @@ function readError(cause: unknown, fallback: string): { message: string; reason:
 export default function InstallFileDialog({ path, position, mode, onOpenChange, onInstalled }: InstallFileDialogProps): ReactNode {
 	// State
 	const [loaded, setLoaded] = useState<Loaded | null>(null);
-	const [error, setError] = useState<{ message: string; reason: string | null } | null>(null);
+	const [error, setError] = useState<ReadError | null>(null);
 	const [trusted, setTrusted] = useState<boolean>(false);
 	const [useNow, setUseNow] = useState<boolean>(true);
 
 	// Hooks
 	const t = useT();
-	const { setMode } = useLayout();
 
 	// Constants
 	const open = path !== null;
@@ -61,12 +106,9 @@ export default function InstallFileDialog({ path, position, mode, onOpenChange, 
 	const unsigned = preview?.warnings.includes("unsigned") ?? false;
 	const picked = loaded?.picked ?? new Set<string>();
 	const count = picked.size;
-	const otherMode: Mode = mode === "anime" ? "manga" : "anime";
-	const allOther = preview !== null && preview.entries.length > 0 && preview.entries.every((entry) => entry.mode === otherMode);
 	const canInstall = count > 0 && (!unsigned || trusted);
-	const several = position !== undefined && position.of > 1;
 	/** Another file waits after this one: closing moves on to it, so *Cancel* reads *Skip*. */
-	const moreAfter = several && position.at < position.of;
+	const moreAfter = position !== undefined && position.at < position.of;
 
 	// Effects — read once per file.
 	useEffect(() => {
@@ -97,20 +139,6 @@ export default function InstallFileDialog({ path, position, mode, onOpenChange, 
 			else next.add(id);
 			return { ...prev, picked: next };
 		});
-	}
-
-	function kindLine(next: InstallPreview): string {
-		const n = next.entries.length;
-		switch (next.kind) {
-			case "package":
-				return t("sources.file.kind.package", { count: n });
-			case "manifest":
-				return t("sources.file.kind.manifest");
-			case "list":
-				return t("sources.file.kind.list", { count: n });
-			case "index":
-				return t("sources.file.kind.index", { count: n, name: next.name ?? "" });
-		}
 	}
 
 	function install(): void {
@@ -151,54 +179,17 @@ export default function InstallFileDialog({ path, position, mode, onOpenChange, 
 				<Header>
 					<div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
 						<Title className="font-heading text-[24px] font-bold tracking-tight">{t("sources.file.title")}</Title>
-						{several && (
-							<span className="text-[13px] font-medium text-muted-foreground tabular-nums" data-test="install-file-position">
-								{t("sources.file.position", { at: position.at, of: position.of })}
-							</span>
-						)}
+						<FilePlace position={position} />
 					</div>
 					<Description className="text-[13.5px] text-muted-foreground">
-						{preview ? kindLine(preview) : error ? t("sources.file.notOurs") : t("sources.file.reading")}
+						{preview ? kindLine(preview, t) : t(error ? "sources.file.notOurs" : "sources.file.reading")}
 					</Description>
 				</Header>
 
 				<div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pt-1" data-test="install-file">
-					{error && (
-						<div className="rounded-2xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-[13.5px]">
-							<p className="font-medium text-foreground">{error.message}</p>
-							{error.reason && (
-								<details className="mt-1.5 text-[12.5px] text-muted-foreground">
-									<summary className="cursor-pointer">{t("sources.file.details")}</summary>
-									<p className="mt-1 font-mono text-[11.5px] break-words">{error.reason}</p>
-								</details>
-							)}
-						</div>
-					)}
+					{error && <ReadProblem error={error} />}
 
-					{preview && <SignerNote preview={preview} trusted={trusted} onTrustedChange={setTrusted} />}
-
-					{preview?.warnings.includes("dropped_index") && (
-						<p className="rounded-2xl border border-border/70 bg-foreground/[0.025] px-4 py-3 text-[13px] text-foreground/85">
-							{t("sources.file.droppedIndex")}
-						</p>
-					)}
-
-					{allOther && (
-						<div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border/70 bg-foreground/[0.025] px-4 py-3">
-							<p className="text-[13px] text-foreground/85">{t("sources.file.otherMode", { mode: otherMode })}</p>
-							<Button type="button" size="sm" variant="outline" className="rounded-full" onClick={(): void => setMode(otherMode)}>
-								{t("sources.file.switchMode", { mode: otherMode })}
-							</Button>
-						</div>
-					)}
-
-					{preview && preview.entries.length > 0 && (
-						<ul className="divide-y divide-border/60 rounded-2xl border border-border/60">
-							{preview.entries.map((entry) => (
-								<EntryRow key={entry.id} entry={entry} checked={picked.has(entry.id)} onToggle={(): void => toggle(entry.id)} />
-							))}
-						</ul>
-					)}
+					{preview && <InstallPreviewBody preview={preview} mode={mode} trusted={trusted} picked={picked} onToggle={toggle} onTrustedChange={setTrusted} />}
 				</div>
 
 				{preview && preview.entries.some((entry) => entry.blocked === null) && (
@@ -219,73 +210,5 @@ export default function InstallFileDialog({ path, position, mode, onOpenChange, 
 				</Footer>
 			</Content>
 		</Dialog>
-	);
-}
-
-type SignerNoteProps = { preview: InstallPreview; trusted: boolean; onTrustedChange: (next: boolean) => void };
-
-/** Who stands behind the file: a key, nobody, or (for a shared list) no code at all. */
-function SignerNote({ preview, trusted, onTrustedChange }: SignerNoteProps): ReactNode {
-	// Hooks
-	const t = useT();
-
-	if (preview.kind === "list") return <p className="text-[13px] text-muted-foreground">{t("sources.file.listNote")}</p>;
-	if (preview.signed) {
-		return (
-			<p className="flex items-center gap-2 text-[13px] text-foreground/85">
-				<span aria-hidden className="size-1.5 shrink-0 rounded-full bg-emerald-600 dark:bg-emerald-400" />
-				{t("sources.file.signed", { key: preview.signer ?? "" })}
-			</p>
-		);
-	}
-	return (
-		<div className="rounded-2xl border border-amber-600/45 bg-amber-500/[0.07] px-4 py-3" data-test="install-unsigned">
-			<p className="text-[13.5px] font-semibold text-foreground">{t("sources.file.unsigned")}</p>
-			<p className="mt-0.5 text-[13px] text-foreground/80">{t("sources.file.unsignedHint")}</p>
-			<div className="mt-2.5">
-				<Checkbox checked={trusted} label={t("sources.file.trust")} onCheckedChange={(next): void => onTrustedChange(next === true)} />
-			</div>
-		</div>
-	);
-}
-
-type EntryRowProps = { entry: InstallEntry; checked: boolean; onToggle: () => void };
-
-function EntryRow({ entry, checked, onToggle }: EntryRowProps): ReactNode {
-	// Hooks
-	const t = useT();
-	const { hide18 } = useSettingsSlice("security").value;
-
-	// Constants
-	const blocked = entry.blocked !== null;
-	const facts = [
-		entry.mode === "both" ? t("sources.file.mode.both") : entry.mode === "manga" ? t("sources.file.mode.manga") : t("sources.file.mode.anime"),
-		entry.lang,
-		entry.tier === 2 ? t("sources.file.tier2") : t("sources.file.tier1"),
-		entry.version ? `v${entry.version}` : null,
-	].filter(Boolean);
-
-	return (
-		<li className={cn("flex flex-col gap-1.5 px-4 py-3", blocked && "opacity-70")}>
-			<div className="flex items-center gap-3">
-				<Checkbox checked={checked && !blocked} disabled={blocked} label={entry.name || entry.id} onCheckedChange={onToggle} />
-				<div className="ms-auto flex shrink-0 gap-1.5">
-					{entry.nsfw && <Chip className="bg-foreground/6 text-foreground/75">18+</Chip>}
-					{entry.installed && (
-						<Chip className="bg-foreground/6 text-foreground/75">
-							{entry.installedVersion ? t("sources.file.update", { version: entry.installedVersion }) : t("sources.file.here")}
-						</Chip>
-					)}
-				</div>
-			</div>
-			<p className="ps-7 text-[12.5px] text-muted-foreground">{facts.join(" · ")}</p>
-			{entry.hosts.length > 0 && (
-				<p className="ps-7 text-[12.5px] break-words text-foreground/80">{t("sources.file.hosts", { hosts: entry.hosts.join(", ") })}</p>
-			)}
-			{entry.nsfw && !blocked && (
-				<p className="ps-7 text-[12.5px] text-amber-700 dark:text-amber-400">{t(hide18 ? "sources.available.hide18" : "sources.available.notAllowed")}</p>
-			)}
-			{blocked && <p className="ps-7 text-[12.5px] font-medium text-amber-700 dark:text-amber-400">{t(`sources.file.blocked.${entry.blocked}`)}</p>}
-		</li>
 	);
 }
