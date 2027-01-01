@@ -98,6 +98,9 @@ pub struct PowerStatus {
 }
 
 /// What the OS says right now.
+///
+/// Trap: the power loop no longer looks every 2 s. Something new here has to wake it ([`look_again`]) or be named in
+/// [`rests`], or it is seen up to 30 s late.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Signals {
     pub on_battery: bool,
