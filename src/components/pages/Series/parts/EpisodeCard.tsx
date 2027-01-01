@@ -1,17 +1,16 @@
-import { EyeIcon, EyeSlashIcon, WarningIcon } from "@phosphor-icons/react";
+import { EyeIcon } from "@phosphor-icons/react";
 import { MoreButton, RightClickMenu } from "@/components/pages/Downloads/parts/RowMenuKit.tsx";
 import useStill from "../utils/still.ts";
-import { unitFacts, unitLabel } from "../utils/words.ts";
+import { unitLabel } from "../utils/words.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
-import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { useReducedMotion } from "motion/react";
-import UnitPicture from "./UnitPicture.tsx";
 import UnitAction from "./UnitAction.tsx";
-import MarkTag from "./marks/MarkTag.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
-import UnitBadge from "./UnitBadge.tsx";
 import UnitCheck from "./UnitCheck.tsx";
 import UnitMenu from "./UnitMenu.tsx";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import EpisodePicture from "./EpisodePicture.tsx";
+import EpisodeWords from "./EpisodeWords.tsx";
 
 import type { PointerEvent, ReactNode } from "react";
 import type { Fresh } from "../utils/unitFresh.ts";
@@ -41,22 +40,17 @@ type EpisodeCardProps = {
  */
 export default function EpisodeCard({ page, unit, fresh, index, stop, onStop, onShare }: EpisodeCardProps): ReactNode {
 	// Hooks
-	const words = useIntl();
+	const t = useT();
 	const { hidden } = useStill(page.detail.series, unit, page.shield.hides("picture", page.asSpoiler(unit)));
 	const reduce = Boolean(useReducedMotion());
 
 	// Constants
-	const { t } = words;
-	const { detail, selected, select, next } = page;
+	const { detail, selected, select } = page;
 	const { series, mode } = detail;
-	const { id, state, number, progress } = unit;
-	const title = page.titleOf(unit);
+	const { id, state } = unit;
 	const veiled = unit.title !== null && page.shield.hides("title", page.asSpoiler(unit));
 	const label = unitLabel(unit, t);
-	const facts = unitFacts(unit, words, fresh);
 	const current = selected?.id === id;
-	const here = unit.file !== null && !unit.file.missing;
-	const follows = next?.id === id && state !== "in_progress" && state !== "downloading";
 	const tabIndex = stop ? 0 : -1;
 
 	// Functions
@@ -80,66 +74,12 @@ export default function EpisodeCard({ page, unit, fresh, index, stop, onStop, on
 					onClick={(): void => select(unit, true)}
 					className="peer block w-full rounded-[18px] text-left outline-none"
 				>
-					<span
-						style={{ backgroundColor: series.coverColor ? `color-mix(in oklab, ${series.coverColor} 26%, black)` : undefined }}
-						className={cn(
-							"relative isolate block aspect-video overflow-hidden rounded-[18px] bg-black ring-1 ring-foreground/12 transition-shadow duration-300",
-							"in-focus-visible:outline-offset-[var(--enten-focus-offset)] in-focus-visible:outline-[length:var(--enten-focus-width)] in-focus-visible:outline-sidebar-ring in-focus-visible:outline-solid",
-							current ? "ring-[3px] ring-primary" : "group-hover/ep:ring-foreground/40",
-						)}
-					>
-						<UnitPicture
-							page={page}
-							unit={unit}
-							className="transition-[scale,translate] duration-500 ease-out group-hover/ep:translate-x-[calc(var(--lean-x)*7px)] group-hover/ep:translate-y-[calc(var(--lean-y)*5px)] group-hover/ep:scale-106 motion-reduce:transition-none"
-						/>
-						<span aria-hidden className="absolute inset-0 -z-10 bg-linear-to-t from-black/80 via-black/15 via-55% to-black/25" />
-						<span className="absolute top-2.5 right-2.5">
-							{follows ? (
-								<span className="inline-flex h-6 items-center rounded-full bg-primary px-2.5 text-[12px] font-semibold text-primary-foreground">
-									{t("series.state.next")}
-								</span>
-							) : (
-								state !== "watched" && <UnitBadge onArt unit={unit} mode={mode} />
-							)}
-						</span>
-						<span aria-hidden className="absolute bottom-2 left-3 font-heading text-[30px] leading-none font-bold text-white tabular-nums">
-							{number}
-						</span>
-						{progress && progress.fraction > 0 && !progress.completed && (
-							<span aria-hidden className="absolute inset-x-0 bottom-0 h-1 bg-white/25">
-								<span className="block size-full origin-left bg-primary" style={{ transform: `scaleX(${String(progress.fraction)})` }} />
-							</span>
-						)}
-					</span>
+					<EpisodePicture page={page} unit={unit} current={current} />
 					{/* The number is on the picture, so without a title the date stands alone. */}
 					<span className="sr-only">
 						{label}, {t(`series.state.${state}`, { mode })}.
 					</span>
-					{title && (
-						<span title={title} className="mt-2 block truncate px-0.5 text-[14px] font-semibold">
-							{title}
-						</span>
-					)}
-					{veiled && (
-						<span className="mt-2 flex items-center gap-1.5 px-0.5 text-[14px] font-semibold text-muted-foreground">
-							<EyeSlashIcon aria-hidden className="size-4 shrink-0" />
-							<span className="truncate">{label}</span>
-							<span className="sr-only">{t("series.shield.hidden")}</span>
-						</span>
-					)}
-					{here && unit.file?.problem && (
-						<span className="mt-1 flex items-center gap-1.5 px-0.5 text-[12.5px] font-medium text-amber-700 dark:text-amber-300">
-							<WarningIcon aria-hidden weight="fill" className="size-3.5 shrink-0" />
-							<span className="truncate">{t(`library.health.${unit.file.problem}`)}</span>
-						</span>
-					)}
-					{(facts || unit.marker) && (
-						<span className={cn("flex items-center gap-2 px-0.5 text-[12.5px] text-muted-foreground tabular-nums", title || veiled ? "mt-0.5" : "mt-2")}>
-							{unit.marker && <MarkTag marker={unit.marker} />}
-							<span className="truncate">{facts}</span>
-						</span>
-					)}
+					<EpisodeWords page={page} unit={unit} label={label} veiled={veiled} fresh={fresh} />
 				</button>
 				<span className="pointer-events-none absolute inset-x-0 top-0 block aspect-video">
 					{state !== "upcoming" && (
