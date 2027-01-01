@@ -22,7 +22,8 @@ export default function BackupNote({ mode, rule }: { mode: Mode; rule: FollowRul
 	const { data: installed = [] } = useQuery({ ...sourcesListOptions(mode), enabled: isTauriRuntime() });
 
 	// Constants
-	const names = installed.filter(({ id, enabled }) => enabled && rule.backupSourceIds.includes(id)).map(({ name }) => name);
+	const backups = new Set(rule.backupSourceIds);
+	const names = installed.filter(({ id, enabled }) => enabled && backups.has(id)).map(({ name }) => name);
 	if (names.length === 0) return null;
 
 	return (

@@ -18,18 +18,21 @@ type Chip = { id: string; name: string };
 type ChipsProps = { chips: ReadonlyArray<Chip>; picked: ReadonlyArray<string>; onToggle: (id: string) => void };
 
 function Chips({ chips, picked, onToggle }: ChipsProps): ReactNode {
+	// Constants
+	const on = new Set(picked);
+
 	return (
 		<div className="mt-2 flex flex-wrap gap-2">
 			{chips.map(({ id, name }) => (
 				<button
 					key={id}
 					type="button"
-					aria-pressed={picked.includes(id)}
+					aria-pressed={on.has(id)}
 					onClick={(): void => onToggle(id)}
 					className={cn(
 						FOCUS_RING,
 						"h-8 max-w-full truncate rounded-full border px-3.5 text-[13px] font-medium transition-colors",
-						picked.includes(id) ? "border-primary bg-primary text-primary-foreground" : "border-border/70 hover:bg-foreground/8",
+						on.has(id) ? "border-primary bg-primary text-primary-foreground" : "border-border/70 hover:bg-foreground/8",
 					)}
 				>
 					{name}
@@ -55,18 +58,20 @@ export default function SourcesField({ installed, sourceIds, backupSourceIds, on
 	const t = useT();
 
 	// Constants
+	const asked = new Set(sourceIds);
 	const used = new Set([...sourceIds, ...backupSourceIds]);
 	const shown = installed.filter((source) => source.enabled || used.has(source.id)).map(({ id, name }): Chip => ({ id, name }));
 	const gone = [...used].filter((id) => !installed.some((source) => source.id === id)).map((id): Chip => ({ id, name: t("rules.sources.gone") }));
 	const chips = [...shown, ...gone];
-	const first = chips.filter(({ id }) => shown.some((one) => one.id === id) || sourceIds.includes(id));
-	const behind = chips.filter(({ id }) => !sourceIds.includes(id));
+	const first = chips.filter(({ id }) => shown.some((one) => one.id === id) || asked.has(id));
+	const behind = chips.filter(({ id }) => !asked.has(id));
 	if (chips.length < 2 && sourceIds.length === 0) return null;
 
 	// Functions
 	function toggleFirst(id: string): void {
 		const picked = sourceIds.includes(id) ? sourceIds.filter((one) => one !== id) : [...sourceIds, id];
-		onChange({ sourceIds: picked, backupSourceIds: backupSourceIds.filter((one) => !picked.includes(one)) });
+		const taken = new Set(picked);
+		onChange({ sourceIds: picked, backupSourceIds: backupSourceIds.filter((one) => !taken.has(one)) });
 	}
 
 	function toggleBehind(id: string): void {
