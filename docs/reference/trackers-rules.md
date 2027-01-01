@@ -196,6 +196,13 @@ They have the frame of every page: `PageHeader`, one Koi Ink hero, quiet tabs. T
 - *All* and *Season* need a main tracker that knows the season. In Local and for manga they are not there.
 - Month and the timeline of F77 came on 1 Jan 2027 (D-117). `.ics` and the delay of each group are not in M09.
 
+**Season planner** (`#/Calendar/Planner`, F74, D-120)
+
+- What starts in this season or the next one. Up to the third week it opens with this season, after that with the next one. *Keep*, *Maybe* and *Skip* on each; pressing the same again takes it back. What is shown is in the address (`?season=`, `?show=`).
+- *Send to Plan to Watch* puts what is kept in the plan, in the order it was kept, and follows it with the defaults of the mode. What is followed already is left as it is. When one fails it stops there and says so.
+- It needs a main tracker that knows seasons. In Local it says that nobody tells.
+- Not built of F74: how well a series fits, the recap at the end of the season, the question after three episodes, and a switch for following by itself.
+
 **Elsewhere:** *Follow* and the rule on the Series page. The sidebar and Home's sections *New from Following*, *This week* and *Airing today* get real data, with no new kind of section.
 
 **Search**

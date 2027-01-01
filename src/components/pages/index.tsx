@@ -42,6 +42,7 @@ const LibraryPage = lazyPage(() => import("./Library/index.tsx"));
 const UnsortedPage = lazyPage(() => import("./Library/Unsorted.tsx"));
 const HistoryPage = lazyPage(() => import("./History/index.tsx"));
 const HomeSectionsPage = lazyPage(() => import("./Home/Sections.tsx"));
+const PlannerPage = lazyPage(() => import("./Calendar/Planner.tsx"));
 const HomeRoute = lazyPage(() => import("./Home/HomeRoute.tsx"));
 const SplashPage = lazyPage(() => import("./Splash/index.tsx"));
 const PeoplePage = lazyPage(() => import("./People/index.tsx"));
@@ -172,6 +173,7 @@ export const TOTAL_APP_ROUTES: Array<RouteObject> = [
 			{ path: "/Stats", element: <StadisticsPage /> },
 			{ path: "/Settings", element: <SettingsPage /> },
 			{ path: "/Calendar", element: <CalendarPage /> },
+			{ path: "/Calendar/Planner", element: <PlannerPage /> },
 			{ path: "/Following", element: <FollowingPage /> },
 			{ path: "/Foryou", element: <ForYouPage /> },
 			{ path: "/Downloads", element: <DownloadsPage /> },
