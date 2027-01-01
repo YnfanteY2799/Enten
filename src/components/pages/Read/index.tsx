@@ -184,6 +184,7 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 		reads: session !== null && !locked && panel === null && !ended && !auto.running && shows,
 		webtoon: !paged,
 		pages: pages ?? [],
+		page: at,
 		seen,
 	});
 

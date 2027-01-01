@@ -11,6 +11,8 @@ type PaceProps = {
 	reads: boolean;
 	webtoon: boolean;
 	pages: ReadonlyArray<ReaderPage>;
+	/** Where one is, from 0. Only a turn changes it. */
+	page: number;
 	/** The last page on the screen, from 0. */
 	seen: number;
 };
@@ -21,13 +23,13 @@ type PaceProps = {
  *
  * @example
  * ```ts
- * const minutes = usePace({ on: prefs.timeEstimate, reads: true, webtoon: false, pages, seen });
+ * const minutes = usePace({ on: prefs.timeEstimate, reads: true, webtoon: false, pages, page, seen });
  * ```
  */
-export default function usePace({ on, reads, webtoon, pages, seen }: PaceProps): number | null {
+export default function usePace({ on, reads, webtoon, pages, page, seen }: PaceProps): number | null {
 	// Refs
-	/** Since when this page is on the screen. `null`: nobody knows. */
-	const since = useRef<{ page: number; at: number } | null>(null);
+	/** Since when this is on the screen. `null`: nobody knows. */
+	const since = useRef<{ page: number; seen: number; time: number } | null>(null);
 
 	// State
 	const [paces, setPaces] = useState(readPaces);
@@ -40,19 +42,21 @@ export default function usePace({ on, reads, webtoon, pages, seen }: PaceProps):
 	const onTurn = useEffectEvent((): void => {
 		const now = performance.now();
 		const before = since.current;
-		since.current = reads && on && !document.hidden ? { page: seen, at: now } : null;
-		if (before === null || since.current === null || seen <= before.page) return;
+		since.current = reads && on && !document.hidden ? { page, seen, time: now } : null;
+		if (before === null || since.current === null || seen <= before.seen) return;
+		// Another mode, or room for two pages now: more of them show, and nobody turned.
+		if (before.page === page) return;
 		// What was on the screen until now.
-		const read = pages.slice(before.page, seen);
+		const read = pages.slice(before.seen, seen);
 		const weight = read.reduce((sum, page) => sum + weightOf(sizeOf(page), webtoon), 0);
-		const next = learned(pace, { seconds: (now - before.at) / 1000, weight, pages: read.length }, webtoon);
+		const next = learned(pace, { seconds: (now - before.time) / 1000, weight, pages: read.length }, webtoon);
 		if (next === null) return;
 		const kind = webtoon ? "webtoon" : "paged";
 		keepPace(kind, next);
 		setPaces((prev) => ({ ...prev, [kind]: next }));
 	});
 	const onHide = useEffectEvent((): void => {
-		since.current = document.hidden || !reads || !on ? null : { page: seen, at: performance.now() };
+		since.current = document.hidden || !reads || !on ? null : { page, seen, time: performance.now() };
 	});
 
 	// Effects
