@@ -13,7 +13,6 @@ import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import useUndoableSlice from "@/utils/hooks/useUndoableSlice.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
-import { cn } from "@/utils/functions/helpers.ts";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useState, type ReactNode } from "react";
@@ -28,11 +27,9 @@ import AddMagnetDialog from "./parts/AddMagnetDialog.tsx";
 import QbImportDialog from "./parts/QbImportDialog.tsx";
 import DownloadsHero from "./parts/DownloadsHero.tsx";
 import DownloadsBar from "./parts/DownloadsBar.tsx";
-import DownloadsEmpty from "./parts/DownloadsEmpty.tsx";
-import DownloadsList from "./parts/DownloadsList.tsx";
 import DownloadsTabs from "./parts/DownloadsTabs.tsx";
-import DirectSection from "./parts/DirectSection.tsx";
 import StalledOffers from "./parts/StalledOffers.tsx";
+import DownloadsLists from "./parts/DownloadsLists.tsx";
 
 /**
  * Downloads: the torrents of one mode, the files that come straight from a host next to them, and everything you can do with either.
@@ -181,25 +178,21 @@ export default function DownloadsPage(): ReactNode {
 					}
 				>
 					{!detailOpen && <FormError className="mb-3">{actions.error}</FormError>}
-					<div className="@container">
-						<div className={cn("grid gap-x-10 gap-y-9", hasList && hasDirect && "@min-[66rem]:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]")}>
-							{hasList && (
-								<DownloadsList
-									tab={tab}
-									mode={mode}
-									queue={queue}
-									onAdd={openAdd}
-									closed={closed}
-									commands={commands}
-									selectedId={selectedId}
-									busyId={actions.busyId}
-									onClosedChange={setSeriesClosed}
-								/>
-							)}
-							{hasDirect && <DirectSection queue={direct} commands={directCommands} onAdd={openAdd} />}
-							{!hasList && !hasDirect && <DownloadsEmpty tab={tab} mode={mode} onAdd={openAdd} />}
-						</div>
-					</div>
+					<DownloadsLists
+						tab={tab}
+						mode={mode}
+						queue={queue}
+						direct={direct}
+						onAdd={openAdd}
+						closed={closed}
+						hasList={hasList}
+						hasDirect={hasDirect}
+						commands={commands}
+						directCommands={directCommands}
+						selectedId={selectedId}
+						busyId={actions.busyId}
+						onClosedChange={setSeriesClosed}
+					/>
 				</DownloadsTabs>
 			</PageShell.Item>
 			<DownloadsSettingsSheet compact={compact} open={searchParams.get("settings") === "1"} group={searchParams.get("group")} onOpenChange={setSettingsOpen} />
