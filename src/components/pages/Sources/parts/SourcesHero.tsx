@@ -64,6 +64,67 @@ const PRIMARY_PILL =
 
 const PILL_DOT: Record<Pill["tone"], string> = { ok: "bg-emerald-600", slow: "bg-amber-500", failing: "bg-red-500", quiet: "bg-foreground/30" };
 
+/** How the sources stand. The phrase is also the way to the ones in trouble: it opens the list on *Needs a look*. */
+function StatusPill({ pill, onShowTrouble }: { pill: Pill; onShowTrouble: () => void }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return pill.tone === "failing" || pill.tone === "slow" ? (
+		<button
+			type="button"
+			onClick={onShowTrouble}
+			title={t("sources.hero.pill.show")}
+			className="inline-flex items-center gap-1.5 rounded-md font-medium text-foreground underline decoration-foreground/30 underline-offset-4 hover:decoration-current"
+		>
+			<span aria-hidden className={cn("size-2 rounded-full", PILL_DOT[pill.tone])} />
+			{pill.text}
+			<span className="sr-only">{` — ${t("sources.hero.pill.show")}`}</span>
+		</button>
+	) : (
+		<span className="inline-flex items-center gap-1.5 font-medium text-foreground">
+			<span aria-hidden className={cn("size-2 rounded-full", PILL_DOT[pill.tone])} />
+			{pill.text}
+		</span>
+	);
+}
+
+/** How Search asks the sources: all at once, or in order. */
+function HowItAsks({ value, onChange }: { value: SearchAsks; onChange: (next: SearchAsks) => void }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<div className="min-w-0">
+			<p className={cn(SMALL_TEXT_WASH, "mb-2 flex flex-wrap items-baseline gap-x-2 text-[14px]")}>
+				<span className="font-semibold text-foreground">{t("sources.status.searchAsks")}</span>
+				<span className="text-foreground/80">{t(value === "ordered" ? "sources.hero.asks.ordered" : "sources.hero.asks.all")}</span>
+			</p>
+			<SearchAsksChoice value={value} onChange={onChange} />
+		</div>
+	);
+}
+
+type CheckAllButtonProps = {
+	/** Nothing was checked yet: it is the next step. */
+	first: boolean;
+	progress: SourcesHeroProps["progress"];
+	disabled: boolean;
+	onClick: () => void;
+};
+
+/** *Check all*, and how far it has come. */
+function CheckAllButton({ first, progress, disabled, onClick }: CheckAllButtonProps): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<button type="button" className={first ? PRIMARY_PILL : ACTION_PILL} disabled={disabled} onClick={onClick}>
+			<RefreshIcon icon={ArrowsClockwiseIcon} busy={progress !== null} />
+			{progress !== null ? t("sources.hero.checkingProgress", progress) : t("sources.status.checkAll")}
+		</button>
+	);
+}
+
 /**
  * The Sources hero on the koi pond, built like the Search and Downloads ones: a live line on top; the sentence about the sources on the
  * left and their health board on the right (`HeroBoard`, the same size however many sources there are), with the hour's sun between; and in the water at the bottom, how Search asks them and *Check all*.
@@ -133,18 +194,15 @@ export default function SourcesHero(props: SourcesHeroProps): ReactNode {
 	}
 
 	const checkAllButton = (
-		<button
-			type="button"
-			className={firstCheck ? PRIMARY_PILL : ACTION_PILL}
+		<CheckAllButton
+			first={firstCheck}
+			progress={progress}
 			disabled={checking || summary.on === 0}
 			onClick={(): void => {
 				setFirstRun(firstCheck);
 				onCheckAll();
 			}}
-		>
-			<RefreshIcon icon={ArrowsClockwiseIcon} busy={progress !== null} />
-			{progress !== null ? t("sources.hero.checkingProgress", progress) : t("sources.status.checkAll")}
-		</button>
+		/>
 	);
 
 	return (
@@ -165,25 +223,7 @@ export default function SourcesHero(props: SourcesHeroProps): ReactNode {
 							<span className="text-[16px] font-semibold text-foreground">{t("sources.hero.label")}</span>
 							<span className="tabular-nums">{status()}</span>
 						</p>
-						{pill !== null &&
-							(pill.tone === "failing" || pill.tone === "slow" ? (
-								// The phrase is also the way to them: it opens the list on *Needs a look*.
-								<button
-									type="button"
-									onClick={onShowTrouble}
-									title={t("sources.hero.pill.show")}
-									className="inline-flex items-center gap-1.5 rounded-md font-medium text-foreground underline decoration-foreground/30 underline-offset-4 hover:decoration-current"
-								>
-									<span aria-hidden className={cn("size-2 rounded-full", PILL_DOT[pill.tone])} />
-									{pill.text}
-									<span className="sr-only">{` — ${t("sources.hero.pill.show")}`}</span>
-								</button>
-							) : (
-								<span className="inline-flex items-center gap-1.5 font-medium text-foreground">
-									<span aria-hidden className={cn("size-2 rounded-full", PILL_DOT[pill.tone])} />
-									{pill.text}
-								</span>
-							))}
+						{pill !== null && <StatusPill pill={pill} onShowTrouble={onShowTrouble} />}
 					</div>
 				</div>
 
@@ -210,13 +250,7 @@ export default function SourcesHero(props: SourcesHeroProps): ReactNode {
 
 				{/* The water: how Search asks, and the one button that contacts the sources. */}
 				<div data-sky-water className={`${PAD} mt-6 flex flex-wrap items-end justify-between gap-x-8 gap-y-3 pt-7 pb-5`}>
-					<div className="min-w-0">
-						<p className={cn(SMALL_TEXT_WASH, "mb-2 flex flex-wrap items-baseline gap-x-2 text-[14px]")}>
-							<span className="font-semibold text-foreground">{t("sources.status.searchAsks")}</span>
-							<span className="text-foreground/80">{t(searchAsks === "ordered" ? "sources.hero.asks.ordered" : "sources.hero.asks.all")}</span>
-						</p>
-						<SearchAsksChoice value={searchAsks} onChange={onSearchAsksChange} />
-					</div>
+					<HowItAsks value={searchAsks} onChange={onSearchAsksChange} />
 					{summary.total > 0 && !firstCheck && checkAllButton}
 				</div>
 			</div>
