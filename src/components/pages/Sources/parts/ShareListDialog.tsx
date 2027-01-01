@@ -16,7 +16,7 @@ import ShareExportPanel from "./ShareExportPanel.tsx";
 import ShareImportPanel from "./ShareImportPanel.tsx";
 import ShareStage from "./ShareStage.tsx";
 import RepoPreviewDialog from "./RepoPreviewDialog.tsx";
-import { useState, type ReactNode } from "react";
+import { useState, type ReactNode, type ComponentProps } from "react";
 
 type ShareTab = "export" | "import";
 
@@ -30,6 +30,12 @@ type ShareListDialogProps = {
 
 const ERROR_LINE = { duration: 0.22, ease: MOTION_EASE_SMOOTH } as const;
 const FOOTER_BUTTON = "h-10 rounded-full px-5";
+
+/** What the middle of the dialog shows. */
+function viewOf(tab: ShareTab, loading: boolean, read: boolean): ComponentProps<typeof ShareStage>["view"] {
+	if (tab === "export") return loading ? "reading" : "export";
+	return read ? "choice" : "text";
+}
 
 /**
  * F88 Share your list: hand over the sources and repositories you tick as one small file, or take someone else's.
@@ -76,7 +82,7 @@ export default function ShareListDialog({ open, onOpenChange, onApplied, initial
 	});
 
 	// Constants
-	const view = tab === "export" ? (list.loading ? "reading" : "export") : incoming.read ? "choice" : "text";
+	const view = viewOf(tab, list.loading, incoming.read !== null);
 
 	// Functions
 	function changeTab(next: ShareTab): void {
