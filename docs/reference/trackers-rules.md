@@ -1,6 +1,6 @@
 # Trackers, following and rules (M09)
 
-> **Contract for Milestone 09. Approved by Yassett on 31 Dec 2026 (D-115).** Steps 1 to 3 of §12 are built, the rest is not. Trackers can be exchanged (D-103), and MyAnimeList works with one client ID of Enten's own (D-114). Where this file differs from `build/09-rules-scheduling.md`, `sync.md`, `library-following.md` or `people.md`, this one wins (§13). What was chosen where there was a choice is in §14.
+> **Contract for Milestone 09. Approved by Yassett on 31 Dec 2026 (D-115).** Steps 1 to 4 of §12 are built, the rest is not. Trackers can be exchanged (D-103), and MyAnimeList works with one client ID of Enten's own (D-114). Where this file differs from `build/09-rules-scheduling.md`, `sync.md`, `library-following.md` or `people.md`, this one wins (§13). What was chosen where there was a choice is in §14.
 
 **In one sentence:** the user picks who tells Enten about series, follows a series once, and the next episode or chapter is there by itself, checked and filed.
 
@@ -30,7 +30,7 @@ One **main tracker** for the whole app: **AniList**, **MyAnimeList**, **Kitsu** 
 | Series in one request | 50 | 1 | 20 | – |
 | Relations, recommendations, people | Yes | Not in M09 | Not in M09 | – |
 
-The table was corrected on 31 Dec 2026 after what they really answer. Kitsu's answers were recorded. MyAnimeList answers nothing without a client ID, so its column comes from published descriptions of its API and is looked at again once there is one. The rhythm of earlier releases comes with step 4: until then a chapter, and an episode in Local, has no date. Neither MyAnimeList nor Kitsu says which episode is next. Enten counts it from the first day, and only for 26 weeks.
+The table was corrected on 31 Dec 2026 after what they really answer. Kitsu's answers were recorded. MyAnimeList answers nothing without a client ID, so its column comes from published descriptions of its API and is looked at again once there is one. The rhythm of earlier releases is built with step 4: a chapter, and an episode in Local, has a date once three releases of it are known. Neither MyAnimeList nor Kitsu says which episode is next. Enten counts it from the first day, and only for 26 weeks.
 
 - **Only the main tracker is asked.** With MyAnimeList as the main one, AniList gets no request at all.
 - **People, relations and recommendations stay AniList's.** With another main tracker, what is already known stays on the page and is not refreshed. Where nothing is known, the section is not there.
@@ -179,7 +179,9 @@ They have the frame of every page: `PageHeader`, one Koi Ink hero, quiet tabs. T
 
 - *Week* for both modes, *Season* for anime. Filters: *Mine*, *Planned*, *All*. Times are of this computer. What is only worked out says *about*.
 - *Follow* on every entry.
-- For manga, only series of which at least 3 releases are known, with their usual gap (the median of the last 6).
+- For manga, and for what the main tracker gives no date, only series of which at least 3 releases are known, with their usual gap (the median of the last 6). What comes out within half a day is one release. One that is late says *any time now*, and once it is late by a whole gap nobody knows: it is a pause. The days are learned from what the rules look at, so a series that nobody follows has none.
+- Before a date that the tracker gives for later, no other episodes are guessed: that is a break.
+- *All* and *Season* need a main tracker that knows the season. In Local and for manga they are not there.
 - Month, `.ics` and the delay of each group (F77) are not in M09.
 
 **Elsewhere:** *Follow* and the rule on the Series page. The sidebar and Home's sections *New from Following*, *This week* and *Airing today* get real data, with no new kind of section.
@@ -285,6 +287,18 @@ CREATE TABLE rule_decisions (
 -- 14 days. Addresses are not kept: they can carry a token.
 ```
 
+`0050_release_dates.sql`, with step 4. It was not in the contract as approved: without it there is nothing to learn the rhythm of §9 from, because a release is kept nowhere.
+
+```sql
+CREATE TABLE release_dates (                 -- when it first came out at a source. The newest 40 of each kind
+  series_id INTEGER NOT NULL REFERENCES series(id) ON DELETE CASCADE,
+  kind      TEXT NOT NULL CHECK (kind IN ('episode','chapter','volume','special')),
+  number    REAL NOT NULL,
+  out_at    INTEGER NOT NULL,
+  PRIMARY KEY (series_id, kind, number)
+) STRICT;
+```
+
 **Not needed, although the build doc names them:** `tracker_providers` (settings), `scanlator_priority` (`release_prefs.groups`), `backup_sources` (a column) and `prefetch_state` (`auto_units`).
 
 ## 11. Commands
@@ -313,9 +327,9 @@ type SeriesRef = { provider: Exclude<Provider, "local">; id: string };
 | `rules_answer` | `{ decisionId: number; take: boolean }` | `null`. For what waits |
 | `release_prefs_get` / `release_prefs_save` | `{ mode; seriesId: number \| null }` / `ReleasePrefs` | `ReleasePrefs`. Without a series: the defaults of the mode |
 | `following_overview` | `{ mode }` | `FollowingOverview` |
-| `following_seen` | `{ mode }` | `null` |
+| `following_seen` | `{ mode }` | `null`. Writes `following.lastSeen` |
 | `radar_list` | `{ mode; before?: number }` | `RadarItem[]` |
-| `calendar_list` | `{ mode; from; to; list: "mine" \| "plan" \| "all" }` | `CalendarItem[]`. The season stays `series_season` |
+| `calendar_list` | `{ mode; from; to; list: "mine" \| "plan" \| "all" }` | `CalendarItem[]`. At most 62 days, else `bad_range`. The season stays `series_season` |
 | `groups_followed` / `group_follow_set` | `{ mode }` / `{ mode; name; follow: boolean; download?: boolean; newSeries?: boolean }` | `FollowedGroup[]` |
 | `people_follows` / `people_follow_set` | `{ mode }` / `{ id; on: boolean; alerts?: boolean }` | `PersonFollow[]` |
 
@@ -347,7 +361,7 @@ type RuleDecision = {
   decision: "seen" | "grab" | "skip" | "upgrade" | "wait" | "ask" | "hold";
   reason: string; until: number | null; publishedAt: number | null; at: number;
 };
-type NextUnit = { kind: UnitKind; number: number; at: number; about: boolean };
+type NextUnit = { kind: UnitKind; number: number | null; at: number; about: boolean };   // null: the tracker says when, and not which one
 type RuleRow = { series: SeriesCard; rule: FollowRule; next: NextUnit | null; last: RuleDecision | null; onBackup: boolean };
 type CalendarItem = { series: SeriesCard; next: NextUnit; state: "expected" | "waiting" | "downloading" | "ready"; followed: boolean };
 type RadarItem = { kind: "expected"; item: CalendarItem } | { kind: "out"; decision: RuleDecision; series: SeriesCard | null };
@@ -381,7 +395,7 @@ Each step is finished, tested and committed before the next one. After each, the
 1. **Trackers and IDs. Built 31 Dec 2026.** `src-tauri/src/trackers/`, 0048, `SeriesRef`. AniList behaves exactly as before, and all existing tests pass. The trait that all trackers share comes with the second one, in step 2.
 2. **Local, Kitsu, MyAnimeList,** the ID map, Settings and Setup. **Built 31 Dec 2026.** No migration. MyAnimeList is *Not in this version* until there is a client ID, and its tests use answers made after published descriptions.
 3. **Rules.** 0049, the look, groups in order, the Safety Check, dry run, better versions. *Follow* and the rule on the Series page. **Built 31 Dec 2026.** `src-tauri/src/rules/`. Groups that are followed, the next ones ready and backup sources have their tables and fields already and do nothing yet.
-4. **Following, Calendar and Radar.**
+4. **Following, Calendar and Radar. Built 31 Dec 2026.** `src-tauri/src/rules/agenda.rs` and `dates.rs`, 0050, `pages/Following/` and `pages/Calendar/`. The sidebar and Home have real data. The tab *Groups and people* comes with step 5, because until then it would be empty.
 5. **Groups, people, the next ones ready, speed by the hour.**
 6. **Sources that fail, and Search.**
 

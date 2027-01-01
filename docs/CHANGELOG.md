@@ -1,5 +1,25 @@
 # Changelog — Enten docs
 
+## v1.57 · 31 Dec 2026 — M09 step 4: Following, Calendar and Radar
+
+**Why:** step 4 of the approved contract (D-115): what comes out, when, and what Enten made of it.
+
+### What changed
+
+- **Following** shows what is out next with a countdown, what waits for a yes or a no, and what is new until *Mark as seen*. Its tabs are *This week*, *Rules* (each as a sentence, to change, rest or unfollow) and *Radar* (expected, and what came out in the last 14 days with the reason). *Run now* looks right away.
+- **Calendar** shows today, a week of it, the season by weekday, and the next five with a countdown. *Mine*, *Planned* and *All*. The bell on a picture follows the series.
+- **Manga, and everything in Local, has dates:** from the usual gap between the releases of a series, once three are known. They say *about*. Home uses them too.
+- **The sidebar** lists what is followed and counts what is new.
+- **Added to the contract:** migration 0050 (`release_dates`, in `schema-v23-release-dates.sql`), because the rhythm needs something to learn from; and `NextUnit.number` can be `null`, when a tracker says when and not which episode.
+- **New commands:** `following_overview`, `following_seen`, `radar_list`, `calendar_list`. `following_seen` takes the place of writing `following.lastSeen` with `settings_set`.
+- *Groups and people* has no tab until step 5.
+
+**Checked 31 Dec 2026:** the whole Rust suite and clippy. Migration 0050 on a copy of a library in use: nothing else changed. The pages in a browser with made-up data: light and dark, English and Spanish, anime and manga, none, one and six series, late answers, three widths. A hidden real app in *Local* with a made-up source: an episode was filed by itself and showed on Following, Calendar, Home and the sidebar; *Mark as seen* and *Run now* did what they say.
+
+**Not tried yet:** a public source, a whole season from AniList on the new Calendar, manga in the real app, macOS and Linux.
+
+---
+
 ## v1.56 · 31 Dec 2026 — M09 step 3: following a series, and its rule
 
 **Why:** step 3 of the approved contract (D-115): a series is followed once, and the next episode or chapter is there by itself, checked and filed.

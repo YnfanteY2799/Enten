@@ -674,6 +674,10 @@ Contract and types: [`trackers-rules.md`](trackers-rules.md) §5–§7 and §11.
 | `rules_answer` | `{ decisionId: number; take: boolean }` | `null`. For what waits. Errors: `disk_reserve`, `not_taken` | 09 |
 | `release_prefs_get` | `{ mode: Mode; seriesId?: number }` | `ReleasePrefs`. Without a series: the defaults of the mode | 09 |
 | `release_prefs_save` | `{ prefs: ReleasePrefs }` | `ReleasePrefs` | 09 |
+| `following_overview` | `{ mode: Mode }` | `FollowingOverview`: what is next, this week, what is new since *Mark as seen*, and what waits | 09 |
+| `following_seen` | `{ mode: Mode }` | `null`. Writes `following.lastSeen[mode]` | 09 |
+| `radar_list` | `{ mode: Mode; before?: number }` | `RadarItem[]`: what is expected in 14 days (first page only), then what came out in the last 14, newest first, 50 at a time | 09 |
+| `calendar_list` | `{ mode: Mode; from: number; to: number; list: "mine" \| "plan" \| "all" }` | `CalendarItem[]`, in Unix milliseconds. At most 62 days, else `bad_range`. `all` asks the main tracker for the season | 09 |
 
 ### Sync
 
@@ -976,17 +980,15 @@ type PlatformInfo = {
 | Command | Args | Returns | Milestone |
 |---|---|---|---|
 | `franchise_groups` | see *Library, sixteen more (D-88)* | | 08 (F115, F75) |
-| `following_overview` | `{ mode: Mode; since?: string /* ISO, following.lastSeen */ }` | `{ slots: FollowSlot[]; fresh: FreshRelease[] }` | 09–10 (F116) |
+| `following_overview` | see *Rules* | | 09 (F116) |
 | `people_follows` | `{ mode: Mode }` | `PersonFollow[]` | 09 (F119) |
 | `people_follow_set` | `{ mode: Mode; kind: "studio" \| "author" \| "artist" \| "staff"; anilistId: number; name: string; follow: boolean }` | `PersonFollow[]` | 09 (F119) |
 
 ```ts
-type FollowSlot = { seriesId: number; unit: string; at: string /* ISO, local zone applied in UI */ };
-type FreshRelease = { seriesId: number; unit: string; releasedAt: string };
 type PersonFollow = { id: number; mode: Mode; kind: string; anilistId: number; name: string; inLibrary: number; createdAt: string };
 ```
 
-- `library.*` / `following.*` / `theme.blurLevel` go through `settings_get` / `settings_set`. *Mark as seen* writes `following.lastSeen[mode]`.
+- `library.*` / `following.*` / `theme.blurLevel` go through `settings_get` / `settings_set`. *Mark as seen* is `following_seen`.
 - `people_follows` needs a `people_follows` table in the next new migration (never edit 0001–0006). New-work alerts use `enten:notification` (F10).
 - Commands for F120–F148 are listed in `polished-features.md` §2.22 when their phase is scheduled.
 
