@@ -8,7 +8,7 @@ import HomeSourcePrompt from "./parts/HomeSourcePrompt.tsx";
 import PageShell from "@/components/ui/Shell/Page.tsx";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import HomeSection from "./parts/HomeSection.tsx";
 import { homeBlockDataOptions, homeBuilderOptions } from "@/api/Home/index.ts";
 import { libraryEmpty, nothingYet } from "./utils/examples.ts";
@@ -68,8 +68,10 @@ export default function HomePage(): ReactNode {
 
 	// State
 	const [answered, setAnswered] = useState<string | null>(null);
-	/** The section just added from the prompt: the page scrolls to it. */
-	const [fresh, setFresh] = useState<string | null>(null);
+
+	// Refs
+	/** The section just added from the prompt: the page scrolls to it once the board has it. */
+	const freshRef = useRef<string | null>(null);
 
 	// Constants
 	const design = looks.design[mode];
@@ -90,16 +92,17 @@ export default function HomePage(): ReactNode {
 
 	// Effects
 	useEffect(() => {
-		if (fresh === null) return;
+		const fresh = freshRef.current;
+		if (fresh === null || !board.blocks.some((block) => block.id === fresh)) return;
+		freshRef.current = null;
 		document.getElementById(`section-${fresh}`)?.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
-		setFresh(null);
-	}, [fresh, reduced]);
+	}, [board.blocks, reduced]);
 
 	// Functions
 	function answer(sourceId: string | null): void {
 		finishSourcePrompt(mode);
 		setAnswered(mode);
-		if (sourceId !== null) setFresh(board.add("source_latest", { sourceId }));
+		if (sourceId !== null) freshRef.current = board.add("source_latest", { sourceId });
 	}
 
 	return (
