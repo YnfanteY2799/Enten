@@ -82,9 +82,11 @@ export default function SourcePicker({ sources, sourceFilter, onSourcesChange, s
 	}
 
 	function toggle(id: string, on: boolean): void {
-		const next = on ? [...picked, id] : [...picked].filter((item) => item !== id);
+		const next = new Set(picked);
+		if (on) next.add(id);
+		else next.delete(id);
 		// Every source ticked is the same as none: ask all, so a source added later is asked too.
-		setDraft(next.length === sources.length ? [] : sources.filter((source) => next.includes(source.id)).map((source) => source.id));
+		setDraft(next.size === sources.length ? [] : sources.filter((source) => next.has(source.id)).map((source) => source.id));
 	}
 
 	return (

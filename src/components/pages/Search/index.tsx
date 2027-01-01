@@ -150,6 +150,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 
 	// Constants
 	const activeFilters = countActive(filters, sort, shownSources);
+	const askedIds = new Set(shownSources);
 
 	// Queries
 	const { data: match = null } = useQuery({ ...seriesMatchOptions(mode, searchedQuery), enabled: desktop && searchedQuery !== "" });
@@ -449,7 +450,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 																		exact={filters.exact === true}
 																		onExactChange={(exact): void => changeFilters({ ...filters, exact: exact ? true : null })}
 																	/>
-																	<SourceRulesNote sources={shownSources.length > 0 ? sources.filter((source) => shownSources.includes(source.id)) : sources} />
+																	<SourceRulesNote sources={shownSources.length > 0 ? sources.filter((source) => askedIds.has(source.id)) : sources} />
 																</>
 															}
 															failed={<SearchFailed onRetry={(): void => runSearch(searchedQuery, filters)} />}

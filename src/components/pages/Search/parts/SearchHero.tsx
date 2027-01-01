@@ -109,8 +109,9 @@ export default function SearchHero(props: SearchHeroProps): ReactNode {
 	const { value: sourceSettings } = useSettingsSlice("sources");
 
 	// Constants
+	const pickedIds = new Set(sourceFilter);
 	// The sentence and the live line speak of the sources a search asks: the picked ones, or all.
-	const enabled = sources.filter((source) => source.enabled && (sourceFilter.length === 0 || sourceFilter.includes(source.id)));
+	const enabled = sources.filter((source) => source.enabled && (pickedIds.size === 0 || pickedIds.has(source.id)));
 	// A long line of names stops being read: past a few, the sentence names the first ones in Search's order and counts the rest.
 	const names =
 		enabled.length > NAMED_SOURCES + 1
