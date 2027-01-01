@@ -1,65 +1,46 @@
-import { playerAnime4k, playerOpen, playerPip, playerStop, type Anime4kPreset, type Dialogue, type PlayerKind } from "@/api/Player/index.ts";
-import { favoriteSet, seriesDetailOptions } from "@/api/Library/index.ts";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
-import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { cn } from "@/utils/functions/helpers.ts";
 import { AnimatePresence, m, useMotionValue, useMotionValueEvent, useReducedMotion } from "motion/react";
-import { useNavigate, useLocation, useParams } from "react-router";
+import { useParams } from "react-router";
 import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { saveSlice, useSettingsSlice } from "@/stores/settingsStore.ts";
-import { unitLabel } from "@/components/pages/Series/utils/words.ts";
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { usePlayerStore } from "@/stores/playerStore.ts";
-import { FastForwardIcon } from "@phosphor-icons/react";
-import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
-import { showToast } from "@/stores/undoStore.ts";
+import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { clockText } from "@/components/session/utils/players.ts";
-import { cn } from "@/utils/functions/helpers.ts";
 import { createPortal } from "react-dom";
 
 import useMediaSession from "./utils/useMediaSession.ts";
 import useWatch, { type WatchTarget } from "./utils/useWatch.ts";
-import { around, gapBefore, playable, type NextUp } from "./utils/episodes.ts";
+import { gapBefore } from "./utils/episodes.ts";
+import useAnime4k from "./utils/useAnime4k.ts";
 import useAutoPlay from "./utils/useAutoPlay.ts";
+import useAwake from "./utils/useAwake.ts";
 import useCapture from "./utils/useCapture.ts";
-import useFit from "./utils/useFit.ts";
+import useFavorite from "./utils/useFavorite.ts";
 import useHold from "./utils/useHold.ts";
 import useWatchKeys from "./utils/useWatchKeys.ts";
-import { DIALOGUE, chapterBeside, delayText, speedAfter } from "./utils/words.ts";
-import useNext from "./utils/useNext.ts";
+import useSaid from "./utils/useSaid.ts";
 import useSkip from "./utils/useSkip.ts";
 import useSleep from "./utils/useSleep.ts";
+import useSound from "./utils/useSound.ts";
+import useSteps from "./utils/useSteps.ts";
 import useSubtitles from "./utils/useSubtitles.ts";
+import useWays from "./utils/useWays.ts";
+import useWhatPlays from "./utils/useWhatPlays.ts";
 import useWheel from "./utils/useWheel.ts";
+import useWindowSize from "./utils/useWindowSize.ts";
 
-import Anime4kPanel from "./parts/panels/Anime4kPanel.tsx";
-import ElsewherePanel from "./parts/panels/ElsewherePanel.tsx";
-import QueueList from "./parts/panels/QueueList.tsx";
-import useShield from "@/utils/hooks/useShield.ts";
-import EpisodesPanel from "./parts/panels/EpisodesPanel.tsx";
-import InfoPanel from "./parts/panels/InfoPanel.tsx";
-import ArrivingRow from "./parts/panels/ArrivingRow.tsx";
-import KeysPanel from "./parts/panels/KeysPanel.tsx";
-import LinesPanel from "./parts/panels/LinesPanel.tsx";
-import MarksEditor from "./parts/panels/MarksEditor.tsx";
-import CapturePanel from "./parts/panels/CapturePanel.tsx";
-import PlaybackPanel from "./parts/panels/PlaybackPanel.tsx";
-import SafetyPanel from "./parts/panels/SafetyPanel.tsx";
-import SoundPanel from "./parts/panels/SoundPanel.tsx";
-import TracksPanel from "./parts/panels/TracksPanel.tsx";
 import NextCard from "./parts/NextCard.tsx";
 import PipView from "./parts/PipView.tsx";
 import SkipOffer from "./parts/SkipOffer.tsx";
 import WatchControls, { type PanelId } from "./parts/WatchControls.tsx";
-import WatchPanel from "./parts/WatchPanel.tsx";
+import WatchPanels from "./parts/WatchPanels.tsx";
+import WatchProblem from "./parts/WatchProblem.tsx";
+import WatchSaid from "./parts/WatchSaid.tsx";
+import WatchStands from "./parts/WatchStands.tsx";
 import WatchTop from "./parts/WatchTop.tsx";
 import WatchWait from "./parts/WatchWait.tsx";
-import { RING } from "./parts/RoundButton.tsx";
-
-/** The controls go this long after the pointer stopped. */
-const REST_MS = 2800;
-const FACES = ["(・_・?)", "(｡•́︿•̀｡)", "┐(￣ヘ￣)┌"];
+import { FACES } from "./utils/words.ts";
 
 /**
  * Enten's own player (M18, F37), laid out like RC-19's: the video fills the window, and everything here lies over it.
@@ -79,14 +60,8 @@ export default function WatchPage(): ReactNode {
 	const params = useParams();
 
 	// Refs
-	const restRef = useRef<number | null>(null);
-	const lastSubs = useRef<number | null>(null);
-	const saveRef = useRef<number | null>(null);
-	const saidRef = useRef<number | null>(null);
 	/** How far this video was played. */
 	const reached = useRef<number>(0);
-	/** The volume that was asked for last. */
-	const asLoud = useRef<{ percent: number; at: number }>({ percent: 0, at: 0 });
 
 	// State
 	/** From when it came in: a page that is going already has the next address. */
@@ -95,26 +70,18 @@ export default function WatchPage(): ReactNode {
 		params.torrentId ? { torrentId: Number(params.torrentId), ...(params.index ? { index: Number(params.index) } : {}) } : null,
 	);
 	const [panel, setPanel] = useState<PanelId | null>(null);
-	const [fullscreen, setFullscreen] = useState<boolean>(false);
-	const [said, setSaid] = useState<string | null>(null);
-	const [awake, setAwake] = useState<boolean>(true);
 
 	// Hooks
-	const { t, locale } = useIntl();
-	const navigate = useNavigate();
-	const location = useLocation();
-	const client = useQueryClient();
+	const t = useT();
 	const reduce = Boolean(useReducedMotion());
-	const pip = usePlayerStore((store) => store.pip);
 	const video = usePlayerStore((store) => store.video);
 	const asked = usePlayerStore((store) => (store.watching?.fileId === fileId ? store.watching : null));
 	const coming = usePlayerStore((store) => (store.arriving?.torrentId === download?.torrentId ? store.arriving : null));
 	const locked = useSessionStore((session) => session.locked);
 	/** The position as the controls draw it. It stands still while they are hidden: every step of it is a frame of the whole page. */
 	const drawn = useMotionValue<number>(0);
-	const { value: upscale } = useSettingsSlice("player.anime4k");
-	const { value: subsPrefs } = useSettingsSlice("player.subtitles");
-	const shield = useShield("anime");
+	const { awake, wake } = useAwake();
+	const { said, say } = useSaid();
 
 	// Constants
 	const target: WatchTarget | null = fileId !== null ? { fileId, startS: asked?.startS } : (download ?? video);
@@ -125,28 +92,19 @@ export default function WatchPage(): ReactNode {
 	const hold = useHold(watch);
 	const captures = useCapture(watch);
 	const added = useSubtitles(watch);
-	const { fit, unfit, busy: fitting } = useFit(watch);
-	const { data: detail } = useQuery({ ...seriesDetailOptions("anime", state?.seriesId ?? 0), enabled: typeof state?.seriesId === "number" });
+	const { fullscreen, setFull, pip, setSmall } = useWindowSize(state !== null, () => setPanel(null));
+	const { setVolume, louder, setDialogue, nextDialogue } = useSound(watch, say);
+	const steps = useSteps(watch, say);
+	const { setAnime4k, toggleAnime4k } = useAnime4k(state);
+	const setFavorite = useFavorite(state?.seriesId ?? null);
+	const plays = useWhatPlays(state, asked, coming);
+	const { detail, units, unit, previous, next, title, subtitle, cover, shielded } = plays;
+	const { openUnit, openIn, minimize, close, back } = useWays(watch, asked, plays);
 
 	// Constants
-	const units = playable(detail);
-	const unit = units.find(({ id }) => id === state?.unitId) ?? null;
-	const { previous } = around(units, state?.fileId ?? null);
-	const next = useNext(units, state?.fileId ?? null, detail);
-	const title = detail?.series.title ?? asked?.series ?? coming?.title ?? state?.name ?? "";
-	const subtitle = unit ? [unitLabel(unit, t), unit.title].filter(Boolean).join(" · ") : asked?.unit ? unitLabel(asked.unit, t) : (coming?.unit ?? null);
-	const cover = detail?.series.cover ?? asked?.cover ?? null;
-	const shielded =
-		state !== null && unit !== null && !unit.progress?.completed && shield.hides("picture", { ...unit, seriesId: state.seriesId ?? 0, seen: false });
 	const shown = awake || panel !== null || state === null || state.paused;
 
 	// Functions
-	function wake(): void {
-		setAwake(true);
-		if (restRef.current !== null) window.clearTimeout(restRef.current);
-		restRef.current = window.setTimeout(() => setAwake(false), REST_MS);
-	}
-
 	function toggle(): void {
 		if (state) act({ do: state.paused ? "play" : "pause" });
 	}
@@ -155,169 +113,8 @@ export default function WatchPage(): ReactNode {
 		if (hold.release()) toggle();
 	}
 
-	/** What a key changed, for a moment at the top: it covers no button. */
-	function say(text: string): void {
-		setSaid(text);
-		if (saidRef.current !== null) window.clearTimeout(saidRef.current);
-		saidRef.current = window.setTimeout(() => setSaid(null), 1600);
-	}
-
 	function jump(by: number): void {
 		if (state) seek(position.get() + by);
-	}
-
-	function setVolume(percent: number): void {
-		if (!state || state.sound.untouched) return;
-		const volume = Math.min(state.loudest, Math.max(0, percent));
-		if (state.muted && volume > 0) act({ do: "mute", on: false });
-		act({ do: "volume", percent: volume });
-		asLoud.current = { percent: volume, at: Date.now() };
-		// Once it rests: the settings are a file.
-		if (saveRef.current !== null) window.clearTimeout(saveRef.current);
-		saveRef.current = window.setTimeout(() => saveSlice("player", { volume: Math.round(volume) }), 600);
-	}
-
-	/** Past 100 % only on purpose: a held key stops there. Says how loud it is then. */
-	function louder(by: number, held: boolean): number {
-		if (!state) return 0;
-		// Keys come faster than the video tells how loud it is.
-		const { percent, at } = asLoud.current;
-		const now = Date.now() - at < 600 ? percent : state.volume;
-		const next = now + by;
-		const stops = now < 100 || held;
-		const volume = Math.min(state.loudest, Math.max(0, next > 100 && now <= 100 && stops ? 100 : next));
-		setVolume(volume);
-		return volume;
-	}
-
-	function setDialogue(level: Dialogue): void {
-		act({ do: "dialogue", level });
-		saveSlice("player", { dialogue: level });
-	}
-
-	function nextDialogue(): void {
-		if (!state || state.sound.untouched) return;
-		const level = DIALOGUE[(DIALOGUE.indexOf(state.sound.dialogue) + 1) % DIALOGUE.length] ?? "off";
-		setDialogue(level);
-		say(t("watch.dialogue.now", { level: t(`watch.dialogue.${level}`) }));
-	}
-
-	function changeSpeed(faster: boolean): void {
-		if (!state || state.sound.untouched) return;
-		const rate = speedAfter(state.speed, faster);
-		act({ do: "speed", rate });
-		say(t("watch.speed.now", { rate }));
-	}
-
-	function moveSubtitles(later: boolean): void {
-		if (!state?.tracks.some(({ kind, selected }) => kind === "subs" && selected)) return;
-		const ms = state.delays.subs + (later ? subsPrefs.stepMs : -subsPrefs.stepMs);
-		act({ do: "delay", of: "subs", ms });
-		say(t("watch.delay.subs.now", { by: delayText(ms, locale) }));
-	}
-
-	function goToChapter(forward: boolean): void {
-		const there = state && chapterBeside(state.chapters, position.get(), forward);
-		if (!there) return;
-		seek(there.startS);
-		if (there.title) say(there.title);
-	}
-
-	function loopNext(): void {
-		if (!state) return;
-		const now = position.get();
-		const { fromS, toS } = state.loop;
-		if (fromS === null) act({ do: "loop", fromS: now, toS: null });
-		else if (toS !== null) act({ do: "loop", fromS: null, toS: null });
-		else if (Math.abs(now - fromS) < 0.5) showToast({ key: "watch-value", tone: "error", text: t("watch.loop.short") });
-		// Gone back meanwhile: then this is A.
-		else act({ do: "loop", fromS: Math.min(fromS, now), toS: Math.max(fromS, now) });
-	}
-
-	function subtitles(): void {
-		const subs = state?.tracks.filter(({ kind }) => kind === "subs") ?? [];
-		const now = subs.find(({ selected }) => selected);
-		if (now) lastSubs.current = now.id;
-		const back = subs.find(({ id }) => id === lastSubs.current) ?? subs[0];
-		if (now || back) act({ do: "subs", track: now ? null : (back?.id ?? null) });
-	}
-
-	function setAnime4k(preset: Anime4kPreset, keep = true): void {
-		playerAnime4k(preset).then(
-			({ applied, reason }) => {
-				if (keep) saveSlice("player.anime4k", { preset });
-				if (reason) showToast({ key: "watch", seconds: 7, text: t(`watch.told.${reason}`, { preset: applied }) });
-			},
-			(cause: unknown) => showToast({ key: "watch", tone: "error", text: ipcMessage(cause, t("undo.failed")) }),
-		);
-	}
-
-	function toggleAnime4k(): void {
-		if (!state || !upscale.toggleKey) return;
-		// On with the key: the one picked before, or the lightest.
-		setAnime4k(state.anime4k === "off" ? (upscale.preset === "off" ? "fast" : upscale.preset) : "off", false);
-	}
-
-	function toggleFill(): void {
-		if (!state) return;
-		const { cleaned: _, ...picture } = state.picture;
-		act({ do: "picture", picture: { ...picture, fill: !picture.fill } });
-		say(t(picture.fill ? "watch.picture.whole.now" : "watch.picture.fill.now"));
-	}
-
-	async function setFull(on: boolean): Promise<void> {
-		if (!isTauriRuntime()) return;
-		try {
-			await getCurrentWindow().setFullscreen(on);
-			setFullscreen(on);
-		} catch (cause) {
-			showToast({ key: "watch", tone: "error", text: ipcMessage(cause, t("undo.failed")) });
-		}
-	}
-
-	async function setSmall(on: boolean): Promise<void> {
-		if (!state && on) return;
-		try {
-			await playerPip(on);
-			usePlayerStore.setState({ pip: on });
-			setPanel(null);
-			if (on) setFullscreen(false);
-		} catch (cause) {
-			showToast({ key: "watch", tone: "error", text: ipcMessage(cause, t("undo.failed")) });
-		}
-	}
-
-	function openUnit({ file, title: name, kind, number, of }: NextUp): void {
-		if (file.id === state?.fileId) return;
-		usePlayerStore.setState({
-			watching: {
-				fileId: file.id,
-				seriesId: of?.seriesId ?? state?.seriesId ?? null,
-				series: of?.title ?? title,
-				cover: of ? of.cover : cover,
-				unit: { kind, number },
-				name,
-				path: file.path,
-			},
-		});
-		// Back leads to where watching began, not through every episode.
-		void navigate(`/Watch/${String(file.id)}`, { replace: true });
-	}
-
-	/** To the corner of the window, also while it is paused. */
-	function minimize(): void {
-		watch.leaves("mini");
-		back();
-	}
-
-	function close(): void {
-		watch.leaves("closed");
-		back();
-	}
-
-	function back(): void {
-		if (location.key !== "default") void navigate(-1);
-		else void navigate(state?.seriesId ? `/Series/${String(state.seriesId)}` : "/", { replace: true });
 	}
 
 	function leave(): void {
@@ -326,43 +123,6 @@ export default function WatchPage(): ReactNode {
 		else if (typeof autoPlay.card?.leftS === "number") autoPlay.cancel();
 		else if (fullscreen) void setFull(false);
 		else back();
-	}
-
-	async function openIn(kind: PlayerKind): Promise<void> {
-		const id = state?.fileId;
-		if (id === undefined || id === null) return;
-		const startS = position.get();
-		const shownAs = asked ?? {
-			fileId: id,
-			seriesId: state?.seriesId ?? null,
-			series: title,
-			cover,
-			unit,
-			name: unit?.title ?? null,
-			path: unit?.file.path ?? null,
-		};
-		try {
-			// This one closes first, so only one of them writes how far it got.
-			await playerStop();
-			const { player } = await playerOpen(id, startS, kind);
-			usePlayerStore.setState({ launch: { target: shownAs, player } });
-			close();
-		} catch (cause) {
-			showToast({ key: "player", tone: "error", seconds: 8, text: ipcMessage(cause, t("player.error.player_failed")) });
-			watch.again();
-		}
-	}
-
-	async function setFavorite(on: boolean): Promise<void> {
-		if (!state?.seriesId) return;
-		const { queryKey } = seriesDetailOptions("anime", state.seriesId);
-		client.setQueryData(queryKey, (prev) => prev && { ...prev, favorite: on });
-		try {
-			await favoriteSet("anime", state.seriesId, on);
-		} catch (cause) {
-			client.setQueryData(queryKey, (prev) => prev && { ...prev, favorite: !on });
-			showToast({ key: "watch", tone: "error", text: ipcMessage(cause, t("undo.failed")) });
-		}
 	}
 
 	// Dependant Hooks
@@ -384,7 +144,6 @@ export default function WatchPage(): ReactNode {
 	}
 
 	// Memoized Functions
-	const first = useEffectEvent(wake);
 	const unshrink = useEffectEvent((): void => {
 		if (pip) void setSmall(false);
 	});
@@ -402,18 +161,18 @@ export default function WatchPage(): ReactNode {
 		louder,
 		mute: () => state && act({ do: "mute", on: !state.muted }),
 		voices: nextDialogue,
-		subtitles,
+		subtitles: steps.subtitles,
 		lines: () => setPanel((now) => (now === "lines" ? null : "lines")),
 		fullscreen: () => void setFull(!fullscreen),
 		next: goOn,
 		pip: () => void setSmall(!pip),
 		anime4k: toggleAnime4k,
-		fill: toggleFill,
-		faster: changeSpeed,
-		chapter: goToChapter,
+		fill: steps.fill,
+		faster: steps.speed,
+		chapter: steps.chapter,
 		frame: (forward) => act({ do: "frame", forward }),
-		later: moveSubtitles,
-		loop: loopNext,
+		later: steps.later,
+		loop: steps.loop,
 		still: captures.still,
 		mark: (end) => {
 			captures.mark(end);
@@ -444,19 +203,6 @@ export default function WatchPage(): ReactNode {
 		// The lock, and what went wrong, need the whole window.
 		if (locked || problem) unshrink();
 	}, [locked, problem]);
-
-	useEffect(() => {
-		first();
-		if (isTauriRuntime())
-			void getCurrentWindow()
-				.isFullscreen()
-				.then(setFullscreen)
-				.catch(() => undefined);
-		return (): void => {
-			if (restRef.current !== null) window.clearTimeout(restRef.current);
-			if (saidRef.current !== null) window.clearTimeout(saidRef.current);
-		};
-	}, []);
 
 	return createPortal(
 		// biome-ignore lint/a11y/noStaticElementInteractions: the pointer only brings the controls back; every action has its button and its key.
@@ -509,29 +255,7 @@ export default function WatchPage(): ReactNode {
 					{target === null ? <KaomojiEmpty kind="watch" faces={FACES} line={t("watch.nothing")} /> : <WatchWait waits={watch.waits} />}
 				</div>
 			)}
-			{problem && (
-				<div role="alert" className="absolute inset-0 grid place-items-center px-6">
-					<KaomojiEmpty
-						kind="watch"
-						faces={FACES}
-						line={problem}
-						action={
-							<div className="flex flex-wrap justify-center gap-2">
-								<button type="button" onClick={watch.again} className={`${RING} h-10 rounded-full bg-white px-5 text-[14px] font-semibold text-black`}>
-									{t("watch.again")}
-								</button>
-								<button
-									type="button"
-									onClick={back}
-									className={`${RING} h-10 rounded-full border border-white/25 px-5 text-[14px] font-medium hover:bg-white/10`}
-								>
-									{t("watch.back")}
-								</button>
-							</div>
-						}
-					/>
-				</div>
-			)}
+			{problem && <WatchProblem line={problem} onAgain={watch.again} onBack={back} />}
 			<m.div
 				initial={false}
 				hidden={pip}
@@ -576,25 +300,8 @@ export default function WatchPage(): ReactNode {
 					</div>
 				)}
 			</m.div>
-			<div role="status" className="pointer-events-none absolute inset-x-4 top-20 z-10 flex justify-center">
-				{(hold.on || said) && (
-					<p
-						data-watch-said
-						className="m-0 inline-flex min-h-9 items-center gap-1.5 rounded-full bg-black/80 px-4 py-1.5 text-[14px] font-semibold tabular-nums"
-					>
-						{hold.on && <FastForwardIcon aria-hidden weight="fill" className="size-4" />}
-						{hold.on ? `${String(hold.rate)}×` : said}
-					</p>
-				)}
-			</div>
-			{state?.arriving?.waiting && !state.paused && (
-				<div role="status" className="pointer-events-none absolute inset-0 z-10 grid place-items-center">
-					<p data-watch-stands className="m-0 inline-flex min-h-10 items-center gap-3 rounded-full bg-black/80 px-5 py-2 text-[14px] font-medium">
-						<span aria-hidden className="size-4 shrink-0 rounded-full border-2 border-white/25 border-t-white motion-safe:animate-spin" />
-						{t(state.arriving.stage === "paused" ? "watch.arriving.stands.paused" : "watch.arriving.stands")}
-					</p>
-				</div>
-			)}
+			<WatchSaid said={said} hold={hold} />
+			{state?.arriving?.waiting && !state.paused && <WatchStands stage={state.arriving.stage} />}
 			<AnimatePresence>
 				{mark && !pip && (
 					<SkipOffer
@@ -619,63 +326,27 @@ export default function WatchPage(): ReactNode {
 					/>
 				)}
 			</AnimatePresence>
-			<AnimatePresence mode="wait">
-				{state && panel && (
-					<WatchPanel key={panel} title={t(`watch.panel.${panel}`)} onClose={(): void => setPanel(null)}>
-						{panel === "episodes" && (
-							<EpisodesPanel
-								seriesId={state.seriesId}
-								units={units}
-								fileId={state.fileId}
-								onOpen={openUnit}
-								before={<QueueList fileId={state.fileId} onOpen={openUnit} />}
-							>
-								{state.unitId !== null && <MarksEditor unitId={state.unitId} marks={state.marks} position={position} />}
-							</EpisodesPanel>
-						)}
-						{panel === "subs" && (
-							<TracksPanel
-								act={act}
-								state={state}
-								onUnfit={unfit}
-								fitting={fitting}
-								adding={added.busy}
-								onFit={(): void => void fit()}
-								onAdd={(): void => void added.pick()}
-								onLines={(): void => setPanel("lines")}
-							/>
-						)}
-						{panel === "lines" && (
-							<LinesPanel
-								state={state}
-								onSeek={seek}
-								shielded={shielded}
-								position={position}
-								reached={(): number => reached.current}
-								onSubs={(): void => setPanel("subs")}
-								onClose={(): void => setPanel(null)}
-							/>
-						)}
-						{panel === "sound" && <SoundPanel state={state} act={act} onVolume={setVolume} onDialogue={setDialogue} />}
-						{panel === "playback" && (
-							<PlaybackPanel act={act} state={state} onSeek={seek} onLoop={loopNext} position={position} onKeys={(): void => setPanel("keys")} />
-						)}
-						{panel === "capture" && <CapturePanel captures={captures} series={state.seriesId === null ? null : title} />}
-						{panel === "anime4k" && <Anime4kPanel state={state} act={act} onPick={setAnime4k} />}
-						{panel === "elsewhere" && <ElsewherePanel onOpen={(kind): void => void openIn(kind)} />}
-						{panel === "safety" && <SafetyPanel arriving={state.arriving !== null} />}
-						{panel === "keys" && <KeysPanel />}
-						{panel === "info" && state.arriving && <ArrivingRow arriving={state.arriving} />}
-						{panel === "info" && (
-							<InfoPanel
-								state={state}
-								path={unit?.file.path ?? asked?.path ?? (state.fileId === null && download === null ? (video?.path ?? null) : null)}
-								bytes={unit?.file.bytes ?? null}
-							/>
-						)}
-					</WatchPanel>
-				)}
-			</AnimatePresence>
+			<WatchPanels
+				panel={panel}
+				watch={watch}
+				units={units}
+				title={title}
+				reached={reached}
+				shielded={shielded}
+				captures={captures}
+				added={added}
+				onPanel={setPanel}
+				onOpen={openUnit}
+				onLoop={steps.loop}
+				onVolume={setVolume}
+				onAnime4k={setAnime4k}
+				onDialogue={setDialogue}
+				onOpenIn={(kind): void => void openIn(kind)}
+				file={{
+					path: unit?.file.path ?? asked?.path ?? (state?.fileId === null && download === null ? (video?.path ?? null) : null),
+					bytes: unit?.file.bytes ?? null,
+				}}
+			/>
 		</div>,
 		document.body,
 	);

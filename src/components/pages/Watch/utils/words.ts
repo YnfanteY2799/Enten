@@ -1,6 +1,9 @@
 import type { Arriving, Chapter, Dialogue, MarkType, WatchTrack } from "@/api/Player/index.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
 
+/** For a page without a video. */
+export const FACES: Array<string> = ["(・_・?)", "(｡•́︿•̀｡)", "┐(￣ヘ￣)┌"];
+
 /** What files write (`jpn`), as the browser knows it. */
 const SHORT: Record<string, string> = { fre: "fr", ger: "de", chi: "zh", dut: "nl", cze: "cs", gre: "el", per: "fa", rum: "ro", slo: "sk", may: "ms" };
 
