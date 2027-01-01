@@ -29,7 +29,7 @@ function looksOf(events: ReadonlyArray<SafetyEvent>, t: IntlState["t"]): Array<L
 	const inside = types.filter(({ scanner }) => scanner === "archive");
 	const failed = (rows: ReadonlyArray<SafetyEvent>): boolean => rows.some(({ decision }) => decision === "fail");
 	const scan = now.find(({ stage }) => stage === "os_scan");
-	const first = types.filter((event) => !inside.includes(event) && !unread.includes(event));
+	const first = types.filter(({ reason, scanner }) => scanner !== "archive" && reason !== "archive_unread");
 	const looks: Array<Look> = [];
 	if (types.length > 0) looks.push({ key: "bytes", verdict: failed(first) ? "bad" : "good", text: t("downloads.checked.bytes") });
 	if (inside.length > 0) looks.push({ key: "inside", verdict: failed(inside) ? "bad" : "good", text: t("downloads.checked.inside") });
