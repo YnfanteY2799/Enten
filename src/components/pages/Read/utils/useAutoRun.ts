@@ -46,6 +46,8 @@ export default function useAutoRun(props: AutoRunProps): { running: boolean; tog
 	// Constants
 	const running = on && !over;
 	const strip = speed !== null;
+	// Stopped, and not only paused: it does not go on by itself after the lock.
+	if (on && over) setOn(false);
 
 	// Memoized Functions
 	const glide = useEffectEvent((seconds: number): boolean => props.glide((speed ?? 0) * seconds));
@@ -54,10 +56,6 @@ export default function useAutoRun(props: AutoRunProps): { running: boolean; tog
 	});
 
 	// Effects
-	useEffect(() => {
-		if (over) setOn(false);
-	}, [over]);
-
 	// Not in the effect below: the click of the press that stopped it only comes once that one is cleaned up.
 	useEffect(() => {
 		const onClick = (event: MouseEvent): void => {
