@@ -58,6 +58,7 @@ import type { Mode } from "@/types/common.ts";
 const EMPTY_FILTERS: SearchFilters = {};
 const NO_RECENT: ReadonlyArray<string> = [];
 const BANNER_LEAVES = { duration: 0.25 } as const;
+const SOURCES_SWAP = { duration: 0.18 } as const;
 
 /** Filters that differ from the defaults, for *Reset (n)* (D-76). */
 function countActive(filters: SearchFilters, sort: SearchSort, sources: ReadonlyArray<string>): number {
@@ -358,145 +359,162 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 				/>
 			</PageShell.Item>
 			<PageShell.Item>
-				{!sourcesLoading && !hasSources ? (
-					<SearchEmptySources />
-				) : (
-					<>
-						{/* The side column stays put in both states, so the chart keeps drawing while the open page gives way to the results.
-						    The columns split on the page's own width, not the window's: with the sidebar open, a 1280 px window left the results
-						    about 570 px and cut every release name. */}
-						<div className="@container">
-							<div className="grid items-start gap-x-8 @min-[68rem]:grid-cols-[minmax(0,7fr)_minmax(22rem,3fr)]">
-								{/* What arrives above the results unfolds (the banner, a group), so nothing below it jumps. The list itself grows
-						    freely: easing the whole height clipped the rows as they streamed in. */}
-								<AnimatePresence initial={false}>
-									{searching && match !== null && (
-										<FoldBox
-											key={`${mode}:${searchedQuery}`}
-											leave={BANNER_LEAVES}
-											transition={FOLD}
-											className="overflow-clip [overflow-clip-margin:16px] @min-[68rem]:col-span-2"
+				{/* The sources can turn out to be none after the page is up: it fades before the empty state takes its place. */}
+				<AnimatePresence mode="wait" initial={false}>
+					{!sourcesLoading && !hasSources ? (
+						<m.div
+							key="no-sources"
+							initial={reduced ? false : { opacity: 0 }}
+							animate={{ opacity: 1 }}
+							exit={reduced ? undefined : { opacity: 0 }}
+							transition={SOURCES_SWAP}
+						>
+							<SearchEmptySources />
+						</m.div>
+					) : (
+						<m.div
+							key="page"
+							initial={reduced ? false : { opacity: 0 }}
+							animate={{ opacity: 1 }}
+							exit={reduced ? undefined : { opacity: 0 }}
+							transition={SOURCES_SWAP}
+						>
+							{/* The side column stays put in both states, so the chart keeps drawing while the open page gives way to the results.
+							    The columns split on the page's own width, not the window's: with the sidebar open, a 1280 px window left the results
+							    about 570 px and cut every release name. */}
+							<div className="@container">
+								<div className="grid items-start gap-x-8 @min-[68rem]:grid-cols-[minmax(0,7fr)_minmax(22rem,3fr)]">
+									{/* What arrives above the results unfolds (the banner, a group), so nothing below it jumps. The list itself grows
+							    freely: easing the whole height clipped the rows as they streamed in. */}
+									<AnimatePresence initial={false}>
+										{searching && match !== null && (
+											<FoldBox
+												key={`${mode}:${searchedQuery}`}
+												leave={BANNER_LEAVES}
+												transition={FOLD}
+												className="overflow-clip [overflow-clip-margin:16px] @min-[68rem]:col-span-2"
+											>
+												<div className="pb-8">
+													<SeriesMatchBanner
+														mode={mode}
+														query={searchedQuery}
+														match={match}
+														releases={releases}
+														owned={owned}
+														settling={phase !== "done" && phase !== "error"}
+														openPick={searchParams.get("pick") === "1"}
+													/>
+												</div>
+											</FoldBox>
+										)}
+									</AnimatePresence>
+									<AnimatePresence mode="wait" initial={false}>
+										<m.div
+											key={searching ? "results" : "open"}
+											variants={STATE_VARIANTS}
+											initial={reduced ? false : "hidden"}
+											animate="shown"
+											exit={reduced ? undefined : "gone"}
+											className="min-w-0"
 										>
-											<div className="pb-8">
-												<SeriesMatchBanner
-													mode={mode}
-													query={searchedQuery}
-													match={match}
-													releases={releases}
-													owned={owned}
-													settling={phase !== "done" && phase !== "error"}
-													openPick={searchParams.get("pick") === "1"}
-												/>
-											</div>
-										</FoldBox>
-									)}
-								</AnimatePresence>
-								<AnimatePresence mode="wait" initial={false}>
+											{/* Shielded: something mounting in the leaving state (Fresh answering mid-switch) must not hold the next one back. */}
+											<PresenceShield>
+												{searching ? (
+													<>
+														{prefs.libraryFirst && <InYourLibrary items={mine} />}
+														<SearchResults
+															key={search.startedAt ?? 0}
+															runId={search.startedAt ?? 0}
+															resumed={kept !== null && search.startedAt === kept.startedAt}
+															query={searchedQuery}
+															mode={mode}
+															phase={phase}
+															items={search.items}
+															sort={sort}
+															sourceFilter={shownSources}
+															sourceNames={sourceNames}
+															libraryKeys={libraryKeys}
+															parsedByKey={parsedByKey}
+															libraryFirst={prefs.libraryFirst}
+															error={search.error}
+															getPhases={get.phases}
+															getErrors={get.errors}
+															getNotes={get.notes}
+															onGet={(hit, key): void => void get.start(hit, key)}
+															also={search.also}
+															note={
+																<>
+																	<AlsoAsked
+																		also={search.also}
+																		exact={filters.exact === true}
+																		onExactChange={(exact): void => changeFilters({ ...filters, exact: exact ? true : null })}
+																	/>
+																	<SourceRulesNote sources={shownSources.length > 0 ? sources.filter((source) => shownSources.includes(source.id)) : sources} />
+																</>
+															}
+															failed={<SearchFailed onRetry={(): void => runSearch(searchedQuery, filters)} />}
+															empty={
+																<NothingFound
+																	mode={mode}
+																	query={searchedQuery}
+																	filtered={activeFilters > 0}
+																	onLookInOther={lookInOtherMode}
+																	onResetFilters={resetFilters}
+																	onAskAll={shownSources.length > 0 ? (): void => changeSourceFilter([]) : undefined}
+																	onClear={clearQuery}
+																/>
+															}
+														/>
+													</>
+												) : (
+													// Level with the side card's title (its border and padding), so the two columns' titles read as one line.
+													<div className="flex flex-col gap-10 @min-[68rem]:pt-[21px]">
+														<SavedSearches mode={mode} sourceNames={sourceNames} onRun={runSaved} />
+														<FreshReleases
+															mode={mode}
+															sourceNames={sourceNames}
+															filters={filters}
+															sourceFilter={shownSources}
+															ready={!sourcesLoading}
+															libraryKeys={libraryKeys}
+															getPhases={get.phases}
+															getErrors={get.errors}
+															getNotes={get.notes}
+															onGet={(hit, key): void => void get.start(hit, key)}
+														/>
+													</div>
+												)}
+											</PresenceShield>
+										</m.div>
+									</AnimatePresence>
+									{/* Under the page, the two cards sit side by side once there is room for both. */}
+									<aside className="grid items-start gap-4 @max-[68rem]:pt-8 @min-[44rem]:@max-[68rem]:grid-cols-2 @min-[68rem]:sticky @min-[68rem]:top-6">
+										<SourceAnswers view={answers} />
+										{prefs.showPlanList && <PlanToWatch mode={mode} compact={searching} onFind={pickRecent} onBrowse={canBrowse ? browseGenres : undefined} />}
+									</aside>
+								</div>
+							</div>
+							{/* The genre tiles want the page's whole width, so they sit under both columns, on the open page only. Outside the grid, so
+						    the sticky column stops above them instead of sliding over them. */}
+							<AnimatePresence initial={false}>
+								{!searching && (
 									<m.div
-										key={searching ? "results" : "open"}
+										key="wander"
 										variants={STATE_VARIANTS}
 										initial={reduced ? false : "hidden"}
 										animate="shown"
 										exit={reduced ? undefined : "gone"}
-										className="min-w-0"
+										className="pt-12"
 									>
-										{/* Shielded: something mounting in the leaving state (Fresh answering mid-switch) must not hold the next one back. */}
 										<PresenceShield>
-											{searching ? (
-												<>
-													{prefs.libraryFirst && <InYourLibrary items={mine} />}
-													<SearchResults
-														key={search.startedAt ?? 0}
-														runId={search.startedAt ?? 0}
-														resumed={kept !== null && search.startedAt === kept.startedAt}
-														query={searchedQuery}
-														mode={mode}
-														phase={phase}
-														items={search.items}
-														sort={sort}
-														sourceFilter={shownSources}
-														sourceNames={sourceNames}
-														libraryKeys={libraryKeys}
-														parsedByKey={parsedByKey}
-														libraryFirst={prefs.libraryFirst}
-														error={search.error}
-														getPhases={get.phases}
-														getErrors={get.errors}
-														getNotes={get.notes}
-														onGet={(hit, key): void => void get.start(hit, key)}
-														also={search.also}
-														note={
-															<>
-																<AlsoAsked
-																	also={search.also}
-																	exact={filters.exact === true}
-																	onExactChange={(exact): void => changeFilters({ ...filters, exact: exact ? true : null })}
-																/>
-																<SourceRulesNote sources={shownSources.length > 0 ? sources.filter((source) => shownSources.includes(source.id)) : sources} />
-															</>
-														}
-														failed={<SearchFailed onRetry={(): void => runSearch(searchedQuery, filters)} />}
-														empty={
-															<NothingFound
-																mode={mode}
-																query={searchedQuery}
-																filtered={activeFilters > 0}
-																onLookInOther={lookInOtherMode}
-																onResetFilters={resetFilters}
-																onAskAll={shownSources.length > 0 ? (): void => changeSourceFilter([]) : undefined}
-																onClear={clearQuery}
-															/>
-														}
-													/>
-												</>
-											) : (
-												// Level with the side card's title (its border and padding), so the two columns' titles read as one line.
-												<div className="flex flex-col gap-10 @min-[68rem]:pt-[21px]">
-													<SavedSearches mode={mode} sourceNames={sourceNames} onRun={runSaved} />
-													<FreshReleases
-														mode={mode}
-														sourceNames={sourceNames}
-														filters={filters}
-														sourceFilter={shownSources}
-														ready={!sourcesLoading}
-														libraryKeys={libraryKeys}
-														getPhases={get.phases}
-														getErrors={get.errors}
-														getNotes={get.notes}
-														onGet={(hit, key): void => void get.start(hit, key)}
-													/>
-												</div>
-											)}
+											<WanderByGenre mode={mode} onPick={pickRecent} />
 										</PresenceShield>
 									</m.div>
-								</AnimatePresence>
-								{/* Under the page, the two cards sit side by side once there is room for both. */}
-								<aside className="grid items-start gap-4 @max-[68rem]:pt-8 @min-[44rem]:@max-[68rem]:grid-cols-2 @min-[68rem]:sticky @min-[68rem]:top-6">
-									<SourceAnswers view={answers} />
-									{prefs.showPlanList && <PlanToWatch mode={mode} compact={searching} onFind={pickRecent} onBrowse={canBrowse ? browseGenres : undefined} />}
-								</aside>
-							</div>
-						</div>
-						{/* The genre tiles want the page's whole width, so they sit under both columns, on the open page only. Outside the grid, so
-					    the sticky column stops above them instead of sliding over them. */}
-						<AnimatePresence initial={false}>
-							{!searching && (
-								<m.div
-									key="wander"
-									variants={STATE_VARIANTS}
-									initial={reduced ? false : "hidden"}
-									animate="shown"
-									exit={reduced ? undefined : "gone"}
-									className="pt-12"
-								>
-									<PresenceShield>
-										<WanderByGenre mode={mode} onPick={pickRecent} />
-									</PresenceShield>
-								</m.div>
-							)}
-						</AnimatePresence>
-					</>
-				)}
+								)}
+							</AnimatePresence>
+						</m.div>
+					)}
+				</AnimatePresence>
 			</PageShell.Item>
 			<GetConfirmDialog
 				title={get.pending?.hit.title}
