@@ -1,10 +1,11 @@
 //! F96 peer blocklists: fetch/parse P2P (and gzip), cache, merge into librqbit IpRanges.
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::net::{IpAddr, Ipv4Addr};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -47,6 +48,17 @@ pub struct BlocklistStore {
     root: PathBuf,
     /// Held from reading the installed lists until the session has loaded the result.
     edits: Mutex<()>,
+    /// By id: how many ranges a cached list has, for the file with this date and size. A list is 20 MB, and the
+    /// settings page asks for the counts each time it opens.
+    counts: parking_lot::Mutex<HashMap<String, (FileStamp, u64)>>,
+}
+
+/// When a file was written, and how large it is: another file has another one.
+type FileStamp = (Option<SystemTime>, u64);
+
+fn stamp_of(path: &Path) -> Option<FileStamp> {
+    let meta = path.metadata().ok()?;
+    Some((meta.modified().ok(), meta.len()))
 }
 
 impl BlocklistStore {
@@ -54,6 +66,7 @@ impl BlocklistStore {
         Self {
             root: app_data.join("blocklists"),
             edits: Mutex::new(()),
+            counts: parking_lot::Mutex::default(),
         }
     }
 
@@ -148,6 +161,7 @@ impl BlocklistStore {
     /// Deletes the cached copy of a list that is not installed.
     pub fn forget(&self, id: &str) {
         let _ = std::fs::remove_file(self.cache_path(id));
+        self.counts.lock().remove(id);
     }
 
     /// Refreshes one list or all. A list that fails keeps its previous cache file and does not
@@ -213,12 +227,24 @@ impl BlocklistStore {
         Ok(Some(out))
     }
 
-    /// How many ranges a cached list has, 0 when it is not there. Every range was checked when
-    /// the file was written, so its lines only need counting.
+    /// How many ranges a cached list has, 0 when it is not there. The count is known from when the list was written.
+    /// Only after a start of Enten is the file read once: every range was checked then, so its lines only need
+    /// counting.
     fn count_ranges(&self, id: &str) -> u64 {
-        std::fs::read(self.cache_path(id)).map_or(0, |bytes| {
+        let path = self.cache_path(id);
+        let Some(stamp) = stamp_of(&path) else {
+            return 0;
+        };
+        if let Some((counted, count)) = self.counts.lock().get(id)
+            && *counted == stamp
+        {
+            return *count;
+        }
+        let count = std::fs::read(&path).map_or(0, |bytes| {
             bytes.iter().filter(|&&byte| byte == b'\n').count() as u64
-        })
+        });
+        self.counts.lock().insert(id.to_string(), (stamp, count));
+        count
     }
 
     /// Fetches or reads a list, validates it and writes its cache file.
@@ -232,12 +258,19 @@ impl BlocklistStore {
         let bytes = load_bytes(src, kind, proxy_url).await?;
         let path = self.cache_path(id);
         // A large list has hundreds of thousands of lines: too much work for an async thread.
-        tokio::task::spawn_blocking(move || {
-            let text = ranges_to_p2p(&parse_and_validate(&bytes)?);
-            std::fs::write(path, text).map_err(disk_io)
+        let counted = tokio::task::spawn_blocking(move || {
+            let ranges = parse_and_validate(&bytes)?;
+            std::fs::write(&path, ranges_to_p2p(&ranges)).map_err(disk_io)?;
+            Ok::<_, IpcError>(stamp_of(&path).map(|stamp| (stamp, ranges.len() as u64)))
         })
         .await
-        .map_err(|e| IpcError::new("disk_io", e.to_string()))?
+        .map_err(|e| IpcError::new("disk_io", e.to_string()))??;
+        let mut counts = self.counts.lock();
+        match counted {
+            Some(counted) => counts.insert(id.to_string(), counted),
+            None => counts.remove(id),
+        };
+        Ok(())
     }
 }
 
@@ -513,8 +546,22 @@ mod tests {
         let src = src.to_string_lossy().into_owned();
         let kind = BlocklistSourceKind::File;
         let entry = store.fetch_new(src, kind, None).await.unwrap();
+        // Known from when it was written: the file is not read to count.
+        assert_eq!(store.counts.lock().get(&entry.id).map(|one| one.1), Some(2));
         assert_eq!(store.count_ranges(&entry.id), 2);
         assert_eq!(store.count_ranges("missing"), 0);
+
+        // After a start nothing is known. The file is counted once, and then not again.
+        let again = BlocklistStore::new(dir.path());
+        assert_eq!(again.count_ranges(&entry.id), 2);
+        again.counts.lock().get_mut(&entry.id).unwrap().1 = 7;
+        assert_eq!(again.count_ranges(&entry.id), 7);
+        // Another file in its place is counted again.
+        std::fs::write(again.cache_path(&entry.id), "r0:1.2.3.0-1.2.3.255\n").unwrap();
+        assert_eq!(again.count_ranges(&entry.id), 1);
+        again.forget(&entry.id);
+        assert_eq!(again.count_ranges(&entry.id), 0);
+        assert!(again.counts.lock().is_empty());
     }
 
     #[test]
