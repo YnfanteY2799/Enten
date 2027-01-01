@@ -1,53 +1,63 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useSettingsSlice } from "@/stores/settingsStore.ts";
+import { useSettingsSlice, type NovelPrefs } from "@/stores/settingsStore.ts";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 
-import { chapterAt, goalAt, isBefore, lettersAt, spotKey, startsOf, type NovelGoal, type NovelPlace } from "./utils/places.ts";
+import { chapterAt, isBefore, lettersAt, spotKey, startsOf, type NovelGoal, type NovelPlace } from "./utils/places.ts";
 import { THEMES, lookOf, paletteOf, sizeAfter } from "./utils/look.ts";
-import useLetterPace from "./utils/useLetterPace.ts";
 import useWayBack from "./utils/useWayBack.ts";
 import useTexts from "./utils/useTexts.ts";
 import useMarks from "./utils/useMarks.ts";
 import useNote from "./utils/useNote.ts";
 import useReadWindow from "../utils/useReadWindow.ts";
 import useReadKeys from "../utils/useReadKeys.ts";
-import useAutoRun from "../utils/useAutoRun.ts";
-import { bookLabel } from "../utils/words.ts";
 import useStage from "../utils/useStage.ts";
 import useBars from "../utils/useBars.ts";
 
-import ReadTools, { type ReadPanelId } from "../parts/ReadTools.tsx";
+import type { ReadPanelId } from "../parts/ReadTools.tsx";
 import NoteCard from "./parts/NoteCard.tsx";
 import LargePicture from "./parts/LargePicture.tsx";
-import NovelBottom from "./parts/NovelBottom.tsx";
 import NovelPanels from "./parts/NovelPanels.tsx";
 import NovelReturn from "./parts/NovelReturn.tsx";
 import NovelScroll from "./parts/NovelScroll.tsx";
 import NovelPages from "./parts/NovelPages.tsx";
-import ReadSides from "../parts/ReadSides.tsx";
-import ReadBars from "../parts/ReadBars.tsx";
 import EndCover from "../parts/EndCover.tsx";
 import EndCard from "../parts/EndCard.tsx";
-import NovelTop from "./parts/NovelTop.tsx";
+import useNovelRun from "./utils/useNovelRun.ts";
+import NovelBars from "./parts/NovelBars.tsx";
 
 import type { NovelBook, ReaderSession } from "@/api/Reader/index.ts";
 import type { NovelPress, NovelViewRef } from "./utils/view.ts";
-import type { NovelPrefs } from "@/stores/settingsStore.ts";
 import type { BookActions } from "../utils/useBook.ts";
 import type { Sitting } from "../utils/useSitting.ts";
 
 type NovelProps = { session: ReaderSession; text: NovelBook; sitting: Sitting; actions: BookActions };
-
-/** The speed of a webtoon is for a second. Text goes that far in ten: one reads it, and does not look at it. */
-const SLOWER = 10;
 
 /** Drawn while the novel opens, so nothing black comes before the page. */
 export function NovelGround(): ReactNode {
 	const { value: prefs } = useSettingsSlice("reader");
 	const { theme } = prefs.novel;
 	return <div data-read data-mode="manga" data-palette={paletteOf(theme)} className={cn("absolute inset-0 bg-black", THEMES[theme])} />;
+}
+
+/** Where the chapter of a place ends, in letters. */
+function chapterEnd({ contents, letters }: NovelBook, spot: NovelPlace["spot"]): number {
+	return Math.min(letters, contents.find((one) => isBefore(spot, one))?.from ?? letters);
+}
+
+type UnderEndProps = { ended: boolean; locked: boolean; end: ReactNode; onClose: () => void; children: ReactNode };
+
+/** The text, and the end card over it once it is read. */
+function UnderEnd({ ended, locked, end, onClose, children }: UnderEndProps): ReactNode {
+	return (
+		<>
+			<div inert={ended} className={cn("absolute inset-0", ended && "invisible")}>
+				{children}
+			</div>
+			{ended && !locked && <EndCover onClose={onClose}>{end}</EndCover>}
+		</>
+	);
 }
 
 /**
@@ -80,7 +90,7 @@ export default function Novel({ session, text, sitting, actions }: NovelProps): 
 	const locked = useSessionStore((state) => state.locked);
 	const { value: prefs, patch } = useSettingsSlice("reader");
 	const { look: own, sawPlace, again, check } = sitting;
-	const { series, title, outside, favorite, back, open, openOutside, setFavorite } = actions;
+	const { back, open } = actions;
 	const { marks, add, remove } = useMarks(session);
 	const texts = useTexts({
 		locked,
@@ -115,8 +125,7 @@ export default function Novel({ session, text, sitting, actions }: NovelProps): 
 	const here = texts.have.get(spot.part);
 	const at = lettersAt(starts, spot, here === "broken" ? undefined : here);
 	const chapter = chapterAt(text.contents, spot);
-	const until = Math.min(text.letters, text.contents.find((one) => isBefore(spot, one))?.from ?? text.letters);
-	const subtitle = [session.unit && bookLabel(session.unit, t), text.contents[chapter]?.title].filter(Boolean).join(" · ");
+	const until = chapterEnd(text, spot);
 	/** The bookmarks that are seen. */
 	const onScreen = (marks ?? []).filter((mark) => !isBefore(mark, spot) && !isBefore(place.last, mark));
 	const visible = bars.shown || panel !== null;
@@ -124,20 +133,7 @@ export default function Novel({ session, text, sitting, actions }: NovelProps): 
 	const end = <EndCard session={session} onNext={open} onBack={back} />;
 
 	// Dependant Hooks
-	const auto = useAutoRun({
-		waits: covered,
-		over: locked,
-		speed: pages ? null : ((own.scrollSpeed ?? prefs.autoScrollSpeed) / 100 / SLOWER) * stage.height,
-		seconds: own.turnSeconds ?? prefs.autoTurnSeconds,
-		page: `${spotKey(place.last)} ${spotKey(spot)} ${String(ended)}`,
-		glide: (by) => !ended && (view.current?.glide(by) ?? false),
-		turn: () => {
-			if (ended) return false;
-			turn(true);
-			return true;
-		},
-	});
-	const minutes = useLetterPace({ on: prefs.timeEstimate, reads: !locked && !covered && !ended && !auto.running, at, left: Math.max(0, until - at) });
+	const { auto, minutes } = useNovelRun({ place, look: own, view, stage, ended, covered, locked, at, until, onTurn: () => turn(true) });
 
 	// Functions
 	function change(next: Partial<NovelPrefs>): void {
@@ -290,45 +286,31 @@ export default function Novel({ session, text, sitting, actions }: NovelProps): 
 				{ended ? t("reader.end") : text.contents[chapter]?.title}
 			</p>
 			<div ref={room} className="absolute inset-0">
-				<div inert={ended} className={cn("absolute inset-0", ended && "invisible")}>
+				<UnderEnd end={end} ended={ended} locked={locked} onClose={(): void => setEnded(false)}>
 					{renderText()}
-				</div>
-				{ended && !locked && <EndCover onClose={(): void => setEnded(false)}>{end}</EndCover>}
+				</UnderEnd>
 			</div>
-			<ReadBars shown={visible}>
-				<div className="absolute inset-x-0 top-0 *:pointer-events-auto">
-					<NovelTop
-						title={title}
-						prefs={novel}
-						onMark={mark}
-						onBack={back}
-						onPrefs={change}
-						subtitle={subtitle}
-						favorite={favorite}
-						fullscreen={fullscreen}
-						onFavorite={setFavorite}
-						marked={marks === null ? null : onScreen.length > 0}
-						onFullscreen={(): void => setFull(!fullscreen)}
-					/>
-				</div>
-				{pages && <ReadSides onSide={(side): void => turn(side === "right")} className="border border-white/12 bg-neutral-950" />}
-				<div className="pointer-events-auto absolute top-1/2 right-3 -translate-y-1/2">
-					<ReadTools
-						panel={panel}
-						outside={outside}
-						fullscreen={null}
-						onRun={auto.toggle}
-						running={auto.running}
-						onOutside={openOutside}
-						onFullscreen={(): void => undefined}
-						panels={series ? ["contents", "volumes", "text", "keys"] : ["contents", "text", "keys"]}
-						onPanel={(id): void => setPanel((now) => (now === id ? null : id))}
-					/>
-				</div>
-				<div className="pointer-events-auto absolute inset-x-0 bottom-0">
-					<NovelBottom at={at} book={text} seen={place.seen} minutes={minutes} onSeek={(letters): void => goTo(goalAt(starts, letters))} />
-				</div>
-			</ReadBars>
+			<NovelBars
+				at={at}
+				text={text}
+				auto={auto}
+				panel={panel}
+				onTurn={turn}
+				onGoTo={goTo}
+				onMark={mark}
+				shown={visible}
+				starts={starts}
+				onPrefs={change}
+				session={session}
+				actions={actions}
+				chapter={chapter}
+				minutes={minutes}
+				seen={place.seen}
+				fullscreen={fullscreen}
+				marked={marks === null ? null : onScreen.length > 0}
+				onFullscreen={(): void => setFull(!fullscreen)}
+				onPanel={(id): void => setPanel((now) => (now === id ? null : id))}
+			/>
 			{cameFrom && !locked && (
 				<NovelReturn
 					onReturn={(): void => {

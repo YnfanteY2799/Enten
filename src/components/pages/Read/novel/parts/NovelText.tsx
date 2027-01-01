@@ -24,13 +24,11 @@ const LINK =
 /** How a heading of each step looks. */
 const HEADS = ["text-[1.6em] mb-[0.9em]", "text-[1.6em] mb-[0.9em]", "text-[1.3em] mb-[0.8em]", "text-[1.12em] mb-[0.7em]"];
 
-/** One piece of a paragraph. */
-function Piece({ span, address, onLink, onNote }: TextProps & { span: NovelSpan }): ReactNode {
-	// Constants
-	const { text, italic, bold, caps, dots, strike, sup, sub, ruby, to, note, picture } = span;
+/** How one piece looks. Empty for plain text. */
+function lookOf({ text, italic, bold, caps, dots, strike, sup, sub, note }: NovelSpan): string {
 	/** The number of a note stands above the line, also where the book leaves that to its own style. */
 	const raised = sup || (note !== undefined && text.trim().length <= 5);
-	const className = cn(
+	return cn(
 		italic && "italic",
 		bold && "font-bold",
 		caps && "[font-variant-caps:small-caps]",
@@ -40,6 +38,13 @@ function Piece({ span, address, onLink, onNote }: TextProps & { span: NovelSpan 
 		raised && "align-super",
 		sub && "align-sub",
 	);
+}
+
+/** One piece of a paragraph. */
+function Piece({ span, address, onLink, onNote }: TextProps & { span: NovelSpan }): ReactNode {
+	// Constants
+	const { text, ruby, to, note, picture } = span;
+	const className = lookOf(span);
 
 	// Functions
 	function go(event: MouseEvent<HTMLElement>): void {
@@ -81,12 +86,45 @@ export function Pieces({ spans, ...press }: TextProps & { spans: ReadonlyArray<N
 	return spans.map((span, at) => <Piece key={String(at)} span={span} {...press} />);
 }
 
-type BlockProps = Omit<NovelTextProps, "blocks" | "part" | "marked"> & { block: NovelBlock };
+type PictureBlockProps = Pick<NovelTextProps, "address" | "tall" | "onPicture"> & { block: Extract<NovelBlock, { kind: "picture" }>; below: CSSProperties };
 
-function Block({ block, address, gap, tall, onLink, onNote, onPicture }: BlockProps): ReactNode {
+/** A picture between two paragraphs. It opens large. */
+function PictureBlock({ block, address, tall, below, onPicture }: PictureBlockProps): ReactNode {
 	// Hooks
 	const t = useT();
 
+	// Constants
+	const { width, height, alt, picture } = block;
+
+	return (
+		<div className="flex justify-center py-[0.4em]" style={below}>
+			<button
+				type="button"
+				data-novel-picture
+				onClick={(): void => onPicture(block)}
+				aria-label={t("reader.novel.picture", { name: alt || "" })}
+				className="max-w-full cursor-zoom-in break-inside-avoid rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-current"
+			>
+				<img
+					alt=""
+					draggable={false}
+					src={`${address}${String(picture)}`}
+					width={width ?? undefined}
+					height={height ?? undefined}
+					// How large it gets is known before it is here, so nothing jumps.
+					style={
+						width && height ? { width: Math.min(width, (tall * width) / height), aspectRatio: `${String(width)} / ${String(height)}` } : { maxHeight: tall }
+					}
+					className="block h-auto max-w-full"
+				/>
+			</button>
+		</div>
+	);
+}
+
+type BlockProps = Omit<NovelTextProps, "blocks" | "part" | "marked"> & { block: NovelBlock };
+
+function Block({ block, address, gap, tall, onLink, onNote, onPicture }: BlockProps): ReactNode {
 	// Constants
 	const press = { address, onLink, onNote };
 	const below: CSSProperties = { marginBottom: `${String(gap)}em` };
@@ -144,33 +182,8 @@ function Block({ block, address, gap, tall, onLink, onNote, onPicture }: BlockPr
 					</table>
 				</div>
 			);
-		case "picture": {
-			const { width, height, alt, picture } = block;
-			return (
-				<div className="flex justify-center py-[0.4em]" style={below}>
-					<button
-						type="button"
-						data-novel-picture
-						onClick={(): void => onPicture(block)}
-						aria-label={t("reader.novel.picture", { name: alt || "" })}
-						className="max-w-full cursor-zoom-in break-inside-avoid rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-current"
-					>
-						<img
-							alt=""
-							draggable={false}
-							src={`${address}${String(picture)}`}
-							width={width ?? undefined}
-							height={height ?? undefined}
-							// How large it gets is known before it is here, so nothing jumps.
-							style={
-								width && height ? { width: Math.min(width, (tall * width) / height), aspectRatio: `${String(width)} / ${String(height)}` } : { maxHeight: tall }
-							}
-							className="block h-auto max-w-full"
-						/>
-					</button>
-				</div>
-			);
-		}
+		case "picture":
+			return <PictureBlock block={block} address={address} below={below} tall={tall} onPicture={onPicture} />;
 		case "break":
 			return (
 				<div className="text-center tracking-[0.3em] opacity-70" style={{ paddingBlock: `${String(gap)}em`, minHeight: "1em", ...below }}>
