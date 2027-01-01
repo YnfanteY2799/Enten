@@ -1,7 +1,7 @@
 import SettingGroupTitle from "@/components/ui/settings/SettingGroupTitle.tsx";
 import revealFiles from "@/components/pages/Downloads/utils/revealFiles.ts";
-import { backupExport, backupsOptions } from "@/api/Backup/index.ts";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { BACKUPS, backupExport, backupsOptions } from "@/api/Backup/index.ts";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSettingsSlice, type StoragePrefs } from "@/stores/settingsStore.ts";
 import SegmentedRow from "@/components/ui/settings/SegmentedRow.tsx";
 import { cn, ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
@@ -39,6 +39,7 @@ export default function BackupGroup(): ReactNode {
 	// Hooks
 	const id = useId();
 	const { t, intl } = useIntl();
+	const client = useQueryClient();
 	const { value: storage, ready, patch } = useSettingsSlice("storage");
 	const { data: backups = [] } = useQuery({ ...backupsOptions(storage.backupFolder), enabled: isTauriRuntime() });
 	const saving = useMutation({
@@ -51,6 +52,8 @@ export default function BackupGroup(): ReactNode {
 			});
 			return path === null ? null : backupExport(path);
 		},
+		// It can be saved over one of the list.
+		onSuccess: (saved) => (saved ? client.invalidateQueries({ queryKey: BACKUPS }) : undefined),
 	});
 
 	// Constants
