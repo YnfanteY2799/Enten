@@ -3,12 +3,13 @@
 //! The page gets one through an address of the app's own, so the lists stay small. That of the tracker stays in `series.cover_url`.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use base64::{Engine, engine::general_purpose::STANDARD as BASE64};
 use reqwest::Client;
 use tauri::http::{Response, StatusCode, header};
 use tauri::{AppHandle, Manager};
+use tokio::io::AsyncReadExt;
 
 use super::SeriesCard;
 use super::pictures::{Kind, Miss, Pictures, asked_for, beside, kind_of, url_of};
@@ -201,6 +202,17 @@ pub(crate) async fn dress<'a>(
     Ok(())
 }
 
+/// The file when it is a picture. Whatever stands in that place now, only a picture is given out, and its first bytes
+/// say so before the rest is read: the other file can be of any size.
+async fn picture_at(file: &Path) -> Option<Vec<u8>> {
+    let mut opened = tokio::fs::File::open(file).await.ok()?;
+    let mut bytes = Vec::new();
+    (&mut opened).take(16).read_to_end(&mut bytes).await.ok()?;
+    kind_of(&bytes)?;
+    opened.read_to_end(&mut bytes).await.ok()?;
+    Some(bytes)
+}
+
 /// `/12` is the user's own cover, `/12/cover` and `/12/banner` are the tracker's, and `/12/file` is what
 /// lies beside its files. `/capture/12` is the small picture of a capture (F45).
 async fn picture(
@@ -217,14 +229,7 @@ async fn picture(
         // `/capture/12/whole` is what was captured, not its small picture.
         if let Some(id) = id.strip_suffix("/whole").and_then(|id| id.parse().ok()) {
             let file = whole_capture(db, id).await.ok_or(StatusCode::NOT_FOUND)?;
-            let bytes = tokio::fs::read(file)
-                .await
-                .map_err(|_| StatusCode::NOT_FOUND)?;
-            // Whatever stands in that place now: only a picture is given out.
-            return kind_of(&bytes)
-                .is_some()
-                .then_some(bytes)
-                .ok_or(StatusCode::NOT_FOUND);
+            return picture_at(&file).await.ok_or(StatusCode::NOT_FOUND);
         }
         let file = id
             .parse()
@@ -337,6 +342,22 @@ mod tests {
         out.extend(wide.to_be_bytes());
         out.extend([0, 0, 0xff, 0xd9]);
         out
+    }
+
+    #[tokio::test]
+    async fn a_capture_is_given_whole_and_another_file_in_its_place_is_not_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let (picture, other) = (dir.path().join("a.jpg"), dir.path().join("b.jpg"));
+        let mut whole = jpeg(600, 900);
+        whole.extend(vec![7u8; 5000]);
+        std::fs::write(&picture, &whole).unwrap();
+        std::fs::write(&other, vec![b'x'; 5000]).unwrap();
+        assert_eq!(picture_at(&picture).await, Some(whole));
+        assert_eq!(picture_at(&other).await, None);
+        // Shorter than what is looked at, and not there at all.
+        std::fs::write(&other, b"GIF8").unwrap();
+        assert_eq!(picture_at(&other).await.as_deref(), Some(&b"GIF8"[..]));
+        assert_eq!(picture_at(&dir.path().join("none.jpg")).await, None);
     }
 
     #[test]
