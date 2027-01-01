@@ -3,6 +3,7 @@ import { SPREAD_GAP, drawnSizes, readyAround } from "../utils/spreads.ts";
 import { useReducedMotion } from "motion/react";
 import { cn } from "@/utils/functions/helpers.ts";
 import useZoom from "../utils/useZoom.ts";
+import BarsButton from "./BarsButton.tsx";
 import PageImage from "./PageImage.tsx";
 
 import type { ReaderPrefs } from "@/stores/settingsStore.ts";
@@ -80,43 +81,46 @@ export default function PagedView(props: PagedViewProps): ReactNode {
 	}, [index, rtl, reduce]);
 
 	return (
-		<div
-			ref={root}
-			{...hand}
-			data-read-paged
-			className={cn("absolute inset-0 touch-none overflow-hidden select-none", zoom > 1 && "cursor-grab active:cursor-grabbing")}
-		>
-			{ready.map((at) => {
-				const spread = spreads[at] ?? [];
-				const on = at === index;
-				const sizes = drawnSizes(spread, pages, fit, stage, on ? zoom : 1);
-				return (
-					<div
-						inert={!on}
-						key={spread[0]}
-						ref={on ? scroller : undefined}
-						data-read-spread={on ? "now" : "ready"}
-						className={cn("absolute inset-x-0 top-0 scrollbar-none overflow-auto", !on && "invisible")}
-						style={{ height: stage.height }}
-					>
-						<div style={{ gap: SPREAD_GAP }} className={cn("flex min-h-full w-max min-w-full items-center justify-center", rtl && "flex-row-reverse")}>
-							{spread.map((page, place) => (
-								<PageImage
-									key={page}
-									page={page}
-									coming={coming}
-									address={address}
-									onReady={onReady}
-									onTrouble={onTrouble}
-									broken={pages[page]?.broken ?? false}
-									size={sizes[place] ?? { width: 1, height: 1 }}
-								/>
-							))}
+		<>
+			<BarsButton onToggle={onMiddle} />
+			<div
+				ref={root}
+				{...hand}
+				data-read-paged
+				className={cn("absolute inset-0 touch-none overflow-hidden select-none", zoom > 1 && "cursor-grab active:cursor-grabbing")}
+			>
+				{ready.map((at) => {
+					const spread = spreads[at] ?? [];
+					const on = at === index;
+					const sizes = drawnSizes(spread, pages, fit, stage, on ? zoom : 1);
+					return (
+						<div
+							inert={!on}
+							key={spread[0]}
+							ref={on ? scroller : undefined}
+							data-read-spread={on ? "now" : "ready"}
+							className={cn("absolute inset-x-0 top-0 scrollbar-none overflow-auto", !on && "invisible")}
+							style={{ height: stage.height }}
+						>
+							<div style={{ gap: SPREAD_GAP }} className={cn("flex min-h-full w-max min-w-full items-center justify-center", rtl && "flex-row-reverse")}>
+								{spread.map((page, place) => (
+									<PageImage
+										key={page}
+										page={page}
+										coming={coming}
+										address={address}
+										onReady={onReady}
+										onTrouble={onTrouble}
+										broken={pages[page]?.broken ?? false}
+										size={sizes[place] ?? { width: 1, height: 1 }}
+									/>
+								))}
+							</div>
 						</div>
-					</div>
-				);
-			})}
-			{over && <div className="absolute inset-0 grid place-items-center overflow-auto p-6">{end}</div>}
-		</div>
+					);
+				})}
+				{over && <div className="absolute inset-0 grid place-items-center overflow-auto p-6">{end}</div>}
+			</div>
+		</>
 	);
 }
