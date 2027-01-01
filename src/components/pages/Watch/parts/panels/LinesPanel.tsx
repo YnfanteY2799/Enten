@@ -54,7 +54,7 @@ export default function LinesPanel({ state, position, reached, shielded, onSeek,
 	const [uncovered, setUncovered] = useState<boolean>(false);
 
 	// Hooks
-	const { t, locale } = useIntl();
+	const { t, intl } = useIntl();
 	const reduce = useReducedMotion();
 	const subs = tracks.find(({ kind, selected }) => kind === "subs" && selected)?.id ?? null;
 	const { data, error, refetch } = useQuery({ ...linesOptions(`${String(fileId)}|${name}`, subs), enabled: subs !== null });
@@ -205,9 +205,7 @@ export default function LinesPanel({ state, position, reached, shielded, onSeek,
 			)}
 			{hidden > 0 && (
 				<div data-lines-hidden className="flex shrink-0 items-center gap-3">
-					<p className="m-0 flex-1 text-[12.5px] text-pretty text-white/70">
-						{t("watch.lines.hidden", { count: new Intl.NumberFormat(locale).format(hidden) })}
-					</p>
+					<p className="m-0 flex-1 text-[12.5px] text-pretty text-white/70">{t("watch.lines.hidden", { count: intl.formatNumber(hidden) })}</p>
 					<button type="button" onClick={(): void => setUncovered(true)} className={PILL}>
 						{t("watch.lines.show")}
 					</button>
