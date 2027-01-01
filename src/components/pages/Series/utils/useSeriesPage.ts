@@ -7,17 +7,19 @@ import {
 	unitsSetDone,
 	type ListStatus,
 	type LibraryItem,
+	type LibraryFile,
+	type SeriesDetail,
+	type Unit,
+	type UnitKind,
+	type UnitState,
 } from "@/api/Library/index.ts";
-import { hasQuality, RELEASES_KEY, seriesReleasesOptions, unitReleasesOptions, type Release, type ReleaseQuality } from "./releases.ts";
+import { hasQuality, unitReleasesOptions, type Release, type ReleaseQuality } from "./releases.ts";
 import useLibraryEdits, { type LibraryEdits } from "@/components/pages/Library/utils/useLibraryEdits.ts";
 import useSearchGet, { type SearchGet } from "@/components/pages/Search/utils/useSearchGet.ts";
 import { ipcMessage, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { showToast, useHiddenKeys } from "@/stores/undoStore.ts";
 import { useTransfersStore } from "@/stores/transfersStore.ts";
-import { isCancelledError, useQuery, useQueryClient } from "@tanstack/react-query";
-import { sourcesListOptions } from "@/api/Sources/index.ts";
-import { isAsked } from "@/components/pages/Sources/utils/index.ts";
-import { readIds, writeIds } from "@/utils/functions/flags.ts";
+import { isCancelledError, useQueryClient } from "@tanstack/react-query";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
@@ -28,11 +30,10 @@ import { takeSubtitles } from "@/stores/addStore.ts";
 import { unitLabel } from "./words.ts";
 import { isAside } from "./marks.ts";
 import useShield, { type Shield, type Spoilable } from "@/utils/hooks/useShield.ts";
-import { ownedOf } from "./owned.ts";
+import useReleasePicker from "./useReleasePicker.ts";
 
 import type { ProgressChange } from "@/components/pages/Library/utils/several.ts";
 import type { Source } from "@/api/Sources/index.ts";
-import type { LibraryFile, SeriesDetail, Unit, UnitKind, UnitState } from "@/api/Library/index.ts";
 
 /** Everything the parts of the Series page share. */
 /** Subtitles that were picked: for the video of an episode, or without a `unit` for the season, each with its own. */
@@ -128,8 +129,6 @@ export type SeriesPageModel = {
 	titleOf: (unit: Unit) => string | null;
 };
 
-const LEAST_ASKING_MS = 900;
-
 const byNumber = (a: Unit, b: Unit): number => a.number - b.number;
 
 /** What the page shows while *Mark up to here*, or a new count from *Edit*, can still be undone. */
@@ -141,6 +140,31 @@ function asWatched(unit: Unit): Unit {
 function backTo({ file, airedAt }: Unit): UnitState {
 	if (file && !file.missing) return "on_disk";
 	return airedAt !== null && airedAt > Date.now() ? "upcoming" : "missing";
+}
+
+/** How many there are in all. An anime nobody knows that of has the ones that are listed. */
+function totalOf({ mode, counted, series }: SeriesDetail, units: ReadonlyArray<Unit>): number | null {
+	const known = counted === "volume" ? series.volumes : (series.episodes ?? series.chapters);
+	return known ?? (mode === "anime" && units.length > 0 ? units.length : null);
+}
+
+/**
+ * Where to go on. While a new count waits for its undo (`waits`), what the library says of it is not true any more.
+ */
+function placeOf(
+	item: LibraryItem | null,
+	waits: number | undefined,
+	all: ReadonlyArray<Unit>,
+	units: ReadonlyArray<Unit>,
+): Pick<SeriesPageModel, "next" | "between"> {
+	const told = waits === undefined ? item?.next : null;
+	// What Play opens on a card too: the one that was begun goes before an earlier one that was left out.
+	const opens = told && !told.of ? told.unitId : null;
+	const next =
+		all.find((unit) => unit.id === opens && unit.state !== "watched") ??
+		units.find((unit) => unit.state !== "watched" && unit.state !== "upcoming" && !unit.skipped) ??
+		null;
+	return { next, between: told?.of ? item : null };
 }
 
 /**
@@ -164,9 +188,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 
 	// State
 	const [quality, setQuality] = useState<ReleaseQuality>("all");
-	const [kept, setKept] = useState<ReadonlyArray<string>>(() => readIds(`enten.series.sources.${mode}`));
 	const [finding, setFinding] = useState<number | null>(null);
-	const [asking, setAsking] = useState<boolean>(false);
 	const [placing, place] = useState<Unit | "series" | null>(null);
 	const [subtitling, setSubtitling] = useState<Subtitling | null>(null);
 	const [inspecting, inspect] = useState<Inspected | null>(null);
@@ -179,7 +201,6 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 	const get = useSearchGet(mode, seriesId);
 	const { edits, binning, closeBin, bin } = useLibraryEdits(mode);
 	const shield = useShield(mode);
-	const { data: installed } = useQuery({ ...sourcesListOptions(mode), enabled: isTauriRuntime() });
 	// Changes when a download is added, removed or changes state, not with every percent.
 	const transfers = useTransfersStore((state) =>
 		[...state.torrents.map((one) => `t${one.id}${one.state}`), ...state.direct.map((one) => `d${one.id}${one.state}`)].join(),
@@ -207,17 +228,11 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 	const waits = waitingDone(hidden).get(seriesId);
 	// More than the page has rows for: a manga whose length nobody knows.
 	const done = waits ?? units.filter((unit) => unit.state === "watched").length;
-	const total = (counted === "volume" ? series.volumes : (series.episodes ?? series.chapters)) ?? (mode === "anime" && units.length > 0 ? units.length : null);
+	const total = totalOf(detail, units);
 	const item = hidden.has(`series-${seriesId}`) || inLibrary === null ? null : withDone(inLibrary, waits);
-	// What Play opens on a card too: the one that was begun goes before an earlier one that was left out.
-	const opens = item && waits === undefined && item.next && !item.next.of ? item.next.unitId : null;
-	const next =
-		[...specials, ...units].find((unit) => unit.id === opens && unit.state !== "watched") ??
-		units.find((unit) => unit.state !== "watched" && unit.state !== "upcoming" && !unit.skipped) ??
-		null;
+	const { next, between } = placeOf(item, waits, [...specials, ...units], units);
 	const hasVideos = mode === "anime" && [...units, ...specials].some(({ file }) => file && !file.missing);
 	const takesDrops = hasVideos && subtitling === null;
-	const between = item && waits === undefined && item.next?.of ? item : null;
 	const missing = units.filter((unit) => unit.state === "missing" && !unit.skipped);
 	const aside = units.filter((unit) => unit.state === "missing" && isAside(unit));
 	const gapNumbers = new Set(inLibrary?.gaps);
@@ -226,19 +241,8 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 	const number = params.get("u");
 	const picked = number === null ? undefined : [...units, ...volumes, ...specials].find((unit) => unit.kind === kind && unit.number === Number(number));
 	const selected = picked ?? next ?? units.filter((unit) => unit.state !== "upcoming").pop() ?? units[0] ?? null;
-	const sources = (installed ?? []).filter(isAsked);
-	// One that was removed or switched off is not waited for. When none of them is left, all are asked again.
-	const only = kept.filter((id) => sources.some((source) => source.id === id));
-	const asks = isTauriRuntime() && sources.length > 0;
-	const forUnit = useQuery({
-		...unitReleasesOptions(client, detail, selected ?? { kind: counted, number: 0, volume: null }, only),
-		enabled: asks && selected !== null,
-	});
-	// A manga that still comes out has no known chapters: then the picker shows all there is.
-	const forSeries = useQuery({ ...seriesReleasesOptions(detail, only), enabled: asks });
-	const found = selected === null ? forSeries : forUnit;
-	const allReleases = found.data ?? [];
-	const mine = ownedOf(allReleases, [...(selected?.file ? [selected.file] : []), ...detail.extras]);
+	const picker = useReleasePicker({ detail, selected });
+	const { asks, onlySources, allReleases } = picker;
 
 	// Memoized Functions
 	const takeDrop = useEffectEvent((paths: ReadonlyArray<string>): void => void matchSeason(paths));
@@ -266,26 +270,6 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		patchParams({ u: String(unit.number), kind: unit.kind === counted ? null : unit.kind, compare: "1" });
 	}
 
-	function setOnlySources(ids: ReadonlyArray<string>): void {
-		setKept(ids);
-		writeIds(`enten.series.sources.${mode}`, ids);
-		// What is still being asked is not wanted any more, and the new questions would wait behind it at the same sites.
-		void client.cancelQueries({ queryKey: [RELEASES_KEY, mode, seriesId] });
-	}
-
-	async function askAgain(): Promise<void> {
-		if (asking) return;
-		setAsking(true);
-		// Shorter than this it would be a flash, and nobody would know that it asked.
-		const least = new Promise((resolve) => {
-			window.setTimeout(resolve, LEAST_ASKING_MS);
-		});
-		await forSeries.refetch();
-		if (selected !== null) await forUnit.refetch();
-		await least;
-		setAsking(false);
-	}
-
 	function failed(cause: unknown): void {
 		showToast({
 			key: "series-edit",
@@ -307,7 +291,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		}
 		setFinding(unit.id);
 		try {
-			const list = await client.fetchQuery(unitReleasesOptions(client, detail, unit, only));
+			const list = await client.fetchQuery(unitReleasesOptions(client, detail, unit, onlySources));
 			const best = list.find((release) => hasQuality(release, quality)) ?? list[0];
 			if (best) await get.start(best.hit, best.key, best.of);
 			else showToast({ key: "series-get", text: t("series.get.none", { unit: unitLabel(unit, t) }) });
@@ -451,6 +435,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 	}
 
 	return {
+		...picker,
 		detail,
 		item,
 		edits,
@@ -472,15 +457,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		select,
 		quality,
 		setQuality,
-		sources,
-		onlySources: only,
-		setOnlySources,
-		askAgain: () => void askAgain(),
-		allReleases,
-		mine,
-		seriesReleases: forSeries.data ?? [],
 		releases: allReleases.filter((release) => hasQuality(release, quality)),
-		releasesState: !asks ? "off" : asking ? "asking" : found.isError ? "failed" : found.isPending ? "asking" : "ready",
 		get,
 		compare,
 		getUnit,
