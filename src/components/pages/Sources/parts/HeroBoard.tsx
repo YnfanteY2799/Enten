@@ -101,6 +101,7 @@ export default function HeroBoard({ sources, healthById, checkingIds, standouts,
 	);
 
 	// Constants
+	const checkingSet = new Set(checkingIds);
 	const enabled = rows.filter((row) => row.tone !== "off");
 	const checked = enabled.reduce((sum, row) => sum + row.checks, 0);
 	const answering = enabled.filter((row) => row.tone !== "failing").length;
@@ -116,7 +117,7 @@ export default function HeroBoard({ sources, healthById, checkingIds, standouts,
 
 	// Functions
 	function beadState(row: (typeof rows)[number]): string {
-		if (checkingIds.includes(row.source.id)) return t("sources.lanes.reading.checking");
+		if (checkingSet.has(row.source.id)) return t("sources.lanes.reading.checking");
 		if (row.bead === "off") return t("sources.lanes.reading.resting");
 		if (row.bead === "unchecked") return t("sources.lanes.reading.unchecked");
 		if (row.bead === "failing") return t("sources.lanes.reading.failing");
@@ -183,7 +184,7 @@ export default function HeroBoard({ sources, healthById, checkingIds, standouts,
 								className={cn(
 									"block h-3 w-full rounded-[3px] outline-offset-2 transition-[transform,filter] hover:scale-y-150 hover:brightness-110",
 									BEAD_CLASS[row.bead],
-									checkingIds.includes(row.source.id) && "motion-safe:animate-pulse",
+									checkingSet.has(row.source.id) && "motion-safe:animate-pulse",
 								)}
 							/>
 						</li>

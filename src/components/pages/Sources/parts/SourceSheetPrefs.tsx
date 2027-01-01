@@ -66,6 +66,7 @@ export default function SourceSheetPrefs(props: SourceSheetPrefsProps): ReactNod
 	const qualityOptions = mode === "manga" ? MANGA_QUALITY : ANIME_QUALITY;
 	const nsfwLocked = hide18;
 	const choices = prefs.categoryChoices ?? [];
+	const chosen = new Set(prefs.categories);
 	/** What Search asks while nothing is picked: the manifest's default, else its first. */
 	const fallback = choices.find((choice) => choice.default) ?? choices[0];
 
@@ -75,9 +76,10 @@ export default function SourceSheetPrefs(props: SourceSheetPrefsProps): ReactNod
 	}
 
 	function toggleCategory(id: string): void {
-		const picked = prefs.categories.includes(id) ? prefs.categories.filter((one) => one !== id) : [...prefs.categories, id];
+		const picked = new Set(chosen);
+		if (!picked.delete(id)) picked.add(id);
 		// Kept in the manifest's order, like the backend stores them.
-		patch({ categories: choices.map((choice) => choice.id).filter((one) => picked.includes(one)) });
+		patch({ categories: choices.map((choice) => choice.id).filter((one) => picked.has(one)) });
 	}
 
 	return (
@@ -147,7 +149,7 @@ export default function SourceSheetPrefs(props: SourceSheetPrefsProps): ReactNod
 						<div className="mb-1.5 text-[14px] font-medium">{t("sources.sheet.prefs.categories")}</div>
 						<div className="flex flex-wrap gap-1.5">
 							{choices.map((choice) => {
-								const on = prefs.categories.includes(choice.id);
+								const on = chosen.has(choice.id);
 								return (
 									<button
 										key={choice.id}

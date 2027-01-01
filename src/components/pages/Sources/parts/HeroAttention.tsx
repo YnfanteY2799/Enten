@@ -123,6 +123,9 @@ export default function HeroAttention({ attention, busyIds, onOpenSource, onChec
 	const { locale } = useIntl();
 	const comesBack = useSettingsSlice("sources").value.checkEvery !== "never";
 
+	// Constants
+	const busySet = new Set(busyIds);
+
 	// Functions
 	function sentence(item: TroubleItem): string {
 		if (item.tone === "slow")
@@ -140,7 +143,7 @@ export default function HeroAttention({ attention, busyIds, onOpenSource, onChec
 		<div className="mt-5 max-w-[34rem] rounded-2xl bg-[color-mix(in_srgb,var(--ink-surface)_94%,transparent)] px-4 py-1 ring-1 ring-border/60">
 			<ul className="divide-y divide-border/60">
 				{attention.items.map((item) => {
-					const busy = busyIds.includes(item.source.id);
+					const busy = busySet.has(item.source.id);
 					const untilItAnswers = comesBack && item.tone === "failing";
 					return (
 						<li key={item.source.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3">

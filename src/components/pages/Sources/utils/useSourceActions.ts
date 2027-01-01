@@ -80,8 +80,9 @@ export default function useSourceActions({ mode, sources, onRemoved, onMoveTitle
 	}
 
 	function forget(ids: ReadonlyArray<string>): void {
+		const gone = new Set(ids);
 		// Both lists of the mode: the page's, and the one every other screen reads.
-		queryClient.setQueriesData<Array<Source>>({ queryKey: sourcesListOptions(mode).queryKey }, (prev) => prev?.filter((source) => !ids.includes(source.id)));
+		queryClient.setQueriesData<Array<Source>>({ queryKey: sourcesListOptions(mode).queryKey }, (prev) => prev?.filter((source) => !gone.has(source.id)));
 		refreshSources();
 	}
 
