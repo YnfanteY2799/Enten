@@ -1,5 +1,5 @@
 import { formatAge, formatUnitTag, qualityTags } from "@/components/pages/Search/utils/index.ts";
-import { FolderAction, GetAction, QualityChoice, Yours, type ReleaseGet } from "./ReleaseActions.tsx";
+import { QualityChoice, type ReleaseGet } from "./ReleaseActions.tsx";
 import SafetyBadgeChip from "@/components/ui/safety/SafetyBadgeChip.tsx";
 import { cn, formatSizeBytes } from "@/utils/functions/helpers.ts";
 import { itemPath, noteText } from "../utils/words.ts";
@@ -8,6 +8,7 @@ import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import useOnDisk from "../utils/useOnDisk.ts";
 import CompactLine from "./CompactLine.tsx";
 import { Link } from "react-router";
+import ReleaseButtons from "./ReleaseButtons.tsx";
 
 import type { HomeBlockItem } from "@/api/Home/index.ts";
 import type { Mode } from "@/types/common.ts";
@@ -21,6 +22,25 @@ type ReleaseLineProps = {
 	/** Another quality of the same release was picked, by the title of its release. */
 	onVersion?: (title: string) => void;
 };
+
+/** Something found in it, its quality or a choice of it, its size and how old it is. */
+function LineFacts({ item, age, onVersion }: Pick<ReleaseLineProps, "item" | "onVersion"> & { age: string | null }): ReactNode {
+	// Constants
+	const { release, parsed, torrentId, safetyBadge: badge, versions = [] } = item;
+	const [quality] = qualityTags(parsed);
+	const size = release ? release.sizeBytes : item.sizeBytes;
+	const many = versions.length > 1 && onVersion !== undefined;
+	const found = torrentId !== undefined && (badge === "skipped" || badge === "blocked");
+
+	return (
+		<>
+			{found && <SafetyBadgeChip badge={badge} />}
+			{many ? <QualityChoice small item={item} onPick={onVersion} /> : quality && !found && <span className="@max-md:hidden">{quality}</span>}
+			{size ? <span className="min-w-15 text-right @max-md:hidden">{formatSizeBytes(size)}</span> : null}
+			{age && !many && <span className={cn("text-right @max-lg:hidden", release ? "min-w-7" : "min-w-22")}>{age}</span>}
+		</>
+	);
+}
 
 /**
  * A release as one line of the compact layout: what `ReleaseCard` says, without its picture and its group.
@@ -40,14 +60,10 @@ export default function ReleaseLine({ mode, item, get, onVersion }: ReleaseLineP
 	const onDisk = useOnDisk(item.release);
 
 	// Constants
-	const { release, parsed, torrentId, safetyBadge: badge, versions = [] } = item;
+	const { release, parsed } = item;
 	const unit = formatUnitTag(parsed, mode, t);
-	const [quality] = qualityTags(parsed);
-	const size = release ? release.sizeBytes : item.sizeBytes;
 	const age = release ? formatAge(release.publishedUnix, Math.floor(Date.now() / 1000)) : noteText(item.note, mode, words);
-	const many = versions.length > 1 && onVersion !== undefined;
 	const failed = !onDisk && get?.phase === "error" ? get.error : null;
-	const found = torrentId !== undefined && (badge === "skipped" || badge === "blocked");
 
 	return (
 		<CompactLine
@@ -71,17 +87,11 @@ export default function ReleaseLine({ mode, item, get, onVersion }: ReleaseLineP
 					{failed}
 				</span>
 			) : (
-				<>
-					{found && <SafetyBadgeChip badge={badge} />}
-					{many ? <QualityChoice small item={item} onPick={onVersion} /> : quality && !found && <span className="@max-md:hidden">{quality}</span>}
-					{size ? <span className="min-w-15 text-right @max-md:hidden">{formatSizeBytes(size)}</span> : null}
-					{age && !many && <span className={cn("text-right @max-lg:hidden", release ? "min-w-7" : "min-w-22")}>{age}</span>}
-				</>
+				<LineFacts item={item} age={age} onVersion={onVersion} />
 			)}
 			{release?.remake && <span className="font-medium text-amber-800 dark:text-amber-300">{t("search.row.remake")}</span>}
 			<span className={cn("flex justify-end", release && "min-w-21")}>
-				{onDisk ? <Yours small onDisk={onDisk} title={item.title} /> : release && get && <GetAction small item={item} get={get} />}
-				{torrentId !== undefined && badge !== "blocked" && <FolderAction small torrentId={torrentId} title={item.title} />}
+				<ReleaseButtons small item={item} get={get} onDisk={onDisk} />
 			</span>
 		</CompactLine>
 	);
