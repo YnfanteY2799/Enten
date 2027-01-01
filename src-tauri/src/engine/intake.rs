@@ -312,6 +312,7 @@ impl DropFolderWatcher {
         }
 
         let (tx, rx) = mpsc::unbounded_channel::<PathBuf>();
+        let watched = path.clone();
         let mut watcher =
             notify::recommended_watcher(move |res: Result<notify::Event, notify::Error>| {
                 let Ok(event) = res else {
@@ -324,7 +325,7 @@ impl DropFolderWatcher {
                     return;
                 }
                 for p in event.paths {
-                    if is_candidate(&p) {
+                    if is_candidate(&watched, &p) {
                         let _ = tx.send(p);
                     }
                 }
@@ -508,11 +509,11 @@ fn apply_after_add(file: &Path, after: AfterAdd) {
 }
 
 /// Whether a watched path is an intake candidate (right extension, not already
-/// inside `processed/`).
-fn is_candidate(p: &Path) -> bool {
-    if p.components()
-        .any(|c| c.as_os_str().to_str() == Some("processed"))
-    {
+/// inside the `processed/` of this drop folder). The folder itself may be inside
+/// a `processed` of the user: only what is below it counts.
+fn is_candidate(folder: &Path, p: &Path) -> bool {
+    let below = p.strip_prefix(folder).unwrap_or(p);
+    if below != p && below.components().any(|c| c.as_os_str() == "processed") {
         return false;
     }
     matches!(
@@ -871,6 +872,17 @@ mod tests {
         // Same size, held for the full window.
         assert_eq!(settle(10, STABLE_FOR, 10), Settle::Ready);
         assert_eq!(settle(10, Duration::from_secs(3), 10), Settle::Ready);
+    }
+
+    #[test]
+    fn a_drop_folder_inside_a_folder_named_processed_still_takes_files() {
+        let folder = Path::new("drops").join("processed").join("torrents");
+        assert!(is_candidate(&folder, &folder.join("a.torrent")));
+        assert!(is_candidate(&folder, &folder.join("a.magnet")));
+        assert!(!is_candidate(&folder, &folder.join("a.mkv")));
+        // What Enten moved away after it was added.
+        let moved = folder.join("processed").join("a.torrent");
+        assert!(!is_candidate(&folder, &moved));
     }
 
     #[test]
