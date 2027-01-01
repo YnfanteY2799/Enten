@@ -346,7 +346,11 @@ pub(crate) async fn scan_windows_defender(path: &Path, binary: Option<PathBuf>) 
         cmd.creation_flags(CREATE_NO_WINDOW);
     }
 
-    let output = match tokio::time::timeout(Duration::from_secs(120), cmd.output()).await {
+    let at = path.to_path_buf();
+    let bytes = tokio::task::spawn_blocking(move || size_below(&at))
+        .await
+        .unwrap_or(0);
+    let output = match tokio::time::timeout(defender_time(bytes), cmd.output()).await {
         Ok(Ok(out)) => out,
         Ok(Err(_)) => {
             return defender(ScanDecision::ScanUnavailable, Some("defender_exec_failed"));
@@ -371,6 +375,31 @@ pub(crate) async fn scan_windows_defender(path: &Path, binary: Option<PathBuf>) 
         }
         _ => defender(ScanDecision::ScanUnavailable, Some("defender_unavailable")),
     }
+}
+
+/// How long Defender gets for what it is given. It reads all of it, so two minutes are enough for an episode and not
+/// for a season: the time grows with the size, at a speed that a slow disk reaches too. Without this a large download
+/// was never checked, and on *Strict* it failed every time.
+fn defender_time(bytes: u64) -> Duration {
+    const BASE: Duration = Duration::from_secs(120);
+    const BYTES_A_SECOND: u64 = 20 * 1024 * 1024;
+    const MOST: Duration = Duration::from_secs(2 * 60 * 60);
+    (BASE + Duration::from_secs(bytes / BYTES_A_SECOND)).min(MOST)
+}
+
+/// The bytes of a file, or of every file below a folder. A link is not followed.
+fn size_below(path: &Path) -> u64 {
+    let Ok(meta) = std::fs::symlink_metadata(path) else {
+        return 0;
+    };
+    if meta.is_file() {
+        return meta.len();
+    }
+    if !meta.is_dir() {
+        return 0;
+    }
+    let inside = std::fs::read_dir(path).into_iter().flatten().flatten();
+    inside.map(|entry| size_below(&entry.path())).sum()
 }
 
 fn defender(decision: ScanDecision, reason: Option<&str>) -> ScanResult {
@@ -420,5 +449,30 @@ async fn scan_macos_quarantine(path: &Path) -> ScanResult {
         decision: ScanDecision::ScanUnavailable,
         scanner: "quarantine-xattr".into(),
         reason: Some("macos_quarantine_only".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn defender_gets_more_time_for_more_bytes() {
+        const GB: u64 = 1024 * 1024 * 1024;
+        assert_eq!(defender_time(0), Duration::from_secs(120));
+        assert_eq!(defender_time(GB), Duration::from_secs(120 + 51));
+        assert_eq!(defender_time(40 * GB), Duration::from_secs(120 + 2048));
+        assert_eq!(defender_time(u64::MAX), Duration::from_secs(7200));
+    }
+
+    #[test]
+    fn the_size_of_a_folder_is_that_of_every_file_below_it() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join("a").join("b")).unwrap();
+        std::fs::write(dir.path().join("one"), [0u8; 10]).unwrap();
+        std::fs::write(dir.path().join("a").join("b").join("two"), [0u8; 32]).unwrap();
+        assert_eq!(size_below(dir.path()), 42);
+        assert_eq!(size_below(&dir.path().join("one")), 10);
+        assert_eq!(size_below(&dir.path().join("nothing")), 0);
     }
 }
