@@ -1,14 +1,12 @@
 import { LIBRARY_SORTS } from "../../utils/choices.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
-import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { LINK } from "./classes.ts";
 import { GearSixIcon } from "@phosphor-icons/react";
-import ShelfMenu, { type ShelfMenuProps } from "./ShelfMenu.tsx";
-import NameForm from "./NameForm.tsx";
 import SortMenu from "./SortMenu.tsx";
-import { useState, type ReactNode } from "react";
+import ShelfNames from "./ShelfNames.tsx";
+import type { ReactNode, ComponentProps } from "react";
 
 import type { ShelfSort } from "../../utils/useShelfOrder.ts";
 import type { Mode } from "@/types/common.ts";
@@ -22,10 +20,9 @@ type ShelfLineProps = {
 	unknown: number;
 	filtered: boolean;
 	onClear: () => void;
-	/** *Keep as a shelf*, with the name it starts with. `null`: there is nothing to keep, or no room. */
-	keep: { first: string; onKeep: (name: string) => void } | null;
-	/** The category, or the user's own shelf, that is open. */
-	own: (Omit<ShelfMenuProps, "onRename"> & { id: string; onRename: (name: string) => Promise<string | null> | null }) | null;
+	/** *Keep as a shelf*, and the category or the own shelf that is open. */
+	keep: ComponentProps<typeof ShelfNames>["keep"];
+	own: ComponentProps<typeof ShelfNames>["own"];
 	order: { sort: ShelfSort; onChange: (sort: ShelfSort) => void };
 	/** *Change order* of the favorites or of a category, while there is something to order. */
 	ordering: { on: boolean; onChange: (on: boolean) => void } | null;
@@ -66,13 +63,8 @@ export default function ShelfLine(props: ShelfLineProps): ReactNode {
 	// Props
 	const { mode, shown, total, unknown, filtered, onClear, keep, own, order, ordering, selecting, onPick, onSettings } = props;
 
-	// State
-	/** What the name is for: a category can be renamed, and also be kept as a shelf with its filter. */
-	const [naming, setNaming] = useState<"keep" | "rename" | null>(null);
-
 	// Hooks
 	const { t, intl } = useIntl();
-	const [, patchParams] = useUrlParams();
 
 	// Constants
 	const sorts: ReadonlyArray<ShelfSort> = ordering || order.sort === "mine" ? ["mine", ...LIBRARY_SORTS] : LIBRARY_SORTS;
@@ -88,47 +80,7 @@ export default function ShelfLine(props: ShelfLineProps): ReactNode {
 					{t("library.line.clear")}
 				</button>
 			)}
-			{keep && !naming && (
-				<button type="button" data-keep-shelf onClick={(): void => setNaming("keep")} className={LINK}>
-					{t("library.own.keep")}
-				</button>
-			)}
-			{own && !naming && (
-				<ShelfMenu
-					kind={own.kind}
-					name={own.name}
-					place={own.place}
-					count={own.count}
-					onMove={own.onMove}
-					takesNew={own.takesNew}
-					hidden={own.hidden}
-					onCleanup={own.kind === "category" ? (): void => patchParams({ clean: own.id }) : undefined}
-					onRemove={own.onRemove}
-					onRename={(): void => setNaming("rename")}
-				/>
-			)}
-			{naming === "rename" && own && (
-				<NameForm
-					key={own.id}
-					first={own.name}
-					onSave={own.onRename}
-					action={t("library.own.rename.save")}
-					onClose={(): void => setNaming(null)}
-					label={t(own.kind === "category" ? "library.cat.name" : "library.own.name")}
-				/>
-			)}
-			{naming === "keep" && keep && (
-				<NameForm
-					first={keep.first}
-					label={t("library.own.name")}
-					action={t("library.own.keep.save")}
-					onClose={(): void => setNaming(null)}
-					onSave={(name): null => {
-						keep.onKeep(name);
-						return null;
-					}}
-				/>
-			)}
+			<ShelfNames own={own} keep={keep} />
 			{unknown > 0 && <p className="text-[13px] text-muted-foreground">{t("library.line.unknown", { count: unknown })}</p>}
 			<div className="ml-auto flex flex-wrap items-center gap-x-4 gap-y-2">
 				{ordering && (
