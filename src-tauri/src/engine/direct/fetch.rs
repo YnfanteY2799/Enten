@@ -1,6 +1,5 @@
 //! One file over HTTPS: what is behind a link, and bringing it here in as many tries as it takes.
 
-use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
@@ -18,6 +17,7 @@ use super::link;
 use crate::engine::TorrentEngine;
 use crate::error::IpcError;
 use crate::http_client;
+use crate::sources::Bind;
 
 const MAX_REDIRECTS: usize = 5;
 
@@ -99,15 +99,15 @@ impl From<std::io::Error> for Fault {
     }
 }
 
-/// `bind` is the address of the adapter everything has to go through (F33).
-pub fn client(proxy_url: Option<&str>, bind: Option<IpAddr>) -> Result<Client, IpcError> {
+/// `bind` is the adapter that everything has to go through (F33), the questions for the address of a host too.
+pub fn client(proxy_url: Option<&str>, bind: Bind) -> Result<Client, IpcError> {
     let http = |e: reqwest::Error| IpcError::new("http", e.without_url().to_string());
-    http_client::builder(proxy_url)
+    let builder = http_client::builder(proxy_url)
         .map_err(http)?
         // A file that was unpacked on the way has other byte positions than the one on the host.
         .no_gzip()
         .no_brotli()
-        .local_address(bind)
+        .local_address(bind.address())
         .connect_timeout(CONNECT_TIMEOUT)
         .read_timeout(READ_TIMEOUT)
         .redirect(redirect::Policy::custom(|hop| {
@@ -118,9 +118,8 @@ pub fn client(proxy_url: Option<&str>, bind: Option<IpAddr>) -> Result<Client, I
             } else {
                 hop.error("redirected to a link that is not https")
             }
-        }))
-        .build()
-        .map_err(http)
+        }));
+    bind.names(builder).build().map_err(http)
 }
 
 /// Asks for the first byte only. `HEAD` would be the obvious way, but many hosts refuse it.

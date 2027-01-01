@@ -1,5 +1,5 @@
 use std::collections::{HashMap, VecDeque};
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -40,13 +40,49 @@ pub enum Bind {
     /// No adapter is chosen.
     #[default]
     Free,
-    /// The address of the chosen adapter.
-    To(IpAddr),
+    /// The address of the chosen adapter, and the number that the system knows the adapter by. With the number, names
+    /// are asked over the adapter too (Windows).
+    To(IpAddr, Option<u32>),
     /// An adapter is chosen, and it is not connected: nothing leaves.
     Down,
 }
 
 impl Bind {
+    /// The address that the sockets of a client leave from. `None` is any address.
+    pub fn address(self) -> Option<IpAddr> {
+        match self {
+            Bind::To(address, _) => Some(address),
+            Bind::Free | Bind::Down => None,
+        }
+    }
+
+    /// Lets a client ask for names the way its requests leave: over the adapter, and of nobody while it is down.
+    pub fn names(self, builder: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+        match self {
+            Bind::Free | Bind::To(_, None) => builder,
+            Bind::To(_, Some(_)) | Bind::Down => builder.dns_resolver(Names(self)),
+        }
+    }
+
+    /// The addresses of `name`. On Windows over the chosen adapter: the system asks the name servers of any adapter
+    /// it likes, also of one beside the VPN.
+    async fn look_up(self, name: &str) -> std::io::Result<Vec<IpAddr>> {
+        match self {
+            #[cfg(windows)]
+            Bind::To(address, Some(adapter)) => {
+                super::names::over_adapter(adapter, name.to_owned(), address.is_ipv6()).await
+            }
+            Bind::Free | Bind::To(..) => Ok(tokio::net::lookup_host((name, 0))
+                .await?
+                .map(|found| found.ip())
+                .collect()),
+            // The question to the name server would leave beside the adapter.
+            Bind::Down => Err(std::io::Error::other(
+                "the network adapter that downloads use is not connected",
+            )),
+        }
+    }
+
     /// A client of its own for one download from `url` that is not of a source, like a blocklist: out through the
     /// adapter, and refused while it is down. What is on this computer is asked without the proxy and the adapter,
     /// and is not followed to another host.
@@ -63,7 +99,7 @@ impl Bind {
         Ok(if here {
             builder.redirect(stays_here())
         } else {
-            builder
+            self.names(builder)
         })
     }
 
@@ -72,8 +108,8 @@ impl Bind {
         match self {
             Bind::Free => Ok(None),
             _ if is_this_computer(url) => Ok(None),
-            Bind::To(_) if is_here(proxy_url) => Ok(None),
-            Bind::To(address) => Ok(Some(address)),
+            Bind::To(..) if is_here(proxy_url) => Ok(None),
+            Bind::To(address, _) => Ok(Some(address)),
             Bind::Down => Err(adapter_down()),
         }
     }
@@ -321,10 +357,10 @@ impl SourceHttp {
         if lists.iter().any(|hosts| ensure_allowed(url, hosts).is_ok()) {
             return Ok(());
         }
-        // No name is asked for through a proxy, which does that itself, nor while the adapter is down: the question
-        // would leave beside it.
-        let look_up = !self.proxied.load(Ordering::Relaxed) && !self.is_down();
-        if leads_inside(url, look_up).await {
+        // No name is asked for through a proxy, which does that itself. Without one it is asked the way the requests
+        // leave: over the adapter, and of nobody while it is down.
+        let names = (!self.proxied.load(Ordering::Relaxed)).then(|| self.route.lock().bind);
+        if leads_inside(url, names).await {
             return Err(IpcError::new(
                 "torrent_url",
                 "this link of a source leads into your own network, and the source does not list that host",
@@ -671,38 +707,46 @@ fn build_clients(route: &Route) -> Result<(Client, Client), IpcError> {
     let proxy = route.proxy_url.as_deref();
     let address = match route.bind {
         Bind::Free => None,
-        Bind::To(_) if is_here(proxy) => None,
-        Bind::To(address) => Some(address),
+        Bind::To(..) if is_here(proxy) => None,
+        Bind::To(address, _) => Some(address),
         Bind::Down => Some(NOWHERE),
     };
     // What is on this computer is asked without the proxy: one that is elsewhere cannot reach it, and the way to that
     // proxy would be a way out beside the adapter.
-    Ok((build_client(proxy, address)?, build_client(None, None)?))
+    Ok((
+        build_client(proxy, address, route.bind)?,
+        build_client(None, None, Bind::Free)?,
+    ))
 }
 
-fn build_client(proxy_url: Option<&str>, bind: Option<IpAddr>) -> Result<Client, IpcError> {
+/// `names` says who is asked for the address of a host.
+fn build_client(
+    proxy_url: Option<&str>,
+    address: Option<IpAddr>,
+    names: Bind,
+) -> Result<Client, IpcError> {
     // Manual redirects in `get` so every hop is allowlist + scheme checked.
     let builder = http_client::builder(proxy_url)
         .map_err(|e| IpcError::new("proxy_failed", e.to_string()))?
-        .local_address(bind)
+        .local_address(address)
         .redirect(reqwest::redirect::Policy::none());
-    // Nowhere to go, so no name is asked for either: the question to the name server would leave beside the adapter.
-    let builder = if bind == Some(NOWHERE) {
-        builder.dns_resolver(NoNames)
-    } else {
-        builder
-    };
-    builder
+    names
+        .names(builder)
         .build()
         .map_err(|e| IpcError::new("http", e.to_string()))
 }
 
-/// Finds no host. For the client of [`Bind::Down`].
-struct NoNames;
+/// Asks for the address of a host the way a [`Bind`] says.
+struct Names(Bind);
 
-impl reqwest::dns::Resolve for NoNames {
-    fn resolve(&self, _: reqwest::dns::Name) -> reqwest::dns::Resolving {
-        Box::pin(async { Err("the network adapter that downloads use is not connected".into()) })
+impl reqwest::dns::Resolve for Names {
+    fn resolve(&self, name: reqwest::dns::Name) -> reqwest::dns::Resolving {
+        let bind = self.0;
+        Box::pin(async move {
+            let found = bind.look_up(name.as_str()).await?;
+            let found = found.into_iter().map(|ip| SocketAddr::new(ip, 0));
+            Ok(Box::new(found) as reqwest::dns::Addrs)
+        })
     }
 }
 
@@ -785,9 +829,9 @@ pub fn ensure_allowed(url: &Url, hosts: &[String]) -> Result<(), IpcError> {
     }
 }
 
-/// Whether an address is in this computer or its own network. With `look_up`, a name is asked for its addresses:
-/// a name of the public internet can point at `192.168.1.1` as well.
-async fn leads_inside(url: &Url, look_up: bool) -> bool {
+/// Whether an address is in this computer or its own network. With `names`, a name is asked for its addresses, the
+/// way that says: a name of the public internet can point at `192.168.1.1` as well.
+async fn leads_inside(url: &Url, names: Option<Bind>) -> bool {
     let name = match url.host() {
         Some(url::Host::Ipv4(ip)) => return !is_public(IpAddr::V4(ip)),
         Some(url::Host::Ipv6(ip)) => return !is_public(IpAddr::V6(ip)),
@@ -799,13 +843,11 @@ async fn leads_inside(url: &Url, look_up: bool) -> bool {
     if !name.contains('.') || local.iter().any(|end| name.ends_with(end)) {
         return true;
     }
-    if !look_up {
+    let Some(names) = names else {
         return false;
-    }
-    let port = url.port_or_known_default().unwrap_or(80);
-    let asked = tokio::net::lookup_host((name.as_str(), port));
-    match tokio::time::timeout(Duration::from_secs(5), asked).await {
-        Ok(Ok(found)) => found.into_iter().any(|address| !is_public(address.ip())),
+    };
+    match tokio::time::timeout(Duration::from_secs(5), names.look_up(&name)).await {
+        Ok(Ok(found)) => found.into_iter().any(|ip| !is_public(ip)),
         // A name that nobody knows: the request fails by itself.
         _ => false,
     }
@@ -958,7 +1000,7 @@ mod tests {
         let http = SourceHttp::new().unwrap();
         // The whole of 127/8 is this computer, so this "adapter" is there on every machine.
         let adapter = IpAddr::V4(Ipv4Addr::new(127, 0, 0, 2));
-        http.bind(Bind::To(adapter)).unwrap();
+        http.bind(Bind::To(adapter, None)).unwrap();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let url = format!("http://{}/", listener.local_addr().unwrap());
         let asked = http.client().get(&url).send();
@@ -1003,6 +1045,52 @@ mod tests {
         );
     }
 
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn names_are_asked_over_the_adapter() {
+        let http = SourceHttp::new().unwrap();
+        let from = IpAddr::V4(Ipv4Addr::new(127, 0, 0, 2));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!(
+            "http://localhost:{}/",
+            listener.local_addr().unwrap().port()
+        );
+        // An adapter that is gone: the system knows `localhost` by itself, and would answer beside it.
+        http.bind(Bind::To(from, Some(u32::MAX))).unwrap();
+        let gone = http.client().get(&url).send().await.unwrap_err();
+        assert!(format!("{gone:?}").contains("not there"), "{gone:?}");
+        // The link of a source that may lead inside is not asked for beside it either.
+        let link = Url::parse("https://feed.example/a.torrent").unwrap();
+        assert!(!leads_inside(&link, Some(Bind::To(from, Some(u32::MAX)))).await);
+        assert!(!leads_inside(&link, Some(Bind::Down)).await);
+
+        // Not on a computer without a network.
+        let Some(adapter) = super::super::names::with_name_servers() else {
+            return;
+        };
+        http.bind(Bind::To(from, Some(adapter))).unwrap();
+        let asked = http.client().get(&url).send();
+        let (seen, answer) = tokio::join!(one_visitor(listener), asked);
+        answer.unwrap();
+        assert_eq!(seen, from);
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    #[ignore = "asks the internet; run by hand"]
+    async fn a_page_of_the_internet_is_read_through_the_adapter() {
+        let adapter = if_addrs::get_if_addrs()
+            .unwrap()
+            .into_iter()
+            .filter(|adapter| adapter.ip().is_ipv4() && !adapter.is_loopback())
+            .find(|adapter| adapter.index == super::super::names::with_name_servers())
+            .expect("an adapter with a name server");
+        let http = SourceHttp::new().unwrap();
+        http.bind(Bind::To(adapter.ip(), adapter.index)).unwrap();
+        let answer = http.client().get("https://example.org/").send().await;
+        assert!(answer.unwrap().status().is_success());
+    }
+
     #[tokio::test]
     async fn what_is_on_this_computer_is_asked_without_the_proxy() {
         // No proxy is there: through it, the request would not arrive.
@@ -1026,7 +1114,7 @@ mod tests {
         let http = SourceHttp::with_proxy_url(Some(&proxy)).unwrap();
         // No adapter has this address: bound to it, nothing would arrive.
         let adapter = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 7));
-        http.bind(Bind::To(adapter)).unwrap();
+        http.bind(Bind::To(adapter, None)).unwrap();
         let asked = http.client().get("http://feed.example/a").send();
         let (from, answer) = tokio::join!(one_visitor(listener), asked);
         answer.unwrap();
@@ -1043,18 +1131,25 @@ mod tests {
         let local_proxy = Some("socks5://127.0.0.1:1080");
         assert_eq!(Bind::Free.address_for(None, &list).unwrap(), None);
         assert_eq!(
-            Bind::To(adapter).address_for(None, &list).unwrap(),
+            Bind::To(adapter, None).address_for(None, &list).unwrap(),
             Some(adapter)
         );
         let far_proxy = Some("http://proxy.example:3128");
         assert_eq!(
-            Bind::To(adapter).address_for(far_proxy, &list).unwrap(),
+            Bind::To(adapter, None)
+                .address_for(far_proxy, &list)
+                .unwrap(),
             Some(adapter)
         );
         // What stays on this computer, and a proxy on it, are reached without the adapter.
-        assert_eq!(Bind::To(adapter).address_for(None, &here).unwrap(), None);
         assert_eq!(
-            Bind::To(adapter).address_for(local_proxy, &list).unwrap(),
+            Bind::To(adapter, None).address_for(None, &here).unwrap(),
+            None
+        );
+        assert_eq!(
+            Bind::To(adapter, None)
+                .address_for(local_proxy, &list)
+                .unwrap(),
             None
         );
         // Down: nothing leaves, also not to a proxy on this computer.

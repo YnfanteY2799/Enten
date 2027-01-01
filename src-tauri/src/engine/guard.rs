@@ -100,8 +100,8 @@ pub fn bind_of(downloads: &Downloads) -> Bind {
     match downloads.bound_interface() {
         None => Bind::Free,
         Some(name) => adapter_id(name)
-            .and_then(|adapter| adapter.ip())
-            .map_or(Bind::Down, Bind::To),
+            .and_then(|adapter| Some(Bind::To(adapter.ip()?, adapter.index)))
+            .unwrap_or(Bind::Down),
     }
 }
 
@@ -298,6 +298,13 @@ mod tests {
         let gone = Some("an adapter that is not there");
         assert_eq!(bind_of(&downloads(gone, false)), Bind::Down);
         assert_eq!(bind_of(&downloads(gone, true)), Bind::Down);
+        // An adapter that is there gives its address, and its number for the names.
+        for adapter in list_interfaces() {
+            if let Bind::To(_, number) = bind_of(&downloads(Some(&adapter.name), false)) {
+                assert_eq!(number, adapter_id(&adapter.name).unwrap().index);
+                assert!(number.is_some() || !cfg!(windows));
+            }
+        }
     }
 
     #[tokio::test]

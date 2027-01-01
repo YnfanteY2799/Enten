@@ -40,6 +40,7 @@ use crate::lock::library_events_allowed;
 use crate::quiet;
 use crate::safety::{self, FileReport, PreDecision, ScanTarget, TrustFlags};
 use crate::settings::{Mode, Safety, Settings};
+use crate::sources::Bind;
 
 pub use self::types::{DirectList, DirectTransfer};
 
@@ -678,19 +679,13 @@ impl DirectEngine {
 
     /// Made for each download, so it always has the proxy and the adapter of this moment.
     async fn client(&self, settings: &Settings) -> Result<reqwest::Client, IpcError> {
-        let bind = match settings.downloads.bound_interface() {
-            Some(name) => Some(
-                guard::adapter_id(name)
-                    .and_then(|adapter| adapter.ip())
-                    .ok_or_else(|| {
-                        IpcError::new(
-                            "vpn_down",
-                            "The network adapter that downloads use is not connected.",
-                        )
-                    })?,
-            ),
-            None => None,
-        };
+        let bind = guard::bind_of(&settings.downloads);
+        if bind == Bind::Down {
+            return Err(IpcError::new(
+                "vpn_down",
+                "The network adapter that downloads use is not connected.",
+            ));
+        }
         let proxy = TorrentEngine::http_proxy_url(settings).await;
         fetch::client(proxy.as_deref(), bind)
     }

@@ -4,6 +4,8 @@ mod fail;
 mod health;
 mod http;
 pub mod manifest;
+#[cfg(windows)]
+mod names;
 mod package;
 mod persist;
 mod redact;
