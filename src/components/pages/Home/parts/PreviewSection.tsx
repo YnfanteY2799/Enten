@@ -1,4 +1,4 @@
-import { useState, type MouseEvent, type PointerEvent, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { DotsSixVerticalIcon, PlusIcon } from "@phosphor-icons/react";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
@@ -169,6 +169,9 @@ export default function PreviewSection(props: PreviewSectionProps): ReactNode {
 	// State
 	const [near, setNear] = useState<boolean>(false);
 
+	// Refs
+	const inside = useRef<HTMLDivElement>(null);
+
 	// Hooks
 	const t = useT();
 
@@ -180,14 +183,23 @@ export default function PreviewSection(props: PreviewSectionProps): ReactNode {
 	/** How far its frame stands off: clear of its neighbours, and never further than the original has it. */
 	const off = Math.min(beside ? 10 : 20, across / 2, down / 2);
 
-	// Functions
-	function guard(event: MouseEvent): void {
+	// Memoized Functions
+	/** Enter and Space on a control come as a click, too, so this stops the keyboard as well. */
+	const guard = useEffectEvent((event: MouseEvent): void => {
 		const control = event.target instanceof Element ? event.target.closest("a, button") : null;
 		if (!control || control.closest("[data-looks]")) return;
 		event.preventDefault();
 		event.stopPropagation();
 		onRest();
-	}
+	});
+
+	// Effects
+	useEffect(() => {
+		const element = inside.current;
+		// On the way down, before the control itself hears it.
+		element?.addEventListener("click", guard, true);
+		return (): void => element?.removeEventListener("click", guard, true);
+	}, []);
 
 	return (
 		<div
@@ -198,8 +210,8 @@ export default function PreviewSection(props: PreviewSectionProps): ReactNode {
 			{pull !== null && <div aria-hidden className="absolute -inset-5 rounded-[36px] bg-card shadow-[0_40px_90px_-30px_rgb(0_0_0/0.9)]" />}
 			{/* biome-ignore lint/a11y/noStaticElementInteractions: it only stops what is pressed inside it. */}
 			<div
+				ref={inside}
 				inert={!lit || pull !== null}
-				onClickCapture={guard}
 				onDragStart={(event): void => event.preventDefault()}
 				className={cn(
 					"relative h-full transition-opacity duration-300",
