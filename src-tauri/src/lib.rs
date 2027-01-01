@@ -14,6 +14,7 @@ pub mod keychain;
 pub mod library;
 pub mod lock;
 pub mod lock_os;
+mod logs;
 pub mod parse;
 pub mod percent;
 pub mod platform;
@@ -418,6 +419,7 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&dir)?;
     dropped::clear(&dir);
+    logs::start(&dir);
     backup::apply_pending_on_launch(&dir)?;
     if let Err(e) = tauri::async_runtime::block_on(backup::auto::before_update(&dir)) {
         tracing::warn!(error = %e.message, "the backup before the database changes failed");

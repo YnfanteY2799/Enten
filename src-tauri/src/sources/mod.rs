@@ -8,7 +8,7 @@ pub mod manifest;
 mod names;
 mod package;
 mod persist;
-mod redact;
+pub(crate) mod redact;
 pub mod repo;
 mod request;
 mod secrets;
