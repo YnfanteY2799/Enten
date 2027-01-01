@@ -98,8 +98,8 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 	const turned = useRef<boolean>(false);
 
 	// State
-	/** `null`: where it begins. */
-	const [page, setPage] = useState<number | null>(null);
+	/** `null`: where it begins. `moved`: someone went there, and not the strip by itself in another window. */
+	const [page, setPage] = useState<{ at: number; moved: boolean } | null>(null);
 	const [ended, setEnded] = useState<boolean>(false);
 	const [panel, setPanel] = useState<ReadPanelId | null>(null);
 	/** How large the pages are that Rust could not look at before they were here. */
@@ -132,7 +132,7 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 	const coming = arriving !== null;
 	const count = pages?.length ?? 0;
 	const asked = params.get("page");
-	const at = Math.min(Math.max(0, page ?? (asked === null ? (session?.at ?? 0) : Number(asked) - 1 || 0)), Math.max(0, count - 1));
+	const at = Math.min(Math.max(0, page?.at ?? (asked === null ? (session?.at ?? 0) : Number(asked) - 1 || 0)), Math.max(0, count - 1));
 	const mode = look.mode ?? session?.found.mode ?? "paged";
 	const direction = look.direction ?? session?.found.direction ?? "rtl";
 	const paged = mode === "paged";
@@ -185,6 +185,7 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 		webtoon: !paged,
 		pages: pages ?? [],
 		page: at,
+		moved: page?.moved ?? false,
 		seen,
 	});
 
@@ -196,7 +197,7 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 	function goTo(to: number): void {
 		turned.current = true;
 		setEnded(false);
-		setPage(to);
+		setPage({ at: to, moved: true });
 		if (!paged) view.current?.goTo(to);
 	}
 
@@ -316,7 +317,7 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 						wide={prefs.stripWidth}
 						onPage={(to, moved): void => {
 							if (moved) turned.current = true;
-							setPage(to);
+							setPage({ at: to, moved });
 						}}
 					/>
 				</div>

@@ -11,8 +11,10 @@ type PaceProps = {
 	reads: boolean;
 	webtoon: boolean;
 	pages: ReadonlyArray<ReaderPage>;
-	/** Where one is, from 0. Only a turn changes it. */
+	/** Where one is, from 0. */
 	page: number;
+	/** Someone went there. A strip also comes to another page by itself, when the window changes. */
+	moved: boolean;
 	/** The last page on the screen, from 0. */
 	seen: number;
 };
@@ -23,10 +25,10 @@ type PaceProps = {
  *
  * @example
  * ```ts
- * const minutes = usePace({ on: prefs.timeEstimate, reads: true, webtoon: false, pages, page, seen });
+ * const minutes = usePace({ on: prefs.timeEstimate, reads: true, webtoon: false, pages, page, moved: true, seen });
  * ```
  */
-export default function usePace({ on, reads, webtoon, pages, page, seen }: PaceProps): number | null {
+export default function usePace({ on, reads, webtoon, pages, page, moved, seen }: PaceProps): number | null {
 	// Refs
 	/** Since when this is on the screen. `null`: nobody knows. */
 	const since = useRef<{ page: number; seen: number; time: number } | null>(null);
@@ -44,8 +46,8 @@ export default function usePace({ on, reads, webtoon, pages, page, seen }: PaceP
 		const before = since.current;
 		since.current = reads && on && !document.hidden ? { page, seen, time: now } : null;
 		if (before === null || since.current === null || seen <= before.seen) return;
-		// Another mode, or room for two pages now: more of them show, and nobody turned.
-		if (before.page === page) return;
+		// Another mode or another window: more of them show, and nobody turned.
+		if (!moved || before.page === page) return;
 		// What was on the screen until now.
 		const read = pages.slice(before.seen, seen);
 		const weight = read.reduce((sum, page) => sum + weightOf(sizeOf(page), webtoon), 0);
