@@ -1,5 +1,28 @@
 # Changelog — Enten docs
 
+## v1.59 · 1 Jan 2027 — M09 step 6: sources that fail, and Search
+
+**Why:** the last step of the approved contract (D-115): a rule goes on when its source is down, and Search finds what is written another way.
+
+### What changed
+
+- **Sources behind others.** A rule with sources of its own can have a second list, *When those do not answer*. They are asked while none of the first ones answers, after three tries, and it goes back when one does. Following and the Series page say so.
+- **A source that was removed** keeps its chip in the rule as *A source you removed*. Before, such a rule asked nobody and nothing said why.
+- **Search asks more.** The number counted the other way (26, or season 2 episode 1) and other names of the series, at most three questions in all. Later seasons are only counted with AniList as the main tracker, because no other tells the order of a story yet. The results say what was asked besides, with *Only what I typed*.
+- **Leave out.** `-720p`, `-dub`, a group or `-"two words"` becomes a chip on Enter. There is a box for it among the filters too. It is in the address and in saved searches.
+- **Pasted links.** A magnet, the address of a `.torrent`, or a link to a series on AniList, MyAnimeList or Kitsu says what it is and what can be done with it. Nothing is asked or opened before a press.
+- **Enter starts a new search at once,** also while another one still runs, because the other names can make one take a few seconds longer.
+- **Signs on results:** *Matches your rule*, *On disk*, *Watched* or *Read*, and *BD, you have WEB*.
+- **Added to the contract:** the command `search_signs`; `SearchFilters.exclude` and `exact`; `also` on `enten:search-results`; `series_open` takes the words of a Kitsu link. No migration, no new setting.
+
+**Checked 1 Jan 2027:** 1017 Rust tests, clippy, types, contrast (144 pairs), and the pages in a browser with made-up data: light and dark, English and Spanish, anime and manga, three widths. The hero of Search has the same height as before. In the real app, hidden, with two made-up sources on the same computer: the first one stopped answering, the second took over and its episode reached the Library; when the first one answered again, the rule went back to it in the same look and left the other's release alone. A pasted `.torrent` address reached the Library after one press and nothing was asked before it. *BD, you have WEB*, *On disk* and *Matches your rule* were on the right releases. With AniList, *attack on titan 26* also asked for S02E01, *60* for S04E01 and *frieren 30* for S02E02; a link to AniList opened its series, and one to Kitsu was found by its words.
+
+That run found three mistakes, all put right: the whole story was asked from AniList, which took longer than a search waits; a source that failed only the other names counted as one that does not answer; and Enter was ignored until the last of the other answers had come. The last one was checked again in the browser only.
+
+**Not tried yet:** a real source that goes down, chapters of a real manga with a second source, a magnet pasted in the real app (only the `.torrent` address), and MyAnimeList, which waits for the client ID. With Kitsu, MyAnimeList or Local as the main tracker only the number of a first season is turned.
+
+---
+
 ## v1.58 · 31 Dec 2026 — M09 step 5: groups, people, the next ones ready, speed by the hour
 
 **Why:** step 5 of the approved contract (D-115): more that comes by itself, and only where the user said so.

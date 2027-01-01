@@ -25,7 +25,7 @@ When cross-checked against `e44e6faa`, several RC-22 items were already built du
   - When enabled, shows `Cached ⚡` badges on cached releases in Search, Series, and Home, and downloads/streams via Enten's Direct HTTP engine (still routed through F31/F121 Safety Check before filing).
 
 ### 3. Sources (M09 / M14 / M17)
-- **F178 — Backup Sources per Title (M09 + M17):** link a secondary fallback source per series so missing chapters/episodes or dead domains automatically fail over, keeping series readable/updated when a primary source dies.
+- **F178 — Backup Sources per Title (M09 + M17):** link a secondary fallback source per series so missing chapters/episodes or dead domains automatically fail over, keeping series readable/updated when a primary source dies. *Built for rules with M09 step 6 (`trackers-rules.md` §6); the part of M17 is open.*
 - **F179 — Custom Mirror / Base URL Override & Version Rollback (M17):** per-source mirror URL override with inline *Save & test*, plus 1-click rollback/pin to the previous working adapter version.
 - **F180 — Clickable Health-Ribbon Diagnostics & Coverage Glance (M14):** clicking any dip on the Sources health ribbon shows exact cause (DNS block, TLS timeout, HTTP 503, Cloudflare challenge, parser mismatch, VPN route); coverage glance shows covered vs missing release lanes per mode.
 
@@ -36,6 +36,6 @@ When cross-checked against `e44e6faa`, several RC-22 items were already built du
 - **F184 — Queue Search & Multi-Select Bulk Bar:** text filter over the active queue plus multi-select bulk actions (Pause, Resume, Move Storage, Clear).
 
 ### 5. Search (M09)
-- **F187 — Absolute ↔ Seasonal Episode Search & Alias Expansion:** query both `S4E01` and absolute `60`, and expand synonyms via M09's pluggable tracker/metadata layer (never hardcoded to AniList).
-- **F188 — Negative Search Chips & Smart Paste:** exclusion chips (`-720p`, `-dub`, custom `-tag`) plus instant detection of pasted `magnet:?`, `.torrent` URLs, or tracker links (AniList / MAL / Kitsu) with 1-click action pills.
-- **F189 — Library-Aware & "Best Pick" Row Signals:** inline pills (`Matches rule`, `SeaDex Best`, `On disk`, `Watched`, `BD upgrade over WEB`).
+- **F187 — Absolute ↔ Seasonal Episode Search & Alias Expansion:** query both `S4E01` and absolute `60`, and expand synonyms via M09's pluggable tracker/metadata layer (never hardcoded to AniList). *Built with M09 step 6.*
+- **F188 — Negative Search Chips & Smart Paste:** exclusion chips (`-720p`, `-dub`, custom `-tag`) plus instant detection of pasted `magnet:?`, `.torrent` URLs, or tracker links (AniList / MAL / Kitsu) with 1-click action pills. *Built with M09 step 6.*
+- **F189 — Library-Aware & "Best Pick" Row Signals:** inline pills (`Matches rule`, `SeaDex Best`, `On disk`, `Watched`, `BD upgrade over WEB`). *Built with M09 step 6, without SeaDex.*

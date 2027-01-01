@@ -83,6 +83,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `sources_permissions` | `{ id: string }` | `{ tier: 1 \| 2; hosts: string[]; signer?: string; unsigned: boolean }` (F86 summary). `hosts` is `permissions.hosts`, or the host of `endpoints.base`; `signer` is the key fingerprint of its signed repository, or of the author key pinned at a file install | 03 |
 | `search_query` | `{ mode: Mode; query: string; filters: SearchFilters }` | `SearchHandle` (each source is asked in its default category for the mode; with `audio` or `subs` set, Nyaa is asked with the language words as an `(a\|b)` group, and Spanish or multi-sub filters ask every anime or literature category) | 03 / 07 |
 | `search_cancel` | `{ handle: string }` | `{ ok: true }` | 03 |
+| `search_signs` | `{ mode: Mode; shown: { key: string; hit: SearchHit }[] }` | `ReleaseSigns[]` (F189, `trackers-rules.md` §11; only results of which something is known, at most 2000 are looked at) | 09 |
 | `series_match` | `{ mode: Mode; query: string }` | `SeriesMatch \| null` (F2; `null` when the query names no series, such as a group or a quality) | 07 |
 | `series_match_pick` | `{ mode: Mode; query: string; seriesRef: SeriesRef }` | `SeriesMatch` (F2 *Pick series*; it must be one of the query's `named`) | 07 |
 | `series_match_forget` | `{ mode: Mode; query: string }` | `null` (F2; drops the pick, Enten guesses again) | 07 |
@@ -93,7 +94,7 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `saved_searches_remove` | `{ mode: Mode; id: number }` | `SavedSearch[]` | 07 |
 | `saved_searches_notify` | `{ mode: Mode; id: number; notify: boolean }` | `SavedSearch[]` (the bell; the F5 poll raises the notification) | 07 |
 
-`search_query` returns immediately with a handle. Results arrive on `enten:search-results`. A source whose `use` is *Auto-download* is not asked. With `sources.searchMode = "ordered"` (F84) the sources outside *Always ask* are asked one at a time in the user's order, each for at most `sources.timeout`, and the line stops at the first source with at least one release that passes its own rules and the filters; *Always ask* sources (`Source.pinned`) go out at the start. `search_collect` (the stalled swap) always asks every source at once. `SearchHit.rank` carries the source's own preferences (quality, groups, language) and sorts before trust and seeders.
+`search_query` returns immediately with a handle. Results arrive on `enten:search-results`. A source whose `use` is *Auto-download* is not asked. With `sources.searchMode = "ordered"` (F84) the sources outside *Always ask* are asked one at a time in the user's order, each for at most `sources.timeout`, and the line stops at the first source with at least one release that passes its own rules and the filters; *Always ask* sources (`Source.pinned`) go out at the start. `search_collect` (the stalled swap) always asks every source at once. A search of the user also asks for the other names of the series and for the number counted the other way (`trackers-rules.md` §9, F187), unless `filters.exact` is `true`; the event says which in `also`. `search_collect` never does. `SearchHit.rank` carries the source's own preferences (quality, groups, language) and sorts before trust and seeders.
 
 `series_match` asks the main tracker (`trackers-rules.md` §2); in Local it only looks at what is here. With AniList that is anonymous (one GraphQL search, everything with that name up to fifty, cached in memory for 24 h, one request every 2 s, through the F100 proxy). `series_by_genre` shares that client, spacing and cache: one request asks every genre at once (an aliased `Page` per genre, `sort: POPULARITY_DESC`), and each genre is then cached on its own. The genres are AniList's own names (`Fantasy`, `Drama`, `Action`, `Supernatural`, `Mystery`, `Romance`, `Sci-Fi`, `Comedy`); torrent sources cannot search by genre, so a tile lists series and picking one searches the sources for its romaji title. *Fresh from your sources* needs no command of its own: it is `search_query` with an empty query, which asks each source for its newest page. Between two entries with the same confidence, the one in more people's lists goes first. Confidence ≥ 0.85 links by itself; 0.5 to 0.85 shows *Pick series*; below 0.5 is `null`. Only a pick is stored: it writes the `series` row and a `series_aliases` row (`source = 'user'`) for the normalized title. Times are Unix milliseconds.
 
@@ -102,7 +103,7 @@ type GenreShelf = { genre: string; series: SeriesCard[] };
 
 // A series by the ID a tracker has for it (trackers-rules.md §4). For MyAnimeList and Kitsu it only counts with a mode.
 // One of a tracker that is not the main one, and that Enten does not know yet, is `tracker_unavailable`.
-type SeriesRef = { provider: "anilist" | "mal" | "kitsu"; id: string };
+type SeriesRef = { provider: "anilist" | "mal" | "kitsu"; id: string };   // series_open also takes the words of a Kitsu link as its id
 
 type SeriesCard = {
   seriesRef: SeriesRef | null;        // null: no tracker was asked about it
@@ -729,7 +730,7 @@ Listen with `listen(name, handler)` from `@tauri-apps/api/event`.
 | `enten:watch` | `WatchState \| { positionS: number } \| { waits: "start" \| "check"; fraction: number; bps: number; peers: number } \| { arriving: Arriving } \| { failed: "file_threat" \| "download_gone" } \| { anime4k: string; reason: "battery" \| "drops" } \| { reason: "device" \| "untouched" } \| null` | 18 · all of it when something changed, only the position four times a second while it plays, a `reason` when Enten changed something by itself (the sound device went away, or the receiver refused the untouched sound), the three forms of a download that still arrives (`player.md` §4), and `null` when nothing plays any more |
 | `enten:open-video` | `{ path: string }` | 18 · a video was opened from Windows while Enten runs |
 | `enten:safety-status` | `SafetyReport` | after inspect, after scan, on policy skip |
-| `enten:search-results` | `{ handle: string; status: "partial" \| "done" \| "error"; items: SearchHit[]; errors?: IpcError[]; sources: SourceAnswer[] }` (`SourceAnswer = { id: string; state: "asking" \| "answered" \| "failed" \| "timeout" \| "waiting" \| "skipped"; ms: number \| null }`, one per source in the user's order; `ms` counts from the start of the search. The first event lists every source as `asking`, before any answers; in order, the line after its first source starts `waiting`, and the sources the line never reaches end `skipped`) | streaming |
+| `enten:search-results` | `{ handle: string; status: "partial" \| "done" \| "error"; items: SearchHit[]; errors?: IpcError[]; sources: SourceAnswer[]; also?: string[] }` (`also`: what was asked besides the typed words, F187; `SourceAnswer = { id: string; state: "asking" \| "answered" \| "failed" \| "timeout" \| "waiting" \| "skipped"; ms: number \| null }`, one per source in the user's order; `ms` counts from the start of the search. The first event lists every source as `asking`, before any answers; in order, the line after its first source starts `waiting`, and the sources the line never reaches end `skipped`) | streaming |
 | `enten:source-health` | `{ id: string; ok: boolean; latencyMs: number \| null; error: string \| null; reason: FailReason \| null }` (`sources_health`) | after each probe |
 | `enten:sources-updated` | `{ updated: { id: string; name: string; mode: "anime" \| "manga" \| "both"; from: string \| null; to: string }[]; waiting: number }` | F85 · after the daily schedule updated sources by itself, only when it updated at least one; `waiting` counts updates it left for the user (a new host or another way of running) |
 | `enten:sources-back` | `{ back: { id: string; name: string; mode: "anime" \| "manga" \| "both" }[] }` | F83, 26 Dec 2026: sources resting until they answer that a scheduled round found answering three times in a row; they are already switched back on |
@@ -804,6 +805,10 @@ interface SearchFilters {
   trustedOnly?: boolean | null;
   minSeeders?: number | null;
   batches?: boolean | null;
+  /** Left out when the name has one of them: a word, several in a row, a resolution (`720p`), or `dub` (F188). */
+  exclude?: string[] | null;
+  /** Only the typed words: no other names and no number counted the other way (F187). */
+  exact?: boolean | null;
   /**
    * Audio the release carries: "ja" | "en" | "es" | "es-419" | "es-ES" | "dual" (dual or multi audio).
    * A name that says nothing about audio counts as Japanese; `Dual Audio` alone as Japanese and English.

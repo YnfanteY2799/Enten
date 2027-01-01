@@ -1,6 +1,6 @@
 # Trackers, following and rules (M09)
 
-> **Contract for Milestone 09. Approved by Yassett on 31 Dec 2026 (D-115).** Steps 1 to 4 of §12 are built, the rest is not. Trackers can be exchanged (D-103), and MyAnimeList works with one client ID of Enten's own (D-114). Where this file differs from `build/09-rules-scheduling.md`, `sync.md`, `library-following.md` or `people.md`, this one wins (§13). What was chosen where there was a choice is in §14.
+> **Contract for Milestone 09. Approved by Yassett on 31 Dec 2026 (D-115).** All six steps of §12 are built. Trackers can be exchanged (D-103), and MyAnimeList works with one client ID of Enten's own (D-114). Where this file differs from `build/09-rules-scheduling.md`, `sync.md`, `library-following.md` or `people.md`, this one wins (§13). What was chosen where there was a choice is in §14.
 
 **In one sentence:** the user picks who tells Enten about series, follows a series once, and the next episode or chapter is there by itself, checked and filed.
 
@@ -129,6 +129,12 @@ It reads as a sentence: *When episode 29 comes out, take **SubsPlease** in **108
 
 A rule with sources of its own can have others behind them. They are asked when **none** of the first ones answered three times in a row, or when all of them are off or gone. When one answers again, it goes back to them. Following says so. A rule that asks all sources needs none behind them.
 
+- *Did not answer* is what the Sources page calls *Not answering*: the newest three checks failed, whoever made them.
+- While the others are asked, the first ones are asked too, or nobody would see that they are back. In the look in which one answers, only what the first ones have counts.
+- When a rule goes to the others, they are searched once by its names. What came out while nobody answered is no longer on their newest page.
+- The dry run, *Get* and the next ones ready do the same.
+- *Get* asks all of them at once: the user is waiting.
+
 ### Dry run
 
 It asks the sources for the names of the rule and shows what it would have done with everything of the last 14 days, each with its reason. It also works with changes that are not saved yet. It downloads nothing and writes nothing down.
@@ -192,8 +198,16 @@ They have the frame of every page: `PageHeader`, one Koi Ink hero, quiet tabs. T
 **Search**
 
 - **F187:** absolute and seasonal numbers find each other, and other names come from the main tracker.
+  - Only when the user searches, and at most three more questions: the number counted the other way first, then other names, with the rest of the words kept. The results say what was asked besides, and *Only what I typed* goes without it until the words change.
+  - They go only to the sources that answered the typed words. When one of them does not answer these, nothing is said and it does not count as a check that failed: the typed words were answered.
+  - The number is turned with the seasons the main tracker knows, in the order of the story. When one of them has no number of episodes, it is not turned. AniList is asked from one season to the next and only until the number has its place, for at most 8 seconds; what it said is kept for the next search. *The Final Season* is the one after the last. Only AniList tells which seasons a story has (§2), so with another main tracker only a first season is turned (`05` and `S01E05`), unless AniList said it before. A number that is in the title stays part of the title.
 - **F188:** `-720p` or `-dub` become chips that leave results out. A pasted magnet, `.torrent` address or a link to a series on AniList, MyAnimeList or Kitsu offers what to do with it. Nothing is opened before a press.
+  - The chip is made on Enter, not while typing. `-"two words"` and a group work too. A minus before a number that is no resolution stays (`- 05`), and so does a title with a part between dashes.
+  - What is left out is looked for in the names here. Only a source of which it is known is also asked without it.
+  - Enter does the first thing that is offered: *Add to Downloads* goes through the Safety Check, *Open in Enten* opens the series. A link of Kitsu with words instead of a number is looked up at Kitsu.
 - **F189:** *Matches your rule*, *On disk*, *Watched*, *BD, you have WEB*. No SeaDex sign, because SeaDex is not built.
+  - A release with several episodes is on the disk, or watched, only when all of them are. *BD, you have WEB* needs a file whose name says where it is from.
+  - *Matches your rule* looks at the release, not at whether the episode is still wanted. A series behind *Hidden*, or 18+ while that is hidden, says nothing.
 
 ## 10. Database
 
@@ -334,6 +348,7 @@ type SeriesRef = { provider: Exclude<Provider, "local">; id: string };
 | `radar_list` | `{ mode; before?: number }` | `RadarItem[]` |
 | `calendar_list` | `{ mode; from; to; list: "mine" \| "plan" \| "all" }` | `CalendarItem[]`. At most 62 days, else `bad_range`. The season stays `series_season` |
 | `groups_followed` / `group_follow_set` | `{ mode }` / `{ mode; name; follow: boolean; download?: boolean; newSeries?: boolean }` | `FollowedGroup[]` |
+| `search_signs` | `{ mode; shown: { key: string; hit: SearchHit }[] }` | `ReleaseSigns[]`, only for results of which something is known |
 | `people_follows` / `people_follow_set` | `{ mode }` / `{ id; on: boolean; alerts?: boolean; seen?: boolean }` | `PersonFollow[]` / `null`. `seen`: the new works are no news any more. `needs_anilist`, and `not_found` for a character |
 
 ```ts
@@ -377,6 +392,7 @@ type PersonFollow = {
   id: number; name: string; nameNative: string | null; kind: PersonKind; alerts: boolean; inLibrary: number; followedAt: number;
   fresh: SeriesCard[];                               // new since the user followed them, or since `seen`
 };
+type ReleaseSigns = { key: string; seriesId: number; rule: boolean; onDisk: boolean; watched: boolean; betterThan: string | null };   // "WEB"
 ```
 
 **Event `enten:rules`:** `{ mode; state: "looking" | "done"; queued: number; waiting: number }`.
@@ -400,10 +416,10 @@ Each step is finished, tested and committed before the next one. After each, the
 
 1. **Trackers and IDs. Built 31 Dec 2026.** `src-tauri/src/trackers/`, 0048, `SeriesRef`. AniList behaves exactly as before, and all existing tests pass. The trait that all trackers share comes with the second one, in step 2.
 2. **Local, Kitsu, MyAnimeList,** the ID map, Settings and Setup. **Built 31 Dec 2026.** No migration. MyAnimeList is *Not in this version* until there is a client ID, and its tests use answers made after published descriptions.
-3. **Rules.** 0049, the look, groups in order, the Safety Check, dry run, better versions. *Follow* and the rule on the Series page. **Built 31 Dec 2026.** `src-tauri/src/rules/`. Groups that are followed, the next ones ready and backup sources have their tables and fields already and do nothing yet.
+3. **Rules.** 0049, the look, groups in order, the Safety Check, dry run, better versions. *Follow* and the rule on the Series page. **Built 31 Dec 2026.** `src-tauri/src/rules/`. Groups that are followed and the next ones ready came with step 5, backup sources with step 6.
 4. **Following, Calendar and Radar. Built 31 Dec 2026.** `src-tauri/src/rules/agenda.rs` and `dates.rs`, 0050, `pages/Following/` and `pages/Calendar/`. The sidebar and Home have real data. The tab *Groups and people* comes with step 5, because until then it would be empty.
 5. **Groups, people, the next ones ready, speed by the hour. Built 31 Dec 2026.** `rules/groups.rs`, `rules/ahead.rs`, `series/people/follow.rs`, `engine/week.rs`. The tab *Groups and people*, *Follow* on a release in Search and on a profile, Settings → Network → *Speed by the hour*, and the schedule line on Downloads. No migration.
-6. **Sources that fail, and Search.**
+6. **Sources that fail, and Search. Built 1 Jan 2027.** `rules/standby.rs`, `rules/signs.rs`, `series/also.rs`. The second list of sources in the rule and its line on Following and on the Series page; the chips, the pasted links, the other names and the signs in Search. No migration, one new command (`search_signs`).
 
 Rust is written in a copy of the tree, as always: the app of `bun td` runs on the real library. Migration 0048 is tried on a copy of a real database first.
 
