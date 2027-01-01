@@ -203,6 +203,20 @@ async fn needed(db: &Db) -> Result<Vec<String>, IpcError> {
         .collect())
 }
 
+/// The pictures that are in the folder, from one listing of it. No file is asked about by itself.
+fn kept_names(folder: &Path) -> std::io::Result<HashSet<String>> {
+    let entries = match std::fs::read_dir(folder) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(HashSet::new()),
+        Err(e) => return Err(e),
+    };
+    Ok(entries
+        .flatten()
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .filter(|name| is_own(name) && !name.ends_with(PART))
+        .collect())
+}
+
 /// Puts today's date on the files that are needed, and deletes the others once nothing needed them for 30 days.
 fn sweep(folder: &Path, needed: &HashSet<String>, now: SystemTime) -> std::io::Result<usize> {
     let entries = match std::fs::read_dir(folder) {
@@ -300,11 +314,14 @@ impl Pictures {
         let pictures = self.clone();
         tauri::async_runtime::spawn(async move {
             tokio::time::sleep(START_AFTER).await;
+            // The dates of the files are for the start and for every few hours. A change of the library only asks
+            // which pictures are missing.
+            let mut tidy = true;
             loop {
                 quiet::over().await;
                 // Asked for each time: the proxy can change.
                 let client = app.state::<SourceEngine>().http().client();
-                let wait = match pictures.settle(&db, &client).await {
+                let wait = match pictures.settle(&db, &client, tidy).await {
                     Ok(true) => LOOK_EVERY,
                     Ok(false) => TRY_AGAIN,
                     Err(e) => {
@@ -312,10 +329,13 @@ impl Pictures {
                         TRY_AGAIN
                     }
                 };
-                tokio::select! {
-                    () = tokio::time::sleep(wait) => {}
-                    () = pictures.0.due.notified() => tokio::time::sleep(SETTLE_AFTER).await,
-                }
+                tidy = tokio::select! {
+                    () = tokio::time::sleep(wait) => true,
+                    () = pictures.0.due.notified() => {
+                        tokio::time::sleep(SETTLE_AFTER).await;
+                        false
+                    }
+                };
             }
         });
     }
@@ -325,19 +345,28 @@ impl Pictures {
         self.0.due.notify_one();
     }
 
+    /// Fetches the pictures that are missing. With `tidy`, the files also get their dates, and the old ones go.
+    ///
+    /// This runs after every change of the library, and a season that is filed is 24 changes. So it asks the disk once,
+    /// for the list of the folder, however large the library is.
+    ///
     /// False when the tracker could not be reached, and some are still missing.
-    async fn settle(&self, db: &Db, client: &Client) -> Result<bool, IpcError> {
+    async fn settle(&self, db: &Db, client: &Client, tidy: bool) -> Result<bool, IpcError> {
         let needed = needed(db).await?;
         let main = db.main();
-        let names: HashSet<String> = needed.iter().map(|url| name_of(url)).collect();
         let folder = self.0.folder.clone();
+        let names: HashSet<String> = if tidy {
+            needed.iter().map(|url| name_of(url)).collect()
+        } else {
+            HashSet::new()
+        };
         let (gone, there) = blocking(move || -> std::io::Result<_> {
-            let gone = sweep(&folder, &names, SystemTime::now())?;
-            let there: HashSet<String> = names
-                .into_iter()
-                .filter(|name| folder.join(name).is_file())
-                .collect();
-            Ok((gone, there))
+            let gone = if tidy {
+                sweep(&folder, &names, SystemTime::now())?
+            } else {
+                0
+            };
+            Ok((gone, kept_names(&folder)?))
         })
         .await?
         .map_err(|e| IpcError::new("disk_io", e.to_string()))?;

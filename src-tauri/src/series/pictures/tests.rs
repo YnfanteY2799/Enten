@@ -213,7 +213,7 @@ async fn the_library_is_fetched_two_at_a_time() {
         .collect();
     assert_eq!(ends, ["c/2.jpg", "c/1.jpg", "b/2.png", "b/1.png"]);
     // https through a proxy that is none: AniList is away, and only the first two were tried.
-    assert!(!rig.pictures.settle(&rig.db, &client).await.unwrap());
+    assert!(!rig.pictures.settle(&rig.db, &client, true).await.unwrap());
     assert!(host.asked.load(Ordering::SeqCst) <= 2);
 
     assert!(host.most.load(Ordering::SeqCst) <= 2);
@@ -221,8 +221,10 @@ async fn the_library_is_fetched_two_at_a_time() {
     for url in &list {
         rig.put(&name_of(url), 0);
     }
+    // After a change of the library, and at the start: both see that nothing is missing.
     let asked = host.asked.load(Ordering::SeqCst);
-    assert!(rig.pictures.settle(&rig.db, &client).await.unwrap());
+    assert!(rig.pictures.settle(&rig.db, &client, false).await.unwrap());
+    assert!(rig.pictures.settle(&rig.db, &client, true).await.unwrap());
     assert_eq!(host.asked.load(Ordering::SeqCst), asked);
 }
 
@@ -246,6 +248,10 @@ async fn a_picture_nobody_needs_goes_after_thirty_days() {
     let there = |name: &str| folder.join(name).is_file();
     assert!(there(&needed) && there(&left) && there("of the user.jpg"));
     assert!(!there(&long_ago) && !there(&format!("{needed}.part")));
+    // What is kept is known from the list of the folder: the pictures, and not a file of the user.
+    let kept = HashSet::from([needed.clone(), left.clone()]);
+    assert_eq!(kept_names(&folder).unwrap(), kept);
+    assert!(kept_names(&folder.join("none")).unwrap().is_empty());
     // It was needed today: its thirty days start now.
     let soon = SystemTime::now() + DAY * 29;
     assert_eq!(sweep(&folder, &HashSet::new(), soon).unwrap(), 1);
