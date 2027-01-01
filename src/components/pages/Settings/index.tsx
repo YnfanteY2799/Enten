@@ -1,6 +1,6 @@
 import { groupsForMode, parseSettingsGroup, SECTION_REDUCED, SECTION_VARIANTS, type SettingsGroupId } from "./utils/index.ts";
 import { useLayout } from "@/utils/hooks/useLayout.ts";
-import { useCallback, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, type ReactNode, type ComponentType } from "react";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import PageHeader from "@/components/ui/Shell/PageHeader.tsx";
@@ -21,6 +21,23 @@ import PlaybackSection from "./sub-settings/PlaybackSection.tsx";
 import ReaderSection from "./sub-settings/ReaderSection.tsx";
 import AboutSection from "./sub-settings/AboutSection.tsx";
 import SettingsNav from "./parts/SettingsNav.tsx";
+
+type SectionProps = { title: string; mark: string };
+
+const SECTIONS: Record<SettingsGroupId, ComponentType<SectionProps>> = {
+	general: GeneralSection,
+	appearance: AppearanceSection,
+	sources: SourcesSection,
+	downloads: DownloadsSection,
+	library: LibrarySection,
+	network: NetworkSection,
+	safety: SafetySection,
+	security: SecuritySection,
+	devices: DevicesSection,
+	playback: PlaybackSection,
+	reader: ReaderSection,
+	about: AboutSection,
+};
 
 /**
  * Settings: sticky group index + one pane at a time, with a directional Motion swap.
@@ -76,6 +93,7 @@ export default function SettingsPage(): ReactNode {
 	const variants = reduce ? SECTION_REDUCED : SECTION_VARIANTS;
 	const title = activeMeta ? t(activeMeta.titleKey) : "";
 	const mark = activeMeta?.mark ?? "";
+	const Section = SECTIONS[group];
 
 	return (
 		<PageShell>
@@ -91,18 +109,7 @@ export default function SettingsPage(): ReactNode {
 				<div className="min-w-0 flex-1 overflow-x-clip max-lg:w-full">
 					<AnimatePresence mode="wait" custom={directionRef.current} initial={false}>
 						<m.div key={group} role="region" aria-label={title} custom={directionRef.current} variants={variants} initial="enter" animate="center" exit="exit">
-							{group === "general" ? <GeneralSection title={title} mark={mark} /> : null}
-							{group === "appearance" ? <AppearanceSection title={title} mark={mark} /> : null}
-							{group === "sources" ? <SourcesSection title={title} mark={mark} /> : null}
-							{group === "downloads" ? <DownloadsSection title={title} mark={mark} /> : null}
-							{group === "library" ? <LibrarySection title={title} mark={mark} /> : null}
-							{group === "network" ? <NetworkSection title={title} mark={mark} /> : null}
-							{group === "safety" ? <SafetySection title={title} mark={mark} /> : null}
-							{group === "security" ? <SecuritySection title={title} mark={mark} /> : null}
-							{group === "devices" ? <DevicesSection title={title} mark={mark} /> : null}
-							{group === "playback" ? <PlaybackSection title={title} mark={mark} /> : null}
-							{group === "reader" ? <ReaderSection title={title} mark={mark} /> : null}
-							{group === "about" ? <AboutSection title={title} mark={mark} /> : null}
+							<Section title={title} mark={mark} />
 						</m.div>
 					</AnimatePresence>
 				</div>
