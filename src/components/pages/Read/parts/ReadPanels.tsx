@@ -77,7 +77,7 @@ export default function ReadPanels({ panel, sitting, actions, book, onLook, onCl
 	return (
 		<AnimatePresence mode="wait">
 			{session && panel && !locked && (
-				<WatchPanel key={panel} onClose={onClose} title={t(`reader.panel.${panel}`)} className="top-20 right-20 bottom-22 w-[330px] bg-neutral-950 max-sm:right-4">
+				<WatchPanel key={panel} onClose={onClose} title={t(`reader.panel.${panel}`)} className="top-20 right-20 bottom-22 w-82.5 bg-neutral-950 max-sm:right-4">
 					{panel === "mode" && (
 						<ModePanel mode={book.mode} look={look} prefs={prefs} onLook={onLook} onPrefs={patch} direction={book.direction} found={session.found} />
 					)}
