@@ -50,18 +50,20 @@ export default function PlayerSession(): ReactNode {
 		if (event.watched && !usePlayerStore.getState().mini && !window.location.hash.startsWith("#/Watch")) void sayWatched(event);
 	});
 
-	const openWaiting = useEffectEvent(async (): Promise<void> => {
-		const path = await playerOpenedWith().catch(() => null);
-		if (path) video.play(path);
-	});
+	const openAfterUnlock = useEffectEvent(openWaiting);
 
 	// Windows opened a video with Enten: at the start, or while it runs.
 	useTauriEvent("enten:open-video", () => void openWaiting());
 	useEffect(() => {
-		if (!locked && isTauriRuntime()) void openWaiting();
+		if (!locked && isTauriRuntime()) void openAfterUnlock();
 	}, [locked]);
 
 	// Functions
+	async function openWaiting(): Promise<void> {
+		const path = await playerOpenedWith().catch(() => null);
+		if (path) video.play(path);
+	}
+
 	async function sayWatched({ seriesId, title, unit, fileId }: PlayerEvent): Promise<void> {
 		if (!unit) return;
 		// The play queue goes first (D-93).
