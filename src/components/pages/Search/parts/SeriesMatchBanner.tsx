@@ -43,6 +43,60 @@ function Cover({ series, className }: { series: SeriesCard; className?: string }
 	);
 }
 
+/** The series' own art behind the words, in a slow drift. */
+function BannerArt({ src }: { src: string }): ReactNode {
+	// Hooks
+	const reduced = Boolean(useReducedMotion());
+
+	return (
+		<m.img
+			src={src}
+			alt=""
+			aria-hidden
+			referrerPolicy="no-referrer"
+			decoding="async"
+			className="absolute inset-0 -z-10 size-full scale-110 object-cover object-[70%_30%]"
+			animate={reduced ? undefined : { x: ["-2%", "2%"], y: ["1%", "-1%"] }}
+			transition={reduced ? undefined : { duration: 26, ease: "easeInOut", repeat: Infinity, repeatType: "mirror" }}
+		/>
+	);
+}
+
+type PickActionsProps = {
+	match: SeriesMatch;
+	picking: boolean;
+	canPick: boolean;
+	onToggle: () => void;
+	/** Drops the pick kept for these words. */
+	onForget: () => void;
+};
+
+/** *Pick series*, and *Forget* for a pick that was made. */
+function PickActions({ match, picking, canPick, onToggle, onForget }: PickActionsProps): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<>
+			{(picking || canPick) && (
+				<button
+					type="button"
+					aria-pressed={picking}
+					onClick={onToggle}
+					className="font-medium text-foreground underline decoration-foreground/40 underline-offset-4 hover:decoration-primary"
+				>
+					{t(picking ? "search.match.pickCancel" : match.linked ? "search.match.notThis" : "search.match.pick")}
+				</button>
+			)}
+			{match.picked && (
+				<button type="button" onClick={onForget} className="text-muted-foreground underline underline-offset-4 hover:text-foreground">
+					{t("search.match.forget")}
+				</button>
+			)}
+		</>
+	);
+}
+
 /**
  * The series a search names (F2), leading the results: art, the Mincho title, one sentence on what is available, and how sure Enten is.
  * Under it, everything else with that name (`NamedSeries`). At 0.85 or above it states the match; below, it says it is a guess. *Pick series*
@@ -61,7 +115,6 @@ export default function SeriesMatchBanner({ mode, query, match, releases, owned,
 	const { intl } = useIntl();
 	const client = useQueryClient();
 	const { open, opening } = useOpenSeries();
-	const reduced = Boolean(useReducedMotion());
 
 	// State
 	const [picking, setPicking] = useState<boolean>(openPick);
@@ -115,18 +168,7 @@ export default function SeriesMatchBanner({ mode, query, match, releases, owned,
 	return (
 		<section aria-label={t("search.match.label")}>
 			<div className="relative isolate overflow-hidden rounded-[28px] border border-border/60 bg-card shadow-[0_1px_2px_rgb(0_0_0/0.05),0_18px_40px_-28px_rgb(0_0_0/0.5)]">
-				{series.banner && (
-					<m.img
-						src={series.banner}
-						alt=""
-						aria-hidden
-						referrerPolicy="no-referrer"
-						decoding="async"
-						className="absolute inset-0 -z-10 size-full scale-110 object-cover object-[70%_30%]"
-						animate={reduced ? undefined : { x: ["-2%", "2%"], y: ["1%", "-1%"] }}
-						transition={reduced ? undefined : { duration: 26, ease: "easeInOut", repeat: Infinity, repeatType: "mirror" }}
-					/>
-				)}
+				{series.banner && <BannerArt src={series.banner} />}
 				{/* The wash keeps the words on card colour and lets the art show on the right. */}
 				<span
 					aria-hidden
@@ -157,25 +199,13 @@ export default function SeriesMatchBanner({ mode, query, match, releases, owned,
 									: t(match.linked ? "search.match.confidence" : "search.match.guess", { n: match.confidence.toFixed(2) })}
 							</span>
 							{facts() && <span>{facts()}</span>}
-							{(picking || canPick) && (
-								<button
-									type="button"
-									aria-pressed={picking}
-									onClick={(): void => setPicking((open) => !open)}
-									className="font-medium text-foreground underline decoration-foreground/40 underline-offset-4 hover:decoration-primary"
-								>
-									{t(picking ? "search.match.pickCancel" : match.linked ? "search.match.notThis" : "search.match.pick")}
-								</button>
-							)}
-							{match.picked && (
-								<button
-									type="button"
-									onClick={(): void => forget.mutate()}
-									className="text-muted-foreground underline underline-offset-4 hover:text-foreground"
-								>
-									{t("search.match.forget")}
-								</button>
-							)}
+							<PickActions
+								match={match}
+								picking={picking}
+								canPick={canPick}
+								onToggle={(): void => setPicking((open) => !open)}
+								onForget={(): void => forget.mutate()}
+							/>
 						</div>
 					</div>
 				</div>
