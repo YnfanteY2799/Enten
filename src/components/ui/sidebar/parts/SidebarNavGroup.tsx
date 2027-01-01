@@ -36,6 +36,9 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 	// Props
 	const { indexOffset = 0, dense = false, activeId, openIds, group, ...row } = props;
 
+	// Constants
+	const openSet = new Set(openIds);
+
 	return (
 		<div className={NAV_GROUP}>
 			{group.map((item, i) => (
@@ -46,7 +49,7 @@ export default function SidebarNavGroup(props: SidebarNavGroupProps): ReactNode 
 					dense={dense}
 					enterIndex={indexOffset + i}
 					active={activeId === item.id}
-					open={openIds.includes(item.id)}
+					open={openSet.has(item.id)}
 				/>
 			))}
 		</div>
