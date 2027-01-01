@@ -19,6 +19,38 @@ type GetConfirmDialogProps = {
 	onCancel: () => void;
 };
 
+/** How many warnings and files left out, and in words what is wrong with which file. `adds`: some of it can still be added. */
+function ReportLines({ report, adds }: { report: SafetyReport; adds: boolean }): ReactNode {
+	// Hooks
+	const t = useT();
+
+	// Constants
+	const reasons = reasonsOf(report);
+	const warnings = report.warnings.length;
+	const deselected = report.files.filter((file) => !file.selected || file.decision === "deselect" || file.decision === "block").length;
+
+	return (
+		<>
+			{warnings > 0 && <p className="text-[13px] text-amber-700 dark:text-amber-200/90">{t("search.get.warnings", { count: warnings })}</p>}
+			{deselected > 0 && adds && <p className="text-[13px] text-muted-foreground">{t("search.get.deselected", { count: deselected })}</p>}
+			{reasons.length > 0 && (
+				<ul className="m-0 flex max-h-56 list-none flex-col gap-2.5 overflow-y-auto p-0 [scrollbar-width:thin]">
+					{reasons.map(({ key, files: [first, ...rest] }) => (
+						<li key={key} className="text-[13.5px] leading-relaxed">
+							{t(`search.get.why.${key}`, { mode: report.mode, why: heldWhy(report.heldBefore?.reason ?? "other", t) })}
+							{first !== undefined && (
+								<span className="block text-[12.5px] break-all text-muted-foreground">
+									{rest.length > 0 ? t("search.get.why.more", { name: first, count: rest.length }) : first}
+								</span>
+							)}
+						</li>
+					))}
+				</ul>
+			)}
+		</>
+	);
+}
+
 /**
  * Safety confirm before `torrent_add`: how many warnings and files left out, and in words what is wrong with which file.
  *
@@ -37,10 +69,7 @@ export default function GetConfirmDialog(props: GetConfirmDialogProps): ReactNod
 	// Constants
 	const open = pending !== null;
 	const report = pending?.report ?? null;
-	const deselected = report?.files.filter((file) => !file.selected || file.decision === "deselect" || file.decision === "block").length ?? 0;
-	const warnings = report?.warnings.length ?? 0;
 	const blocked = report?.blocked === true;
-	const reasons = report ? reasonsOf(report) : [];
 	// With every file kept out there is nothing to add.
 	const empty = report !== null && report.files.length > 0 && report.files.every((file) => !file.selected);
 
@@ -59,22 +88,7 @@ export default function GetConfirmDialog(props: GetConfirmDialogProps): ReactNod
 				<div className="flex flex-col gap-3">
 					<p className="truncate text-[14.5px] font-medium text-foreground">{title}</p>
 					{(blocked || empty) && <FormError className="text-[13px]">{t(empty ? "search.get.nothing" : "search.get.blocked")}</FormError>}
-					{warnings > 0 && <p className="text-[13px] text-amber-700 dark:text-amber-200/90">{t("search.get.warnings", { count: warnings })}</p>}
-					{deselected > 0 && !blocked && !empty && <p className="text-[13px] text-muted-foreground">{t("search.get.deselected", { count: deselected })}</p>}
-					{report && reasons.length > 0 && (
-						<ul className="m-0 flex max-h-56 list-none flex-col gap-2.5 overflow-y-auto p-0 [scrollbar-width:thin]">
-							{reasons.map(({ key, files: [first, ...rest] }) => (
-								<li key={key} className="text-[13.5px] leading-relaxed">
-									{t(`search.get.why.${key}`, { mode: report.mode, why: heldWhy(report.heldBefore?.reason ?? "other", t) })}
-									{first !== undefined && (
-										<span className="block text-[12.5px] break-all text-muted-foreground">
-											{rest.length > 0 ? t("search.get.why.more", { name: first, count: rest.length }) : first}
-										</span>
-									)}
-								</li>
-							))}
-						</ul>
-					)}
+					{report && <ReportLines report={report} adds={!blocked && !empty} />}
 					<FormError>{error}</FormError>
 				</div>
 				<Footer className="items-center justify-between gap-3">
