@@ -53,9 +53,10 @@ export function byMode<T>(rows: ReadonlyArray<T>, sourceOf: (row: T) => SharedSo
 		{ mode: "manga", rows: [] },
 		{ mode: "both", rows: [] },
 	];
+	const rowsOf = new Map(groups.map((group) => [group.mode, group.rows]));
 	for (const row of [...rows].sort((a, b) => sourceOf(a).order - sourceOf(b).order)) {
 		const { mode } = sourceOf(row);
-		groups.find((group) => group.mode === (mode === "anime" || mode === "manga" ? mode : "both"))?.rows.push(row);
+		rowsOf.get(mode === "anime" || mode === "manga" ? mode : "both")?.push(row);
 	}
 	return groups.filter((group) => group.rows.length > 0);
 }
