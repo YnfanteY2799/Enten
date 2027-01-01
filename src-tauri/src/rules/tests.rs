@@ -400,6 +400,64 @@ async fn an_episode_waits_for_the_better_group_also_over_a_restart() {
 }
 
 #[tokio::test]
+async fn after_a_restart_every_rule_that_waits_is_asked_by_name() {
+    let mut rig = Rig::new().await;
+    rig.names.push("Yoru Cafe");
+    rig.sql(
+        "INSERT INTO series (id, mode, title_romaji, status, total_units, created_at, updated_at) \
+           VALUES (2, 'anime', 'Yoru Cafe', 'RELEASING', 12, 0, 0);",
+    )
+    .await;
+    let only_haru = asking(|prefs| prefs.groups = groups(&[("Haru", 0)]));
+    let mut other = rule(2);
+    (other.start_from, other.prefs) = (Some(5.0), only_haru.clone());
+    save(&rig.db, other).await.unwrap();
+    rig.follow(|rule| (rule.start_from, rule.prefs) = (Some(5.0), only_haru))
+        .await;
+    rig.lists(&[item(EP5, NOW), item("[Aki] Yoru Cafe - 05 (1080p)", NOW)]);
+    assert_eq!(rig.look().await.queued, 0);
+
+    // The wanted group is not on the newest page, and the page goes back to the last look: only a search for the
+    // name of a series finds its own.
+    let (ours, theirs) = (EP5_OTHER, "[Haru] Yoru Cafe - 05 (1080p)");
+    let page = [item("[Aki] Hoshi no Uta - 01 (1080p)", NOW)];
+    rig.now += 10 * MINUTE;
+    rig.names = vec!["Kage Post", "Kage no Post"];
+    rig.lists_at(HOST, &page, &[item(ours, rig.now)]);
+    rig.names = vec!["Yoru Cafe"];
+    rig.lists_at(HOST, &page, &[item(theirs, rig.now)]);
+    // While the first ones are in memory, nobody asks by name.
+    assert_eq!(rig.look().await.queued, 0);
+    rig.restart();
+    assert_eq!(rig.look().await.queued, 2, "{:?}", rig.said().await);
+    let mut got = rig.got().await;
+    got.sort();
+    assert_eq!(got, [ours, theirs]);
+}
+
+#[tokio::test]
+async fn what_waits_is_read_for_all_the_rules_at_once() {
+    let rig = Rig::new().await;
+    rig.sql(
+        "INSERT INTO series (id, mode, title_romaji, created_at, updated_at) VALUES (2, 'anime', 'B', 0, 0), (3, 'anime', 'C', 0, 0); \
+         INSERT INTO auto_units (series_id, kind, number, first_seen_at, state) VALUES \
+           (1, 'episode', 4, 50, 'seen'), (1, 'episode', 5, 100, 'seen'), (1, 'episode', 6, 100, 'taken'), \
+           (2, 'episode', 1, 100, 'seen'), (3, 'episode', 9, 100, 'seen');",
+    )
+    .await;
+    // Not what was seen too long ago, what was taken, or what is of a series that was not asked about.
+    let waiting = store::seen_since(&rig.db, &[1, 2], 50).await.unwrap();
+    let mut waiting: Vec<(i64, f64)> = waiting
+        .iter()
+        .map(|unit| (unit.series_id, unit.number))
+        .collect();
+    waiting.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    assert_eq!(waiting, [(1, 5.0), (2, 1.0)]);
+    let nobody = store::seen_since(&rig.db, &[], 0).await.unwrap();
+    assert!(nobody.is_empty());
+}
+
+#[tokio::test]
 async fn the_first_group_is_taken_at_once() {
     let rig = Rig::new().await;
     rig.follow(|rule| {
@@ -723,6 +781,42 @@ async fn an_absolute_number_is_not_guessed() {
         said.contains("skip not_sure: [Aki] Kage Post - 29"),
         "{said}"
     );
+}
+
+#[tokio::test]
+async fn an_absolute_number_counts_every_season_before_for_each_rule() {
+    let rig = Rig::new().await;
+    second_season(&rig, true).await;
+    // A third season, and a film between it and the second that counts for nothing.
+    rig.sql(
+        r#"INSERT INTO series (id, mode, title_romaji, title_english, status, total_units, created_at, updated_at)
+             VALUES (3, 'anime', 'Kage no Post 3rd Season', 'Kage Post Season 3', 'RELEASING', 12, 0, 0);
+           INSERT INTO series_external_ids (series_id, provider, mode, external_id, origin)
+             VALUES (3, 'anilist', 'anime', '13', 'provider');
+           INSERT INTO relation_nodes (anilist_id, mode, media, asked_at) VALUES
+             (13, 'anime', '{"id":13,"title":{"romaji":"Kage no Post 3rd Season"},"format":"TV","episodes":12}', 1),
+             (20, 'anime', '{"id":20,"title":{"romaji":"Kage no Post: The Letter"},"format":"MOVIE","episodes":1}', 1);
+           INSERT INTO relation_edges (from_anilist_id, to_anilist_id, relation_type) VALUES
+             (13, 20, 'PREQUEL'), (20, 13, 'SEQUEL'), (20, 12, 'PREQUEL'), (12, 20, 'SEQUEL');"#,
+    )
+    .await;
+    let mut third = rule(3);
+    third.start_from = Some(5.0);
+    save(&rig.db, third).await.unwrap();
+    // 24 before the second season, and 36 before the third.
+    let (of_second, of_third) = (
+        "[Aki] Kage Post - 29 (1080p)",
+        "[Aki] Kage Post - 41 (1080p)",
+    );
+    rig.lists(&[item(of_second, NOW), item(of_third, NOW)]);
+    rig.look().await;
+    let mut got = rig.got().await;
+    got.sort();
+    assert_eq!(got, [of_second, of_third], "{:?}", rig.said().await);
+    for series in [2, 3] {
+        let coming = crate::library::units_coming(&rig.db, series).await.unwrap();
+        assert_eq!(coming, [("episode", 5.0, 5.0)], "{series}");
+    }
 }
 
 #[tokio::test]
