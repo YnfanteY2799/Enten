@@ -109,7 +109,8 @@ impl TorrentEngine {
 
     pub async fn proxy_test(settings: &Settings) -> ProxyTestResult {
         let password = proxy::load_password().await.ok().flatten();
-        proxy::test(&settings.network.proxy, password.as_deref()).await
+        let bind = guard::bind_of(&settings.downloads);
+        proxy::test(&settings.network.proxy, password.as_deref(), bind).await
     }
 
     pub async fn store_proxy_password(password: Option<&str>) -> Result<(), IpcError> {
