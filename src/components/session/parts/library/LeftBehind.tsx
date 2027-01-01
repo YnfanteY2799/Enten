@@ -45,9 +45,10 @@ export default function LeftBehind({ job, onClose }: { job: LibraryJob | null; o
 	const left = shown?.left ?? [];
 	const words = WORDS[shown?.kind ?? "move"];
 	const reasons: ReadonlyArray<string> = REASONS[shown?.kind ?? "move"];
+	const known = new Set(reasons);
 	const groups = [...reasons, "other"].map((reason) => ({
 		reason,
-		files: left.filter((one) => (reason === "other" ? !reasons.includes(one.reason) : one.reason === reason)),
+		files: left.filter((one) => (reason === "other" ? !known.has(one.reason) : one.reason === reason)),
 	}));
 
 	// Functions
