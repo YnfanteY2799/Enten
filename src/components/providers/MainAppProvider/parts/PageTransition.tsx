@@ -1,7 +1,7 @@
 import { MOTION_EASE_EXIT, MOTION_EASE_SMOOTH, REDUCED_FADE_ENTER, REDUCED_FADE_EXIT } from "@/components/ui/animated/shared/motion-presets.ts";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import { Suspense, useEffect, useRef, type ReactNode } from "react";
-import { useLocation, useOutlet } from "react-router";
+import { Suspense, useEffect, useMemo, useRef, type ReactNode } from "react";
+import { UNSAFE_LocationContext as LocationContext, useLocation, useNavigationType, useOutlet } from "react-router";
 import { idFromPath } from "@/utils/functions/helpers.ts";
 
 import type { Transition, Variants } from "motion/react";
@@ -80,6 +80,10 @@ function ResetMainScroll(): null {
  * y/scale give the settle.
  * Clip the stage so the scale cannot flash a scrollbar gutter on `#enten-main`.
  *
+ * Trap: a page keeps the address it was opened with while it leaves. `AnimatePresence` draws the leaving stage from its last
+ * element, and the address is given inside that element, so the page under it does not hear of the next one. Without that every
+ * part of it that reads the address was drawn once more, with an address that is not its own, for a page about to go.
+ *
  * @example
  * ```tsx
  * <main>
@@ -93,8 +97,12 @@ export default function PageTransition(): ReactNode {
 
 	// Hooks
 	const location = useLocation();
+	const navigationType = useNavigationType();
 	const outlet = useOutlet();
 	const reduce = Boolean(useReducedMotion());
+
+	// Memoized Constants
+	const address = useMemo(() => ({ location, navigationType }), [location, navigationType]);
 
 	// Constants — travel sign for Presence exit; derive from last committed snapshot (no render writes).
 	const prevPath = travelRef.current.path;
@@ -118,8 +126,10 @@ export default function PageTransition(): ReactNode {
 					variants={reduce ? PAGE_REDUCED : PAGE_VARIANTS}
 					className="min-h-full origin-top"
 				>
-					<ResetMainScroll />
-					<Suspense fallback={null}>{outlet}</Suspense>
+					<LocationContext.Provider value={address}>
+						<ResetMainScroll />
+						<Suspense fallback={null}>{outlet}</Suspense>
+					</LocationContext.Provider>
 				</m.div>
 			</AnimatePresence>
 		</div>
