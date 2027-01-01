@@ -8,6 +8,7 @@ import useNext from "./useNext.ts";
 
 import type { PlayTarget, usePlayerStore } from "@/stores/playerStore.ts";
 import type { WatchState } from "@/api/Player/index.ts";
+import type { IntlState } from "@/utils/i18n/types.ts";
 
 export type WhatPlays = {
 	detail: SeriesDetail | undefined;
@@ -25,6 +26,40 @@ export type WhatPlays = {
 	shielded: boolean;
 };
 
+type Coming = ReturnType<typeof usePlayerStore.getState>["arriving"];
+
+/** The episode, in words. Until the series is here, as it was asked for. */
+function subtitleOf(unit: Playable | null, asked: PlayTarget | null, coming: Coming, t: IntlState["t"]): string | null {
+	if (unit) return [unitLabel(unit, t), unit.title].filter(Boolean).join(" · ");
+	return asked?.unit ? unitLabel(asked.unit, t) : (coming?.unit ?? null);
+}
+
+/** The video without the spoiler shield, for who shows nothing that it hides: the mini-player. */
+export function useNowPlaying(state: WatchState | null, asked: PlayTarget | null = null, coming: Coming = null): Omit<WhatPlays, "shielded"> {
+	// Hooks
+	const t = useT();
+	const { data: detail } = useQuery({ ...seriesDetailOptions("anime", state?.seriesId ?? 0), enabled: typeof state?.seriesId === "number" });
+
+	// Constants
+	const units = playable(detail);
+	const unit = units.find(({ id }) => id === state?.unitId) ?? null;
+	const { previous } = around(units, state?.fileId ?? null);
+
+	// Dependant Hooks
+	const next = useNext(units, state?.fileId ?? null, detail);
+
+	return {
+		detail,
+		units,
+		unit,
+		previous,
+		next,
+		title: detail?.series.title ?? asked?.series ?? coming?.title ?? state?.name ?? "",
+		subtitle: subtitleOf(unit, asked, coming, t),
+		cover: detail?.series.cover ?? asked?.cover ?? null,
+	};
+}
+
 /**
  * What the video is: its series, its episode, and the ones around it.
  *
@@ -36,26 +71,15 @@ export type WhatPlays = {
  * const { title, subtitle, next } = useWhatPlays(state, asked, coming);
  * ```
  */
-export default function useWhatPlays(
-	state: WatchState | null,
-	asked: PlayTarget | null,
-	coming: ReturnType<typeof usePlayerStore.getState>["arriving"],
-): WhatPlays {
+export default function useWhatPlays(state: WatchState | null, asked: PlayTarget | null, coming: Coming): WhatPlays {
 	// Hooks
-	const t = useT();
 	const shield = useShield("anime");
-	const { data: detail } = useQuery({ ...seriesDetailOptions("anime", state?.seriesId ?? 0), enabled: typeof state?.seriesId === "number" });
+	const plays = useNowPlaying(state, asked, coming);
 
 	// Constants
-	const units = playable(detail);
-	const unit = units.find(({ id }) => id === state?.unitId) ?? null;
-	const { previous } = around(units, state?.fileId ?? null);
-	const next = useNext(units, state?.fileId ?? null, detail);
-	const title = detail?.series.title ?? asked?.series ?? coming?.title ?? state?.name ?? "";
-	const subtitle = unit ? [unitLabel(unit, t), unit.title].filter(Boolean).join(" · ") : asked?.unit ? unitLabel(asked.unit, t) : (coming?.unit ?? null);
-	const cover = detail?.series.cover ?? asked?.cover ?? null;
+	const { unit } = plays;
 	const shielded =
 		state !== null && unit !== null && !unit.progress?.completed && shield.hides("picture", { ...unit, seriesId: state.seriesId ?? 0, seen: false });
 
-	return { detail, units, unit, previous, next, title, subtitle, cover, shielded };
+	return { ...plays, shielded };
 }
