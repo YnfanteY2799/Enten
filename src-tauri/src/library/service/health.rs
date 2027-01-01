@@ -118,7 +118,10 @@ impl Library {
     async fn look_at_files(&self, app: &AppHandle, db: &Db) -> Result<(), IpcError> {
         let library = probe::library(app);
         let frames = app.state::<Frames>();
-        frames.tidy(db).await?;
+        // A folder that would not go is no reason not to look.
+        if let Err(e) = frames.tidy(db).await {
+            tracing::warn!(error = %e.message, "the pictures of the videos were not tidied");
+        }
         let now = app.state::<SettingsStore>().get().await?.library.clone();
         let asked = self.0.asked.load(Ordering::Acquire);
         let mut prober = None;

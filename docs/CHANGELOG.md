@@ -5,6 +5,14 @@
 - The tabs of v1.67 under the title are gone: the sidebar leads to the planner, the chart and the recap (D-126).
 - Changed: `reference/trackers-rules.md` §9, `DECISIONS.md`, `STATUS.md`.
 
+## v1.70 · 1 Jan 2027 — The file check and the pictures of the episodes run again
+
+**Why:** the first lines of the new `logs/enten.log` said `the files were not looked at … (os error 267)`, and Yassett asked to fix it.
+
+- **The cause:** `images/frames` has two owners. The picture an episode was left at (F160, `player/frames.rs`) is a file `<unit>.jpg` in it; the pictures out of the videos (D-93, `library/frames.rs`) are folders `<file>-<size>-<mtime>`. The tidying of the second took every name it did not know for one of its folders and tried to delete it, failed at the first file of the first, and the look at the files ended there, before any file. So with one episode left half-way, no file was ever checked and no episode got its picture.
+- **The fix:** the tidying only touches names of its own shape, so the pictures of the player and its `new-<unit>` folder stay. And a tidying that fails is a warning, no longer the end of the look.
+- **Nothing added to the contract.** The first look after this goes through the whole library, in the background, as it always was meant to.
+
 ## v1.69 · 1 Jan 2027 — Four fixes of the app audit: tray, library folder, direct download, log
 
 **Why:** Yassett asked to fix WIN-1, LIB-1, DIRECT-3 and LOG-1 of `audits/APP-AUDIT-2027-01-01-1109.md`.

@@ -1,6 +1,9 @@
 //! Pictures out of the videos (D-93): one for each episode, and small ones along the bar of the player.
 //!
 //! They are files in `images/frames`, one folder for each video as it is now. All of them can be made again.
+//!
+//! The folder is shared: the picture an episode was left at (`player/frames.rs`) is a file in it, and while one is taken a
+//! folder `new-<unit>` too. Only what `key` names belongs to this file.
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -51,6 +54,12 @@ pub struct BarFrames {
 /// The name of the folder of a video as it is now.
 fn key(id: i64, size: i64, mtime: i64) -> String {
     format!("{id}-{size:x}-{mtime:x}")
+}
+
+/// Whether `key` made this name. Anything else in the folder is of the player, and not for `tidy`.
+fn is_key(name: &str) -> bool {
+    let hex = |part: &str| !part.is_empty() && part.chars().all(|c| c.is_ascii_hexdigit());
+    name.split('-').count() == 3 && name.split('-').all(hex)
 }
 
 /// The address of the picture of an episode.
@@ -192,7 +201,12 @@ fn tidy(folder: &Path, known: &HashSet<String>) -> std::io::Result<()> {
     let mut bars: Vec<(SystemTime, PathBuf)> = Vec::new();
     for one in std::fs::read_dir(folder)? {
         let one = one?;
-        if !known.contains(one.file_name().to_string_lossy().as_ref()) {
+        let name = one.file_name();
+        let name = name.to_string_lossy();
+        if !is_key(&name) {
+            continue;
+        }
+        if !known.contains(name.as_ref()) {
             std::fs::remove_dir_all(one.path())?;
         } else if let Ok(meta) = std::fs::metadata(one.path().join("bar")) {
             bars.push((meta.modified()?, one.path()));
