@@ -90,7 +90,7 @@ const GHOST = [
 ];
 
 export const guarding: Scene = {
-	rest: (stage) => ({ worn: helmet(stage), behind: pole(stage), mouth: "flat", sink: breathe(stage.frame, 24) }),
+	rest: (stage) => ({ worn: helmet(stage), slung: [], behind: pole(stage), mouth: "flat", sink: breathe(stage.frame, 24) }),
 	acts: [
 		{
 			// Left, right, and nothing gets past. A thump on the ground to finish.

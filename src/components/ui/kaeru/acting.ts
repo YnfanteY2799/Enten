@@ -1,4 +1,4 @@
-import { dots, line, stamp, type Ink, type KaeruBody, type KaeruLook, type Layer, type Pixel } from "./sprites.ts";
+import { dots, line, stamp, type Ink, type KaeruBody, type KaeruLook, type Layer, type Outfit, type Pixel } from "./sprites.ts";
 import { scatter } from "@/components/ui/dither/dither.ts";
 
 import type { Cast, Rows } from "./casts.ts";
@@ -16,6 +16,10 @@ export type SceneFrame = KaeruBody & {
 	behind: ReadonlyArray<Layer>;
 	/** On his head, with row 0 at the top of his eyes, so it stays on in every pose. */
 	worn: ReadonlyArray<Layer>;
+	/** The palette's clothes. They stay on whatever he does. */
+	outfit?: Outfit;
+	/** Carried on his back, with row 0 at the top of his eyes. */
+	slung: ReadonlyArray<Layer>;
 	/** In front of him, and it moves with him. */
 	held: ReadonlyArray<Layer>;
 	/** What stands around him. It stays on the ground. */

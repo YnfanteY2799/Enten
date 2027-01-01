@@ -1,4 +1,4 @@
-import { stamp, type Ink, type Layer, type Pixel } from "./sprites.ts";
+import { line, stamp, type Ink, type Layer, type Outfit, type Pixel } from "./sprites.ts";
 import { scatter } from "@/components/ui/dither/dither.ts";
 
 /**
@@ -22,9 +22,40 @@ export const WEAR = {
 		...stamp(["...", "K..", "K..", "K..", "K..", "CCC", "CCC", "CCX", "CCX", "CCC"], -1, 0),
 		...stamp(["...", "..K", "..K", "..K", "..K", "CCC", "CCC", "XCC", "XCC", "CCC"], 24, 0),
 	],
-	flowers: stamp(["..TT....VV..", ".TSST..VSSV.", "GGTTGSSGVVGG", ".GGGGSSGGGG."], 7, 0),
-	/** A crescent pinned to one side. */
-	moon: stamp(["..SS.", ".SS..", "SS...", "SS...", ".SS.S", "..SS."], 14, -2),
+	/** A walker's felt hat with a bent tip, and whatever grew by the road stuck in its band. */
+	meadowHat: stamp(
+		[
+			"..KKK...............",
+			".KK.KKK.............",
+			".....KKKK...........",
+			".....KKKKKK.........",
+			"....KKKKKKKK........",
+			"....KKKKKKKKKK......",
+			"....TT.GVVGGTT......",
+			"....TSTGVSVGTST.....",
+			"KKKKTTKKVVKKKTTKKKKK",
+			".KKKKKKKKKKKKKKKKKK.",
+		],
+		3,
+		-7,
+	),
+	/** The same felt for walking at night: a gold band and a moon on it. */
+	moonHat: stamp(
+		[
+			"..XXX...............",
+			".XX.CCC.............",
+			".....CCCC...........",
+			".....CCCCCC.........",
+			"....CCCCSSCC........",
+			"....CCCSSCCCCC......",
+			"....CCCSSCCSCC......",
+			"....SSSSSSSSSSS.....",
+			"CCCCCCCCCCCCCCCCCCCC",
+			".XXXXXXXXXXXXXXXXXX.",
+		],
+		3,
+		-7,
+	),
 	/** The straw hat of someone on the road. */
 	kasa: stamp(
 		[
@@ -50,6 +81,110 @@ export const WEAR = {
 	hachimaki: stamp(["......C.VV", "......VCC.", ".VVCVVCVV.", "VVCVVCVVC.", "VCVVCVVC.."], 8, 0),
 	towel: stamp([".VVVVVVVV.", "VVVVVVVVVV", "VCCVVVVCCV", "VVVVVVVVVV", "UUUUUUUUUU"], 8, -1),
 } satisfies Record<string, Array<Layer>>;
+
+/** A lily pad with its flower, on the back and, small, on the chest. */
+const LILY_PAD = ["..........", "..GGGGGG..", "GGGG.GTGGG", "GGGGGTSTGG", "..GGGGTG.."];
+const LILY_PATCH = [".GG", "GTG"];
+
+/** Long white hair: loose behind him, and one thick braid over his shoulder with flowers in it. */
+const braided = (flower: Ink, tie: Ink): NonNullable<Outfit["hair"]> => {
+	const ink = (rows: ReadonlyArray<string>): Array<string> => rows.map((row) => row.replace(/f/g, flower).replace(/t/g, tie));
+	return {
+		back: stamp(
+			[
+				"...UUVVVVVVVVVVVV",
+				"..UVVVVVVVVVVVVVV",
+				".UVVVVVVVVVVVVVVV",
+				".UVVVVVVVVVVVVVVV",
+				"UVVUVVVVVVVVVVVVV",
+				"UVVUVVVVVVVVVVVVV",
+				"UVUVVVVVVVVVVVVVV",
+				"UVUVVVVVVVVVVVVVV",
+				"UVVUVVVVVVVVVVVVV",
+				".UVUVVVVVVVVVVVVV",
+				".UVVUVVVVVVVVVVVV",
+				"UVVUVVVVVVVVVVVVV",
+				"UVUVVVVVVVVVVVVVV",
+				".UUVUUVVVVVVVVVVV",
+				"...U.UUV.........",
+			],
+			-4,
+			3,
+		),
+		front: [
+			...stamp(["VVVVVVVV", "VVUVVUVV", ".VV.VVU.", ".V...V.."], 9, 2),
+			...stamp(["VV.", "VVV", "VVU", "VVU", "VV.", "VU.", "VU.", "V.."], 0, 4),
+			// Plait over plait, each with its own shade under it.
+			...stamp(ink([".UVVU.", "UVVVVU", "UVVUVU", ".UUVVU", "UVVVUU", "UVfVVU", ".UUVVU", "UVVVUU", "UVVVfU", ".UUVU.", "..tt..", ".UVVU."]), 21, 4),
+		],
+		away: stamp(
+			ink([
+				"....VVVVVVVVVVVVVVVVVV....",
+				"..VVVVVVVVVVVVVVVVVVVVVV..",
+				".VVVVUVVVVVVVVVVVVVUVVVVV.",
+				".VVVVUVVVVVVVVVVVVVUVVVVV.",
+				".VVVUVVVVUVVVVVVVVVVUVVVV.",
+				".VVVUVVVVUVVVVUVVVVVUVVVV.",
+				".VVVVUVVVVUVVVUVVVVUVVVVV.",
+				".VVVVUVVVVUVVVUVVVVUVVVVV.",
+				".VVVVVVVVVUVVUVVVVVVVVVVV.",
+				"..VVVVVUVVVVVVVVVVUVVVVV..",
+				"...VVVVVVVVfVVVVVVVVVVV...",
+				".......VVVtttttVV.........",
+				".........VVVVVVV..........",
+				"..........VVfVV...........",
+				"..........VVVVV...........",
+				"...........VVV............",
+			]),
+			0,
+			2,
+		),
+	};
+};
+
+/** A padded collar. His chin and his throat stay free. */
+const collar = (pad: Ink, seam: Ink): Array<Layer> =>
+	stamp(
+		["pp......................pp", "ppp....................ppp", "psppp................pppsp", ".pssspp............ppsssp."].map((row) =>
+			row.replace(/p/g, pad).replace(/s/g, seam),
+		),
+		0,
+		10,
+	);
+
+/** Clothes, for the palettes that have them: a cloak to walk far in, and a jacket or a suit to ride fast in. */
+export const OUTFITS = {
+	meadowMage: { hair: braided("T", "G"), cloth: "C", shade: "X", trim: "V", front: 4, clasp: "G", emblem: ["......", "..TT..", ".TSST.", "..TT..", "..G..."] },
+	moonMage: { hair: braided("A", "S"), cloth: "C", shade: "X", trim: "S", front: 4, clasp: "S", emblem: ["......", "..SS..", ".SS...", ".SS...", "..SS.."] },
+	racer: { cloth: "C", shade: "X", trim: "S", front: 6, clasp: "X", band: "S", emblem: LILY_PAD, patch: LILY_PATCH, collar: collar("X", "S") },
+	neonRacer: { cloth: "K", shade: "P", trim: "C", front: 7, clasp: "P", band: "C", emblem: LILY_PAD, patch: LILY_PATCH, boots: "C", collar: collar("P", "C") },
+} satisfies Record<string, Outfit>;
+
+/** A living branch across his back: it forks into a ring of twigs with leaves on it, and a lit bellflower hangs inside. */
+const crook = (bell: Ink, light: Ink): Array<Layer> => [
+	line("W", [-5, 17], [23, -5]),
+	line("D", [-4, 17], [24, -5]),
+	...stamp(
+		[
+			"......GG.......",
+			".....GGWWWW....",
+			"...WWWW...WWGG.",
+			"..WW...D....WGG",
+			".GW....D.....W.",
+			"GGW...bbb....W.",
+			".WW..bbbbb...D.",
+			".WW..bbbbb..WD.",
+			".WWW.bylyb.GG..",
+			"..WWW..y..GGD..",
+			"..WWWW....D....",
+			".WWW...........",
+		].map((row) => row.replace(/b/g, bell).replace(/[yl]/g, light)),
+		20,
+		-16,
+	),
+];
+
+export const SLUNG = { bellCrook: crook("T", "Y"), moonCrook: crook("A", "Y") };
 
 type Particle = {
 	/** Its shapes, shown in turn as it moves. */

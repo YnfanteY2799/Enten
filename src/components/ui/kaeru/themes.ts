@@ -3,10 +3,10 @@ import { dyeing, enso, fireworks, koiLeap, mending, moonViewing, petalStorm, sne
 import { campfire, dandelion, flowerField, grimoire, lantern, map, noseButterfly, staff } from "./specials/road.ts";
 import { bike, graffiti, neonSign, onigiri, ride, searchlight, umbrella, vending } from "./specials/city.ts";
 import { doubleBass, drums, gramophone, groove, karaoke, piano, sax, trumpet } from "./specials/music.ts";
-import { DRIFT, WEAR } from "./wardrobe.ts";
+import { DRIFT, OUTFITS, SLUNG, WEAR } from "./wardrobe.ts";
 
 import type { EntenPalette } from "@/utils/consts/palettes.ts";
-import type { Layer } from "./sprites.ts";
+import type { Layer, Outfit } from "./sprites.ts";
 import type { Act } from "./acting.ts";
 import type { Rows } from "./casts.ts";
 
@@ -16,6 +16,9 @@ import type { Rows } from "./casts.ts";
  */
 export type KaeruTheme = {
 	wear: ReadonlyArray<Layer>;
+	outfit?: Outfit;
+	/** What he carries on his back. */
+	slung?: ReadonlyArray<Layer>;
 	/** It is tied or painted on, so it does not come off his head when he hops. */
 	fixed?: boolean;
 	/** What drifts around him. */
@@ -72,9 +75,19 @@ export const THEMES: Record<EntenPalette, KaeruTheme> = {
 		night: trumpet,
 		token: ["S......", ".SS....", "..S..SS", "..S..S.", "..SSSS.", "...SS.."],
 	},
-	frieren: { wear: WEAR.flowers, drift: DRIFT.lifting, day: noseButterfly, night: flowerField, token: ["CC.K.CC", "CCCKCCC", ".CCKCC.", ".CCKCC.", "CC...CC"] },
+	frieren: {
+		wear: WEAR.meadowHat,
+		outfit: OUTFITS.meadowMage,
+		slung: SLUNG.bellCrook,
+		drift: DRIFT.lifting,
+		day: noseButterfly,
+		night: flowerField,
+		token: ["CC.K.CC", "CCCKCCC", ".CCKCC.", ".CCKCC.", "CC...CC"],
+	},
 	"frieren-night": {
-		wear: WEAR.moon,
+		wear: WEAR.moonHat,
+		outfit: OUTFITS.moonMage,
+		slung: SLUNG.moonCrook,
 		drift: DRIFT.meteors,
 		day: grimoire,
 		night: staff,
@@ -88,8 +101,24 @@ export const THEMES: Record<EntenPalette, KaeruTheme> = {
 		night: lantern,
 		token: ["..KKK..", ".YYYYY.", "YYSYSYY", "YYYYYYY", ".YYYYY.", "..KKK.."],
 	},
-	akira: { wear: WEAR.goggles, drift: DRIFT.streaks, day: bike, night: ride, token: [".......", ".HHHVV.", "HHHHVVV", "HHHHVVV", ".HHHVV."] },
-	"akira-night": { wear: WEAR.goggles, drift: DRIFT.neon, day: graffiti, night: searchlight, token: [".......", ".HHHCC.", "HHHHCCC", "HHHHCCC", ".HHHCC."] },
+	akira: {
+		wear: WEAR.goggles,
+		outfit: OUTFITS.racer,
+		fixed: true,
+		drift: DRIFT.streaks,
+		day: bike,
+		night: ride,
+		token: [".......", ".HHHVV.", "HHHHVVV", "HHHHVVV", ".HHHVV."],
+	},
+	"akira-night": {
+		wear: WEAR.goggles,
+		outfit: OUTFITS.neonRacer,
+		fixed: true,
+		drift: DRIFT.neon,
+		day: graffiti,
+		night: searchlight,
+		token: [".......", ".HHHCC.", "HHHHCCC", "HHHHCCC", ".HHHCC."],
+	},
 	enten: {
 		wear: WEAR.patches,
 		fixed: true,

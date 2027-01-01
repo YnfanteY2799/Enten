@@ -230,17 +230,79 @@ export type KaeruBody = {
 	beat: 0 | 1;
 };
 
+/** Clothes. They are cut from the pose he is in, so they fit every one of them. */
+export type Outfit = {
+	cloth: Ink;
+	shade: Ink;
+	/** The edges at the front and the cuffs. */
+	trim: Ink;
+	/** Columns of his belly that each side covers. */
+	front: number;
+	/** What holds it together under his chin. */
+	clasp: Ink;
+	/** A stripe around both sleeves. */
+	band?: Ink;
+	/** On his back, for when he looks away. */
+	emblem: ReadonlyArray<string>;
+	/** A small one on his chest. */
+	patch?: ReadonlyArray<string>;
+	/** His hair, with row 0 at the top of his eyes: what hangs behind him, what is around his face, and all of it from behind. */
+	hair?: { back: ReadonlyArray<Layer>; front: ReadonlyArray<Layer>; away: ReadonlyArray<Layer> };
+	/** It covers his legs too, and this is what his gloves and boots are made of. */
+	boots?: Ink;
+	/** Stands up around his chin, with row 0 at the top of his eyes. */
+	collar?: ReadonlyArray<Layer>;
+};
+
+/** Rows at the end of a pose that are legs: no clothes there. */
+const BARE_ROWS: Record<KaeruPose, number> = { sit: 2, wave: 2, cheer: 2, hold: 2, hop: 4, flop: 1, back: 2, hang: 4, hangLeft: 4, hangRight: 4 };
+/** The row of a sleeve that has the stripe, from the shoulder down and, on a raised arm, from the hand down. */
+const BAND_ROW = 2;
+const RAISED_BAND_ROW = 4;
+
+/** Skin to cloth. Hands stay as they are, unless he has gloves. */
+const sleeve = (row: string, { cloth, shade, boots = "F" }: Outfit): string =>
+	row.replace(/[HBF]/g, (ink) => (ink === "H" ? cloth : ink === "B" ? shade : boots));
+
+function dressed(pose: KaeruPose, outfit: Outfit): ReadonlyArray<string> {
+	const { front, trim, clasp, band } = outfit;
+	const rows = BODIES[pose];
+	return rows.map((row, y) => {
+		if (y >= rows.length - BARE_ROWS[pose]) return outfit.boots ? sleeve(row, outfit) : row;
+		// The spots of his back are under the cloth.
+		if (pose === "back") return sleeve(row, { ...outfit, shade: outfit.cloth });
+		const from = row.indexOf("L");
+		const to = row.lastIndexOf("L");
+		return [...row]
+			.map((ink, x) => {
+				const inside = Math.min(x - from, to - x);
+				if (from >= 0 && inside >= 0) {
+					if (y === 0 && inside >= front) return clasp;
+					return inside < front ? outfit.cloth : inside === front ? trim : ink;
+				}
+				return band && y === BAND_ROW && (x < 4 || x > 21) && ink === "H" ? band : sleeve(ink, outfit);
+			})
+			.join("");
+	});
+}
+
+const raised = (arm: ReadonlyArray<string>, outfit: Outfit): Array<string> =>
+	arm.map((row, y) => (outfit.band && y === RAISED_BAND_ROW ? row.replace(/H/g, outfit.band) : sleeve(row, outfit)));
+
 /** Where his head starts. It changes with the pose, his breath and his lean. */
 export function headAt({ pose, sink, sway }: Pick<KaeruBody, "pose" | "sink" | "sway">): Pixel {
 	return [sway, KAERU_ROWS - BODIES[pose].length - HEAD.length + sink];
 }
 
 /** Kaeru from the neck down. */
-export function drawBody({ pose, beat }: Pick<KaeruBody, "pose" | "beat">): Array<Layer> {
+export function drawBody({ pose, beat, outfit }: Pick<KaeruBody, "pose" | "beat"> & { outfit?: Outfit }): Array<Layer> {
 	const top = KAERU_ROWS - BODIES[pose].length;
-	const arm = WAVING[beat] ?? [];
+	const skin = WAVING[beat] ?? [];
+	const arm = outfit ? raised(skin, outfit) : skin;
 	return [
-		...stamp(BODIES[pose], 0, top),
+		...stamp(outfit ? dressed(pose, outfit) : BODIES[pose], 0, top),
+		...(outfit?.patch && pose !== "back" && pose !== "flop" ? stamp(outfit.patch, 5, top + 1) : []),
+		...(outfit && pose === "back" ? stamp(outfit.emblem, 13 - Math.floor((outfit.emblem[0]?.length ?? 0) / 2), top) : []),
 		...(pose === "wave" || pose === "cheer" ? stamp(arm, 23, top - 5) : []),
 		...(pose === "cheer" ? stamp(mirrored(arm), -4, top - 5) : []),
 	];

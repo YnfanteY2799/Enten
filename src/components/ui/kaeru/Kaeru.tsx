@@ -73,11 +73,23 @@ export function KaeruArt({ frame, inks }: { frame: SceneFrame; inks: Inks }): Re
 		>
 			<Around layers={frame.behind} inks={inks} />
 			<g transform={`translate(0 ${-frame.lift})`}>
+				{frame.outfit?.hair && frame.pose !== "flop" && (
+					<g transform={`translate(${headAt(frame).join(" ")})`}>
+						<Pixels layers={frame.outfit.hair.back} inks={inks} />
+					</g>
+				)}
+				{frame.slung.length > 0 && frame.pose !== "flop" && (
+					<g transform={`translate(${headAt(frame).join(" ")})`}>
+						<Pixels layers={frame.slung} inks={inks} />
+					</g>
+				)}
 				<g transform={frame.mirror ? `matrix(-1 0 0 1 ${KAERU_COLS} 0)` : undefined}>
 					<Pixels layers={drawBody(frame)} inks={inks} />
 				</g>
 				<g transform={`translate(${headAt(frame).join(" ")})`}>
 					<Pixels layers={drawHead(frame)} inks={inks} />
+					{frame.outfit?.hair && <Pixels layers={frame.pose === "back" ? frame.outfit.hair.away : frame.outfit.hair.front} inks={inks} />}
+					{frame.outfit?.collar && <Pixels layers={frame.outfit.collar} inks={inks} />}
 					<g transform={frame.loose ? `translate(0 ${-frame.loose})` : undefined}>
 						<Pixels layers={frame.worn} inks={inks} />
 					</g>

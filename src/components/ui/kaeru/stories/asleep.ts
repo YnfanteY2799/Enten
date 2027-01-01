@@ -32,6 +32,7 @@ function sleep(frame: number, bubble = true): Partial<SceneFrame> {
 		mouth: sink ? "flat" : "smile",
 		sink,
 		worn: NIGHTCAP,
+		slung: [],
 		held: bubble ? stamp(SNORE[size - 1] ?? [], 16, 9 + sink) : [],
 		props: snores(frame),
 		busy: true,

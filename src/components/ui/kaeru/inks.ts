@@ -18,7 +18,7 @@ const COATS: Record<EntenPalette, readonly [skin: string, things: string]> = {
 	"frieren-night": ["#8b9df0", "#b98ae8"],
 	journey: ["#62a6da", "#e08a52"],
 	"journey-night": ["#f2a65a", "#4fb3aa"],
-	akira: ["#ea2f35", "#3a4a70"],
+	akira: ["#ea2f35", "#2f62b0"],
 	"akira-night": ["#ff4668", "#2fcfdc"],
 	enten: ["#f0633c", "#2f7f96"],
 	magatsumi: ["#cc3352", "#8a63b8"],

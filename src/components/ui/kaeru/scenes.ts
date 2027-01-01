@@ -79,6 +79,7 @@ const base = (stage: Stage): SceneFrame => ({
 	mirror: false,
 	behind: [],
 	worn: stage.worn,
+	slung: [],
 	held: [],
 	props: [],
 	busy: false,
@@ -166,7 +167,7 @@ function compose(scene: KaeruScene, { frame, seed, night, palette }: Moment): Sc
 	const theme = THEMES[palette];
 	const stage: Stage = { frame: frame % LOOP, seed, night, token: theme.token, cast: CASTS[palette], timer: TIMERS[palette], worn: theme.wear };
 	const special = night ? theme.night : theme.day;
-	const resting: SceneFrame = { ...base(stage), ...rest(stage) };
+	const resting: SceneFrame = { ...base(stage), outfit: theme.outfit, slung: theme.slung ?? [], ...rest(stage) };
 	const playing = actAt(
 		acts.filter(({ when }) => !when || when === (night ? "night" : "day")),
 		solo ? null : special,

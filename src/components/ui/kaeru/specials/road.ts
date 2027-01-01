@@ -145,6 +145,7 @@ export const staff: Act = {
 			look: [-1, -1],
 			eyes: bright && at > 40 ? "happy" : "open",
 			mouth: bright ? "laugh" : "flat",
+			slung: [],
 			behind: [line("W", [-3, -2], [-3, 20])],
 			held: [...stamp(["S.S", "SSS"], -4, -3), ...stamp(star, star.length > 3 ? -5 : -4, star.length > 3 ? -8 : -7), dots("C", rays)],
 			busy: true,
