@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import KeysPanel, { type KeyGroups } from "@/components/pages/Watch/parts/panels/KeysPanel.tsx";
 import RoundButton, { RING } from "@/components/pages/Watch/parts/RoundButton.tsx";
 import { ArrowUUpLeftIcon, CaretLeftIcon, CaretRightIcon, XIcon } from "@phosphor-icons/react";
@@ -259,9 +259,20 @@ export default function Novel({ session, text, sitting, actions }: NovelProps): 
 		setNote((prev) => (prev?.at === where ? { at: where, blocks: found } : prev));
 	}
 
+	/** Not known while the text it led to is not here. */
+	function isFarPast(led: NovelSpot, now: NovelSpot): boolean {
+		const lettersTo = (to: NovelSpot): number => {
+			const blocks = texts.have.get(to.part);
+			return lettersAt(starts, to, blocks === "broken" ? undefined : blocks);
+		};
+		return texts.have.has(led.part) && lettersTo(now) - lettersTo(led) > FORGET_LETTERS;
+	}
+
 	/** On the way the text stands still, and only the place is another one. */
 	function onPlace(next: NovelPlace, moved: boolean): void {
 		setPlace(next);
+		// A link that was pressed just now may already be another one than in this render.
+		setCameFrom((from) => (from && isFarPast(from.to, next.spot) ? null : from));
 		if (moved || next.seen) sawPlace(next.spot, next.seen);
 	}
 
@@ -283,14 +294,6 @@ export default function Novel({ session, text, sitting, actions }: NovelProps): 
 		wake: bars.wake,
 	});
 
-	// Memoized Functions
-	const forgetReturn = useEffectEvent((): void => {
-		if (cameFrom === null || texts.have.get(cameFrom.to.part) === undefined) return;
-		const blocks = texts.have.get(cameFrom.to.part);
-		const led = lettersAt(starts, cameFrom.to, blocks === "broken" ? undefined : blocks);
-		if (at - led > FORGET_LETTERS) setCameFrom(null);
-	});
-
 	// Effects
 	useLayoutEffect(() => {
 		press.current = {
@@ -302,11 +305,6 @@ export default function Novel({ session, text, sitting, actions }: NovelProps): 
 			onPicture: ({ picture: number, alt }) => setPicture({ picture: number, alt }),
 		};
 	});
-
-	useEffect(() => {
-		void at;
-		forgetReturn();
-	}, [at]);
 
 	useEffect(() => {
 		if (!locked) return;
