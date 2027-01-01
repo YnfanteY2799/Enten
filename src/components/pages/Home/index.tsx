@@ -10,20 +10,20 @@ import { useLayout } from "@/utils/hooks/useLayout.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import HomeSection from "./parts/HomeSection.tsx";
-import { homeBlockDataOptions, homeBuilderOptions } from "@/api/Home/index.ts";
-import { libraryEmpty, nothingYet } from "./utils/examples.ts";
+import { homeBlockDataOptions } from "@/api/Home/index.ts";
 import WaitingSections from "./parts/WaitingSections.tsx";
-import { followsLibrary, needsLibrary } from "./utils/catalog.ts";
+import { followsLibrary } from "./utils/catalog.ts";
 import useTauriEvent from "@/utils/hooks/useTauriEvent.ts";
 import HomeHeader from "./parts/HomeHeader.tsx";
 import { HOME_FACES } from "./utils/faces.ts";
-import { useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { m, useReducedMotion, type Variants } from "motion/react";
 import { useNavigate } from "react-router";
 import useBoard from "./utils/useBoard.ts";
 import { BOARD, COLUMNS, widthOf } from "./utils/width.ts";
 import { BOARDS, DESIGN_FLOW, DESIGN_ROOT, HomeDesignProvider, marker, partOf } from "./utils/design.ts";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
+import useWaiting from "./utils/useWaiting.ts";
 
 import type { Mode } from "@/types/common.ts";
 
@@ -77,17 +77,7 @@ export default function HomePage(): ReactNode {
 	const design = looks.design[mode];
 	const shown = board.blocks.filter((block) => block.config.hidden !== true);
 	const source = sources.find((candidate) => candidate.enabled);
-	const local = shown.filter((block) => needsLibrary(block.type));
-	/** The same answers the sections themselves ask for. */
-	const answers = useQueries({ queries: local.map((block) => ({ ...homeBlockDataOptions(mode, block.id), enabled: isTauriRuntime() })) });
-	const lacking = new Set(local.filter((_, index) => nothingYet(answers[index]?.data)).map((block) => block.id));
-	const library = useQuery({ ...homeBuilderOptions(mode), enabled: isTauriRuntime() && lacking.size > 1 });
-	const bare = library.data !== undefined && libraryEmpty(library.data);
-	/** One alone keeps its place: there is nothing to gather. */
-	const gathers = bare && lacking.size > 1;
-	const waiting = gathers ? shown.filter((block) => lacking.has(block.id)) : [];
-	const placed = gathers ? shown.filter((block) => !lacking.has(block.id)) : shown;
-	const settling = lacking.size > 1 && library.isPending;
+	const { waiting, placed, isOpen } = useWaiting(mode, shown);
 	const ask =
 		source !== undefined && !board.loading && answered !== mode && !sourcePromptDone(mode) && !board.blocks.some((block) => block.type === "source_latest");
 
@@ -149,7 +139,7 @@ export default function HomePage(): ReactNode {
 						<m.div variants={PACE} className={cn(BOARD, BOARDS[design], "empty:hidden")}>
 							{placed.map((block) => (
 								<PageShell.Item key={block.id} id={`section-${block.id}`} className={COLUMNS[widthOf(block)]}>
-									<HomeSection block={block} part={partOf(block, placed)} hold={settling && lacking.has(block.id)} />
+									<HomeSection block={block} part={partOf(block, placed)} hold={isOpen(block)} />
 								</PageShell.Item>
 							))}
 						</m.div>
