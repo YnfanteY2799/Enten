@@ -1,10 +1,13 @@
 //! `library_list`: the whole library of a mode, with how far along each series is.
 
 use std::collections::HashMap;
+use std::ops::Range;
+use std::sync::{Arc, LazyLock};
 
 use serde::{Deserialize, Serialize};
 use sqlx::Row;
 use sqlx::sqlite::SqliteRow;
+use tokio::sync::{Mutex, watch};
 
 use super::categories::{self, InCategory};
 use super::media;
@@ -338,22 +341,68 @@ macro_rules! shared_sql {
     };
 }
 
+/// What was read last of one library, with the writes that came after it.
+struct Kept {
+    seen: watch::Receiver<u64>,
+    mode: Mode,
+    hide18: bool,
+    /// While the clock is in here, it changes nothing in the answer.
+    holds: Range<i64>,
+    items: Arc<[LibraryItem]>,
+}
+
 /// The whole library of `mode`, by title. `hide18` leaves adult series out.
 pub(super) async fn list(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<LibraryItem>, IpcError> {
-    read(db, Some(mode), None, hide18).await
+    Ok(kept(db, mode, hide18).await?.to_vec())
+}
+
+/// The page asks for the library again each time it is opened, and reading it goes through every episode and chapter.
+/// So the answer stays until something is written or one of its dates comes, and whoever asks meanwhile waits here
+/// for it.
+async fn kept(db: &Db, mode: Mode, hide18: bool) -> Result<Arc<[LibraryItem]>, IpcError> {
+    static KEPT: LazyLock<Mutex<Vec<Kept>>> = LazyLock::new(Mutex::default);
+    let mut kept = KEPT.lock().await;
+    // Before the read: a write that lands in between is then one it has not seen.
+    let seen = db.written();
+    let now = now_ms();
+    // A database that was closed, what is not true any more, and a clock that was set back.
+    kept.retain(|one| matches!(one.seen.has_changed(), Ok(false)) && one.holds.contains(&now));
+    let same =
+        |one: &&Kept| one.mode == mode && one.hide18 == hide18 && one.seen.same_channel(&seen);
+    if let Some(one) = kept.iter().find(same) {
+        return Ok(Arc::clone(&one.items));
+    }
+    let (items, holds) = read(db, Some(mode), None, hide18).await?;
+    let items: Arc<[LibraryItem]> = items.into();
+    kept.push(Kept {
+        seen,
+        mode,
+        hide18,
+        holds,
+        items: Arc::clone(&items),
+    });
+    Ok(items)
 }
 
 /// One series of the library.
 pub(super) async fn one(db: &Db, series_id: i64) -> Result<Option<LibraryItem>, IpcError> {
-    Ok(read(db, None, Some(series_id), false).await?.pop())
+    Ok(read(db, None, Some(series_id), false).await?.0.pop())
 }
 
+/// `until` is the next date that changes an answer by itself. `at` may be that date when it has not come yet.
+fn sooner(until: &mut i64, at: Option<i64>, now: i64) {
+    if let Some(at) = at.filter(|&at| at > now) {
+        *until = (*until).min(at);
+    }
+}
+
+/// The answer, and the time it is the answer for: from now to the next date in it that has not come.
 async fn read(
     db: &Db,
     mode: Option<Mode>,
     only: Option<i64>,
     hide18: bool,
-) -> Result<Vec<LibraryItem>, IpcError> {
+) -> Result<(Vec<LibraryItem>, Range<i64>), IpcError> {
     // One transaction, so that a file that lands in between is in both answers or in none.
     let mut tx = db.reader.begin().await?;
     let mode = mode.map(Mode::as_str);
@@ -401,18 +450,26 @@ async fn read(
     tx.commit().await?;
 
     let main = db.main();
+    let now = now_ms();
+    // Trap: every date that `item` holds against `now` has to be named here too, or the list is kept past it.
+    let mut until = i64::MAX;
     let mut by_series: HashMap<i64, Vec<Unit>> = HashMap::new();
     for row in &units {
+        let unit = unit(row, main)?;
+        sooner(&mut until, unit.aired_at, now);
         by_series
             .entry(row.try_get("series_id")?)
             .or_default()
-            .push(unit(row, main)?);
+            .push(unit);
     }
     let mut shares = shares_by_series(shared);
-    let now = now_ms();
-    rows.iter()
+    let items = rows
+        .iter()
         .map(|row| {
             let id: i64 = row.try_get("id")?;
+            let next_at: Option<i64> = row.try_get("next_airing_at")?;
+            sooner(&mut until, next_at, now);
+            sooner(&mut until, next_at.map(|at| at - WEEK_MS), now);
             let units = by_series.remove(&id).unwrap_or_default();
             let behind = units
                 .iter()
@@ -443,7 +500,8 @@ async fn read(
             }
             Ok(item)
         })
-        .collect()
+        .collect::<Result<Vec<_>, IpcError>>()?;
+    Ok((items, now..until))
 }
 
 /// What is being downloaded is not missing any more.
@@ -806,6 +864,65 @@ mod tests {
         .await
         .unwrap();
         (dir, db)
+    }
+
+    #[tokio::test]
+    async fn the_list_is_kept_until_something_is_written() {
+        let (_dir, db) = library(&[
+            "INSERT INTO series (id, mode, title_romaji, metadata_json, created_at, updated_at) VALUES \
+             (1, 'anime', 'One', NULL, 0, 0), (2, 'anime', 'Adult', '{\"adult\":true}', 0, 0)",
+            "INSERT INTO library_items (series_id, tags, on_disk_bytes, added_at, updated_at) VALUES \
+             (1, '[]', 0, 5, 0), (2, '[]', 0, 5, 0)",
+        ])
+        .await;
+        let first = kept(&db, Mode::Anime, true).await.unwrap();
+        assert_eq!(first.len(), 1);
+        // Nothing was written since: the same answer, and not read again.
+        let again = kept(&db, Mode::Anime, true).await.unwrap();
+        assert!(Arc::ptr_eq(&first, &again));
+        assert_eq!(kept(&db, Mode::Anime, false).await.unwrap().len(), 2);
+        assert!(kept(&db, Mode::Manga, true).await.unwrap().is_empty());
+
+        let gone = sqlx::query("UPDATE library_items SET deleted_at = 1 WHERE series_id = 1");
+        db.execute(Priority::User, gone).await.unwrap();
+        assert!(kept(&db, Mode::Anime, true).await.unwrap().is_empty());
+        assert_eq!(list(&db, Mode::Anime, false).await.unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn the_list_holds_until_the_next_date_in_it() {
+        let (_dir, db) = library(&[
+            "INSERT INTO series (id, mode, title_romaji, created_at, updated_at) VALUES (1, 'anime', 'One', 0, 0)",
+            "INSERT INTO library_items (series_id, tags, on_disk_bytes, added_at, updated_at) VALUES (1, '[]', 0, 5, 0)",
+            "INSERT INTO units (id, series_id, kind, number, aired_at) VALUES (1, 1, 'episode', 1, 5), (2, 1, 'episode', 2, NULL)",
+        ])
+        .await;
+        async fn holds(db: &Db) -> Range<i64> {
+            read(db, Some(Mode::Anime), None, false).await.unwrap().1
+        }
+        async fn set(db: &Db, sql: &'static str, at: i64) {
+            let query = sqlx::query(sql).bind(at);
+            db.execute(Priority::User, query).await.unwrap();
+        }
+        // The only date in it has passed: the clock changes nothing any more.
+        let before = now_ms();
+        let first = holds(&db).await;
+        assert!((before..=now_ms()).contains(&first.start));
+        assert_eq!(first.end, i64::MAX);
+
+        // The next episode airs in two weeks, so the one before it airs in one.
+        let soon = now_ms() + 2 * WEEK_MS;
+        let next = "UPDATE series SET next_airing_at = ?1, next_airing_unit = 4 WHERE id = 1";
+        set(&db, next, soon).await;
+        assert_eq!(holds(&db).await.end, soon - WEEK_MS);
+        // The date of an episode comes before that.
+        let tomorrow = now_ms() + WEEK_MS / 7;
+        set(&db, "UPDATE units SET aired_at = ?1 WHERE id = 2", tomorrow).await;
+        assert_eq!(holds(&db).await.end, tomorrow);
+        // Within a week of it, the date of the next one is the one left.
+        set(&db, "UPDATE units SET aired_at = ?1 WHERE id = 2", 7).await;
+        set(&db, next, tomorrow).await;
+        assert_eq!(holds(&db).await.end, tomorrow);
     }
 
     #[tokio::test]
