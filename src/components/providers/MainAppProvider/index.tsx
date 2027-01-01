@@ -161,6 +161,11 @@ export default function MainAppProvider({ children, forceCollapsed = false, nav 
 		[forceCollapsed, setCollapsed],
 	);
 
+	const shownNav = useMemo(
+		() => nav.map((item) => (item.children ? { ...item, children: item.children.filter(({ only }) => only === undefined || only === mode) } : item)),
+		[nav, mode],
+	);
+
 	const value = useMemo<LayoutState>(
 		() => ({
 			setCollapsed,
@@ -180,7 +185,7 @@ export default function MainAppProvider({ children, forceCollapsed = false, nav 
 			entrance,
 			setEntrance,
 			mainRef,
-			nav,
+			nav: shownNav,
 		}),
 		[
 			setCollapsed,
@@ -198,7 +203,7 @@ export default function MainAppProvider({ children, forceCollapsed = false, nav 
 			hour,
 			setHour,
 			entrance,
-			nav,
+			shownNav,
 		],
 	);
 

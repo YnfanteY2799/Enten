@@ -22,6 +22,8 @@ import {
 	ClockCounterClockwiseIcon,
 	UsersThreeIcon,
 	StackIcon,
+	FlameIcon,
+	CompassIcon,
 } from "@phosphor-icons/react";
 
 import type { NavItemDef } from "@/types/nav.ts";
@@ -43,6 +45,7 @@ const UnsortedPage = lazyPage(() => import("./Library/Unsorted.tsx"));
 const HistoryPage = lazyPage(() => import("./History/index.tsx"));
 const HomeSectionsPage = lazyPage(() => import("./Home/Sections.tsx"));
 const PlannerPage = lazyPage(() => import("./Calendar/Planner.tsx"));
+const ChartPage = lazyPage(() => import("./Calendar/Chart.tsx"));
 const HomeRoute = lazyPage(() => import("./Home/HomeRoute.tsx"));
 const SplashPage = lazyPage(() => import("./Splash/index.tsx"));
 const PeoplePage = lazyPage(() => import("./People/index.tsx"));
@@ -104,7 +107,19 @@ const APP_NAV: ReadonlyArray<NavItemDef> = [
 			return fresh > 0 ? <NavBadge n={fresh} /> : undefined;
 		},
 	},
-	{ id: "calendar", kanji: "暦", labelKey: "nav.calendar", icon: CalendarDotsIcon, group: "more", descriptionKey: "nav.calendar.about" },
+	{
+		id: "calendar",
+		kanji: "暦",
+		group: "more",
+		icon: CalendarDotsIcon,
+		labelKey: "nav.calendar",
+		descriptionKey: "nav.calendar.about",
+		children: [
+			{ id: "calendar-schedule", to: "/Calendar", default: true, labelKey: "nav.calendar.schedule", icon: CalendarDotsIcon },
+			{ id: "calendar-planner", to: "/Calendar/Planner", only: "anime", labelKey: "nav.calendar.planner", icon: CompassIcon },
+			{ id: "calendar-chart", to: "/Calendar/Chart", labelKey: "nav.calendar.chart", icon: FlameIcon },
+		],
+	},
 	{ id: "history", kanji: "履歴", labelKey: "nav.history", icon: ClockCounterClockwiseIcon, group: "more", descriptionKey: "nav.history.about" },
 	{ id: "stats", kanji: "記録", labelKey: "nav.stats", icon: ChartBarIcon, group: "more", descriptionKey: "nav.stats.about" },
 	{ id: "foryou", kanji: "推薦", labelKey: "nav.foryou", icon: SparkleIcon, group: "more", descriptionKey: "nav.foryou.about" },
@@ -174,6 +189,7 @@ export const TOTAL_APP_ROUTES: Array<RouteObject> = [
 			{ path: "/Settings", element: <SettingsPage /> },
 			{ path: "/Calendar", element: <CalendarPage /> },
 			{ path: "/Calendar/Planner", element: <PlannerPage /> },
+			{ path: "/Calendar/Chart", element: <ChartPage /> },
 			{ path: "/Following", element: <FollowingPage /> },
 			{ path: "/Foryou", element: <ForYouPage /> },
 			{ path: "/Downloads", element: <DownloadsPage /> },

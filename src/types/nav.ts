@@ -1,4 +1,4 @@
-import type { QueuedTransfer, SourceHealth, Transfer } from "@/types/common.ts";
+import type { Mode, QueuedTransfer, SourceHealth, Transfer } from "@/types/common.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
 import type { ComponentType, ReactNode } from "react";
 
@@ -43,6 +43,8 @@ export type NavChildDef = {
 	labelKey: string;
 	icon: NavIcon;
 	badge?: NavBadgeSource;
+	/** The mode that has the page, when only one does. */
+	only?: Mode;
 };
 
 /** A child row with its name and badge resolved. */

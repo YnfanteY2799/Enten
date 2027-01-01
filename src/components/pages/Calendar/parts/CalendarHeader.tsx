@@ -25,7 +25,7 @@ export default function CalendarHeader({ mode, now }: { mode: Mode; now: number 
 	const zone = Intl.DateTimeFormat().resolvedOptions().timeZone.replace(/_/g, " ");
 
 	return (
-		<PageHeader mark="暦" title={t("nav.calendar")} className="flex-wrap gap-y-4" eyebrow={t("calendar.eyebrow", { mode, zone, offset: offsetText(now) })}>
+		<PageHeader mark="暦" title={t("nav.calendar")} className="flex-wrap gap-y-4 pb-4" eyebrow={t("calendar.eyebrow", { mode, zone, offset: offsetText(now) })}>
 			<Link
 				to="/Following"
 				className={cn(
