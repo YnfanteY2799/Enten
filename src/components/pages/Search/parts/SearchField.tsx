@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { KeyReturnIcon, MagnifyingGlassIcon, XIcon } from "@phosphor-icons/react";
 import Spinner from "@/components/ui/animated/Icons/loaders/variants/spinner.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -46,6 +46,7 @@ export default function SearchField({ query, busy, disabled, onQueryChange, onSu
 	const [focused, setFocused] = useState<boolean>(false);
 
 	// Hooks
+	const inputId = useId();
 	const t = useT();
 	const reduce = Boolean(useReducedMotion());
 
@@ -85,17 +86,9 @@ export default function SearchField({ query, busy, disabled, onQueryChange, onSu
 
 	return (
 		<search aria-label={t("search.query.label")}>
-			{/* The whole pill takes the click: a press beside the words still puts the caret in the box. */}
-			{/* biome-ignore lint/a11y/noStaticElementInteractions: the input inside is the control; this only widens where a press lands. */}
 			<div
-				onMouseDown={(event): void => {
-					if (event.target === event.currentTarget && !disabled) {
-						event.preventDefault();
-						inputRef.current?.focus();
-					}
-				}}
 				className={cn(
-					"relative isolate flex h-16 cursor-text items-center gap-1 overflow-hidden rounded-full border pr-2 pl-5",
+					"relative isolate flex h-16 cursor-text items-center gap-1 overflow-hidden rounded-full border pr-2",
 					"border-border/70 bg-card shadow-[inset_0_1px_0_rgb(255_255_255/0.6),0_1px_2px_rgb(0_0_0/0.05),0_14px_32px_-18px_rgb(0_0_0/0.4)]",
 					"dark:bg-[color-mix(in_oklab,var(--card)_88%,var(--foreground))] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_14px_32px_-18px_rgb(0_0_0/0.7)]",
 					"transition-[border-color,box-shadow] hover:border-foreground/25",
@@ -103,12 +96,17 @@ export default function SearchField({ query, busy, disabled, onQueryChange, onSu
 					disabled && "cursor-not-allowed opacity-60",
 				)}
 			>
+				{/* The box begins at the edge of the pill, under the glass. Its name fills what is left around the buttons, so a click there goes to the box, too. */}
+				<label htmlFor={inputId} className="absolute inset-0 -z-1">
+					<span className="sr-only">{t("search.query.label")}</span>
+				</label>
 				<MagnifyingGlassIcon
 					aria-hidden
 					weight="bold"
-					className={cn("pointer-events-none size-5 shrink-0 transition-colors", focused || query !== "" ? "text-primary" : "text-muted-foreground")}
+					className={cn("pointer-events-none absolute left-5 size-5 transition-colors", focused || query !== "" ? "text-primary" : "text-muted-foreground")}
 				/>
 				<input
+					id={inputId}
 					ref={inputRef}
 					type="text"
 					value={query}
@@ -116,13 +114,12 @@ export default function SearchField({ query, busy, disabled, onQueryChange, onSu
 					spellCheck={false}
 					autoComplete="off"
 					enterKeyHint="search"
-					aria-label={t("search.query.label")}
 					placeholder={t("search.query.placeholder")}
 					onKeyDown={onKeyDown}
 					onFocus={(): void => setFocused(true)}
 					onBlur={(): void => setFocused(false)}
 					onChange={(event): void => onQueryChange(event.target.value)}
-					className="h-full min-w-0 flex-1 bg-transparent px-2 text-[17px] text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
+					className="h-full min-w-0 flex-1 bg-transparent pr-2 pl-13 text-[17px] text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
 				/>
 				{query === "" && !focused && !disabled && (
 					<kbd
