@@ -1,6 +1,6 @@
 import { parseAddKind, parseShareTab, parseSourcesTab, summarize, toSourceEntry, type AddKind, type SourcesTab } from "./utils/index.ts";
 import ShareByLink from "./parts/ShareByLink.tsx";
-import { reposListOptions, sourcesPageOptions } from "@/api/Sources/index.ts";
+import { reposListOptions, sourcesPageOptions, type Repo, type Source } from "@/api/Sources/index.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import useSourcesRefresh from "./utils/useSourcesRefresh.ts";
@@ -18,7 +18,6 @@ import AddSourceDialog from "./parts/AddSourceDialog.tsx";
 import SourcesHeader from "./parts/SourcesHeader.tsx";
 import SourcesHero from "./parts/SourcesHero.tsx";
 import SourcesTabs from "./parts/SourcesTabs.tsx";
-import SourceSheet from "./parts/SourceSheet.tsx";
 import MoveTitlesDialog from "./parts/MoveTitlesDialog.tsx";
 import InstallFileDialog from "./parts/InstallFileDialog.tsx";
 import DropHint from "./parts/DropHint.tsx";
@@ -27,8 +26,7 @@ import SourcesSettingsSheet from "./parts/SourcesSettingsSheet.tsx";
 import StartGuide from "./parts/StartGuide.tsx";
 import AskAll from "./parts/AskAll.tsx";
 import useIneligibleNotice from "./utils/useIneligibleNotice.ts";
-
-import type { Repo, Source } from "@/api/Sources/index.ts";
+import OpenSourceSheet from "./parts/OpenSourceSheet.tsx";
 
 // Constants
 const NO_SOURCES: Array<Source> = [];
@@ -262,35 +260,16 @@ export default function SourcesPage(): ReactNode {
 				}}
 				onLookInside={installs.add}
 			/>
-			<SourceSheet
-				key={`sheet-${sheetSource?.id ?? "closed"}`}
+			<OpenSourceSheet
+				checks={checks}
+				actions={actions}
 				source={sheetSource}
-				busy={sheetSource !== null && (checkingIds.includes(sheetSource.id) || actions.busyId === sheetSource.id)}
-				health={sheetSource ? (checks.healthById[sheetSource.id] ?? null) : null}
-				onOpenChange={(open: boolean): void => {
-					if (!open) setSheetId(null);
-				}}
-				onTest={(): void => {
-					if (sheetSource) testSource(sheetSource.id);
-				}}
-				onRemove={(): void => {
-					if (sheetSource) actions.remove(sheetSource.id);
-				}}
-				onEnabledChange={(enabled, untilItAnswers): void => {
-					if (sheetSource) setEnabled(sheetSource.id, enabled, untilItAnswers);
-				}}
-				onPrefsSaved={refreshSources}
-				onKeyChanged={refreshSources}
-				onMoveTitles={(): void => {
-					if (sheetSource) openMoveTitles(sheetSource.id);
-				}}
-				queue={sheetSource ? { position: orderedSources.indexOf(sheetSource) + 1, total: orderedSources.length } : undefined}
-				onAskFirst={(): void => {
-					if (sheetSource) void actions.moveToFront(sheetSource.id);
-				}}
-				onMove={(direction): void => {
-					if (sheetSource) void actions.move(sheetSource.id, direction);
-				}}
+				onTest={testSource}
+				ordered={orderedSources}
+				onChanged={refreshSources}
+				onEnabledChange={setEnabled}
+				onMoveTitles={openMoveTitles}
+				onClose={(): void => setSheetId(null)}
 			/>
 			<MoveTitlesDialog
 				key={`move-${migrateFrom ?? "closed"}`}
