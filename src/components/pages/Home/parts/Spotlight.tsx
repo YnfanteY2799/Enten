@@ -219,10 +219,11 @@ export default function Spotlight({ mode, items, hasSource, name }: SpotlightPro
 								</m.div>
 							</AnimatePresence>
 						</div>
-						{item && (
-							// It stands in the water a little, so the card is as tall with it as without.
-							<div data-sky-aside className="relative z-10 -mb-14 shrink-0 self-end @max-xl:hidden">
-								<AnimatePresence mode="wait" initial={false}>
+						{/* It stands in the water a little, so the card is as tall with it as without. It stays when there is nothing to show, so the last
+						    cover can fade; once empty it takes no room, and the sky does not count it. */}
+						<div data-sky-aside={item ? "" : undefined} className="relative z-10 -mb-14 shrink-0 self-end empty:hidden @max-xl:hidden">
+							<AnimatePresence mode="wait" initial={false}>
+								{item && (
 									<m.div
 										key={itemKey(item)}
 										initial={reduced ? false : { opacity: 0, y: 12 }}
@@ -236,9 +237,9 @@ export default function Spotlight({ mode, items, hasSource, name }: SpotlightPro
 											className="aspect-2/3 w-[clamp(9rem,20cqw,14rem)] rounded-(--pic,20px) bg-card shadow-[0_30px_60px_-28px_rgb(0_0_0/0.75)] ring-1 ring-foreground/15"
 										/>
 									</m.div>
-								</AnimatePresence>
-							</div>
-						)}
+								)}
+							</AnimatePresence>
+						</div>
 					</div>
 					<div data-sky-water data-looks className="flex h-22 shrink-0 items-center gap-2.5 px-8 @max-xl:px-5">
 						{items.length > 1 &&
