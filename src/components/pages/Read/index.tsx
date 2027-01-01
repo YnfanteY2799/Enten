@@ -1,14 +1,8 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { useNavigate, useParams } from "react-router";
-import { readProblem } from "@/components/session/utils/useRead.ts";
-import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { cn } from "@/utils/functions/helpers.ts";
-import RoundButton, { RING } from "@/components/pages/Watch/parts/RoundButton.tsx";
-import WatchPanel from "@/components/pages/Watch/parts/WatchPanel.tsx";
-import KeysPanel, { type KeyGroups } from "@/components/pages/Watch/parts/panels/KeysPanel.tsx";
 import { arrivingRoute, useReaderStore } from "@/stores/readerStore.ts";
-import { AnimatePresence, m, useReducedMotion } from "motion/react";
-import KaomojiEmpty from "@/components/ui/KaomojiEmpty.tsx";
+import { m } from "motion/react";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -24,12 +18,14 @@ import useBars from "./utils/useBars.ts";
 import usePace from "./utils/usePace.ts";
 
 import ReadTools, { type ReadPanelId } from "./parts/ReadTools.tsx";
-import ChaptersPanel from "./parts/panels/ChaptersPanel.tsx";
-import ModePanel from "./parts/panels/ModePanel.tsx";
 import ComingChip from "./parts/ComingChip.tsx";
 import ReadBottom from "./parts/ReadBottom.tsx";
 import PagedView from "./parts/PagedView.tsx";
 import StripView from "./parts/StripView.tsx";
+import ReadProblem from "./parts/ReadProblem.tsx";
+import ReadPanels from "./parts/ReadPanels.tsx";
+import ReadSides from "./parts/ReadSides.tsx";
+import ReadBars from "./parts/ReadBars.tsx";
 import ReadWait from "./parts/ReadWait.tsx";
 import EndCover from "./parts/EndCover.tsx";
 import EndCard from "./parts/EndCard.tsx";
@@ -39,8 +35,6 @@ import Novel, { NovelGround } from "./novel/index.tsx";
 import type { ReaderLook, ReaderNext, ReaderTarget } from "@/api/Reader/index.ts";
 import type { ReaderPrefs } from "@/stores/settingsStore.ts";
 import type { View } from "./utils/view.ts";
-
-const FACES = ["(・_・?)", "(｡•́︿•̀｡)", "┐(￣ヘ￣)┌"];
 
 /** `theme` shows the ground of the app under it. */
 const GROUNDS: Record<ReaderPrefs["background"], string> = {
@@ -52,38 +46,6 @@ const GROUNDS: Record<ReaderPrefs["background"], string> = {
 };
 
 const GAPS: Record<ReaderPrefs["gap"], number> = { none: 0, small: 12, large: 48 };
-
-/** What `useReadKeys` and the pointer do. */
-const KEYS: KeyGroups = [
-	[
-		"reader.keys.pages",
-		[
-			["reader.keys.sides", ["←", "→"]],
-			["reader.keys.forward", ["space", "J"]],
-			["reader.keys.back", ["shiftSpace", "K"]],
-			["reader.keys.nudge", ["↑", "↓"]],
-			["reader.keys.ends", ["home", "end"]],
-			["reader.keys.chapters", ["P", "N"]],
-		],
-	],
-	[
-		"reader.keys.look",
-		[
-			["reader.keys.auto", ["A"]],
-			["reader.keys.mode", ["W"]],
-			["reader.keys.spreads", ["D"]],
-			["reader.keys.zoom", ["ctrlWheel"]],
-			["reader.keys.closer", ["doubleClick"]],
-		],
-	],
-	[
-		"watch.keys.window",
-		[
-			["watch.keys.fullscreen", ["F"]],
-			["watch.keys.escape", ["Esc"]],
-		],
-	],
-];
 
 type ReaderProps = { target: ReaderTarget; place: string; sitting: Sitting; actions: BookActions; book: BookPages };
 
@@ -100,11 +62,10 @@ function Reader({ target, place, sitting, actions, book }: ReaderProps): ReactNo
 	// Hooks
 	const t = useT();
 	const navigate = useNavigate();
-	const reduce = Boolean(useReducedMotion());
 	const locked = useSessionStore((state) => state.locked);
 	const { value: prefs, patch } = useSettingsSlice("reader");
 	const { session, waits, arriving, look, problem, again, setLook, check } = sitting;
-	const { series, detail, title, fileId, outside, favorite, back, open, openCopy, openUnit, openOutside, setFavorite } = actions;
+	const { series, title, fileId, outside, favorite, back, open, openOutside, setFavorite } = actions;
 	const { pages, count, at, moved, mode, direction, double, spreads, index, shown, seen, shows, room, stage, touch, learnSize } = book;
 	const { fullscreen, setFull } = useReadWindow();
 	const bars = useBars(root);
@@ -256,35 +217,6 @@ function Reader({ target, place, sitting, actions, book }: ReaderProps): ReactNo
 		);
 	}
 
-	function renderProblem(): ReactNode {
-		if (problem === null) return null;
-		const foreign = problem.code === "reader_kind" && fileId !== null;
-		const first = `${RING} h-10 rounded-full bg-white px-5 text-[14px] font-semibold text-black`;
-		return (
-			<div role="alert" className="absolute inset-0 grid place-items-center bg-black px-6">
-				<KaomojiEmpty
-					kind="read"
-					faces={FACES}
-					line={foreign ? t("reader.error.reader_kind") : readProblem(problem.cause, t)}
-					action={
-						<div className="flex flex-wrap justify-center gap-2">
-							<button type="button" onClick={foreign ? openOutside : again} className={first}>
-								{foreign ? outside : t("watch.again")}
-							</button>
-							<button
-								type="button"
-								onClick={back}
-								className={`${RING} h-10 rounded-full border border-white/25 px-5 text-[14px] font-medium hover:bg-white/10`}
-							>
-								{t("reader.back")}
-							</button>
-						</div>
-					}
-				/>
-			</div>
-		);
-	}
-
 	return (
 		// biome-ignore lint/a11y/noStaticElementInteractions: the pointer only brings the bars back; every action has its button and its key.
 		<div
@@ -315,15 +247,8 @@ function Reader({ target, place, sitting, actions, book }: ReaderProps): ReactNo
 					</m.div>
 				</div>
 			)}
-			{renderProblem()}
-			<m.div
-				data-read-bars
-				initial={false}
-				inert={!visible}
-				transition={{ duration: reduce ? 0 : 0.18 }}
-				animate={visible ? { opacity: 1, visibility: "visible" } : { opacity: 0, transitionEnd: { visibility: "hidden" } }}
-				className="pointer-events-none absolute inset-0 z-10"
-			>
+			{problem && <ReadProblem problem={problem} actions={actions} onAgain={again} />}
+			<ReadBars shown={visible}>
 				<div className="absolute inset-x-0 top-0 *:pointer-events-auto">
 					<ReadTop
 						mode={mode}
@@ -343,24 +268,7 @@ function Reader({ target, place, sitting, actions, book }: ReaderProps): ReactNo
 				</div>
 				{session && !problem && (
 					<>
-						{paged && (
-							<>
-								<RoundButton
-									icon={CaretLeftIcon}
-									onClick={(): void => side("left")}
-									label={t(rtl ? "reader.next" : "reader.previous")}
-									disabled={!rtl && index === 0 && !ended}
-									className="pointer-events-auto absolute top-1/2 left-5 -translate-y-1/2 bg-black/60 hover:bg-black/80 max-sm:hidden"
-								/>
-								<RoundButton
-									icon={CaretRightIcon}
-									onClick={(): void => side("right")}
-									label={t(rtl ? "reader.previous" : "reader.next")}
-									disabled={rtl && index === 0 && !ended}
-									className="pointer-events-auto absolute top-1/2 right-20 -translate-y-1/2 bg-black/60 hover:bg-black/80 max-sm:hidden"
-								/>
-							</>
-						)}
+						{paged && <ReadSides rtl={rtl} first={index === 0 && !ended} onSide={side} className="bg-black/60 hover:bg-black/80" />}
 						<div className="pointer-events-auto absolute top-1/2 right-3 -translate-y-1/2">
 							<ReadTools
 								panel={panel}
@@ -379,37 +287,8 @@ function Reader({ target, place, sitting, actions, book }: ReaderProps): ReactNo
 						</div>
 					</>
 				)}
-			</m.div>
-			<AnimatePresence mode="wait">
-				{session && panel && !locked && (
-					<WatchPanel
-						key={panel}
-						title={t(`reader.panel.${panel}`)}
-						onClose={(): void => setPanel(null)}
-						className="top-20 right-20 bottom-22 w-[330px] bg-neutral-950 max-sm:right-4"
-					>
-						{panel === "mode" && (
-							<ModePanel mode={mode} look={look} prefs={prefs} onLook={changeLook} onPrefs={patch} direction={direction} found={session.found} />
-						)}
-						{panel === "chapters" && series && detail && (
-							<ChaptersPanel
-								detail={detail}
-								session={session}
-								onCopy={(copy): void => {
-									setPanel(null);
-									openCopy(copy);
-								}}
-								seriesId={series.id}
-								onOpen={(id, unit): void => {
-									setPanel(null);
-									openUnit(id, unit);
-								}}
-							/>
-						)}
-						{panel === "keys" && <KeysPanel groups={KEYS} />}
-					</WatchPanel>
-				)}
-			</AnimatePresence>
+			</ReadBars>
+			<ReadPanels panel={panel} sitting={sitting} actions={actions} book={book} onLook={changeLook} onClose={(): void => setPanel(null)} />
 		</div>
 	);
 }
