@@ -6,6 +6,7 @@ import SetupProgress from "@/components/pages/Setup/parts/SetupProgress.tsx";
 import SetupStepBody from "@/components/pages/Setup/parts/SetupStepBody.tsx";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import Button from "@/components/ui/animated/form/button/index.tsx";
+import useSetupFolders from "@/components/pages/Setup/utils/useSetupFolders.ts";
 import useUrlParams from "@/utils/hooks/useUrlParams.ts";
 import { useNavigate } from "react-router";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -56,7 +57,6 @@ export default function SetupPage(): ReactNode {
 
 	// State
 	const [lockReady, setLockReady] = useState<boolean>(true);
-	const [foldersReady, setFoldersReady] = useState<boolean>(true);
 	const [finishing, setFinishing] = useState<boolean>(false);
 
 	// Hooks
@@ -67,10 +67,11 @@ export default function SetupPage(): ReactNode {
 
 	// Constants
 	const step = parseSetupStep(searchParams.get("step"));
+	const foldersForm = useSetupFolders(step === SETUP_FOLDERS_STEP);
 	const sourcesChoice = parseSourcesChoice(searchParams.get("src"));
 	const variants = reduce ? SETUP_STEP_REDUCED : SETUP_STEP_VARIANTS;
 	const isLast = step >= SETUP_LAST_STEP;
-	const continueBlocked = (step === SETUP_LOCK_STEP && !lockReady) || (step === SETUP_FOLDERS_STEP && !foldersReady) || finishing;
+	const continueBlocked = (step === SETUP_LOCK_STEP && !lockReady) || (step === SETUP_FOLDERS_STEP && foldersForm.waits) || finishing;
 
 	// Memoized Functions
 	const finish = useCallback((): void => {
@@ -204,7 +205,7 @@ export default function SetupPage(): ReactNode {
 									onRestored={finish}
 									onImportList={jumpToSourcesImport}
 									onRegisterFoldersCommit={registerFoldersCommit}
-									onFoldersReadyChange={setFoldersReady}
+									foldersForm={foldersForm}
 									onLockReadyChange={setLockReady}
 									onJump={setStep}
 								/>
