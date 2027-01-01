@@ -179,8 +179,9 @@ export function seriesReleasesOptions(detail: SeriesDetail, only: ReadonlyArray<
 		queryFn: async ({ signal }): Promise<Array<Release>> => {
 			const found: Array<Array<Release>> = [];
 			for (const words of names.searches) {
-				found.push(await ask(mode, words, names, only, signal));
-				if (mode === "anime" && series.episodes !== 1) found.push(await ask(mode, `${words} batch`, names, only, signal));
+				// Both are asked in any case, so at once. The next name waits: it is only asked when these found nothing.
+				const asked = mode === "anime" && series.episodes !== 1 ? [words, `${words} batch`] : [words];
+				found.push(...(await Promise.all(asked.map((one) => ask(mode, one, names, only, signal)))));
 				if (found.some((list) => list.length > 0)) break;
 			}
 			return merge(found);
