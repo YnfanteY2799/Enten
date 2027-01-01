@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod leftover;
 mod path;
 
 pub(crate) use path::{cmp as path_cmp, storage_key as path_key};
@@ -207,6 +209,8 @@ fn panic_message(payload: &Box<dyn std::any::Any + Send>) -> String {
 
 /// Opens `enten.db`, applies the WAL and safety pragmas, runs the migrations and starts the writer task.
 pub async fn open(path: &Path) -> Result<Db, sqlx::Error> {
+    #[cfg(test)]
+    leftover::note(path);
     let options = SqliteConnectOptions::new()
         .filename(path)
         .create_if_missing(true)
