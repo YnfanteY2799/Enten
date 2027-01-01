@@ -1,93 +1,11 @@
-import { checkedWhen, failWords, latencyText, sentenceStart, sourceTone } from "../utils/index.ts";
+import { checkedWhen, failWords, latencyText, sentenceStart } from "../utils/index.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useSettingsSlice } from "@/stores/settingsStore.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import HealthDot from "./HealthDot.tsx";
 
-import type { FailReason, HealthCheck, Source, SourceHealthSnapshot } from "@/api/Sources/index.ts";
+import type { Attention, TroubleItem } from "../utils/standouts.ts";
 import type { ReactNode } from "react";
-
-/** A source that needs a look, and what the stored checks say about it. */
-export type TroubleItem = {
-	source: Source;
-	tone: "failing" | "slow";
-	/** How many of the newest checks in a row got no answer. */
-	missed: number;
-	/** When that run of misses began, in Unix seconds; `null` when the backend sent no checks. */
-	since: number | null;
-	/** The raw text of the newest failure (shown on hover) and its kind (the plain words on the line). */
-	error: string | null;
-	reason: FailReason | null;
-	medianMs: number | null;
-};
-
-/** What the hero's left column has to say beyond its sentence. */
-export type Attention =
-	| { kind: "unchecked" }
-	| {
-			kind: "trouble";
-			items: Array<TroubleItem>;
-			more: number;
-			/** Every source that needs a look, shown or counted. */
-			ids: Array<string>;
-			/** The ones among them that do not answer at all: the only ones worth resting in one go. */
-			failingIds: Array<string>;
-	  };
-
-/** Rows shown at most, so the left side stays about as tall as the board; the rest are counted, and the *Needs a look* chip in the list holds them all. */
-const MAX_ITEMS = 2;
-
-/** The run of misses at the newest end of the stored checks. */
-function missedRun(checks: ReadonlyArray<HealthCheck>): { missed: number; since: number | null } {
-	let missed = 0;
-	for (let index = checks.length - 1; index >= 0 && checks[index]?.ok === false; index--) missed++;
-	return { missed, since: missed > 0 ? (checks[checks.length - missed]?.at ?? null) : null };
-}
-
-/** The same from the bar heights alone, for a backend that sends no checks. */
-function missedFromHistory(history: ReadonlyArray<number>, count: number): number {
-	let missed = 0;
-	for (let index = history.length - 1; index >= history.length - count && history[index] === 0; index--) missed++;
-	return missed;
-}
-
-/**
- * Picks what the hero should point at: nothing checked yet, or the switched-on sources that fail or are slow, failing ones first.
- * `null` when all is well, and the hero says what Enten ships instead.
- *
- * @example
- * ```ts
- * const attention = attentionFor(sources, checks.healthById);
- * ```
- */
-export function attentionFor(sources: ReadonlyArray<Source>, healthById: Readonly<Record<string, SourceHealthSnapshot>>): Attention | null {
-	const enabled = sources.filter((source) => source.enabled);
-	if (enabled.length === 0) return null;
-	if (enabled.every((source) => (healthById[source.id]?.checkCount ?? 0) === 0)) return { kind: "unchecked" };
-	const items = enabled
-		.filter((source) => sourceTone(source) === "failing" || sourceTone(source) === "slow")
-		.map((source): TroubleItem => {
-			const health = healthById[source.id];
-			const run = health?.checks ? missedRun(health.checks) : { missed: missedFromHistory(health?.history ?? [], health?.checkCount ?? 0), since: null };
-			return {
-				source,
-				tone: source.health === "failing" ? "failing" : "slow",
-				...run,
-				error: health?.lastError?.trim() || null,
-				reason: health?.lastReason ?? null,
-				medianMs: health?.medianMs ?? null,
-			};
-		})
-		.sort((a, b) => (a.tone === b.tone ? a.source.priority - b.source.priority : a.tone === "failing" ? -1 : 1));
-	if (items.length === 0) return null;
-	return {
-		kind: "trouble",
-		items: items.slice(0, MAX_ITEMS),
-		more: Math.max(0, items.length - MAX_ITEMS),
-		ids: items.map((item) => item.source.id),
-		failingIds: items.filter((item) => item.tone === "failing").map((item) => item.source.id),
-	};
-}
 
 type HeroAttentionProps = {
 	attention: Attention;

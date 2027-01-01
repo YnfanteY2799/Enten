@@ -1,10 +1,10 @@
 import InkHeroCopy from "@/components/ui/cards/ink/parts/InkHeroCopy.tsx";
-import HeroAttention, { type Attention } from "./HeroAttention.tsx";
+import HeroAttention from "./HeroAttention.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import HeroStandouts from "./HeroStandouts.tsx";
 import HeroTitle from "./HeroTitle.tsx";
 
-import type { Standout } from "../utils/standouts.ts";
+import type { Attention, Standout } from "../utils/standouts.ts";
 import type { SourcesSummary } from "../utils/index.ts";
 import type { ReactNode, Ref } from "react";
 
