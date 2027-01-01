@@ -3,6 +3,9 @@ import { useEffect, useEffectEvent, useRef, useState, type PointerEvent as React
 /** How far a section was pulled and where it is held, in Home's pixels. */
 export type Pull = { across: number; by: number; origin: string };
 
+/** What is dragged, and where the pointer is in the window of the app. */
+export type Spot = { id: string; x: number; y: number };
+
 /** A section on its way, and the one it would land before (`null`: the end). */
 export type PreviewDrag = { id: string; pull: Pull; before: string | null };
 
@@ -12,6 +15,8 @@ type UsePreviewDragOptions = {
 	scale: number;
 	/** The sections in the window, in reading order. */
 	ids: ReadonlyArray<string>;
+	/** Where it would land, for a page that is more than one list. Without it, before the first section of `ids` that the pointer is ahead of. */
+	placeAt?: (spot: Spot) => string | null;
 	onDrop: (id: string, before: string | null) => void;
 };
 
@@ -29,7 +34,7 @@ export function nextOf(ids: ReadonlyArray<string>, id: string): string | null {
 }
 
 /**
- * Drags a section of the live preview to another place, or beside another one that shares its row. The others stay put and a line shows where it lands: sections are of very different
+ * Drags a section of the live preview, or of the Calendar, to another place, or beside another one that shares its row. The others stay put and a line shows where it lands: sections are of very different
  * heights, and tall ones changing places under the pointer are hard to follow.
  *
  * Trap: the browser sends a click after a drop. Ask `dragged()` in the click handler and do nothing when it says yes.
@@ -40,7 +45,7 @@ export function nextOf(ids: ReadonlyArray<string>, id: string): string | null {
  * <button onPointerDown={(event) => grab(event, id)} onClick={() => dragged() || select(id)} />
  * ```
  */
-export default function usePreviewDrag({ frameRef, scale, ids, onDrop }: UsePreviewDragOptions): {
+export default function usePreviewDrag({ frameRef, scale, ids, placeAt, onDrop }: UsePreviewDragOptions): {
 	drag: PreviewDrag | null;
 	grab: (event: ReactPointerEvent, id: string) => void;
 	dragged: () => boolean;
@@ -54,24 +59,28 @@ export default function usePreviewDrag({ frameRef, scale, ids, onDrop }: UsePrev
 	const [drag, setDrag] = useState<PreviewDrag | null>(null);
 
 	// Functions
+	function placeIn(frame: HTMLElement, { id: held, x, y }: Spot): string | null {
+		const before = ids.find((id) => {
+			const section = id === held ? null : frame.querySelector<HTMLElement>(`[data-section="${CSS.escape(id)}"]`);
+			if (!section) return false;
+			const { left, top, width, height } = section.getBoundingClientRect();
+			// In a row of its own it is over or under it; beside others, before or after it.
+			if (section.dataset.beside === undefined) return y < top + height / 2;
+			return y < top || (y < top + height && x < left + width / 2);
+		});
+		return before ?? null;
+	}
+
 	const follow = useEffectEvent((): void => {
 		const held = heldRef.current;
 		const frame = frameRef.current;
 		if (!held || !frame) return;
 		if (!held.moving && Math.hypot(held.x - held.startX, held.y - held.startY) < SLACK_PX) return;
 		held.moving = true;
-		const { left, top } = frame.getBoundingClientRect();
-		const at = { x: (held.x - left) / scale, y: (held.y - top + frame.scrollTop) / scale };
-		const before = ids.find((id) => {
-			const section = id === held.id ? null : frame.querySelector<HTMLElement>(`[data-section="${CSS.escape(id)}"]`);
-			if (!section) return false;
-			// In a row of its own it is over or under it; beside others, before or after it.
-			if (section.dataset.beside === undefined) return at.y < section.offsetTop + section.offsetHeight / 2;
-			return at.y < section.offsetTop || (at.y < section.offsetTop + section.offsetHeight && at.x < section.offsetLeft + section.offsetWidth / 2);
-		});
+		const before = placeAt ? placeAt(held) : placeIn(frame, held);
 		const by = (held.y - held.startY + frame.scrollTop - held.scrolled) / scale;
 		const across = (held.x - held.startX) / scale;
-		setDrag({ id: held.id, pull: { across, by, origin: held.origin }, before: before ?? null });
+		setDrag({ id: held.id, pull: { across, by, origin: held.origin }, before });
 	});
 
 	const drop = useEffectEvent((keep: boolean): void => {
