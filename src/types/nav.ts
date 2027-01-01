@@ -1,10 +1,10 @@
-import type { SourceHealth, Transfer } from "@/types/common.ts";
+import type { QueuedTransfer, SourceHealth, Transfer } from "@/types/common.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
 import type { ComponentType, ReactNode } from "react";
 
 /** `more` is RC-12's unlabeled second group (Calendar … Music); it and `connections` render as smaller rows. */
 type SidebarGroup = "main" | "more" | "connections";
-export type FlyoutBodyProps = { data: SidebarData; item: SidebarItemDef };
+export type FlyoutBodyProps = { data: FlyoutData; item: SidebarItemDef };
 
 /**
  * A nav item's rail flyout card body. Items without one get the plain card (title, kanji, description).
@@ -14,7 +14,7 @@ export type FlyoutSlot = {
 	/** Dynamic import of the body component, so it stays out of the main chunk. */
 	load: () => Promise<{ default: ComponentType<FlyoutBodyProps> }>;
 	/** Live summary under the title. Defaults to the item's `description`. */
-	line?: (data: SidebarData, t: IntlState["t"]) => string;
+	line?: (data: FlyoutData, t: IntlState["t"]) => string;
 	/** Print what decides the download speed under the summary. */
 	power?: boolean;
 	/** Wider card for long rows. */
@@ -98,8 +98,15 @@ export type SidebarData = {
 	following: Array<FollowedItem>;
 	sources: Array<SourceHealth>;
 	library: Array<LibraryItem>;
-	transfers: Array<Transfer>;
+	/**
+	 * What is in flight, without its numbers: this object reaches the whole sidebar, and the numbers change every second.
+	 * A part that shows them reads them itself (`useLiveTransfers`).
+	 */
+	transfers: Array<QueuedTransfer>;
 	/** Files of the mode that need a series. */
 	unsorted: number;
 	sync: SyncPreview;
 };
+
+/** The same for an open flyout card, which is small and shows the live numbers. */
+export type FlyoutData = Omit<SidebarData, "transfers"> & { transfers: Array<Transfer> };

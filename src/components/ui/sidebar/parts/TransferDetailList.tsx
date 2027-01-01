@@ -2,10 +2,10 @@ import TransferDetailRow from "./TransferDetailRow.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import FlyoutEmpty from "./FlyoutEmpty.tsx";
 
-import type { SidebarData } from "@/types/nav.ts";
+import type { FlyoutData } from "@/types/nav.ts";
 import type { ReactNode } from "react";
 
-type TransferDetailListProps = { data: SidebarData };
+type TransferDetailListProps = { data: FlyoutData };
 
 /**
  * Per-transfer detail list for the Transfers flyout. The totals live in the flyout header line.

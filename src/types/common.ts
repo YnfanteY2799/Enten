@@ -20,6 +20,9 @@ export type Transfer = {
 	state: "downloading" | "paused" | "queued";
 };
 
+/** Which transfer, and what it is doing. Without the numbers, which change every second. */
+export type QueuedTransfer = Pick<Transfer, "id" | "title" | "state">;
+
 /** An installed source, as the sidebar lists it. */
 export type SourceHealth = {
 	id: string;

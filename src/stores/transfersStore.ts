@@ -4,7 +4,7 @@ import { isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { listen } from "@tauri-apps/api/event";
 import { create } from "zustand";
 
-import type { Transfer } from "@/types/common.ts";
+import type { QueuedTransfer, Transfer } from "@/types/common.ts";
 
 /** Row of the 1 Hz `enten:torrent-stats` event (`TorrentStats`). */
 export type EngineStats = TorrentStats;
@@ -55,15 +55,41 @@ function sameValue(a: unknown, b: unknown): boolean {
  * The rows of one report by id. A row that says what it said last time stays the same object, so whatever reads that one row is
  * not drawn again for the others.
  */
+function sameRow<T extends object>(a: T, b: T): boolean {
+	const keys = Object.keys(b) as Array<keyof T>;
+	return keys.length === Object.keys(a).length && keys.every((key) => sameValue(a[key], b[key]));
+}
+
+/**
+ * The rows of one report by id. A row that says what it said last time stays the same object, so whatever reads that one row is
+ * not drawn again for the others.
+ */
 function keepSame<T extends { id: number }>(before: Record<number, T>, items: ReadonlyArray<T>): Record<number, T> {
 	const rows: Record<number, T> = {};
 	for (const item of items) {
 		const last = before[item.id];
-		const keys = Object.keys(item) as Array<keyof T>;
-		const same = last !== undefined && keys.length === Object.keys(last).length && keys.every((key) => sameValue(last[key], item[key]));
-		rows[item.id] = same ? last : item;
+		rows[item.id] = last !== undefined && sameRow(last, item) ? last : item;
 	}
 	return rows;
+}
+
+/**
+ * A list made from the store that stays the same array while it says the same, and keeps the same object for each row that does.
+ * A component that selects with it is drawn again only when what it shows changed.
+ */
+function steady<T extends object>(read: (state: TransfersState) => Array<T>): (state: TransfersState) => Array<T> {
+	let from: TransfersState | null = null;
+	let last: Array<T> = [];
+	return (state: TransfersState): Array<T> => {
+		if (state === from) return last;
+		from = state;
+		const next = read(state).map((row, at) => {
+			const before = last[at];
+			return before !== undefined && sameRow(before, row) ? before : row;
+		});
+		if (next.length !== last.length || next.some((row, at) => row !== last[at])) last = next;
+		return last;
+	};
 }
 
 function speedOf(stats: Record<number, DirectStats>): number {
@@ -121,9 +147,20 @@ export function directTransfers(direct: ReadonlyArray<DirectTransfer>, stats: Re
 }
 
 /** True while something is downloading or waiting to: the sidebar card's visibility rule. */
-export function hasActiveTransfers(transfers: ReadonlyArray<Transfer>): boolean {
+export function hasActiveTransfers(transfers: ReadonlyArray<Pick<Transfer, "state">>): boolean {
 	return transfers.some((transfer) => transfer.state === "downloading" || transfer.state === "queued");
 }
+
+/**
+ * Everything in flight, torrents then files, with its live numbers. A selector: `useTransfersStore(selectTransfers)`.
+ * The same array while nothing in it moved, such as when all that runs is being shared.
+ */
+export const selectTransfers = steady(
+	(state): Array<Transfer> => [...toTransfers(state.torrents, state.stats), ...directTransfers(state.direct, state.directStats)],
+);
+
+/** The same without the numbers. It changes when a transfer comes, goes or changes state, not with every percent. */
+export const selectQueue = steady((state): Array<QueuedTransfer> => selectTransfers(state).map(({ id, title, state: doing }) => ({ id, title, state: doing })));
 
 // Browser preview and tests have no engine: let them drive the store by hand (`__entenTransfers.setState(...)`).
 if (typeof window !== "undefined" && import.meta.env.DEV)

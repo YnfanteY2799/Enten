@@ -1,4 +1,4 @@
-import { directTransfers, startTransfersSync, toTransfers, useTransfersStore } from "@/stores/transfersStore.ts";
+import { selectQueue, startTransfersSync, useTransfersStore } from "@/stores/transfersStore.ts";
 import { SOURCES_KEYS, sourcesHealthOptions, sourcesListOptions } from "@/api/Sources/index.ts";
 import { LIBRARY_KEY, libraryListOptions, libraryUnsortedOptions } from "@/api/Library/index.ts";
 import { homeBlocksDataKey, homeBuilderOptions, homeTonightOptions } from "@/api/Home/index.ts";
@@ -25,6 +25,9 @@ const CHECKS_SETTLE_MS = 800;
  *
  * Trap: nothing answers while the app is locked, so the sources are read again on unlock.
  *
+ * Trap: what it returns reaches the whole sidebar, so nothing in it may change with the engine's report of every second. The
+ * transfers are here without their numbers; the readout and the flyout read those themselves (`useLiveTransfers`).
+ *
  * @example
  * ```ts
  * const data = useSidebarData(mode);
@@ -37,10 +40,7 @@ export default function useSidebarData(mode: Mode): SidebarData {
 	// Hooks
 	const queryClient = useQueryClient();
 	const words = useIntl();
-	const torrents = useTransfersStore((state) => state.torrents);
-	const stats = useTransfersStore((state) => state.stats);
-	const direct = useTransfersStore((state) => state.direct);
-	const directStats = useTransfersStore((state) => state.directStats);
+	const transfers = useTransfersStore(selectQueue);
 	const { data: installed } = useQuery({ ...sourcesListOptions(mode), enabled: isTauriRuntime() });
 	const { data: series } = useQuery({ ...libraryListOptions(mode), enabled: isTauriRuntime() });
 	const { data: loose } = useQuery({ ...libraryUnsortedOptions(mode), enabled: isTauriRuntime() });
@@ -50,7 +50,6 @@ export default function useSidebarData(mode: Mode): SidebarData {
 	const unsorted = loose?.length ?? 0;
 
 	// Memoized Constants
-	const transfers = useMemo(() => [...toTransfers(torrents, stats), ...directTransfers(direct, directStats)], [torrents, stats, direct, directStats]);
 	const sources = useMemo((): Array<SourceHealth> => {
 		const typical = new Map((health ?? []).map((row) => [row.id, row.medianMs ?? null]));
 		return (installed ?? []).map((source) => ({

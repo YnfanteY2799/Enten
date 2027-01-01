@@ -8,9 +8,9 @@ import SpeedTicker from "./SpeedTicker.tsx";
 import { EASE_OUT_STRONG, DURATION } from "../utils/motion.ts";
 import { m, useReducedMotion } from "motion/react";
 import { BYTES_PER_MB, cn } from "@/utils/functions/helpers.ts";
+import useLiveTransfers from "@/utils/hooks/useLiveTransfers.ts";
 import MotionLink from "./MotionLink.tsx";
 
-import type { Transfer } from "@/types/common.ts";
 import type { ReactNode, Ref } from "react";
 
 type TransferReadoutProps = {
@@ -18,7 +18,6 @@ type TransferReadoutProps = {
 	to: string;
 	onOpenFlyout?: () => void;
 	onCloseFlyout?: () => void;
-	transfers: Array<Transfer>;
 	linkRef?: Ref<HTMLAnchorElement>;
 };
 
@@ -29,16 +28,20 @@ type TransferReadoutProps = {
  * shrinks to the ring and opens the Transfers flyout on hover / focus.
  * The per-transfer list lives in that flyout and on the Downloads page, not here.
  *
+ * Trap: it reads the live numbers itself, and they are not a prop: they change every second, and as a prop they would draw the
+ * whole sidebar again each time.
+ *
  * @example
  * ```tsx
- * <TransferReadout transfers={data.transfers} collapsed={collapsed} to="/Downloads" />
+ * <TransferReadout collapsed={collapsed} to="/Downloads" />
  * ```
  */
 export default function TransferReadout(props: TransferReadoutProps): ReactNode {
 	// Props
-	const { transfers, collapsed, to, onOpenFlyout, onCloseFlyout, linkRef } = props;
+	const { collapsed, to, onOpenFlyout, onCloseFlyout, linkRef } = props;
 
 	// Hooks
+	const transfers = useLiveTransfers();
 	const reduce = Boolean(useReducedMotion());
 	const { tone, sentence } = usePowerRule();
 	const t = useT();

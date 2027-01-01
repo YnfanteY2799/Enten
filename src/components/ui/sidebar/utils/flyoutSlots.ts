@@ -1,7 +1,7 @@
 import { formatSpeed } from "@/utils/functions/helpers.ts";
 import { transferTotals } from "./transferFormat.ts";
 
-import type { FlyoutSlot, SidebarData } from "@/types/nav.ts";
+import type { FlyoutData, FlyoutSlot, SidebarData } from "@/types/nav.ts";
 import type { SourceHealth, Transfer } from "@/types/common.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
 
@@ -64,7 +64,7 @@ export const FLYOUT_SLOTS = {
 	},
 	downloads: {
 		load: () => import("../parts/TransferGlance.tsx"),
-		line: (data: SidebarData, t: Translate): string => transferSummary(data.transfers, t),
+		line: (data: FlyoutData, t: Translate): string => transferSummary(data.transfers, t),
 		power: true,
 	},
 	following: { load: () => import("../parts/FlyoutFollowingBody.tsx"), line: followingLine },
@@ -82,7 +82,7 @@ export const FLYOUT_SLOTS = {
 /** The wide transfer list the footer readout opens. Not a nav item, so it lives here. */
 export const TRANSFER_DETAIL_SLOT: FlyoutSlot = {
 	load: () => import("../parts/TransferDetailList.tsx"),
-	line: (data: SidebarData, t: Translate): string => transferSummary(data.transfers, t),
+	line: (data: FlyoutData, t: Translate): string => transferSummary(data.transfers, t),
 	power: true,
 	wide: true,
 };

@@ -121,7 +121,6 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 								<TransferReadout
 									linkRef={readoutRef}
 									collapsed={collapsed}
-									transfers={data.transfers}
 									to={pathForId("downloads")}
 									onCloseFlyout={(): void => closeFlyout()}
 									onOpenFlyout={(): void => onHoverOpen("transfer-detail")}

@@ -4,13 +4,14 @@ import { POWER_TEXT } from "../utils/transferFormat.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { EASE_OUT_STRONG, FLYOUT_ROW } from "../utils/motion.ts";
 import { m, type Variants } from "motion/react";
+import useLiveTransfers from "@/utils/hooks/useLiveTransfers.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import FlyoutBody from "./FlyoutBody.tsx";
 import FlyoutChildList from "./FlyoutChildList.tsx";
 
 import type { SceneTheme } from "../../animated/backgrounds/seasonal/utils/types.ts";
-import type { SidebarData, SidebarItemDef } from "@/types/nav.ts";
-import type { ReactNode } from "react";
+import type { FlyoutData, SidebarData, SidebarItemDef } from "@/types/nav.ts";
+import { useMemo, type ReactNode } from "react";
 
 type FlyoutChromeProps = {
 	item: SidebarItemDef;
@@ -33,15 +34,21 @@ const HEADER: Variants = { hidden: { opacity: 0 }, show: { opacity: 1, transitio
  * Trap: the header and rows read `hidden` / `show` from the keyed wrapper in
  * `RailFlyout`; they never animate on their own.
  *
+ * Trap: the sidebar's data comes without the numbers of the transfers. The card adds them here, where it is the only thing they draw again.
+ *
  * @example
  * ```tsx
  * <FlyoutChrome item={flyout.item} data={data} season={season} />
  * ```
  */
-export default function FlyoutChrome({ item, data, season, activeChildId, onPick, onReturn }: FlyoutChromeProps): ReactNode {
+export default function FlyoutChrome({ item, data: still, season, activeChildId, onPick, onReturn }: FlyoutChromeProps): ReactNode {
 	// Hooks
 	const { tone, sentence } = usePowerRule();
+	const transfers = useLiveTransfers();
 	const t = useT();
+
+	// Memoized Constants
+	const data = useMemo((): FlyoutData => ({ ...still, transfers }), [still, transfers]);
 
 	// Constants
 	const Icon = item.icon;

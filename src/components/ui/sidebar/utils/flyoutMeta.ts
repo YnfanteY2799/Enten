@@ -1,4 +1,4 @@
-import type { SidebarData, SidebarItemDef } from "@/types/nav.ts";
+import type { FlyoutData, SidebarItemDef } from "@/types/nav.ts";
 import type { SourceHealth } from "@/types/common.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
 
@@ -11,7 +11,7 @@ export function flyoutKanji(item: SidebarItemDef): string | undefined {
 }
 
 /** The one line under a flyout title: the slot's live state when it has one, else what the page is for. */
-export function flyoutLine(item: SidebarItemDef, data: SidebarData, t: IntlState["t"]): string {
+export function flyoutLine(item: SidebarItemDef, data: FlyoutData, t: IntlState["t"]): string {
 	return item.flyout?.line?.(data, t) ?? item.description ?? t("sidebar.open", { name: item.label });
 }
 

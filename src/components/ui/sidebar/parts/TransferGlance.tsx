@@ -4,10 +4,10 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import FlyoutEmpty from "./FlyoutEmpty.tsx";
 import FlyoutRow from "./FlyoutRow.tsx";
 
-import type { SidebarData } from "@/types/nav.ts";
+import type { FlyoutData } from "@/types/nav.ts";
 import type { ReactNode } from "react";
 
-type TransferGlanceProps = { data: SidebarData };
+type TransferGlanceProps = { data: FlyoutData };
 
 /**
  * Compact Downloads flyout: the first three transfers with a thin bar each.
