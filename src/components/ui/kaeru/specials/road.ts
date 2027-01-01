@@ -1,4 +1,5 @@
-import { AHEAD, breathe, butterfly, flip, glints, stars, toward, wisps, type Act } from "../acting.ts";
+import { AHEAD, breathe, butterfly, flip, glints, progress, rise, stars, toward, wisps, type Act } from "../acting.ts";
+import { scatter } from "@/components/ui/dither/dither.ts";
 import { dots, line, stamp, type Ink, type Layer, type Pixel } from "../sprites.ts";
 
 /** 葬送: a butterfly rests on his nose, and he does not dare to move. */
@@ -63,6 +64,114 @@ export const flowerField: Act = {
 							),
 						]
 					: []),
+			],
+			busy: true,
+		};
+	},
+};
+
+/** Frames that a season lasts. There are four, and then it is spring again. */
+const SEASON = 34;
+const YEAR = SEASON * 4;
+/** Spring, summer, autumn, winter: the leaves of the tree, and what comes down. Winter has no leaves. */
+const LEAVES: ReadonlyArray<readonly [Ink, Ink]> = [
+	["T", "V"],
+	["G", "G"],
+	["S", "W"],
+];
+const FALLING: ReadonlyArray<Ink> = ["T", "Y", "S", "A"];
+const CROWN = ["....ooooo....", "..ooooooooo..", ".ooooooooooo.", "ooooooooooooo", "ooooooooooooo", ".ooooooooooo.", "...ooo.ooo..."];
+const TRUNK = [
+	"......W......",
+	"..W...W...W..",
+	"...W..W..W...",
+	"....W.WWW....",
+	".....WWD.....",
+	"......WD.....",
+	"......WD.....",
+	"......WD.....",
+	"......WD.....",
+	"......WD.....",
+	".....WWDD....",
+];
+
+/** The crown `at` this frame. A season does not change at once: leaf by leaf, over its last third. */
+const crownAt = (at: number): Array<string> =>
+	CROWN.map((row, y) =>
+		[...row]
+			.map((cell, x) => {
+				if (cell === ".") return cell;
+				const turning = progress(at % SEASON, SEASON * 0.66, SEASON);
+				const season = (Math.floor(at / SEASON) + (scatter(y * 13 + x) < turning ? 1 : 0)) % 4;
+				return LEAVES[season]?.[scatter(y * 7 + x * 3) < 0.25 ? 1 : 0] ?? ".";
+			})
+			.join(""),
+	);
+
+/** 葬送: a whole year goes by and he sits through it. Things grow on him. What he kept in his book is from the spring before. */
+export const seasons: Act = {
+	length: YEAR + 44,
+	play: (at, { worn }) => {
+		const season = Math.floor(at / SEASON) % 4;
+		const after = at - YEAR;
+		const snow = after >= 0 ? Math.max(0, 3 - Math.floor(after / 3)) : Math.min(3, Math.floor((at - SEASON * 3) / 7));
+		const grass = at < SEASON * 3 ? Math.min(4, 1 + Math.floor(at / 14)) : after >= 0 ? 2 : 1;
+		const moss = Math.floor(progress(at, SEASON, SEASON * 2.6) * 9);
+		const reading = after >= 12;
+		// Out of the ground, and back into it: what is under it is cut off.
+		const buried = 16 - rise(at, YEAR + 44, 16, 0.5);
+		const ink = FALLING[season] ?? "T";
+		return {
+			pose: reading ? "hold" : "sit",
+			look: reading ? AHEAD : [0, 1],
+			eyes: reading ? (after < 22 ? "open" : "happy") : after >= 6 ? "half" : "closed",
+			mouth: after >= 22 ? "smile" : "flat",
+			sink: breathe(at, 34),
+			worn: [
+				...worn,
+				dots(
+					"G",
+					(
+						[
+							[2, 6],
+							[3, 6],
+							[2, 7],
+							[22, 8],
+							[23, 8],
+							[23, 9],
+							[22, 9],
+							[1, 8],
+							[3, 5],
+						] as ReadonlyArray<Pixel>
+					).slice(0, moss),
+				),
+				...(moss > 7 ? stamp([".T.", "TYT", ".T."], 21, 5) : []),
+				...(snow > 0 ? stamp(["EEEE..........EEEEE", ".AA............AAA."], 3, 0) : []),
+				...(snow > 1 ? stamp([".EEEEE", "EEEEEE"], 8, -5) : []),
+			],
+			held: reading
+				? stamp(["CC...........CC", "CVVVVVV.VVVVVVC", "CVNNNVVVVVTVVVC", "CVVVVVVVVTYTVVC", "CVNNNVVVVVGVVVC", "CVVVVVVVVVGVVVC", "CCCCCCCCCCCCCCC"], 6, 12)
+				: [],
+			props: [
+				...stamp(TRUNK, -25, 10 + buried),
+				...stamp(crownAt(at), -25, 5 + buried),
+				...(snow > 0 ? stamp([".EEE....EEE.", "AAAA....AAAA"], -24, 9) : []),
+				// Grass, and then the snow over it.
+				...Array.from({ length: 12 }, (_, index) => {
+					const x = -26 + index * 5 + (index % 2);
+					const tall = Math.max(1, grass - (index % 3));
+					return line(season === 2 ? "S" : "G", [x, 20], [x, 21 - tall]);
+				}),
+				...(snow > 0 ? [line("E", [-28, 20], [-2, 20]), line("E", [26, 20], [36, 20]), ...(snow > 2 ? [line("A", [-24, 19], [-8, 19])] : [])] : []),
+				dots(
+					ink,
+					Array.from({ length: season === 1 ? 5 : 12 }, (_, index): Pixel => {
+						const age = (at + index * 7) % 32;
+						// Fireflies go up. All the rest comes down.
+						const y = season === 1 ? 17 - age * 0.7 : -11 + age;
+						return [-27 + scatter(index * 5 + Math.floor((at + index * 7) / 32)) * 60 + 2 * Math.sin(age * 0.3 + index), y];
+					}).filter(([, y]) => y <= 20),
+				),
 			],
 			busy: true,
 		};

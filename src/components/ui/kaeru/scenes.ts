@@ -169,13 +169,14 @@ function compose(scene: KaeruScene, { frame, seed, night, palette }: Moment): Sc
 	const special = night ? theme.night : theme.day;
 	const resting: SceneFrame = { ...base(stage), outfit: theme.outfit, slung: theme.slung ?? [], ...rest(stage) };
 	const playing = actAt(
-		acts.filter(({ when }) => !when || when === (night ? "night" : "day")),
+		// Right after the scene's opening, so the first round has it early.
+		[...acts.slice(0, 1), ...(theme.always && !solo ? [theme.always] : []), ...acts.slice(1)].filter(({ when }) => !when || when === (night ? "night" : "day")),
 		solo ? null : special,
 		stage.frame,
 		seed,
 	);
 	const acting = playing?.act.play(playing.at, stage) ?? {};
-	const guest = playing?.act === special;
+	const guest = playing !== null && (playing.act === special || playing.act === theme.always);
 	return {
 		...resting,
 		...acting,

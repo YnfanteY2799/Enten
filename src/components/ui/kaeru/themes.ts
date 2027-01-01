@@ -1,6 +1,6 @@
 import { crow, forge, frozen, goldfish, bath, bubbles, inkCut, leafCut, lotus, polishing, souls, spiderLily, storm, wings } from "./specials/blades.ts";
 import { dyeing, enso, fireworks, koiLeap, mending, moonViewing, petalStorm, sneeze, swallow, tea } from "./specials/ink.ts";
-import { campfire, dandelion, flowerField, grimoire, lantern, map, noseButterfly, staff } from "./specials/road.ts";
+import { campfire, dandelion, flowerField, grimoire, lantern, map, noseButterfly, seasons, staff } from "./specials/road.ts";
 import { bike, graffiti, neonSign, onigiri, ride, searchlight, umbrella, vending } from "./specials/city.ts";
 import { doubleBass, drums, gramophone, groove, karaoke, piano, sax, trumpet } from "./specials/music.ts";
 import { DRIFT, OUTFITS, SLUNG, WEAR } from "./wardrobe.ts";
@@ -29,6 +29,8 @@ export type KaeruTheme = {
 	 */
 	day: Act;
 	night: Act;
+	/** One more that is only his here, on a light and on a dark page. */
+	always?: Act;
 	/** The lights on his suit. They leave a trail when he hops. */
 	lights?: readonly [outer: Ink, inner: Ink];
 	/** The palette in one small picture. He dreams of it, and it is on his parachute. */
@@ -84,6 +86,7 @@ export const THEMES: Record<EntenPalette, KaeruTheme> = {
 		drift: DRIFT.lifting,
 		day: noseButterfly,
 		night: flowerField,
+		always: seasons,
 		token: ["CC.K.CC", "CCCKCCC", ".CCKCC.", ".CCKCC.", "CC...CC"],
 	},
 	"frieren-night": {
