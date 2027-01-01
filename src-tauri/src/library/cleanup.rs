@@ -310,7 +310,7 @@ pub(super) async fn put(
     Ok(())
 }
 
-/// Writes down what went.
+/// Writes down what went: of `files`, the ones that the library does not have any more.
 pub(super) async fn went(db: &Db, files: Vec<SeenFile>) -> Result<(), IpcError> {
     let now = now_ms();
     db.write(Priority::Background, move |conn| {
@@ -320,16 +320,21 @@ pub(super) async fn went(db: &Db, files: Vec<SeenFile>) -> Result<(), IpcError> 
                 .execute(&mut *conn)
                 .await?;
             for file in files {
-                let name = Path::new(&file.path)
-                    .file_name()
-                    .map_or_else(|| file.path.clone(), |name| name.to_string_lossy().into_owned());
-                sqlx::query("INSERT INTO cleaned_files (series_id, name, bytes, at) VALUES (?1, ?2, ?3, ?4)")
-                    .bind(file.series_id)
-                    .bind(name)
-                    .bind(file.bytes)
-                    .bind(now)
-                    .execute(&mut *conn)
-                    .await?;
+                let name = Path::new(&file.path).file_name().map_or_else(
+                    || file.path.clone(),
+                    |name| name.to_string_lossy().into_owned(),
+                );
+                sqlx::query(
+                    "INSERT INTO cleaned_files (series_id, name, bytes, at) SELECT ?1, ?2, ?3, ?4 \
+                     WHERE NOT EXISTS (SELECT 1 FROM files WHERE id = ?5)",
+                )
+                .bind(file.series_id)
+                .bind(name)
+                .bind(file.bytes)
+                .bind(now)
+                .bind(file.id)
+                .execute(&mut *conn)
+                .await?;
             }
             Ok(())
         })
@@ -578,7 +583,12 @@ mod tests {
         run("INSERT INTO app_state (key, value, updated_at) VALUES ('veil', '1', 0) ON CONFLICT (key) DO UPDATE SET value = '1'").await.unwrap();
         assert_eq!(names(&list(&db, Mode::Anime, true).await.unwrap()), [None]);
 
-        went(&db, go.into_iter().flatten().collect()).await.unwrap();
+        // One that could not go to the bin is still in the library, and is not written down.
+        let go: Vec<SeenFile> = go.into_iter().flatten().collect();
+        went(&db, go.clone()).await.unwrap();
+        assert!(list(&db, Mode::Anime, true).await.unwrap().went.is_empty());
+        run("DELETE FROM files WHERE id = 1").await.unwrap();
+        went(&db, go).await.unwrap();
         let found = list(&db, Mode::Anime, true).await.unwrap();
         assert_eq!(
             (found.went[0].name.as_str(), found.went[0].bytes),

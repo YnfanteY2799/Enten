@@ -46,13 +46,17 @@ impl Library {
                 return Ok(());
             }
             let ids: Vec<i64> = files.iter().map(|file| file.id).collect();
-            // A drive that is away, or a file that is open: the others still go, and this one later.
-            if let Err(e) = self.bin_files(app, db, &ids).await {
-                tracing::warn!(error = %e.message, "files of a series were not cleaned up");
-                continue;
-            }
             let series = files[0].series_id;
-            tracing::info!(series, files = files.len(), "cleaned up what was watched");
+            match self.bin_files(app, db, &ids).await {
+                Ok(_) => {
+                    tracing::info!(series, files = files.len(), "cleaned up what was watched");
+                }
+                // A drive that is away, or a file that is open: the others still go, and this one later.
+                Err(e) => {
+                    tracing::warn!(error = %e.message, "files of a series were not cleaned up");
+                }
+            }
+            // Also after a refusal: the ones that did go are written down.
             cleanup::went(db, files).await?;
             emit_changed(app, mode, &[series]);
         }
