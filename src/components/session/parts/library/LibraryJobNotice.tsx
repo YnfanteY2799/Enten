@@ -81,8 +81,11 @@ export default function LibraryJobNotice(): ReactNode {
 
 	async function putBack(): Promise<void> {
 		setBusy(true);
-		await undoTidy(t);
-		setBusy(false);
+		try {
+			await undoTidy(t);
+		} finally {
+			setBusy(false);
+		}
 		// One that was stopped is let go by it. After a no, it is still there.
 		useLibraryJobStore.setState({ job: null });
 		void ask();
