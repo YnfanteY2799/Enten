@@ -2,14 +2,21 @@
 
 use tauri::{AppHandle, State};
 
-use super::{FollowRule, ReleasePrefs, RuleDecision, RuleRow, Rules, Started, hands};
+use super::agenda::{self, Span};
+use super::{
+    CalendarItem, CalendarList, FollowRule, FollowingOverview, RadarItem, ReleasePrefs,
+    RuleDecision, RuleRow, Rules, Started, hands,
+};
+use crate::clock::now_ms;
 use crate::db::Db;
 use crate::engine::TorrentEngine;
 use crate::error::IpcError;
 use crate::library;
 use crate::lock::LockService;
+use crate::series::{SeriesMatcher, covers};
 use crate::settings::{Mode, SettingsStore};
 use crate::sources::SourceEngine;
+use crate::trackers::Main;
 
 /// The pages that show a followed series read it again.
 async fn changed(app: &AppHandle, db: &Db, series_id: i64) -> Result<Mode, IpcError> {
@@ -164,4 +171,81 @@ pub async fn release_prefs_save(
 ) -> Result<ReleasePrefs, IpcError> {
     lock.require_unlocked()?;
     super::save_prefs(&db, prefs).await
+}
+
+#[tauri::command]
+pub async fn following_overview(
+    db: State<'_, Db>,
+    rules: State<'_, Rules>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<FollowingOverview, IpcError> {
+    lock.require_unlocked()?;
+    let settings = settings.get().await?;
+    let seen = settings.followed_seen_at(mode);
+    rules
+        .overview(&db, mode, settings.hide18(), seen, now_ms())
+        .await
+}
+
+/// What came out until now is not new any more.
+#[tauri::command]
+pub async fn following_seen(
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+) -> Result<(), IpcError> {
+    lock.require_unlocked()?;
+    let now = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+    settings
+        .set(serde_json::json!({ "following": { "lastSeen": { mode.as_str(): now } } }))
+        .await?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn radar_list(
+    db: State<'_, Db>,
+    rules: State<'_, Rules>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    before: Option<i64>,
+) -> Result<Vec<RadarItem>, IpcError> {
+    lock.require_unlocked()?;
+    let hide18 = settings.get().await?.hide18();
+    rules.radar(&db, mode, before, hide18, now_ms()).await
+}
+
+/// `from` and `to` in milliseconds. *All* asks the main tracker for the seasons of these days.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+pub async fn calendar_list(
+    db: State<'_, Db>,
+    sources: State<'_, SourceEngine>,
+    matcher: State<'_, SeriesMatcher>,
+    settings: State<'_, SettingsStore>,
+    lock: State<'_, LockService>,
+    mode: Mode,
+    from: i64,
+    to: i64,
+    list: CalendarList,
+) -> Result<Vec<CalendarItem>, IpcError> {
+    lock.require_unlocked()?;
+    let hide18 = settings.get().await?.hide18();
+    let span = Span::new(from, to)?;
+    let mut others = Vec::new();
+    // Nobody dates manga, and in Local nobody is asked.
+    if list == CalendarList::All && mode == Mode::Anime && db.main() != Main::Local {
+        let client = sources.http().client();
+        for (season, year) in agenda::seasons(span) {
+            let found = matcher.season(&db, &client, mode, season, year).await?;
+            others.extend(found.into_iter().map(|one| one.series));
+        }
+    }
+    let now = now_ms();
+    let mut out = agenda::calendar(&db, mode, span, list, others, hide18, now).await?;
+    covers::dress(&db, mode, out.iter_mut().map(|one| &mut one.series)).await?;
+    Ok(out)
 }

@@ -4,9 +4,11 @@
 //! One look asks each source once for its newest page, and all rules look at that. It is written down before a download is
 //! added, so nothing comes twice, also when Enten closes in the middle.
 
+mod agenda;
 mod ask;
 mod better;
 pub mod commands;
+mod dates;
 mod facts;
 mod judge;
 mod names;
@@ -20,15 +22,18 @@ mod types;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
 use parking_lot::Mutex;
 use tauri::{AppHandle, Emitter, Manager};
 use tokio::sync::Notify;
 
+pub(crate) use self::dates::{Rhythm, rhythms};
 pub use self::store::{mode_of, remove_rule, restore_rule, save_prefs};
 pub use self::types::{
-    FollowRule, Origin, PickedBy, ReleasePrefs, RuleDecision, RuleRow, RulesEvent, Started,
+    CalendarItem, CalendarList, FollowRule, FollowingOverview, Origin, PickedBy, RadarItem,
+    ReleasePrefs, RuleDecision, RuleRow, RulesEvent, Started,
 };
 
 use self::ask::{Before, Pool, Titles};
@@ -100,6 +105,8 @@ struct Inner {
     waits: Mutex<HashMap<(i64, Key), i64>>,
     asked: Mutex<Asked>,
     wake: Notify,
+    /// When all sources are asked next. 0: not known yet.
+    next_look: AtomicI64,
 }
 
 #[derive(Clone, Default)]
@@ -182,6 +189,7 @@ impl Rules {
             }
             let mut next = last_look(&db).await + every(&app).await;
             loop {
+                rules.0.next_look.store(next, Ordering::Relaxed);
                 let due = next.min(rules.next_wait());
                 let wait = (due - now_ms()).max(0) as u64;
                 tokio::select! {
@@ -329,11 +337,49 @@ impl Rules {
 
     /// `rules_list`.
     pub async fn rows(&self, db: &Db, mode: Mode, hide18: bool) -> Result<Vec<RuleRow>, IpcError> {
-        let mut rows = store::rows(db, mode, hide18).await?;
+        let nexts = agenda::nexts(db, mode, hide18, now_ms()).await?;
+        let mut rows = store::rows(db, mode, hide18, nexts).await?;
         for last in rows.iter_mut().filter_map(|row| row.last.as_mut()) {
             self.with_until(last);
         }
         Ok(rows)
+    }
+
+    /// `following_overview`. `seen`: when the user last said they saw everything.
+    pub async fn overview(
+        &self,
+        db: &Db,
+        mode: Mode,
+        hide18: bool,
+        seen: Option<i64>,
+        now: i64,
+    ) -> Result<FollowingOverview, IpcError> {
+        let next = self.0.next_look.load(Ordering::Relaxed);
+        let mut out = agenda::overview(db, mode, hide18, seen, next, now).await?;
+        self.say_until(&mut out.fresh);
+        Ok(out)
+    }
+
+    /// `radar_list`.
+    pub async fn radar(
+        &self,
+        db: &Db,
+        mode: Mode,
+        before: Option<i64>,
+        hide18: bool,
+        now: i64,
+    ) -> Result<Vec<RadarItem>, IpcError> {
+        let mut out = agenda::radar(db, mode, before, hide18, now).await?;
+        self.say_until(&mut out);
+        Ok(out)
+    }
+
+    fn say_until(&self, items: &mut [RadarItem]) {
+        for item in items {
+            if let RadarItem::Out { decision, .. } = item {
+                self.with_until(decision);
+            }
+        }
     }
 
     fn with_until(&self, one: &mut RuleDecision) {
@@ -622,6 +668,7 @@ impl Inner {
         all: &[&Candidate],
     ) -> Result<(usize, bool), IpcError> {
         let id = one.rule.series_id;
+        dates::keep(hands.db, id, all, hands.now).await?;
         let want = wanted(&one.rule, base);
         let mut facts = facts::facts(hands.db, mode, id, &want, hands.means.prefer_volumes).await?;
         let floor = facts::volume_floor(&facts, one, all);

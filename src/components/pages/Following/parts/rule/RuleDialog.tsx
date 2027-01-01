@@ -28,7 +28,7 @@ export type RuleDialogProps = {
 	name: string;
 	follow: RuleModel;
 	/** What comes out next, for the sentence. */
-	next: { kind: UnitKind; number: number } | null;
+	next: { kind: UnitKind; number: number | null } | null;
 	/** Groups that have brought out this series. */
 	groups: ReadonlyArray<string>;
 	/** Not in the library yet: following puts it there. */

@@ -904,6 +904,17 @@ impl Settings {
         minutes.unwrap_or(15).clamp(5, 120)
     }
 
+    /// `following.lastSeen`: when the user said they saw what came out, in milliseconds.
+    pub fn followed_seen_at(&self, mode: Mode) -> Option<i64> {
+        let at = self
+            .following
+            .get("lastSeen")?
+            .get(mode.as_str())?
+            .as_str()?;
+        let at = chrono::DateTime::parse_from_rfc3339(at).ok()?;
+        Some(at.timestamp_millis())
+    }
+
     /// `filler.skip`: filler and recaps are passed over, off by default (F76).
     pub fn skips_filler(&self) -> bool {
         self.filler

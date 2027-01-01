@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
@@ -14,9 +14,10 @@ use super::types::{
 };
 use super::{Allowed, persist};
 use crate::clock::now_ms;
-use crate::db::Db;
+use crate::db::{Db, json_ids};
 use crate::error::IpcError;
 use crate::parse::ParsedRelease;
+use crate::rules::{Rhythm, rhythms};
 use crate::settings::Mode;
 use crate::sources::{SearchFilters, SearchHit, SourceEngine};
 use crate::trackers::Main;
@@ -257,57 +258,98 @@ fn named_release(name: &str, mode: Mode) -> HomeBlockItem {
     }
 }
 
-/// Followed series that had a release in the last `days`, newest first; with `soon`, then the ones with a known next date.
+/// Followed series that had a release in the last `days`, newest first; with `soon`, then the ones with a known next date. A
+/// series that no tracker dates has the days its releases came.
 async fn followed(
     db: &Db,
     mode: Mode,
     days: i64,
     soon: bool,
 ) -> Result<Vec<HomeBlockItem>, IpcError> {
-    // No date of a tracker counts in Local, also not one from before.
-    if db.main() == Main::Local {
-        return Ok(Vec::new());
-    }
-    let mut conn = db.reader.acquire().await?;
     let now = now_ms();
-    // The lone MAX again: `unit` is the newest one.
+    // The lone MAX again: `unit` is the newest one. An old one that somebody uploads again is not new.
     let rows = sqlx::query(concat!(
-        "SELECT ",
+        "WITH dated AS ( \
+           SELECT series_id, number, aired_at AS at FROM units WHERE kind = ?2 AND aired_at IS NOT NULL AND NOT ?5 \
+           UNION ALL \
+           SELECT r.series_id, r.number, r.out_at FROM release_dates r WHERE r.kind = ?2 \
+             AND (?5 OR NOT EXISTS (SELECT 1 FROM units u WHERE u.series_id = r.series_id AND u.kind = ?2 AND u.aired_at IS NOT NULL)) \
+             AND NOT EXISTS (SELECT 1 FROM release_dates b WHERE b.series_id = r.series_id AND b.kind = r.kind \
+                               AND b.number > r.number AND b.out_at <= r.out_at)) \
+         SELECT ",
         card_columns!(),
         ", \
-                u.number AS unit, MAX(u.aired_at) AS released_at, \
-                CASE WHEN s.next_airing_at > ?1 THEN s.next_airing_at END AS next_at, s.next_airing_unit AS next_unit \
+                d.number AS unit, MAX(d.at) AS released_at, \
+                CASE WHEN s.next_airing_at > ?1 AND NOT ?5 THEN s.next_airing_at END AS next_at, s.next_airing_unit AS next_unit \
          FROM follow_rules fr \
          JOIN series s ON s.id = fr.series_id \
-         LEFT JOIN units u ON u.series_id = s.id AND u.kind = ?2 AND u.aired_at BETWEEN ?3 AND ?1 \
+         LEFT JOIN dated d ON d.series_id = s.id AND d.at BETWEEN ?3 AND ?1 \
          WHERE s.mode = ?4 AND fr.enabled = 1 AND fr.deleted_at IS NULL \
-         GROUP BY s.id \
-         HAVING released_at IS NOT NULL OR (?5 AND next_at IS NOT NULL) \
-         ORDER BY released_at IS NULL, released_at DESC, next_at ASC, title ASC",
+         GROUP BY s.id",
     ))
     .bind(now)
     .bind(unit_kind(mode))
     .bind(now - days * DAY_MS)
     .bind(mode.as_str())
-    .bind(soon)
-    .fetch_all(&mut *conn)
+    // In Local no date of a tracker counts, also not one from before.
+    .bind(db.main() == Main::Local)
+    .fetch_all(&db.reader)
     .await?;
+    let rhythms = if soon {
+        rhythms(db, mode).await?
+    } else {
+        HashMap::new()
+    };
 
-    rows.iter()
-        .map(|row| {
-            // Read as `Option`s: a plain f64 turns an empty column into 0.
-            let released: Option<i64> = row.try_get("released_at")?;
-            let unit: Option<f64> = row.try_get("unit")?;
-            let note = match released.zip(unit) {
-                Some((at, unit)) => Some(HomeNote::Released { unit, at }),
-                None => airs(row, "next_at")?,
-            };
-            Ok(HomeBlockItem {
-                note,
-                ..series_item(row)?
-            })
-        })
-        .collect()
+    let mut out = Vec::new();
+    for row in &rows {
+        // Read as `Option`s: a plain f64 turns an empty column into 0.
+        let released: Option<i64> = row.try_get("released_at")?;
+        let unit: Option<f64> = row.try_get("unit")?;
+        let card = series_item(row)?;
+        let note = match released.zip(unit) {
+            Some((at, unit)) => Some(HomeNote::Released { unit, at }),
+            None if soon => match airs(row, "next_at")? {
+                Some(note) => Some(note),
+                None => card
+                    .series_id
+                    .and_then(|id| rhythms.get(&id))
+                    .and_then(|rhythm| goes_on(rhythm, now)),
+            },
+            None => None,
+        };
+        if let Some(note) = note {
+            out.push((
+                when(&note),
+                card.title.clone(),
+                HomeBlockItem {
+                    note: Some(note),
+                    ..card
+                },
+            ));
+        }
+    }
+    out.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
+    Ok(out.into_iter().map(|(_, _, item)| item).collect())
+}
+
+/// What came out is before what comes, the newest first and the soonest first.
+fn when(note: &HomeNote) -> (bool, i64) {
+    match note {
+        HomeNote::Released { at, .. } => (false, -at),
+        HomeNote::Airs { at, .. } => (true, *at),
+        _ => (true, i64::MAX),
+    }
+}
+
+/// The next one of a series that no tracker dates. One that is late has no hour to show here.
+fn goes_on(rhythm: &Rhythm, now: i64) -> Option<HomeNote> {
+    let (unit, at) = rhythm.next(now).filter(|(_, at)| *at > now)?;
+    Some(HomeNote::Airs {
+        unit: Some(unit),
+        at,
+        about: true,
+    })
 }
 
 /// When the next unit is out, from a column with the time and `next_unit`.
@@ -319,7 +361,7 @@ fn airs(row: &SqliteRow, at: &str) -> Result<Option<HomeNote>, sqlx::Error> {
 }
 
 /// Start of `now`'s calendar day and of the next one, in ms. The zone of `now` decides the day.
-fn day_bounds<Tz: chrono::TimeZone>(now: &chrono::DateTime<Tz>) -> (i64, i64) {
+pub(crate) fn day_bounds<Tz: chrono::TimeZone>(now: &chrono::DateTime<Tz>) -> (i64, i64) {
     let today = now.date_naive();
     let start_of = |day: chrono::NaiveDate| {
         // A clock change can skip midnight: the day then starts an hour later.
@@ -337,36 +379,50 @@ async fn airing(
     mode: Mode,
     (start, end): (i64, i64),
 ) -> Result<Vec<HomeBlockItem>, IpcError> {
-    if db.main() == Main::Local {
-        return Ok(Vec::new());
-    }
-    let mut conn = db.reader.acquire().await?;
+    let rhythms = rhythms(db, mode).await?;
+    let ids: Vec<i64> = rhythms.keys().copied().collect();
     let rows = sqlx::query(
         concat!(
             "SELECT ", card_columns!(), ", \
-                s.next_airing_at AS next_at, s.next_airing_unit AS next_unit \
+                CASE WHEN NOT ?4 THEN s.next_airing_at END AS next_at, s.next_airing_unit AS next_unit \
          FROM series s \
-         WHERE s.mode = ? AND s.next_airing_at IS NOT NULL \
-           AND s.next_airing_at >= ? AND s.next_airing_at < ? \
+         WHERE s.mode = ?1 \
+           AND ((NOT ?4 AND s.next_airing_at >= ?2 AND s.next_airing_at < ?3) OR s.id IN (SELECT value FROM json_each(?5))) \
            AND (EXISTS (SELECT 1 FROM library_items li WHERE li.series_id = s.id AND li.deleted_at IS NULL) \
-                OR EXISTS (SELECT 1 FROM follow_rules fr WHERE fr.series_id = s.id AND fr.enabled = 1 AND fr.deleted_at IS NULL)) \
-         ORDER BY s.next_airing_at ASC",
+                OR EXISTS (SELECT 1 FROM follow_rules fr WHERE fr.series_id = s.id AND fr.enabled = 1 AND fr.deleted_at IS NULL))",
         ),
     )
     .bind(mode.as_str())
     .bind(start)
     .bind(end)
-    .fetch_all(&mut *conn)
+    .bind(db.main() == Main::Local)
+    .bind(json_ids(&ids))
+    .fetch_all(&db.reader)
     .await?;
 
-    rows.iter()
-        .map(|row| {
-            Ok(HomeBlockItem {
-                note: airs(row, "next_at")?,
-                ..series_item(row)?
-            })
-        })
-        .collect()
+    let now = now_ms();
+    let mut out = Vec::new();
+    for row in &rows {
+        let card = series_item(row)?;
+        let note = match airs(row, "next_at")? {
+            Some(note) => Some(note),
+            None => card
+                .series_id
+                .and_then(|id| rhythms.get(&id))
+                .and_then(|rhythm| goes_on(rhythm, now)),
+        };
+        if let Some(note) = note.filter(|note| (start..end).contains(&when(note).1)) {
+            out.push((
+                when(&note),
+                HomeBlockItem {
+                    note: Some(note),
+                    ..card
+                },
+            ));
+        }
+    }
+    out.sort_by_key(|(at, _)| *at);
+    Ok(out.into_iter().map(|(_, item)| item).collect())
 }
 
 async fn airing_today(db: &Db, mode: Mode) -> Result<Vec<HomeBlockItem>, IpcError> {
@@ -778,6 +834,66 @@ mod tests {
         // In Local no date of a tracker counts, also not one from before.
         db.set_main(Main::Local);
         assert!(airing_today(&db, Mode::Anime).await.unwrap().is_empty());
+    }
+
+    /// What no tracker dates, and everything in Local, goes by the days its releases came.
+    #[tokio::test]
+    async fn the_releases_give_the_dates_when_no_tracker_does() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = crate::db::open(&dir.path().join("enten.db")).await.unwrap();
+        let now = now_ms();
+        db.write(crate::db::Priority::User, move |conn| {
+            Box::pin(async move {
+                sqlx::query(
+                    "INSERT INTO series (id, mode, title_romaji, status, next_airing_at, next_airing_unit, created_at, updated_at) VALUES \
+                       (1, 'anime', 'Dated', 'RELEASING', ?1, 9, 0, 0), (2, 'anime', 'Weekly', 'RELEASING', NULL, NULL, 0, 0), \
+                       (3, 'anime', 'Late', 'RELEASING', NULL, NULL, 0, 0), (4, 'anime', 'Out', 'RELEASING', NULL, NULL, 0, 0)",
+                )
+                .bind(now + 2 * DAY_MS)
+                .execute(&mut *conn)
+                .await?;
+                sqlx::query(
+                    "INSERT INTO follow_rules (series_id, search_terms, created_at, updated_at) SELECT id, '[]', 0, 0 FROM series",
+                )
+                .execute(&mut *conn)
+                .await?;
+                for (id, last, gap) in [(1, 4, 7), (2, 30, 31), (3, 40, 31), (4, 2, 7)] {
+                    for back in 0..3_i64 {
+                        sqlx::query("INSERT INTO release_dates (series_id, kind, number, out_at) VALUES (?1, 'episode', ?2, ?3)")
+                            .bind(id)
+                            .bind(8.0 - back as f64)
+                            .bind(now - (last + back * gap) * DAY_MS)
+                            .execute(&mut *conn)
+                            .await?;
+                    }
+                }
+                Ok(())
+            })
+        })
+        .await
+        .unwrap();
+        let said = async || -> Vec<String> {
+            let items = followed(&db, Mode::Anime, 14, true).await.unwrap();
+            let line = |item: &HomeBlockItem| match item.note {
+                Some(HomeNote::Released { unit, .. }) => format!("{} {unit}", item.title),
+                Some(HomeNote::Airs { unit, about, .. }) => {
+                    format!("{} {} {about}", item.title, unit.unwrap())
+                }
+                _ => item.title.clone(),
+            };
+            items.iter().map(line).collect()
+        };
+        // The one that is late has no hour to show.
+        assert_eq!(said().await, ["Out 8", "Dated 8", "Weekly 9 true"]);
+        let days = async || -> Vec<String> {
+            let found = super::super::days::days(&db, Mode::Anime).await.unwrap();
+            found.into_iter().map(|one| one.title).collect()
+        };
+        assert!(days().await.contains(&"Weekly".to_string()));
+        assert!(!days().await.contains(&"Late".to_string()));
+        // In Local the date of the tracker does not count, and the releases do.
+        db.set_main(Main::Local);
+        assert_eq!(said().await, ["Out 8", "Dated 8", "Weekly 9 true"]);
     }
 
     /// New releases come first, then what is out next. SQLite reads an empty number as 0, so a series with no known next

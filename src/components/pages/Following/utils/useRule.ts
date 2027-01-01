@@ -22,10 +22,17 @@ import { LIBRARY_KEY } from "@/api/Library/index.ts";
 import { openAsks } from "./words.ts";
 import { useState } from "react";
 
+import type { IntlState } from "@/utils/i18n/types.ts";
 import type { Mode } from "@/types/common.ts";
 
 /** What the backend says in a code of its own. The rest has a message. */
 const KNOWN = new Set(["release_gone", "not_taken", "disk_reserve", "no_source"]);
+
+/** Why something with a rule did not work, in words. */
+export function ruleErrorText(cause: unknown, t: IntlState["t"]): string {
+	const code = ipcCode(cause);
+	return code && KNOWN.has(code) ? t(`rules.error.${code}`) : ipcMessage(cause, t("undo.failed"));
+}
 
 export type RuleModel = {
 	/** `undefined` until it is known, `null` when the series is not followed. */
@@ -82,9 +89,7 @@ export default function useRule(mode: Mode, seriesId: number, name: string): Rul
 	}
 
 	function failed(cause: unknown): void {
-		const code = ipcCode(cause);
-		const why = code && KNOWN.has(code) ? t(`rules.error.${code}`) : ipcMessage(cause, t("undo.failed"));
-		showToast({ key: `rule-${String(seriesId)}`, tone: "error", text: t("rules.failed", { name, error: why }) });
+		showToast({ key: `rule-${String(seriesId)}`, tone: "error", text: t("rules.failed", { name, error: ruleErrorText(cause, t) }) });
 	}
 
 	async function save(next: FollowRule): Promise<void> {

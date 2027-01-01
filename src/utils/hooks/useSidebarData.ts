@@ -1,9 +1,11 @@
 import { selectQueue, startTransfersSync, useTransfersStore } from "@/stores/transfersStore.ts";
 import { SOURCES_KEYS, sourcesHealthOptions, sourcesListOptions } from "@/api/Sources/index.ts";
 import { LIBRARY_KEY, libraryListOptions, libraryUnsortedOptions } from "@/api/Library/index.ts";
+import { followingOverviewOptions, RULES_KEY, rulesListOptions, type RulesEvent } from "@/api/Rules/index.ts";
 import { homeBlocksDataKey, homeBuilderOptions, homeTonightOptions } from "@/api/Home/index.ts";
 import { countText, nextText } from "@/components/pages/Library/utils/words.ts";
 import { onTab, shelfProgress, sortShelf } from "@/components/pages/Library/utils/shelf.ts";
+import { tagOf, whenText } from "@/components/pages/Following/utils/agenda.ts";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { EMPTY_SIDEBAR_DATA } from "@/components/ui/sidebar/utils/utils.ts";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -19,9 +21,10 @@ const CHECKS_SETTLE_MS = 800;
 
 /**
  * What the sidebar's badges and hover cards show: the queue from the engine, the series being watched or read, the files that need a series, and the mode's installed
- * sources with their health. Following and Sync stay empty until their milestones fill them (M09, M11).
+ * sources with their health, and what is followed with what is new of it. Sync stays empty until its milestone fills it (M11).
  *
- * It is also what keeps the library fresh: it is always mounted, so `enten:library-changed` reaches the page's list from here.
+ * It is also what keeps the library and the rules fresh: it is always mounted, so `enten:library-changed` and `enten:rules` reach the lists of
+ * their pages from here.
  *
  * Trap: nothing answers while the app is locked, so the sources are read again on unlock.
  *
@@ -44,6 +47,8 @@ export default function useSidebarData(mode: Mode): SidebarData {
 	const { data: installed } = useQuery({ ...sourcesListOptions(mode), enabled: isTauriRuntime() });
 	const { data: series } = useQuery({ ...libraryListOptions(mode), enabled: isTauriRuntime() });
 	const { data: loose } = useQuery({ ...libraryUnsortedOptions(mode), enabled: isTauriRuntime() });
+	const { data: rules } = useQuery({ ...rulesListOptions(mode), enabled: isTauriRuntime() });
+	const { data: overview } = useQuery({ ...followingOverviewOptions(mode), enabled: isTauriRuntime() });
 	const { data: health } = useQuery({ ...sourcesHealthOptions(mode), enabled: isTauriRuntime() });
 
 	// Constants
@@ -76,7 +81,29 @@ export default function useSidebarData(mode: Mode): SidebarData {
 		[series, words],
 	);
 
+	const following = useMemo((): SidebarData["following"] => {
+		const now = Date.now();
+		const fresh = new Set((overview?.fresh ?? []).map(({ decision }) => decision.seriesId));
+		const timeOf = (at: number | undefined): number => at ?? Number.POSITIVE_INFINITY;
+		return [...(rules ?? [])]
+			.sort((a, b) => Number(fresh.has(b.rule.seriesId)) - Number(fresh.has(a.rule.seriesId)) || timeOf(a.next?.at) - timeOf(b.next?.at))
+			.map(({ series, rule, next }) => ({
+				title: series.title,
+				id: String(rule.seriesId),
+				isNew: fresh.has(rule.seriesId),
+				meta: !rule.enabled
+					? words.t("rules.resting")
+					: next
+						? [tagOf(next, mode), whenText(next, words, now)].filter(Boolean).join(" · ")
+						: words.t("following.rules.noDate"),
+			}));
+	}, [rules, overview, mode, words]);
+
 	// Functions
+	function refreshRules(changed: Mode): void {
+		void queryClient.invalidateQueries({ queryKey: [RULES_KEY, changed] });
+	}
+
 	function refreshSources(): void {
 		for (const queryKey of [SOURCES_KEYS.list, SOURCES_KEYS.health]) void queryClient.invalidateQueries({ queryKey });
 	}
@@ -84,6 +111,7 @@ export default function useSidebarData(mode: Mode): SidebarData {
 	function refreshLibrary(changed: Mode): void {
 		void queryClient.invalidateQueries({ queryKey: [LIBRARY_KEY, changed] });
 		void queryClient.invalidateQueries({ queryKey: homeTonightOptions(changed).queryKey });
+		refreshRules(changed);
 		// Home asks again for what it shows. Closed, its sections are only marked, and ask when it opens.
 		for (const queryKey of [homeBlocksDataKey(changed), homeBuilderOptions(changed).queryKey])
 			void queryClient.invalidateQueries({ queryKey, refetchType: "none" });
@@ -95,6 +123,9 @@ export default function useSidebarData(mode: Mode): SidebarData {
 		settleRef.current = window.setTimeout(refreshSources, CHECKS_SETTLE_MS);
 	});
 	useTauriEvent<{ mode: Mode }>("enten:library-changed", ({ mode: changed }) => refreshLibrary(changed));
+	useTauriEvent<RulesEvent>("enten:rules", ({ mode: changed, state }) => {
+		if (state === "done") refreshRules(changed);
+	});
 	useTauriEvent<{ locked: boolean }>("enten:lock-changed", ({ locked }) => {
 		if (locked) return;
 		refreshSources();
@@ -105,5 +136,5 @@ export default function useSidebarData(mode: Mode): SidebarData {
 	useEffect(startTransfersSync, []);
 	useEffect(() => (): void => window.clearTimeout(settleRef.current), []);
 
-	return useMemo(() => ({ ...EMPTY_SIDEBAR_DATA, transfers, sources, library, unsorted }), [transfers, sources, library, unsorted]);
+	return useMemo(() => ({ ...EMPTY_SIDEBAR_DATA, transfers, following, sources, library, unsorted }), [transfers, following, sources, library, unsorted]);
 }

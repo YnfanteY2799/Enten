@@ -8,6 +8,8 @@ mod shelf;
 mod tonight;
 mod types;
 
+pub(crate) use data::day_bounds;
+pub(crate) use days::slots;
 pub use tonight::TonightPick;
 pub use types::{HomeBlock, HomeBlockPayload, HomeBuilder};
 

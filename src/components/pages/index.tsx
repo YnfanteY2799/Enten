@@ -90,7 +90,18 @@ const APP_NAV: ReadonlyArray<NavItemDef> = [
 		flyout: FLYOUT_SLOTS.downloads,
 		badge: (data) => (data.transfers.length > 0 ? <NavBadge n={data.transfers.length} /> : undefined),
 	},
-	{ id: "following", kanji: "追跡", labelKey: "nav.following", icon: BellSimpleIcon, group: "main", flyout: FLYOUT_SLOTS.following },
+	{
+		kanji: "追跡",
+		group: "main",
+		id: "following",
+		icon: BellSimpleIcon,
+		labelKey: "nav.following",
+		flyout: FLYOUT_SLOTS.following,
+		badge: (data) => {
+			const fresh = data.following.filter((one) => one.isNew).length;
+			return fresh > 0 ? <NavBadge n={fresh} /> : undefined;
+		},
+	},
 	{ id: "calendar", kanji: "暦", labelKey: "nav.calendar", icon: CalendarDotsIcon, group: "more", descriptionKey: "nav.calendar.about" },
 	{ id: "history", kanji: "履歴", labelKey: "nav.history", icon: ClockCounterClockwiseIcon, group: "more", descriptionKey: "nav.history.about" },
 	{ id: "stats", kanji: "記録", labelKey: "nav.stats", icon: ChartBarIcon, group: "more", descriptionKey: "nav.stats.about" },

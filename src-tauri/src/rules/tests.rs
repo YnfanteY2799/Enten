@@ -1082,3 +1082,346 @@ fn a_release_is_judged_by_everything_the_rule_says() {
     assert_eq!(at(None), None);
     assert_eq!(at(Some(NOW - 100 * DAY)), None);
 }
+
+// ── what the pages show ─────────────────────────────────────────────────
+
+/// `title number state`, with a `~` when the day is only worked out.
+fn lines(items: &[CalendarItem]) -> Vec<String> {
+    items
+        .iter()
+        .map(|one| {
+            let state = serde_json::to_value(one.state).unwrap();
+            format!(
+                "{} {}{} {}",
+                one.series.title,
+                if one.next.about { "~" } else { "" },
+                one.next.number.unwrap_or(0.0),
+                state.as_str().unwrap()
+            )
+        })
+        .collect()
+}
+
+impl Rig {
+    async fn calendar(&self, mode: Mode, list: CalendarList, days: (i64, i64)) -> Vec<String> {
+        self.calendar_with(mode, list, days, Vec::new()).await
+    }
+
+    async fn calendar_with(
+        &self,
+        mode: Mode,
+        list: CalendarList,
+        (from, to): (i64, i64),
+        others: Vec<crate::series::SeriesCard>,
+    ) -> Vec<String> {
+        let span = agenda::Span::new(self.now + from * DAY, self.now + to * DAY).unwrap();
+        let found = agenda::calendar(&self.db, mode, span, list, others, true, self.now).await;
+        lines(&found.unwrap())
+    }
+
+    async fn radar(&self, before: Option<i64>) -> Vec<RadarItem> {
+        let found = self
+            .rules
+            .radar(&self.db, Mode::Anime, before, true, self.now);
+        found.await.unwrap()
+    }
+}
+
+fn radar_lines(items: &[RadarItem]) -> Vec<String> {
+    items
+        .iter()
+        .map(|one| match one {
+            RadarItem::Expected { item } => lines(std::slice::from_ref(item)).remove(0),
+            RadarItem::Out { decision, series } => format!(
+                "{} {}: {} {}",
+                series.as_ref().unwrap().title,
+                decision.unit.as_ref().unwrap().number,
+                decision.decision.as_str(),
+                decision.reason
+            ),
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn the_releases_of_a_manga_say_when_the_next_chapter_comes() {
+    let mut rig = Rig::new().await;
+    rig.sql(
+        "INSERT INTO series (id, mode, title_romaji, status, created_at, updated_at) VALUES (7, 'manga', 'Umi no Tegami', 'RELEASING', 0, 0);",
+    )
+    .await;
+    save(&rig.db, rule(7)).await.unwrap();
+    rig.names = vec!["Umi no Tegami"];
+    let chapter =
+        |n: u32, days: i64| item(&format!("Umi no Tegami - c{n:03} (en)"), NOW - days * DAY);
+    rig.lists(&[chapter(41, 9), chapter(40, 16)]);
+    rig.look_for(Mode::Manga).await;
+    let week = (-10, 8);
+    assert!(
+        rig.calendar(Mode::Manga, CalendarList::Mine, week)
+            .await
+            .is_empty(),
+        "two releases are not enough"
+    );
+
+    rig.lists(&[
+        chapter(42, 2),
+        chapter(41, 9),
+        // Somebody else uploads an old one again: the first time counts.
+        item("Umi no Tegami - c040 (en) [Other]", NOW - DAY),
+    ]);
+    let newest = "Umi no Tegami - c042 (en)";
+    rig.holds(newest, &[&format!("{newest}.cbz")]);
+    rig.now += 2 * HOUR;
+    rig.look_for(Mode::Manga).await;
+    let dates: i64 = rig.one("SELECT COUNT(*) FROM release_dates").await;
+    assert_eq!(dates, 3);
+    assert_eq!(
+        rig.calendar(Mode::Manga, CalendarList::Mine, week).await,
+        [
+            "Umi no Tegami 41 expected",
+            "Umi no Tegami 42 downloading",
+            "Umi no Tegami ~43 expected"
+        ]
+    );
+    let rows = agenda::nexts(&rig.db, Mode::Manga, true, rig.now)
+        .await
+        .unwrap();
+    assert_eq!(rows[&7].at, NOW + 5 * DAY);
+    assert!(rows[&7].about);
+    // It goes on like that, and nothing of it is in the other mode.
+    assert_eq!(
+        rig.calendar(Mode::Manga, CalendarList::Mine, (4, 20)).await,
+        [
+            "Umi no Tegami ~43 expected",
+            "Umi no Tegami ~44 expected",
+            "Umi no Tegami ~45 expected"
+        ]
+    );
+    assert!(
+        rig.calendar(Mode::Anime, CalendarList::All, week)
+            .await
+            .is_empty()
+    );
+    assert!(
+        rig.calendar(Mode::Manga, CalendarList::Plan, week)
+            .await
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn a_dry_run_keeps_no_dates() {
+    let rig = Rig::new().await;
+    rig.follow(|_| {}).await;
+    rig.lists(&[item(EP4, NOW - DAY)]);
+    rig.rules.dry_run(&rig.hands(), rule(SERIES)).await.unwrap();
+    let dates: i64 = rig.one("SELECT COUNT(*) FROM release_dates").await;
+    assert_eq!(dates, 0);
+}
+
+/// Episode 5 was on two hours ago, and 6 is in a week.
+async fn on_air(rig: &Rig) {
+    rig.sql(&format!(
+        "UPDATE series SET next_airing_at = {}, next_airing_unit = 6 WHERE id = 1; \
+         INSERT INTO series (id, mode, title_romaji, status, total_units, next_airing_at, next_airing_unit, metadata_json, created_at, updated_at) VALUES \
+           (2, 'anime', 'Planned', 'RELEASING', 12, {soon}, 3, '{{}}', 0, 0), (3, 'anime', 'Dropped', 'RELEASING', 12, {soon}, 3, '{{}}', 0, 0), \
+           (4, 'anime', 'Adult', 'RELEASING', 12, {soon}, 3, '{{\"adult\":true}}', 0, 0), (5, 'anime', 'Looked up', 'RELEASING', 12, {soon}, 3, '{{}}', 0, 0); \
+         INSERT INTO library_items (series_id, list_status, added_at, updated_at) VALUES \
+           (2, 'planning', 0, 0), (3, 'dropped', 0, 0), (4, 'current', 0, 0);",
+        NOW + 7 * DAY - 2 * HOUR,
+        soon = NOW + DAY,
+    ))
+    .await;
+}
+
+#[tokio::test]
+async fn the_calendar_says_how_far_along_each_episode_is() {
+    let rig = Rig::new().await;
+    on_air(&rig).await;
+    rig.follow(|one| one.start_from = Some(4.0)).await;
+    let days = (-8, 8);
+    assert_eq!(
+        rig.calendar(Mode::Anime, CalendarList::Mine, days).await,
+        [
+            "Kage Post 4 waiting",
+            // Nobody follows it: that it is out says nothing about a download.
+            "Planned 2 expected",
+            "Kage Post 5 waiting",
+            "Planned 3 expected",
+            "Kage Post 6 expected"
+        ]
+    );
+    rig.lists(&[item(EP4, NOW - 6 * DAY), item(EP5, NOW - HOUR)]);
+    assert_eq!(rig.look().await.queued, 2);
+    rig.finish(EP4, MKV).await;
+    assert_eq!(
+        rig.calendar(Mode::Anime, CalendarList::Mine, (-8, 1)).await,
+        [
+            "Kage Post 4 ready",
+            "Planned 2 expected",
+            "Kage Post 5 downloading"
+        ]
+    );
+    assert_eq!(
+        rig.calendar(Mode::Anime, CalendarList::Plan, days).await,
+        ["Planned 2 expected", "Planned 3 expected"]
+    );
+    let all = rig.calendar(Mode::Anime, CalendarList::All, (0, 2)).await;
+    assert_eq!(all, ["Dropped 3 expected", "Planned 3 expected"]);
+
+    // In Local no date of a tracker counts.
+    rig.db.set_main(crate::trackers::Main::Local);
+    assert!(
+        rig.calendar(Mode::Anime, CalendarList::Mine, days)
+            .await
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn all_has_the_season_too_and_nothing_twice() {
+    let rig = Rig::new().await;
+    on_air(&rig).await;
+    rig.sql("UPDATE series SET anilist_id = id * 10;").await;
+    rig.sql(crate::trackers::ids::FROM_COLUMNS).await;
+    let card = |id: i64, title: &str, airs: bool| {
+        let media: crate::trackers::media::Media = serde_json::from_value(serde_json::json!({
+            "id": id, "title": { "romaji": title }, "episodes": 12,
+            "nextAiringEpisode": airs.then(|| serde_json::json!({ "airingAt": (NOW + DAY) / 1000, "episode": 7 })),
+        }))
+        .unwrap();
+        crate::series::SeriesCard::from_media(&media, None)
+    };
+    let season = vec![
+        card(20, "Planned", true),
+        card(90, "Of the season", true),
+        card(90, "Of the season", true),
+        card(91, "No date", false),
+    ];
+    assert_eq!(
+        rig.calendar_with(Mode::Anime, CalendarList::All, (0, 2), season.clone())
+            .await,
+        [
+            "Dropped 3 expected",
+            "Of the season 7 expected",
+            "Planned 3 expected"
+        ]
+    );
+    let mine = rig.calendar_with(Mode::Anime, CalendarList::Mine, (0, 2), season);
+    assert_eq!(mine.await, ["Planned 3 expected"]);
+}
+
+#[tokio::test]
+async fn a_range_of_days_has_to_make_sense() {
+    for (from, to) in [
+        (NOW, NOW),
+        (NOW, NOW - DAY),
+        (NOW, NOW + 400 * DAY),
+        (i64::MIN, i64::MAX),
+    ] {
+        assert!(agenda::Span::new(from, to).is_err());
+    }
+}
+
+#[tokio::test]
+async fn the_radar_has_one_line_for_each_episode() {
+    let mut rig = Rig::new().await;
+    on_air(&rig).await;
+    rig.follow(|one| {
+        one.start_from = Some(4.0);
+        one.prefs = asking(|want| want.resolution = Some("1080p".into()));
+    })
+    .await;
+    rig.lists(&[
+        item(EP4, NOW - 6 * DAY),
+        item(EP5, NOW - HOUR),
+        item(EP5_OTHER, NOW - HOUR),
+        item("[Haru] Kage Post - 06 (480p)", NOW - MINUTE),
+    ]);
+    rig.look().await;
+    let found = radar_lines(&rig.radar(None).await);
+    assert_eq!(found[0], "Kage Post 6 waiting", "{found:?}");
+    let mut out = found[1..].to_vec();
+    out.sort();
+    assert_eq!(out.len(), 3, "{out:?}");
+    assert!(out[0].starts_with("Kage Post 4: grab"), "{out:?}");
+    assert!(out[1].starts_with("Kage Post 5: grab"), "{out:?}");
+    assert_eq!(out[2], "Kage Post 6: skip resolution");
+
+    // The next page begins after the last one of this.
+    let page = rig.radar(None).await;
+    let RadarItem::Out { decision, .. } = &page[1] else {
+        panic!("{found:?}")
+    };
+    let after = radar_lines(&rig.radar(decision.id).await);
+    assert_eq!(after, found[2..]);
+
+    // New is what nothing was known of before, and a better version of an old one is not.
+    let fresh = async |rig: &Rig, seen| {
+        let all = rig
+            .rules
+            .overview(&rig.db, Mode::Anime, true, seen, rig.now);
+        all.await.unwrap()
+    };
+    let first = fresh(&rig, None).await;
+    assert_eq!(first.fresh.len(), 3);
+    assert!(first.waiting.is_empty());
+    assert_eq!(
+        lines(&first.next.into_iter().collect::<Vec<_>>()),
+        Vec::<String>::new()
+    );
+    assert!(fresh(&rig, Some(rig.now)).await.fresh.is_empty());
+    assert_eq!(first.last_look_at, Some(rig.now));
+    let seen = Some(rig.now);
+    rig.now += HOUR;
+    rig.lists(&[
+        item("[Aki] Kage Post - 05v2 (1080p)", rig.now),
+        item("[Aki] Kage Post - 07 (1080p)", rig.now),
+    ]);
+    rig.look().await;
+    let found = radar_lines(&fresh(&rig, seen).await.fresh);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(found[0].starts_with("Kage Post 7: grab"));
+}
+
+#[tokio::test]
+async fn the_overview_says_what_is_next_and_what_waits() {
+    let mut rig = Rig::new().await;
+    on_air(&rig).await;
+    rig.auto_grab = false;
+    rig.follow(|one| one.start_from = Some(5.0)).await;
+    let overview = async |rig: &Rig| {
+        let all = rig
+            .rules
+            .overview(&rig.db, Mode::Anime, true, None, rig.now);
+        all.await.unwrap()
+    };
+    let before = overview(&rig).await;
+    assert_eq!(lines(&[before.next.unwrap()]), ["Kage Post 6 expected"]);
+    assert_eq!((before.last_look_at, before.next_look_at), (None, None));
+    // 1 January 2027 is a Friday: 5 is in this week, and 6 in the next one.
+    assert_eq!(lines(&before.week), ["Kage Post 5 waiting"]);
+
+    rig.lists(&[item(EP5, NOW - HOUR)]);
+    rig.look().await;
+    let after = overview(&rig).await;
+    assert_eq!(after.waiting.len(), 1);
+    assert_eq!(after.waiting[0].reason, "auto_off");
+    assert_eq!(radar_lines(&after.fresh), ["Kage Post 5: ask auto_off"]);
+
+    // The user says no: it does not wait, and it is not new either.
+    let id = after.waiting[0].id.unwrap();
+    rig.rules.answer(&rig.hands(), id, false).await.unwrap();
+    let last = overview(&rig).await;
+    assert!(last.waiting.is_empty() && last.fresh.is_empty());
+    assert_eq!(
+        radar_lines(&rig.radar(None).await),
+        ["Kage Post 6 expected", "Kage Post 5: skip refused"]
+    );
+
+    // A rule that rests expects nothing.
+    rig.sql("UPDATE follow_rules SET enabled = 0").await;
+    let rests = overview(&rig).await;
+    assert!(rests.next.is_none() && rests.week.is_empty());
+}

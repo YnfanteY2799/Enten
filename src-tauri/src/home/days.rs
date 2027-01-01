@@ -9,8 +9,9 @@ use super::data::{DAY_MS, card_columns, series_item};
 use super::shelf::unit_kind;
 use super::types::{HomeBlockItem, HomeNote};
 use crate::clock::now_ms;
-use crate::db::Db;
+use crate::db::{Db, json_ids};
 use crate::error::IpcError;
+use crate::rules::rhythms;
 use crate::settings::Mode;
 use crate::trackers::Main;
 
@@ -21,19 +22,21 @@ const WEEK_MS: i64 = 7 * DAY_MS;
 
 /// One day an episode or chapter is out. `expected`: counted from the known date, a week each.
 #[derive(Debug, PartialEq)]
-struct Slot {
-    at: i64,
-    unit: Option<f64>,
-    expected: bool,
+pub(crate) struct Slot {
+    pub at: i64,
+    pub unit: Option<f64>,
+    pub expected: bool,
 }
 
 /// A tracker only gives the next date. Before and after it, a series is taken to be weekly, from its first unit to its last.
-fn slots(
+/// Before a date that is still to come there is nothing else to come: that is a break.
+pub(crate) fn slots(
     next_at: i64,
     next_unit: Option<f64>,
     total: Option<i64>,
     about: bool,
     (from, to): (i64, i64),
+    now: i64,
 ) -> Vec<Slot> {
     let Some(unit) = next_unit else {
         return (from <= next_at && next_at < to)
@@ -49,8 +52,12 @@ fn slots(
     let last = (to - next_at).div_euclid(WEEK_MS);
     (first..=last)
         .map(|weeks| (weeks, next_at + weeks * WEEK_MS, unit + weeks as f64))
-        .filter(|&(_, at, unit)| {
-            from <= at && at < to && unit >= 1.0 && total.is_none_or(|total| unit <= total as f64)
+        .filter(|&(weeks, at, unit)| {
+            (weeks >= 0 || at <= now)
+                && from <= at
+                && at < to
+                && unit >= 1.0
+                && total.is_none_or(|total| unit <= total as f64)
         })
         .map(|(weeks, at, unit)| Slot {
             at,
@@ -71,25 +78,29 @@ fn local_day(at: i64) -> Option<NaiveDate> {
 pub(super) async fn days(db: &Db, mode: Mode) -> Result<Vec<HomeBlockItem>, IpcError> {
     let now = now_ms();
     let window = (now - BACK * DAY_MS, now + AHEAD * DAY_MS);
+    let dated = db.main() != Main::Local;
+    // When the releases of what no tracker dates should come.
+    let rhythms = rhythms(db, mode).await?;
     let mut tx = db.reader.begin().await?;
     let coming = sqlx::query(concat!(
         "SELECT ",
         card_columns!(),
         ", s.total_units, s.next_airing_at, s.next_airing_unit \
          FROM series s \
-         WHERE s.mode = ? AND ? AND s.next_airing_at IS NOT NULL \
+         WHERE s.mode = ? AND ((? AND s.next_airing_at IS NOT NULL) OR s.id IN (SELECT value FROM json_each(?))) \
            AND (EXISTS (SELECT 1 FROM library_items li WHERE li.series_id = s.id AND li.deleted_at IS NULL AND li.list_status <> 'dropped') \
                 OR EXISTS (SELECT 1 FROM follow_rules fr WHERE fr.series_id = s.id AND fr.enabled = 1 AND fr.deleted_at IS NULL))",
     ))
     .bind(mode.as_str())
     // In Local no date of a tracker counts, also not one from before. What landed does.
-    .bind(db.main() != Main::Local)
+    .bind(dated)
+    .bind(json_ids(&rhythms.keys().copied().collect::<Vec<_>>()))
     .fetch_all(&mut *tx)
     .await?;
     let on_disk: Vec<(i64, f64, Option<f64>)> = sqlx::query_as(
         "SELECT u.series_id, u.number, f.unit_to \
          FROM files f JOIN units u ON u.id = f.unit_id JOIN series s ON s.id = u.series_id \
-         WHERE s.mode = ? AND s.next_airing_at IS NOT NULL AND u.kind = ? \
+         WHERE s.mode = ? AND (s.next_airing_at IS NOT NULL OR s.id IN (SELECT series_id FROM release_dates)) AND u.kind = ? \
            AND f.missing_at IS NULL AND f.superseded_by IS NULL",
     )
     .bind(mode.as_str())
@@ -124,13 +135,32 @@ pub(super) async fn days(db: &Db, mode: Mode) -> Result<Vec<HomeBlockItem>, IpcE
     for row in &coming {
         let card = series_item(row)?;
         let spans = card.series_id.and_then(|id| held.get(&id));
-        for Slot { at, unit, expected } in slots(
-            row.try_get("next_airing_at")?,
-            row.try_get("next_airing_unit")?,
-            row.try_get("total_units")?,
-            row.try_get("about")?,
-            window,
-        ) {
+        let said: Option<i64> = row.try_get("next_airing_at")?;
+        let times = match said.filter(|_| dated) {
+            Some(next_at) => slots(
+                next_at,
+                row.try_get("next_airing_unit")?,
+                row.try_get("total_units")?,
+                row.try_get("about")?,
+                window,
+                now,
+            ),
+            None => card
+                .series_id
+                .and_then(|id| rhythms.get(&id))
+                .map(|rhythm| rhythm.coming(now, window.1))
+                .unwrap_or_default()
+                .into_iter()
+                // One that is late has no hour to show here.
+                .filter(|(_, at)| *at > now)
+                .map(|(unit, at)| Slot {
+                    at,
+                    unit: Some(unit),
+                    expected: true,
+                })
+                .collect(),
+        };
+        for Slot { at, unit, expected } in times {
             let here = unit.zip(spans).is_some_and(|(unit, spans)| {
                 spans.iter().any(|&(from, to)| from <= unit && unit <= to)
             });
@@ -204,14 +234,14 @@ mod tests {
     fn a_series_is_weekly_around_the_date_that_is_known() {
         let at = 100 * WEEK_MS;
         let window = (at - 8 * DAY_MS, at + 15 * DAY_MS);
-        let found = |unit, total| -> Vec<(i64, Option<f64>, bool)> {
-            slots(at, unit, total, false, window)
+        let found = |unit, total, now| -> Vec<(i64, Option<f64>, bool)> {
+            slots(at, unit, total, false, window, now)
                 .into_iter()
                 .map(|slot| ((slot.at - at) / WEEK_MS, slot.unit, slot.expected))
                 .collect()
         };
         assert_eq!(
-            found(Some(5.0), None),
+            found(Some(5.0), None, at),
             [
                 (-1, Some(4.0), false),
                 (0, Some(5.0), false),
@@ -221,13 +251,25 @@ mod tests {
         );
         // Nothing before the first one, nor after the last.
         assert_eq!(
-            found(Some(1.0), Some(2)),
+            found(Some(1.0), Some(2), at),
             [(0, Some(1.0), false), (1, Some(2.0), true)]
         );
-        assert_eq!(found(None, None), [(0, None, false)]);
+        assert_eq!(found(None, None, at), [(0, None, false)]);
+        // It is on a break until that date.
+        assert_eq!(
+            found(Some(5.0), Some(5), at - 8 * DAY_MS),
+            [(0, Some(5.0), false)]
+        );
         // The known date is past and AniList was not asked since.
         assert_eq!(
-            slots(at - 3 * WEEK_MS, Some(2.0), None, false, (at, at + DAY_MS)),
+            slots(
+                at - 3 * WEEK_MS,
+                Some(2.0),
+                None,
+                false,
+                (at, at + DAY_MS),
+                at
+            ),
             [Slot {
                 at,
                 unit: Some(5.0),

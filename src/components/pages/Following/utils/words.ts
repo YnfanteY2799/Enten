@@ -39,10 +39,10 @@ function groupsText(groups: ReadonlyArray<GroupWait>, t: T): string {
  *
  * @param want What counts in the end (`effective`).
  */
-export function ruleText(want: ReleasePrefs, mode: Mode, next: { kind: UnitKind; number: number } | null, t: T): string {
+export function ruleText(want: ReleasePrefs, mode: Mode, next: { kind: UnitKind; number: number | null } | null, t: T): string {
 	const { resolution, groups } = want;
 	return t("rules.say", {
-		next: next ? t("rules.say.unit", { kind: next.kind, n: next.number }) : t("rules.say.new", { mode }),
+		next: next && next.number !== null ? t("rules.say.unit", { kind: next.kind, n: next.number }) : t("rules.say.new", { mode }),
 		who: groupsText(groups, t),
 		how: resolution && resolution !== "any" ? t("rules.say.in", { quality: resolution, mode }) : "",
 	});

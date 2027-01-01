@@ -26,13 +26,13 @@ export function seasonAt(at: number, shift = 0): SeasonSpan {
 /** A series on the chart. `end` is `null` while nobody has said when it ends. */
 export type SeasonBar = { series: SeasonSeries; start: number; end: number | null };
 
-function timeOf(date: PartialDate | null): number | null {
+export function timeOf(date: PartialDate | null): number | null {
 	if (!date || date.year === null || date.month === null) return null;
 	return new Date(date.year, date.month - 1, date.day ?? 1).getTime();
 }
 
 /** When its last episode is out: what AniList says, else a week for each one left. */
-function endOf({ ends, episodes, nextAiring }: SeasonSeries, start: number): number | null {
+export function endOf({ ends, episodes, nextAiring }: SeasonSeries, start: number): number | null {
 	const known = ends?.day === null ? null : timeOf(ends);
 	if (known !== null) return known;
 	if (episodes === null) return null;

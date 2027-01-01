@@ -269,8 +269,10 @@ pub struct RuleDecision {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct NextUnit {
     pub kind: String,
-    pub number: f64,
+    /// `None`: the tracker knows when, and not which one.
+    pub number: Option<f64>,
     pub at: i64,
+    /// Worked out, and said by nobody.
     pub about: bool,
 }
 
@@ -296,4 +298,60 @@ pub struct RulesEvent {
     pub state: &'static str,
     pub queued: usize,
     pub waiting: usize,
+}
+
+/// Which series the calendar is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum CalendarList {
+    Mine,
+    Plan,
+    /// With the series of the season that are not the user's.
+    All,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum UnitState {
+    Expected,
+    /// It is out, and the rule has not taken a release of it yet.
+    Waiting,
+    Downloading,
+    Ready,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct CalendarItem {
+    pub series: SeriesCard,
+    pub next: NextUnit,
+    pub state: UnitState,
+    /// By a rule that is on.
+    pub followed: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+#[allow(clippy::large_enum_variant)]
+pub enum RadarItem {
+    Expected {
+        item: CalendarItem,
+    },
+    Out {
+        decision: RuleDecision,
+        series: Option<SeriesCard>,
+    },
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FollowingOverview {
+    /// The first one that did not come yet.
+    pub next: Option<CalendarItem>,
+    /// Monday to Sunday.
+    pub week: Vec<CalendarItem>,
+    /// What came out since the user said they saw everything.
+    pub fresh: Vec<RadarItem>,
+    pub waiting: Vec<RuleDecision>,
+    pub last_look_at: Option<i64>,
+    pub next_look_at: Option<i64>,
 }

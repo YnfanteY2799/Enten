@@ -407,7 +407,12 @@ pub async fn restore_rule(db: &Db, series_id: i64) -> Result<(), IpcError> {
 }
 
 /// The rules with their series, and what comes next of each.
-pub async fn rows(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<RuleRow>, IpcError> {
+pub async fn rows(
+    db: &Db,
+    mode: Mode,
+    hide18: bool,
+    mut nexts: HashMap<i64, NextUnit>,
+) -> Result<Vec<RuleRow>, IpcError> {
     let rows = sqlx::query(concat!(
         "SELECT ",
         series_columns!(),
@@ -433,12 +438,7 @@ pub async fn rows(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<RuleRow>, Ipc
         };
         let last = last_decision(db, rule.series_id).await?;
         out.push(RuleRow {
-            next: series.next_airing.as_ref().map(|next| NextUnit {
-                kind: super::names::main_kind(mode).into(),
-                number: next.unit as f64,
-                at: next.at,
-                about: next.about,
-            }),
+            next: nexts.remove(&rule.series_id),
             series,
             rule,
             last,
@@ -802,6 +802,55 @@ pub async fn log(
     .bind(before)
     .bind(hide18)
     .bind(PAGE)
+    .fetch_all(&db.reader)
+    .await?;
+    Ok(rows.iter().map(read_decision).collect::<Result<_, _>>()?)
+}
+
+/// What came out of what is followed, the newest first: one decision for each episode, the last that says something. With
+/// `before`, the page after the decision with that ID. With `since`, only what nothing was known of before that time.
+pub async fn came_out(
+    db: &Db,
+    mode: Mode,
+    before: Option<i64>,
+    since: Option<i64>,
+    hide18: bool,
+) -> Result<Vec<RuleDecision>, IpcError> {
+    let rows = sqlx::query(decisions!(
+        "JOIN (SELECT id, ROW_NUMBER() OVER (PARTITION BY series_id, kind, number \
+                        ORDER BY decision = 'skip' AND reason <> 'refused', id DESC) AS place, \
+                      MIN(at) OVER (PARTITION BY series_id, kind, number) AS first_at \
+               FROM rule_decisions WHERE mode = ?1 AND series_id IS NOT NULL AND number IS NOT NULL) one ON one.id = d.id \
+         JOIN series s ON s.id = d.series_id \
+         WHERE one.place = 1 AND (?2 IS NULL OR d.id < ?2) \
+           AND (?3 IS NULL OR (one.first_at > ?3 AND d.reason <> 'refused')) \
+           AND NOT (?4 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) \
+           AND d.series_id NOT IN (SELECT series_id FROM veiled) \
+         ORDER BY d.id DESC LIMIT ?5"
+    ))
+    .bind(mode.as_str())
+    .bind(before)
+    .bind(since)
+    .bind(hide18)
+    .bind(PAGE)
+    .fetch_all(&db.reader)
+    .await?;
+    Ok(rows.iter().map(read_decision).collect::<Result<_, _>>()?)
+}
+
+/// What waits for the user: the last question about each episode.
+pub async fn open(db: &Db, mode: Mode, hide18: bool) -> Result<Vec<RuleDecision>, IpcError> {
+    let rows = sqlx::query(decisions!(
+        "JOIN series s ON s.id = d.series_id \
+         WHERE d.mode = ?1 AND d.decision = 'ask' AND open \
+           AND NOT EXISTS (SELECT 1 FROM rule_decisions later WHERE later.series_id = d.series_id AND later.kind = d.kind \
+             AND later.number = d.number AND later.decision = 'ask' AND later.id > d.id) \
+           AND NOT (?2 AND COALESCE(json_extract(s.metadata_json, '$.adult'), 0)) \
+           AND d.series_id NOT IN (SELECT series_id FROM veiled) \
+         ORDER BY d.series_id, d.kind, d.number"
+    ))
+    .bind(mode.as_str())
+    .bind(hide18)
     .fetch_all(&db.reader)
     .await?;
     Ok(rows.iter().map(read_decision).collect::<Result<_, _>>()?)

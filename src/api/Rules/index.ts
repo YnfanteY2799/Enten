@@ -72,10 +72,37 @@ export type RuleDecision = {
 	at: number;
 };
 
+/** What comes next. `number` is `null` when the tracker knows when, and not which one. `about`: worked out, and said by nobody. */
+export type NextOut = { kind: UnitKind; number: number | null; at: number; about: boolean };
+
+/** `waiting`: it is out, and the rule has not taken a release of it yet. */
+export type UnitState = "expected" | "waiting" | "downloading" | "ready";
+
+/** `followed`: by a rule that is on. */
+export type CalendarItem = { series: SeriesCard; next: NextOut; state: UnitState; followed: boolean };
+
+export type RadarItem = { kind: "expected"; item: CalendarItem } | { kind: "out"; decision: RuleDecision; series: SeriesCard | null };
+export type RadarOut = Extract<RadarItem, { kind: "out" }>;
+
+export type FollowingOverview = {
+	/** The first one that did not come yet. An `about` one that is late has the time it was asked at. */
+	next: CalendarItem | null;
+	/** Monday to Sunday, of what is followed. */
+	week: Array<CalendarItem>;
+	/** What came out since *Mark as seen*. */
+	fresh: Array<RadarOut>;
+	waiting: Array<RuleDecision>;
+	lastLookAt: number | null;
+	nextLookAt: number | null;
+};
+
+/** `all` adds the series of the season that are not the user's. */
+export type CalendarList = "mine" | "plan" | "all";
+
 export type RuleRow = {
 	series: SeriesCard;
 	rule: FollowRule;
-	next: { kind: UnitKind; number: number; at: number; about: boolean } | null;
+	next: NextOut | null;
 	last: RuleDecision | null;
 	onBackup: boolean;
 };
@@ -106,6 +133,37 @@ export const releasePrefsOptions = (mode: Mode, seriesId: number | null) =>
 		queryKey: [RULES_KEY, mode, "prefs", seriesId] as const,
 		queryFn: () => invoke<ReleasePrefs>("release_prefs_get", { mode, seriesId }),
 	});
+
+/** Every series that is followed, by name. */
+export const rulesListOptions = (mode: Mode) =>
+	queryOptions({
+		queryKey: [RULES_KEY, mode, "list"] as const,
+		queryFn: () => invoke<Array<RuleRow>>("rules_list", { mode }),
+	});
+
+export const followingOverviewOptions = (mode: Mode) =>
+	queryOptions({
+		queryKey: [RULES_KEY, mode, "overview"] as const,
+		queryFn: () => invoke<FollowingOverview>("following_overview", { mode }),
+	});
+
+/** What comes out between two times, in Unix milliseconds. At most two months. *All* asks the main tracker, which can fail. */
+export const calendarListOptions = (mode: Mode, from: number, to: number, list: CalendarList) =>
+	queryOptions({
+		queryKey: [RULES_KEY, mode, "calendar", list, from, to] as const,
+		queryFn: () => invoke<Array<CalendarItem>>("calendar_list", { mode, from, to, list }),
+		retry: false,
+	});
+
+/** What came out until now is not new any more. */
+export function followingSeen(mode: Mode): Promise<void> {
+	return invoke("following_seen", { mode });
+}
+
+/** What is expected in the next 14 days, with the first page, then what came out in the last 14: 50 at a time, before the decision with that ID. */
+export function radarList(mode: Mode, before: number | null): Promise<Array<RadarItem>> {
+	return invoke("radar_list", { mode, before });
+}
 
 /** `before`: the ID of the oldest one that is known. */
 export function rulesLog(mode: Mode, seriesId: number | null, before: number | null): Promise<Array<RuleDecision>> {
