@@ -10,9 +10,9 @@
 //! ([`sync_os_handlers`]); it lands with `tauri-plugin-deep-link` + bundle
 //! associations in a later pass so adding a plugin does not fight Windows/CI now.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use notify::{EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use parking_lot::Mutex;
@@ -288,12 +288,14 @@ impl DropFolderWatcher {
 
     /// (Re)starts the watcher from `cfg`. Replacing the old `WatchState` aborts the
     /// previous poll loop. `engine` is cloned into the loop for the `add` action.
+    /// `revived` are the refs of [`expire_pending`]: their files wait again.
     fn set(
         &self,
         engine: TorrentEngine,
         app: AppHandle,
         db: Db,
         cfg: DropFolderConfig,
+        revived: HashSet<String>,
     ) -> Result<(), IpcError> {
         let mut guard = self.inner.lock();
         *guard = None;
@@ -338,13 +340,113 @@ impl DropFolderWatcher {
         // ponytail: the loop holds an engine clone, so engine -> Intake -> watcher
         // -> loop -> engine is a cycle. The managed engine is immortal, and a
         // restart drops this WatchState (aborting the loop), so it never grows.
-        let poller =
-            tauri::async_runtime::spawn(run_poller(engine, app, db, rx, cfg.action, cfg.after_add));
+        let already = Already {
+            folder: path,
+            revived,
+        };
+        let poller = tauri::async_runtime::spawn(run_poller(
+            engine,
+            app,
+            db,
+            rx,
+            already,
+            cfg.action,
+            cfg.after_add,
+        ));
         *guard = Some(WatchState {
             _watcher: watcher,
             poller,
         });
         Ok(())
+    }
+}
+
+/// What the watcher cannot hear of: the files that were in the folder before it started.
+struct Already {
+    folder: PathBuf,
+    /// Refs that waited for an answer when Enten closed.
+    revived: HashSet<String>,
+}
+
+/// The files in the drop folder that nobody handled yet. They came while Enten was closed, or
+/// while the folder was not watched. One that was added or rejected before, and did not change
+/// since, is not taken again: with `afterAdd: leave` every file stays where it is.
+async fn waiting_files(db: &Db, already: Already) -> Vec<PathBuf> {
+    let handled = sqlx::query_as::<_, (String, i64)>(
+        "SELECT ref, MAX(created_at) FROM intake_items WHERE status IN ('added', 'rejected') GROUP BY ref",
+    )
+    .fetch_all(&db.reader)
+    .await;
+    let handled: HashMap<String, i64> = match handled {
+        Ok(rows) => rows
+            .into_iter()
+            .filter(|(ref_, _)| !already.revived.contains(ref_))
+            .collect(),
+        Err(e) => {
+            warn!(error = %e, "intake: reading what was handled failed");
+            return Vec::new();
+        }
+    };
+    let look = move || {
+        let Ok(entries) = std::fs::read_dir(&already.folder) else {
+            return Vec::new();
+        };
+        entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| path.is_file() && is_candidate(&already.folder, path))
+            .filter(|path| !was_handled(path, &handled))
+            .collect()
+    };
+    tokio::task::spawn_blocking(look).await.unwrap_or_default()
+}
+
+/// `handled`: when the last row of a ref was written.
+fn was_handled(path: &Path, handled: &HashMap<String, i64>) -> bool {
+    let Some(at) = ref_of(path).and_then(|ref_| handled.get(&ref_).copied()) else {
+        return false;
+    };
+    let changed = std::fs::metadata(path)
+        .and_then(|meta| meta.modified())
+        .ok()
+        .and_then(|time| time.duration_since(UNIX_EPOCH).ok())
+        .map_or(i64::MAX, |since| since.as_millis() as i64);
+    changed <= at
+}
+
+/// What the row of a dropped file is keyed by: its name, or the infohash of the magnet in it.
+fn ref_of(path: &Path) -> Option<String> {
+    if ext_lower(path).as_deref() == Some("torrent") {
+        return path.file_name()?.to_str().map(str::to_string);
+    }
+    if file_len(path)? as usize > MAX_MAGNET_BYTES {
+        return None;
+    }
+    let text = std::fs::read_to_string(path).ok()?;
+    magnet::infohash_from_magnet(magnet_from_text(&text)?).ok()
+}
+
+/// The rows that waited for an answer when Enten closed. What they pointed to was kept in
+/// memory only, so nobody can confirm them any more: they are over. Returns their refs.
+async fn expire_pending(db: &Db, before: i64) -> HashSet<String> {
+    let expired = db
+        .write(Priority::Background, move |conn| {
+            Box::pin(async move {
+                sqlx::query_scalar::<_, String>(
+                    "UPDATE intake_items SET status = 'rejected' WHERE status = 'pending' AND created_at < ?1 RETURNING ref",
+                )
+                .bind(before)
+                .fetch_all(&mut *conn)
+                .await
+            })
+        })
+        .await;
+    match expired {
+        Ok(refs) => refs.into_iter().collect(),
+        Err(e) => {
+            warn!(error = %e, "intake: closing what waited before failed");
+            HashSet::new()
+        }
     }
 }
 
@@ -355,10 +457,15 @@ async fn run_poller(
     app: AppHandle,
     db: Db,
     mut rx: mpsc::UnboundedReceiver<PathBuf>,
+    already: Already,
     action: DropAction,
     after_add: AfterAdd,
 ) {
     let mut tracked: HashMap<PathBuf, (u64, Instant)> = HashMap::new();
+    for path in waiting_files(&db, already).await {
+        let size = file_len(&path).unwrap_or(0);
+        tracked.insert(path, (size, Instant::now()));
+    }
     let mut interval = tokio::time::interval(STABLE_POLL);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
@@ -680,9 +787,22 @@ impl TorrentEngine {
     /// Called once from app setup: scan this launch's argv, then start the drop
     /// folder from the loaded settings.
     pub fn start_intake(&self, app: AppHandle, db: Db, settings: &Settings) {
+        // Rows older than this are of an earlier run.
+        let started = now_ms();
         let args: Vec<String> = std::env::args().skip(1).collect();
         self.enqueue_cli_args(Some(&app), &db, &args);
-        self.apply_intake_settings(&app, &db, settings);
+        let cfg = IntakeConfig::from_settings(settings);
+        if let Err(e) = sync_os_handlers(cfg.register_magnet, cfg.register_torrent_files) {
+            warn!(error = %e.message, "intake: OS handler sync failed");
+        }
+        let engine = self.clone();
+        tauri::async_runtime::spawn(async move {
+            let revived = expire_pending(&db, started).await;
+            let watcher = &engine.intake.watcher;
+            if let Err(e) = watcher.set(engine.clone(), app, db, cfg.drop_folder, revived) {
+                warn!(error = %e.message, "intake: drop folder watch failed");
+            }
+        });
     }
 
     /// Syncs OS handlers (stub) and (re)starts the drop folder. Called at boot and
@@ -692,11 +812,15 @@ impl TorrentEngine {
         if let Err(e) = sync_os_handlers(cfg.register_magnet, cfg.register_torrent_files) {
             warn!(error = %e.message, "intake: OS handler sync failed");
         }
-        if let Err(e) =
-            self.intake
-                .watcher
-                .set(self.clone(), app.clone(), db.clone(), cfg.drop_folder)
-        {
+        let watcher = &self.intake.watcher;
+        let nothing = HashSet::new();
+        if let Err(e) = watcher.set(
+            self.clone(),
+            app.clone(),
+            db.clone(),
+            cfg.drop_folder,
+            nothing,
+        ) {
             warn!(error = %e.message, "intake: drop folder watch failed");
         }
     }
@@ -883,6 +1007,50 @@ mod tests {
         // What Enten moved away after it was added.
         let moved = folder.join("processed").join("a.torrent");
         assert!(!is_candidate(&folder, &moved));
+    }
+
+    #[tokio::test]
+    async fn what_came_while_enten_was_closed_is_taken_once() {
+        let (db, dir) = temp().await;
+        let folder = dir.path().join("drop");
+        std::fs::create_dir_all(folder.join("processed")).unwrap();
+        for name in ["new.torrent", "done.torrent", "waited.torrent", "notes.mkv"] {
+            std::fs::write(folder.join(name), b"d4:infod4:name1:aee").unwrap();
+        }
+        std::fs::write(folder.join("link.magnet"), magnet_for(IH)).unwrap();
+        std::fs::write(folder.join("processed").join("old.torrent"), b"x").unwrap();
+        // Handled in an earlier run, and the files did not change since.
+        let later = now_ms() + 60_000;
+        for (kind, ref_, status) in [
+            ("torrent", "done.torrent", "added"),
+            ("magnet", IH, "rejected"),
+            ("torrent", "waited.torrent", "pending"),
+        ] {
+            let query = sqlx::query(
+                "INSERT INTO intake_items (kind, ref, status, created_at) VALUES (?1, ?2, ?3, ?4)",
+            );
+            let query = query.bind(kind).bind(ref_).bind(status).bind(later);
+            db.execute(Priority::User, query).await.unwrap();
+        }
+        let revived = expire_pending(&db, later + 1).await;
+        assert_eq!(revived, HashSet::from(["waited.torrent".to_string()]));
+        let pending = list(&db).await.unwrap();
+        assert!(
+            pending
+                .iter()
+                .all(|item| item.status != IntakeStatus::Pending)
+        );
+
+        let already = Already {
+            folder: folder.clone(),
+            revived,
+        };
+        let mut waiting = waiting_files(&db, already).await;
+        waiting.sort();
+        assert_eq!(
+            waiting,
+            [folder.join("new.torrent"), folder.join("waited.torrent")]
+        );
     }
 
     #[test]
