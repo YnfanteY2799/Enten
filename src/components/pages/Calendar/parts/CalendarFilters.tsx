@@ -30,7 +30,7 @@ export default function CalendarFilters({ view, views, list, lists, format, form
 	const t = useT();
 
 	return (
-		<div data-calendar-filters className="flex flex-wrap items-center gap-x-3 gap-y-3">
+		<div data-calendar-filters className="flex flex-wrap items-center gap-x-3 gap-y-3 pr-12">
 			<Segmented<CalendarView>
 				value={view}
 				aria-label={t("calendar.view")}

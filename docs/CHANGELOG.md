@@ -1,5 +1,50 @@
 # Changelog — Enten docs
 
+## v1.65 · 1 Jan 2027 — Calendar: each view has its own arrangement
+
+**Why:** Yassett asked for a handle that is always in sight and inside the card, and for the positions each view has in the design (D-122).
+
+### What changed
+
+- **The handle** is in the top right corner of every part, always visible.
+- **Week and Month** have *Up next*, *Season planner* and *Release delay by group* in a column beside the days. **Timeline and Season** have them under the days. What is moved in one view stays as it is in the others.
+- **A card can go into the column or out of it**, with the pointer or the arrow keys.
+- **The pressed day of a month** is under the month.
+- **The setting** is `calendar.layouts` now, instead of `calendar.sections` of v1.64. No migration, no command.
+
+Checked: TypeScript, Biome and the Rust tests of the settings. In a browser with made-up data, with a real pointer and keys: every view, moves inside, into and out of the column, Escape, a press without a move, scrolling along, the order after a reload, manga, Spanish, light, windows from 800 to 1920 px, and five moves in Home's preview against the hook as it was. Not tried: the real app.
+
+---
+
+## v1.64 · 1 Jan 2027 — Calendar: its parts can be moved
+
+**Why:** Yassett asked for sections that can be dragged and put in another order (D-121).
+
+### What changed
+
+- **The hero, the days and the three cards** each have a grip on their left edge. Drag it, or focus it and press the arrow keys. A line shows where it lands, Escape takes it back, and the page scrolls along near its edges.
+- **The drag of Home's preview** (`usePreviewDrag`) measures sections on the screen now, so a page can use it too. It does the same as before in Home.
+- **Added to the contract:** the setting `calendar.sections`. No migration, no command.
+
+Checked: TypeScript, Biome and the Rust tests of the settings. In a browser with made-up data, with a real pointer and keys: moves up, down and beside, Escape, a press without a move, scrolling along, the order after a reload, manga, a narrow window, a damaged order, and five moves in Home's preview against the hook as it was. Not tried: the real app.
+
+---
+
+## v1.63 · 1 Jan 2027 — Calendar: three cards, a slim hero and a season planner
+
+**Why:** Yassett asked for three cards of the prototype and a much slimmer hero (D-120).
+
+### What changed
+
+- **The hero** is one strip of about 100 px instead of 256.
+- **Under the days:** *Up next* with the usual delay of the groups, *Season planner*, and *Release delay by group*. Manga and Local have only *Up next*.
+- **Season planner** (`#/Calendar/Planner`): *Keep*, *Maybe* and *Skip* for what starts in this season or the next one, and a button that puts what is kept in Plan to Watch and follows it.
+- **Added to the contract:** the commands `release_delays`, `season_picks` and `season_pick_set`, and migration `0052_planner_delays.sql` (`schema-v25-planner-delays.sql`). No new setting.
+
+Checked: all Rust tests in a copy of the tree (1077 passed, 20 that are only run by hand skipped), clippy, TypeScript and Biome. `one_that_did_not_come_in_leaves_no_empty_folder` failed once under load and passed 6 times alone and again with its whole group: the copy it wants to stop can finish first. The new commands were tried with a test that was not kept. The pages were looked at in a browser with made-up data: light and dark, English and Spanish, wide and narrow, both modes, Local, with many series, one and none, with late answers and with an error. Not tried: the real app with a real library.
+
+---
+
 ## v1.62 · 1 Jan 2027 — M09 step 7: For you
 
 **Why:** step 7 of M09 (D-116). What was chosen while building it is D-118. All steps of M09 are built now.

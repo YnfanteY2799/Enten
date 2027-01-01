@@ -24,7 +24,7 @@ type MonthGridProps = EntryActions & {
 const COVERS = 3;
 
 /**
- * A month with the covers of each day, Monday first, and the day that was pressed beside it. It begins with today, or with the first day that
+ * A month with the covers of each day, Monday first, and the day that was pressed under it. It begins with today, or with the first day that
  * has something. Give it the month as its `key`, so another one begins anew.
  *
  * @example
@@ -98,7 +98,7 @@ export default function MonthGrid({ mode, now, start, items, found, ...actions }
 
 	return (
 		<div data-month className="@container">
-			<div className="grid items-start gap-5 @6xl:grid-cols-[minmax(0,1fr)_20rem]">
+			<div className="grid items-start gap-5">
 				<div className="rounded-3xl border border-border/60 bg-card/60 p-2 dark:bg-card/45">
 					<div aria-hidden className="grid grid-cols-7 gap-1 px-2 pt-1 pb-2 text-[12.5px] font-semibold text-foreground/75">
 						{Array.from({ length: 7 }, (_, index) => startOfDay(start, index - before)).map((at) => (

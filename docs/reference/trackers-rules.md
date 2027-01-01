@@ -194,7 +194,14 @@ They have the frame of every page: `PageHeader`, one Koi Ink hero, quiet tabs. T
 - For manga, and for what the main tracker gives no date, only series of which at least 3 releases are known, with their usual gap (the median of the last 6). What comes out within half a day is one release. One that is late says *any time now*, and once it is late by a whole gap nobody knows: it is a pause. The days are learned from what the rules look at, so a series that nobody follows has none.
 - Before a date that the tracker gives for later, no other episodes are guessed: that is a break.
 - *All* and *Season* need a main tracker that knows the season. In Local and for manga they are not there.
-- Month and the timeline of F77 came on 1 Jan 2027 (D-117). `.ics` and the delay of each group are not in M09.
+- Month and the timeline of F77 came on 1 Jan 2027 (D-117). `.ics` is not in M09.
+- **The hero is one slim strip** (D-120), about 100 px: the kanji of the day, how many of today and how long until the next one, at most two of today (one when the window is narrow), and the line of the day with a dot for each. Its height does not depend on how many there are.
+- **Under the days** (D-120) are three cards. For manga and in Local there is only the first, in the whole width; with MyAnimeList there is no *Release delay by group*, because its times are worked out.
+  - ***Up next***: the next five series, how long until each, and the usual delay of its two fastest groups. A second group shows only when it fits whole.
+  - ***Season planner***: how many are *Keep* and *Maybe*, when the season starts, and the way to the planner.
+  - ***Release delay by group***: the usual time (the median) from the broadcast to the file at a source, and a bar for each of the last 8 episodes, at most 8 groups. The bars of a group are measured against its own slowest one. It is learned from what the rules look at: weekly episodes with a number, no BD and no batches, that came within 3 days of a date the tracker gave. A group needs 3 of them. When an older episode was on is counted back by weeks, so a break before the next one can leave some out.
+- **Each view has an arrangement of its own** (D-122). Timeline and Season: the three cards in a row under the days. Week and Month: the three cards in a column beside the days, under the filters, which stay as wide as both. The day that is pressed in a month is under the month. Where the page is narrower than 68 rem the column is under the days.
+- **Every part under the title can be moved** (D-121, D-122): the hero, the days and the three cards. The handle is always there, inside the part, in its top right corner (the days: at the end of the filters). Drag it, or focus it and press the arrow keys. The others stay where they are and a line shows where it lands, as in the preview of Home, whose drag it is (`usePreviewDrag`). A card can go into the column and out of it; while the column is empty it shows as a dashed place when a card is held. The column goes along with the days. Saved in `calendar.layouts` by view, one for both modes; a part that a mode does not have keeps its place.
 
 **Season planner** (`#/Calendar/Planner`, F74, D-120)
 
@@ -493,7 +500,7 @@ Rust is written in a copy of the tree, as always: the app of `bun td` runs on th
 | `following.design`, F154 | One design | §14 |
 | `prefetch.enabled` on | Off | D-104 and the build doc: the user switches it on |
 
-**Not in M09:** signing in and syncing lists (M12), other trackers, an inbox (F169), `.ics` and the delay of each group (F77), the season planner (F74), SeaDex (F73), noticing games by itself (`bandwidth.onGame`), rules for categories, and direct downloads by a rule.
+**Not in M09:** signing in and syncing lists (M12), other trackers, an inbox (F169), `.ics` (F77), the rest of the season planner (F74, §9), SeaDex (F73), noticing games by itself (`bandwidth.onGame`), rules for categories, and direct downloads by a rule.
 
 ## 14. Decided
 

@@ -29,14 +29,14 @@ export default function WeekGrid({ mode, now, start, items, found, ...actions }:
 
 	return (
 		<div data-week-grid className="@container">
-			<ol className="m-0 grid list-none gap-x-2 gap-y-6 p-0 @4xl:min-h-80 @4xl:grid-cols-7">
+			<ol className="m-0 grid list-none gap-x-2 gap-y-6 p-0 @min-[48rem]:min-h-80 @min-[48rem]:grid-cols-7">
 				{daysOf(items, start).map(({ start: at, items: entries }) => {
 					const isToday = at === today;
 					return (
 						<li
 							key={at}
 							aria-current={isToday ? "date" : undefined}
-							className={cn("min-w-0 rounded-[22px] p-2", isToday && "bg-primary/8", entries.length === 0 && "@max-4xl:hidden")}
+							className={cn("min-w-0 rounded-[22px] p-2", isToday && "bg-primary/8", entries.length === 0 && "@max-[48rem]:hidden")}
 						>
 							<h3 className={cn("flex items-baseline gap-2 px-1 pb-3", isToday && "text-primary")}>
 								<span aria-hidden className={cn("font-heading text-[22px] leading-none font-bold", !isToday && "text-foreground/75")}>
@@ -46,7 +46,7 @@ export default function WeekGrid({ mode, now, start, items, found, ...actions }:
 								<span className={cn("ml-auto text-[13.5px] tabular-nums", !isToday && "text-muted-foreground")}>{intl.formatDate(at, { day: "numeric" })}</span>
 							</h3>
 							{entries.length > 0 ? (
-								<ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-x-3 gap-y-5 p-0 @4xl:grid-cols-1">
+								<ul className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(7rem,1fr))] gap-x-3 gap-y-5 p-0 @min-[48rem]:grid-cols-1">
 									{entries.map((item) => {
 										const { series, next, state, followed } = item;
 										const coming = next.at > now;

@@ -1487,6 +1487,49 @@
      "type": "boolean",
      "default": true,
      "description": "F77: VALARM at broadcast + learned group delay."
+    },
+    "layouts": {
+     "type": "object",
+     "default": {},
+     "propertyNames": {
+      "enum": [
+       "timeline",
+       "week",
+       "month",
+       "season"
+      ]
+     },
+     "additionalProperties": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+       "main": {
+        "type": "array",
+        "uniqueItems": true,
+        "items": {
+         "enum": [
+          "today",
+          "days",
+          "next",
+          "planner",
+          "delays"
+         ]
+        }
+       },
+       "side": {
+        "type": "array",
+        "uniqueItems": true,
+        "items": {
+         "enum": [
+          "next",
+          "planner",
+          "delays"
+         ]
+        }
+       }
+      }
+     },
+     "description": "D-122. Where the user put the parts of the Calendar page, by view, for both modes. `side`: the column beside the days. A view that is not in it has its usual arrangement, and a part that is missing goes where it usually is."
     }
    }
   },

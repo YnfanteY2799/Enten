@@ -1,4 +1,4 @@
-import { calendarListOptions } from "@/api/Rules/index.ts";
+import { calendarListOptions, releaseDelaysOptions } from "@/api/Rules/index.ts";
 import RuleEditor from "@/components/pages/Following/parts/rule/RuleEditor.tsx";
 import { MINUTE, startOfDay } from "@/components/pages/Following/utils/agenda.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
@@ -16,6 +16,9 @@ import useFollowFrom from "./utils/useFollowFrom.ts";
 import CalendarFilters from "./parts/CalendarFilters.tsx";
 import CalendarHeader from "./parts/CalendarHeader.tsx";
 import TodayHero from "./parts/TodayHero.tsx";
+import CalendarSections from "./parts/CalendarSections.tsx";
+import PlannerTeaser from "./parts/PlannerTeaser.tsx";
+import GroupDelays from "./parts/GroupDelays.tsx";
 import UpNext from "./parts/UpNext.tsx";
 
 import type { SeriesCard } from "@/api/Search/index.ts";
@@ -29,8 +32,8 @@ import CalendarSpan from "./parts/CalendarSpan.tsx";
 const AHEAD = 14;
 
 /**
- * Calendar (F28, and the timeline and month of F77): today, a week on its hours or in columns, a month, the season by weekday, and how long
- * until the next five. Contract: `docs/reference/trackers-rules.md` §9.
+ * Calendar (F28, F77): today, a week on its hours or in columns, a month, the season by weekday, and under or beside them what comes next, the
+ * planner of the season (F74) and how long each group takes, where the user put them. Contract: `docs/reference/trackers-rules.md` §9.
  *
  * Trap: what is shown lives in the address (`?view=`, `?list=`, `?format=`, `?has=`, `?step=`), so Back keeps it. *All*, the season and the
  * formats need a tracker that knows them.
@@ -53,11 +56,14 @@ export default function CalendarPage(): ReactNode {
 	// Constants
 	/** Nobody says what airs in a season of manga, or in Local. */
 	const told = mode === "anime" && main !== "local";
+	/** Times from MyAnimeList are worked out from its day, so how long after them a file came says nothing. */
+	const timed = told && main !== "mal";
 	const shown = shownOf(params, now, told);
 	const span = seasonAt(now, shown.step);
 
 	// Dependant Hooks
 	const { data: ahead } = useQuery({ ...calendarListOptions(mode, startOfDay(now), startOfDay(now, AHEAD), "mine"), enabled: isTauriRuntime() });
+	const { data: delays } = useQuery({ ...releaseDelaysOptions, enabled: isTauriRuntime() && timed });
 	const days = useCalendarDays({ mode, span, shown });
 
 	// Functions
@@ -68,32 +74,45 @@ export default function CalendarPage(): ReactNode {
 			<PageShell.Item>
 				<CalendarHeader mode={mode} now={now} />
 			</PageShell.Item>
-			<PageShell.Item className="flex flex-col gap-8">
-				<TodayHero mode={mode} now={now} items={ahead} onOpen={openSeries} opening={opening} />
-				<section aria-labelledby="calendar-shown" className="flex flex-col gap-5">
-					<CalendarFilters
-						view={shown.view}
-						list={shown.list}
-						views={shown.views}
-						lists={shown.lists}
-						format={shown.format}
-						patch={patchParams}
-						formats={told ? days.formats : null}
-					/>
-					<CalendarSpan shown={shown} span={span} now={now} patch={patchParams} />
-					<CalendarDays
-						mode={mode}
-						now={now}
-						days={days}
-						shown={shown}
-						hasAll={told}
-						follow={follow}
-						opening={opening}
-						patch={patchParams}
-						onOpen={openSeries}
-					/>
-				</section>
-				{ahead && <UpNext mode={mode} now={now} items={ahead} onOpen={openSeries} opening={opening} />}
+			<PageShell.Item>
+				<CalendarSections
+					view={shown.view}
+					filters={
+						<div className="flex flex-col gap-5">
+							<CalendarFilters
+								view={shown.view}
+								list={shown.list}
+								views={shown.views}
+								lists={shown.lists}
+								format={shown.format}
+								patch={patchParams}
+								formats={told ? days.formats : null}
+							/>
+							<CalendarSpan shown={shown} span={span} now={now} patch={patchParams} />
+						</div>
+					}
+					sections={{
+						today: <TodayHero mode={mode} now={now} items={ahead} onOpen={openSeries} opening={opening} />,
+						days: (
+							<section aria-labelledby="calendar-shown">
+								<CalendarDays
+									mode={mode}
+									now={now}
+									days={days}
+									shown={shown}
+									hasAll={told}
+									follow={follow}
+									opening={opening}
+									patch={patchParams}
+									onOpen={openSeries}
+								/>
+							</section>
+						),
+						next: ahead && <UpNext mode={mode} now={now} items={ahead} delays={(timed && delays) || []} onOpen={openSeries} opening={opening} />,
+						planner: ahead && told && <PlannerTeaser now={now} />,
+						delays: ahead && timed && <GroupDelays delays={delays} />,
+					}}
+				/>
 			</PageShell.Item>
 			{follow.edited && <RuleEditor mode={mode} open={follow.isOpen} edited={follow.edited} onClose={follow.close} key={follow.edited.seriesId} />}
 		</PageShell>

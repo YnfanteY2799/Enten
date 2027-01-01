@@ -398,6 +398,17 @@ export type SpoilerPrefs = {
 /** How often the sources are asked for what the rules want, 5–120 minutes. */
 export type FollowingPrefs = { checkEveryMin: number };
 
+export type CalendarCardId = "next" | "planner" | "delays";
+
+/** The parts of the Calendar page. */
+export type CalendarSectionId = "today" | "days" | CalendarCardId;
+
+/** `side`: in the column beside the days. */
+export type CalendarArrangement = { main: Array<CalendarSectionId>; side: Array<CalendarCardId> };
+
+/** `layouts`: where the user put the parts, by view. A view is not in it until they move one there. */
+export type CalendarPrefs = { layouts: Partial<Record<"timeline" | "week" | "month" | "season", CalendarArrangement>> };
+
 /** Who tells Enten about series. Written with `trackers_set_main`, not with a patch: the backend has to change over too. */
 export type TrackersPrefs = { main: MainTracker };
 
@@ -440,6 +451,7 @@ export type SliceMap = {
 	sources: SourcesPrefs;
 	trackers: TrackersPrefs;
 	following: FollowingPrefs;
+	calendar: CalendarPrefs;
 	recommendations: RecommendationsPrefs;
 };
 
@@ -562,6 +574,7 @@ const SLICE_DEFAULTS: SliceMap = {
 	notifications: { onDownloadFinished: true },
 	trackers: { main: "anilist" },
 	following: { checkEveryMin: 15 },
+	calendar: { layouts: {} },
 	sources: { searchMode: "all", lang: "any", autoUpdate: true, checkEvery: "1h", timeout: 8, rate: 2 },
 	downloads: {
 		seedRatio: 1,
