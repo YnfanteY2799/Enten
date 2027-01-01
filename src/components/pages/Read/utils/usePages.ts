@@ -40,6 +40,11 @@ export type BookPages = {
 	learnSize: (page: number, size: Size) => void;
 };
 
+/** `?page=` is from 1. Without it, a book goes on where it was left. */
+function beginsAt(asked: string | null, left: number): number {
+	return asked === null ? left : Number(asked) - 1 || 0;
+}
+
 /**
  * Where one is in the pages of a book, and which of them are on the screen. It only says so: who opened the book writes it. A light novel has none.
  *
@@ -73,8 +78,7 @@ export default function usePages({ session, look, arriving }: Sitting): BookPage
 
 	// Constants
 	const count = pages?.length ?? 0;
-	const asked = params.get("page");
-	const at = Math.min(Math.max(0, page?.at ?? (asked === null ? (session?.at ?? 0) : Number(asked) - 1 || 0)), Math.max(0, count - 1));
+	const at = Math.min(Math.max(0, page?.at ?? beginsAt(params.get("page"), session?.at ?? 0)), Math.max(0, count - 1));
 	const mode = look.mode ?? session?.found.mode ?? "paged";
 	const firstAlone = look.firstAlone ?? true;
 

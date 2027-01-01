@@ -3,37 +3,31 @@ import { useNavigate, useParams } from "react-router";
 import { cn } from "@/utils/functions/helpers.ts";
 import { arrivingRoute, useReaderStore } from "@/stores/readerStore.ts";
 import { m } from "motion/react";
-import { useSettingsSlice } from "@/stores/settingsStore.ts";
+import { useSettingsSlice, type ReaderPrefs } from "@/stores/settingsStore.ts";
 import { useSessionStore } from "@/stores/sessionStore.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 
-import { bookLabel, pagesText } from "./utils/words.ts";
+import { pagesText } from "./utils/words.ts";
 import useReadWindow from "./utils/useReadWindow.ts";
 import useReadKeys from "./utils/useReadKeys.ts";
-import useAutoRun from "./utils/useAutoRun.ts";
 import useSitting, { type Sitting } from "./utils/useSitting.ts";
 import useBook, { type BookActions } from "./utils/useBook.ts";
 import usePages, { type BookPages } from "./utils/usePages.ts";
 import useBars from "./utils/useBars.ts";
-import usePace from "./utils/usePace.ts";
 
-import ReadTools, { type ReadPanelId } from "./parts/ReadTools.tsx";
-import ComingChip from "./parts/ComingChip.tsx";
-import ReadBottom from "./parts/ReadBottom.tsx";
+import type { ReadPanelId } from "./parts/ReadTools.tsx";
 import PagedView from "./parts/PagedView.tsx";
 import StripView from "./parts/StripView.tsx";
 import ReadProblem from "./parts/ReadProblem.tsx";
 import ReadPanels from "./parts/ReadPanels.tsx";
-import ReadSides from "./parts/ReadSides.tsx";
-import ReadBars from "./parts/ReadBars.tsx";
 import ReadWait from "./parts/ReadWait.tsx";
 import EndCover from "./parts/EndCover.tsx";
 import EndCard from "./parts/EndCard.tsx";
-import ReadTop from "./parts/ReadTop.tsx";
 import Novel, { NovelGround } from "./novel/index.tsx";
+import useReaderRun from "./utils/useReaderRun.ts";
+import ReaderBars from "./parts/ReaderBars.tsx";
 
 import type { ReaderLook, ReaderNext, ReaderTarget } from "@/api/Reader/index.ts";
-import type { ReaderPrefs } from "@/stores/settingsStore.ts";
 import type { View } from "./utils/view.ts";
 
 /** `theme` shows the ground of the app under it. */
@@ -64,9 +58,9 @@ function Reader({ target, place, sitting, actions, book }: ReaderProps): ReactNo
 	const navigate = useNavigate();
 	const locked = useSessionStore((state) => state.locked);
 	const { value: prefs, patch } = useSettingsSlice("reader");
-	const { session, waits, arriving, look, problem, again, setLook, check } = sitting;
-	const { series, title, fileId, outside, favorite, back, open, openOutside, setFavorite } = actions;
-	const { pages, count, at, moved, mode, direction, double, spreads, index, shown, seen, shows, room, stage, touch, learnSize } = book;
+	const { session, waits, arriving, problem, again, setLook, check } = sitting;
+	const { series, back, open } = actions;
+	const { pages, count, at, mode, direction, double, spreads, index, shown, room, stage, learnSize } = book;
 	const { fullscreen, setFull } = useReadWindow();
 	const bars = useBars(root);
 
@@ -75,38 +69,12 @@ function Reader({ target, place, sitting, actions, book }: ReaderProps): ReactNo
 	const paged = mode === "paged";
 	const rtl = paged && direction === "rtl";
 	const measured = stage.width > 0;
-	const subtitle = [session?.unit && bookLabel(session.unit, t), count > 0 && t("reader.pages", { count })].filter(Boolean).join(" · ");
 	/** The end card lies over the strip. With pages it is a page of its own. */
 	const covered = ended && !paged;
 	const visible = bars.shown || panel !== null || problem !== null || session === null;
 
 	// Dependant Hooks
-	const auto = useAutoRun({
-		waits: panel !== null || !shows,
-		over: locked || session === null || problem !== null,
-		speed: paged ? null : ((look.scrollSpeed ?? prefs.autoScrollSpeed) / 100) * stage.height,
-		seconds: look.turnSeconds ?? prefs.autoTurnSeconds,
-		page: `${String(index)} ${String(ended)}`,
-		glide: (by) => {
-			if (covered) return false;
-			touch();
-			return view.current?.glide(by) ?? false;
-		},
-		turn: () => {
-			if (ended) return false;
-			turn(true);
-			return true;
-		},
-	});
-	const minutes = usePace({
-		on: prefs.timeEstimate,
-		reads: session !== null && !locked && panel === null && !ended && !auto.running && shows,
-		webtoon: !paged,
-		pages: pages ?? [],
-		page: at,
-		moved,
-		seen,
-	});
+	const { auto, minutes } = useReaderRun({ sitting, book, view, ended, covered, locked, panelOpen: panel !== null, onTurn: () => turn(true) });
 
 	// Functions
 	function goTo(to: number): void {
@@ -248,46 +216,23 @@ function Reader({ target, place, sitting, actions, book }: ReaderProps): ReactNo
 				</div>
 			)}
 			{problem && <ReadProblem problem={problem} actions={actions} onAgain={again} />}
-			<ReadBars shown={visible}>
-				<div className="absolute inset-x-0 top-0 *:pointer-events-auto">
-					<ReadTop
-						mode={mode}
-						onBack={back}
-						title={title}
-						onWider={widen}
-						subtitle={subtitle}
-						bare={problem !== null || waits !== null}
-						chip={arriving && <ComingChip arriving={arriving} />}
-						spreads={prefs.spreads}
-						stripWidth={prefs.stripWidth}
-						onMode={(next): void => changeLook({ mode: next })}
-						onSpreads={(next): void => patch({ spreads: next })}
-						favorite={favorite}
-						onFavorite={setFavorite}
-					/>
-				</div>
-				{session && !problem && (
-					<>
-						{paged && <ReadSides rtl={rtl} first={index === 0 && !ended} onSide={side} className="bg-black/60 hover:bg-black/80" />}
-						<div className="pointer-events-auto absolute top-1/2 right-3 -translate-y-1/2">
-							<ReadTools
-								panel={panel}
-								onRun={auto.toggle}
-								running={auto.running}
-								outside={fileId === null ? null : outside}
-								fullscreen={fullscreen}
-								onOutside={openOutside}
-								panels={series ? ["mode", "chapters", "keys"] : ["mode", "keys"]}
-								onFullscreen={(): void => setFull(!fullscreen)}
-								onPanel={(id): void => setPanel((now) => (now === id ? null : id))}
-							/>
-						</div>
-						<div className="pointer-events-auto absolute inset-x-0 bottom-0">
-							<ReadBottom rtl={rtl} shown={shown} count={count} onSeek={goTo} webtoon={!paged} minutes={minutes} address={coming ? null : session.address} />
-						</div>
-					</>
-				)}
-			</ReadBars>
+			<ReaderBars
+				book={book}
+				auto={auto}
+				panel={panel}
+				ended={ended}
+				onSide={side}
+				onSeek={goTo}
+				shown={visible}
+				minutes={minutes}
+				actions={actions}
+				sitting={sitting}
+				onWider={widen}
+				onLook={changeLook}
+				fullscreen={fullscreen}
+				onFullscreen={(): void => setFull(!fullscreen)}
+				onPanel={(id): void => setPanel((now) => (now === id ? null : id))}
+			/>
 			<ReadPanels panel={panel} sitting={sitting} actions={actions} book={book} onLook={changeLook} onClose={(): void => setPanel(null)} />
 		</div>
 	);
