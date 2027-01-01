@@ -20,8 +20,12 @@ const PENDING_DIR: &str = "pending-restore";
 const CLEAR_PRE_RESTORE: &str = "clear-pre-restore";
 /// A folder in the app data where a backup is unpacked and checked, with a number after it.
 const RESTORE_STAGING: &str = "restore-staging-";
-/// Uncompressed cap per backup entry. A zip bomb otherwise expands until the process dies.
-const MAX_ENTRY_BYTES: u64 = 512 * 1024 * 1024;
+/// Uncompressed cap for the settings and the manifest of a backup, which are read into memory.
+const MAX_SMALL_BYTES: u64 = 16 * 1024 * 1024;
+/// Uncompressed cap for the database of a backup. It is unpacked to the disk piece by piece and never held in memory, so
+/// this only keeps a broken or hostile file from filling the drive. Far above any database Enten writes: a limit near
+/// the size of a real one would make backups that cannot be restored.
+const MAX_DB_BYTES: u64 = 64 * 1024 * 1024 * 1024;
 
 /// Row counts shown before a restore. Taken from the backup db after forward migrations.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -132,9 +136,8 @@ pub async fn export(db: &Db, settings_path: &Path, dest: &Path) -> Result<Export
 
 /// Writes the zip beside its place first: a file with this name is always a whole one.
 async fn pack(shot: Snapshot, out: PathBuf) -> Result<ExportResult, IpcError> {
-    let db_bytes = tokio::fs::read(shot.staging.0.join("enten.db"))
-        .await
-        .map_err(io)?;
+    let db_file = shot.staging.0.join("enten.db");
+    let db_hash = sha256_file(&db_file).await?;
     if let Some(parent) = out.parent() {
         tokio::fs::create_dir_all(parent).await.map_err(io)?;
     }
@@ -146,7 +149,7 @@ async fn pack(shot: Snapshot, out: PathBuf) -> Result<ExportResult, IpcError> {
         "device": device_name(),
         "counts": shot.counts,
         "sha256": {
-            "enten.db": sha256_bytes(&db_bytes),
+            "enten.db": db_hash,
             "settings.json": sha256_bytes(&shot.settings),
         }
     });
@@ -159,9 +162,9 @@ async fn pack(shot: Snapshot, out: PathBuf) -> Result<ExportResult, IpcError> {
         write_zip(
             &to,
             &[
-                ("enten.db", db_bytes.as_slice()),
-                ("settings.json", shot.settings.as_slice()),
-                ("manifest.json", manifest_bytes.as_slice()),
+                ("enten.db", Part::File(&db_file)),
+                ("settings.json", Part::Bytes(shot.settings.as_slice())),
+                ("manifest.json", Part::Bytes(manifest_bytes.as_slice())),
             ],
         )
     })
@@ -411,50 +414,63 @@ fn resolve_export_path(dest: &Path, stamp: &str) -> Result<PathBuf, IpcError> {
     }
 }
 
-fn write_zip(path: &Path, files: &[(&str, &[u8])]) -> Result<(), String> {
+/// What goes into a backup: bytes, or a file that is read piece by piece, so a large database is never in memory whole.
+enum Part<'a> {
+    Bytes(&'a [u8]),
+    File(&'a Path),
+}
+
+fn write_zip(path: &Path, files: &[(&str, Part<'_>)]) -> Result<(), String> {
     let file = File::create(path).map_err(|e| e.to_string())?;
     let mut zip = zip::ZipWriter::new(file);
     let options = SimpleFileOptions::default()
         .compression_method(zip::CompressionMethod::Deflated)
         .unix_permissions(0o644);
-    for (name, bytes) in files {
-        zip.start_file(*name, options).map_err(|e| e.to_string())?;
-        zip.write_all(bytes).map_err(|e| e.to_string())?;
+    for (name, part) in files {
+        match part {
+            Part::Bytes(bytes) => {
+                zip.start_file(*name, options).map_err(|e| e.to_string())?;
+                zip.write_all(bytes).map_err(|e| e.to_string())?;
+            }
+            Part::File(from) => {
+                let mut from = File::open(from).map_err(|e| e.to_string())?;
+                let size = from.metadata().map_err(|e| e.to_string())?.len();
+                // The plain format ends at 4 GB.
+                let options = options.large_file(size >= u64::from(u32::MAX));
+                zip.start_file(*name, options).map_err(|e| e.to_string())?;
+                std::io::copy(&mut from, &mut zip).map_err(|e| e.to_string())?;
+            }
+        }
     }
     let file = zip.finish().map_err(|e| e.to_string())?;
     file.sync_all().map_err(|e| e.to_string())?;
     Ok(())
 }
 
-fn read_entry_capped(entry: &mut impl Read) -> Result<Vec<u8>, String> {
-    let mut out = Vec::new();
-    let mut buf = [0u8; 64 * 1024];
-    loop {
-        let n = entry.read(&mut buf).map_err(|e| e.to_string())?;
-        if n == 0 {
-            break;
-        }
-        if out.len() as u64 + n as u64 > MAX_ENTRY_BYTES {
-            return Err(format!(
-                "backup entry exceeds {MAX_ENTRY_BYTES} uncompressed bytes"
-            ));
-        }
-        out.extend_from_slice(&buf[..n]);
+/// Unpacks one entry into `out`, and stops when it is larger than `most`.
+fn copy_capped(entry: &mut impl Read, out: &mut impl Write, most: u64) -> Result<(), String> {
+    let copied =
+        std::io::copy(&mut entry.by_ref().take(most + 1), out).map_err(|e| e.to_string())?;
+    if copied > most {
+        return Err(format!("backup entry exceeds {most} uncompressed bytes"));
     }
-    Ok(out)
+    Ok(())
 }
 
 fn unzip_backup(archive: &Path, dest: &Path) -> Result<(), String> {
     std::fs::create_dir_all(dest).map_err(|e| e.to_string())?;
     let file = File::open(archive).map_err(|e| e.to_string())?;
     let mut zip = ZipArchive::new(file).map_err(|e| e.to_string())?;
-    for name in ["enten.db", "settings.json", "manifest.json"] {
+    for (name, most) in [
+        ("enten.db", MAX_DB_BYTES),
+        ("settings.json", MAX_SMALL_BYTES),
+        ("manifest.json", MAX_SMALL_BYTES),
+    ] {
         let mut entry = zip
             .by_name(name)
             .map_err(|_| format!("backup is missing {name}"))?;
         let mut out = File::create(dest.join(name)).map_err(|e| e.to_string())?;
-        let buf = read_entry_capped(&mut entry)?;
-        out.write_all(&buf).map_err(|e| e.to_string())?;
+        copy_capped(&mut entry, &mut out, most)?;
     }
     Ok(())
 }
@@ -544,9 +560,26 @@ fn sha256_bytes(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 
+/// Read piece by piece: the database of a backup can be larger than the memory there is.
 async fn sha256_file(path: &Path) -> Result<String, IpcError> {
-    let bytes = tokio::fs::read(path).await.map_err(io)?;
-    Ok(sha256_bytes(&bytes))
+    let path = path.to_path_buf();
+    let hash = move || {
+        let mut file = File::open(path)?;
+        let mut hasher = Sha256::new();
+        let mut buf = vec![0u8; 1024 * 1024];
+        loop {
+            let n = file.read(&mut buf)?;
+            if n == 0 {
+                break;
+            }
+            hasher.update(&buf[..n]);
+        }
+        Ok(hex::encode(hasher.finalize()))
+    };
+    tokio::task::spawn_blocking(hash)
+        .await
+        .map_err(|e| IpcError::new("backup", e.to_string()))?
+        .map_err(io)
 }
 
 fn device_name() -> String {

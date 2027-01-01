@@ -381,7 +381,8 @@ mod tests {
             manifest["device"] = device.into();
         }
         let bytes = serde_json::to_vec(&manifest).unwrap();
-        super::super::write_zip(to, &[("manifest.json", bytes.as_slice())]).unwrap();
+        let part = super::super::Part::Bytes(bytes.as_slice());
+        super::super::write_zip(to, &[("manifest.json", part)]).unwrap();
     }
 
     #[tokio::test]
