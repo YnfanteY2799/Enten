@@ -6,7 +6,7 @@ import useRule from "@/components/pages/Following/utils/useRule.ts";
 import useAmbientFocus from "@/components/ui/Ambient/useAmbientFocus.ts";
 import SeriesEditor from "@/components/pages/Library/parts/SeriesEditor.tsx";
 import BinDialog from "@/components/pages/Library/parts/BinDialog.tsx";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
@@ -78,7 +78,7 @@ const PILL_LINK = cn(
 /** The page once the series is known. */
 function SeriesView({ detail }: { detail: SeriesDetail }): ReactNode {
 	// Refs
-	const mainRef = useRef<HTMLElement | null>(document.getElementById("enten-main"));
+	const [mainRef] = useState<RefObject<HTMLElement | null>>(() => ({ current: document.getElementById("enten-main") }));
 
 	// State
 	/** The file *Share* opens with. */
