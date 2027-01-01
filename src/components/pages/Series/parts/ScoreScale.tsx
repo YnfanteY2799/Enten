@@ -1,5 +1,5 @@
 import StarScore from "@/components/pages/Library/parts/StarScore.tsx";
-import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
+import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { TRACKER_NAMES } from "@/utils/consts/trackers.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { EYEBROW } from "./card.ts";
@@ -7,6 +7,49 @@ import Rolling from "./Rolling.tsx";
 
 import type { SeriesPageModel } from "../utils/useSeriesPage.ts";
 import type { ReactNode } from "react";
+import type { IntlState } from "@/utils/i18n/types.ts";
+import type { LibraryItem } from "@/api/Library/index.ts";
+
+const oneDigit = (value: number, intl: IntlState["intl"]): string => intl.formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** Yours, or theirs while it is not in the library. */
+function ScoreNumber({ item, theirs }: { item: LibraryItem | null; theirs: number | null }): ReactNode {
+	// Hooks
+	const { intl } = useIntl();
+
+	if (!item) return oneDigit(theirs ?? 0, intl);
+	if (item.score === null) return <span className="text-muted-foreground">–</span>;
+	return Number.isInteger(item.score) ? <Rolling value={item.score} /> : oneDigit(item.score, intl);
+}
+
+type ScoreWordsProps = {
+	yours: number | null;
+	theirs: number | null;
+	/** Who says theirs. */
+	from: { tracker?: string };
+};
+
+/** Theirs, and how far yours is from it. */
+function ScoreWords({ yours, theirs, from }: ScoreWordsProps): ReactNode {
+	// Hooks
+	const { t, intl } = useIntl();
+
+	// Functions
+	function apartText(): string | null {
+		if (yours === null) return t("series.score.none");
+		if (theirs === null) return null;
+		const apart = Math.round((yours - theirs) * 10) / 10;
+		if (apart === 0) return t("series.score.same");
+		return t(apart > 0 ? "series.score.above" : "series.score.below", { n: oneDigit(Math.abs(apart), intl) });
+	}
+
+	return (
+		<p className="mt-2.5 flex flex-wrap justify-between gap-x-3 text-[12.5px] text-muted-foreground tabular-nums">
+			{theirs !== null && <span className="font-semibold text-foreground">{t("series.score.anilist", { n: oneDigit(theirs, intl), ...from })}</span>}
+			<span>{apartText()}</span>
+		</p>
+	);
+}
 
 /**
  * Your score and the average of who told Enten about the series on one scale from 0 to 10: yours fills it, theirs is a mark on it, and the words say how far apart they are.
@@ -20,7 +63,7 @@ import type { ReactNode } from "react";
  */
 export default function ScoreScale({ page, className }: { page: SeriesPageModel; className?: string }): ReactNode {
 	// Hooks
-	const { t, intl } = useIntl();
+	const t = useT();
 
 	// Constants
 	const { detail, item, edits } = page;
@@ -29,16 +72,6 @@ export default function ScoreScale({ page, className }: { page: SeriesPageModel;
 	const from = detail.factsFrom ? { tracker: TRACKER_NAMES[detail.factsFrom] } : {};
 	const label = item ? t("library.score.label") : t("series.progress.anilist", from);
 	const fills = item ? yours : theirs;
-	const apart = yours === null || theirs === null ? null : Math.round((yours - theirs) * 10) / 10;
-
-	// Functions
-	const one = (value: number): string => intl.formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
-
-	function renderApart(): ReactNode {
-		if (apart === null) return !item || yours !== null ? null : t("series.score.none");
-		if (apart === 0) return t("series.score.same");
-		return t(apart > 0 ? "series.score.above" : "series.score.below", { n: one(Math.abs(apart)) });
-	}
 
 	if (!item && theirs === null) return null;
 	return (
@@ -46,17 +79,7 @@ export default function ScoreScale({ page, className }: { page: SeriesPageModel;
 			<h3 className={EYEBROW}>{label}</h3>
 			<div className="mt-1.5 flex h-9 items-center justify-between gap-3">
 				<span aria-hidden={item !== null} className="font-heading text-[32px] leading-none font-semibold tabular-nums">
-					{item ? (
-						yours === null ? (
-							<span className="text-muted-foreground">–</span>
-						) : Number.isInteger(yours) ? (
-							<Rolling value={yours} />
-						) : (
-							one(yours)
-						)
-					) : (
-						one(theirs ?? 0)
-					)}
+					<ScoreNumber item={item} theirs={theirs} />
 				</span>
 				{item && (
 					<StarScore plain title={detail.series.title} score={item.score} onChange={(score): void => edits.setScore(item, score)} className="-mr-1.5 w-40" />
@@ -76,12 +99,7 @@ export default function ScoreScale({ page, className }: { page: SeriesPageModel;
 					/>
 				)}
 			</div>
-			{item && (
-				<p className="mt-2.5 flex flex-wrap justify-between gap-x-3 text-[12.5px] text-muted-foreground tabular-nums">
-					{theirs !== null && <span className="font-semibold text-foreground">{t("series.score.anilist", { n: one(theirs), ...from })}</span>}
-					<span>{renderApart()}</span>
-				</p>
-			)}
+			{item && <ScoreWords yours={yours} theirs={theirs} from={from} />}
 		</section>
 	);
 }
