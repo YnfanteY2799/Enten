@@ -3,6 +3,7 @@ import { endOf, timeOf } from "@/components/pages/Home/utils/season.ts";
 import type { CalendarItem, CalendarList, SeriesFound } from "@/api/Rules/index.ts";
 import type { SeasonSeries, SeriesCard } from "@/api/Search/index.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
+import { weekStart } from "@/components/pages/Following/utils/agenda.ts";
 
 export type CalendarView = "timeline" | "week" | "month" | "season";
 
@@ -76,4 +77,52 @@ export function byWeekday(list: ReadonlyArray<SeasonSeries>): Array<SeasonDay> {
 export function spanText(from: number, last: number, intl: IntlState["intl"]): string {
 	const day = (at: number): string => intl.formatDate(at, { day: "numeric", month: "short" });
 	return `${day(from)} – ${day(last)}`;
+}
+
+const WEEKS = { back: 4, ahead: 8 } as const;
+/** How far the arrows go. Trackers have little to say of what is further away. */
+const REACH = { timeline: WEEKS, week: WEEKS, month: { back: 2, ahead: 2 }, season: { back: 4, ahead: 2 } } as const;
+
+/** What the address asks for, with what is not offered left out. */
+export type CalendarShown = {
+	views: ReadonlyArray<CalendarView>;
+	view: CalendarView;
+	lists: ReadonlyArray<CalendarList>;
+	list: CalendarList;
+	format: CalendarFormat;
+	/** Only what the sources had. */
+	onSources: boolean;
+	/** How many weeks, months or seasons from now, and how far the arrows still go. */
+	step: number;
+	reach: { back: number; ahead: number };
+	/** The days shown. A season has its own. */
+	from: number;
+	to: number;
+};
+
+function stepOf(text: string | null, { back, ahead }: CalendarShown["reach"]): number {
+	const step = Number.parseInt(text ?? "", 10);
+	return Number.isNaN(step) ? 0 : Math.min(ahead, Math.max(-back, step));
+}
+
+/** `told`: somebody says what airs in a season, and of which format each series is. */
+export function shownOf(params: URLSearchParams, now: number, told: boolean): CalendarShown {
+	const views = told ? VIEWS : VIEWS.filter((one) => one !== "season");
+	const view = views.find((one) => one === params.get("view")) ?? "timeline";
+	const lists = told ? LISTS : LISTS.filter((one) => one !== "all");
+	const reach = REACH[view];
+	const step = stepOf(params.get("step"), reach);
+	const startAt = view === "month" ? monthStart : weekStart;
+	return {
+		views,
+		view,
+		lists,
+		list: lists.find((one) => one === params.get("list")) ?? "mine",
+		format: (told && FORMAT_NAMES.find((one) => one === params.get("format"))) || "any",
+		onSources: params.get("has") === "1",
+		step,
+		reach,
+		from: startAt(now, step),
+		to: startAt(now, step + 1),
+	};
 }
