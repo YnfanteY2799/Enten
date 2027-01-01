@@ -1,6 +1,6 @@
 import { Close, Content, Description, Dialog, Footer, Header, Title } from "@/components/ui/animated/overlay/dialog/index.tsx";
 import { ClosedCaptioningIcon, FolderOpenIcon, TrashIcon } from "@phosphor-icons/react";
-import { fileDetailsOptions, filesBin, LIBRARY_KEY } from "@/api/Library/index.ts";
+import { fileDetailsOptions, filesBin, LIBRARY_KEY, type FileDetails, type MediaLine } from "@/api/Library/index.ts";
 import { cn, formatSizeBytes, ipcCode, ipcMessage } from "@/utils/functions/helpers.ts";
 import { lengthText, lineText, pictureText } from "../utils/fileFacts.ts";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -13,9 +13,9 @@ import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { unitLabel } from "../utils/words.ts";
 import { EYEBROW } from "./card.ts";
 
-import type { FileDetails, MediaLine } from "@/api/Library/index.ts";
 import type { Inspected, SeriesPageModel } from "../utils/useSeriesPage.ts";
 import type { ReactNode } from "react";
+import type { IntlState } from "@/utils/i18n/types.ts";
 
 const PILL = "h-9 rounded-full px-5 text-[13px]";
 const ROW = "flex items-baseline justify-between gap-4 border-b border-border/40 py-2 last:border-b-0";
@@ -99,35 +99,37 @@ function Beside({ file: { beside }, onAdd }: BesideProps): ReactNode {
 	);
 }
 
+function factsOf({ video, pages, bytes, group, addedAt }: FileDetails, { t, intl }: IntlState): ReadonlyArray<readonly [name: string, value: string | null]> {
+	return [
+		["picture", video && pictureText(video, t)],
+		["length", video && lengthText(video)],
+		["pages", pages === null ? null : intl.formatNumber(pages)],
+		["size", formatSizeBytes(bytes)],
+		["group", group],
+		["added", addedAt === null ? null : intl.formatDate(addedAt, { dateStyle: "medium" })],
+	];
+}
+
 type BodyProps = { page: SeriesPageModel; asked: Inspected };
 
 function Body({ page, asked: { file, unit } }: BodyProps): ReactNode {
 	// Hooks
-	const { t, intl } = useIntl();
+	const words = useIntl();
+	const { t } = words;
 	const { data, error, isPending } = useQuery(fileDetailsOptions(page.detail.mode, file.id));
-
-	// Constants
-	const video = data?.video ?? null;
-	const anime = page.detail.mode === "anime";
-	const facts: ReadonlyArray<readonly [string, string | null]> = data
-		? [
-				["picture", video && pictureText(video, t)],
-				["length", video && lengthText(video)],
-				["pages", data.pages === null ? null : intl.formatNumber(data.pages)],
-				["size", formatSizeBytes(data.bytes)],
-				["group", data.group],
-				["added", data.addedAt === null ? null : intl.formatDate(data.addedAt, { dateStyle: "medium" })],
-			]
-		: [];
 
 	if (error) return <FormError>{ipcCode(error) === "file_missing" ? t("series.file.gone") : ipcMessage(error, t("undo.failed"))}</FormError>;
 	if (isPending) return <p className="py-6 text-[14px] text-muted-foreground">{t("settings.list.looking")}</p>;
+
+	// Constants
+	const { video } = data;
+	const anime = page.detail.mode === "anime";
 
 	return (
 		<div className="flex flex-col gap-5">
 			<div>
 				<dl className="m-0 text-[13.5px]">
-					{facts.map(
+					{factsOf(data, words).map(
 						([name, value]) =>
 							value && (
 								<div key={name} className={ROW}>
