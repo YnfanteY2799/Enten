@@ -26,7 +26,7 @@ Remote catalogues use a Keiyoushi-style **`index.pb`** (gzip protobuf) or `index
 
 - Enten ships with **zero** sources. MUST NOT vendor `community.nyaa-si.json` or any other live index into the app binary or default settings.
 - `community.nyaa-si.json` in `schema/examples/` is a **community example** for tests and docs only. Tests MUST load it as a fixture the user could have installed, not as a built-in.
-- Manifest types in the MVP (Tier 1): `rss`, `torznab`, `json`, `html`. Type **`wasm`** (Tier 2) is parsed and rejected with "not supported yet" until Milestone 17. The older name `extension` is a deprecated alias of `wasm`: accept it on read, never write it (the code still uses `extension` until the v1.9 rename; `CHANGELOG.md` → v1.9 → *Code follow-up*).
+- Manifest types in the MVP (Tier 1): `rss`, `torznab`, `json`, `html`. Type **`wasm`** (Tier 2) is parsed and rejected with "not supported yet" until Milestone 18. The older name `extension` is a deprecated alias of `wasm`: accept it on read, never write it (the code still uses `extension` until the v1.9 rename; `CHANGELOG.md` → v1.9 → *Code follow-up*).
 - All HTTP from adapters goes through one rate-limited client (`limits.rps`, default 1 req/s per host, Enten clamps internet hosts to ≤ 1 unless the user raises it). Redirects to a host not in `permissions.hosts` (default: host of `endpoints.base`) MUST fail.
 - Search: fan out to every **enabled** source that applies to the current mode (`mode === current` OR `mode === "both"`), 4 s timeout per source, 6 s overall, late results stream on `enten:search-results`. Dedupe by lower-case v1 infohash. Keep the best seeder count; `trusted = any`. Rank: match, trusted, seeders, source priority, newest.
 
@@ -66,9 +66,9 @@ File: `schema/examples/community.nyaa-si.json`.
 
 ## Install from a file (MVP addition, D-38)
 
-The user can pick or drag a file onto the Sources page: a `.json` manifest, an `enten-sources.json` list (F88 share), a repo index (`index.min.json` / `index.json`) or a `.enten` package. Every path runs `sources_read_file` → the preview / permission sheet → `sources_install_package` (`enten-package.md` §5, §7). In the MVP only Tier 1 content installs; a `.enten` holding `source.wasm` shows "Needs a later Enten" until Milestone 17.
+The user can pick or drag a file onto the Sources page: a `.json` manifest, an `enten-sources.json` list (F88 share), a repo index (`index.min.json` / `index.json`) or a `.enten` package. Every path runs `sources_read_file` → the preview / permission sheet → `sources_install_package` (`enten-package.md` §5, §7). In the MVP only Tier 1 content installs; a `.enten` holding `source.wasm` shows "Needs a later Enten" until Milestone 18.
 
-## WASM (Tier 2, Milestone 17 only)
+## WASM (Tier 2, Milestone 18 only)
 
 Full contract: `enten-package.md` §4. wasmtime components, no WASI, host functions only (`fetch` limited to declared hosts, `html`, `json`, `log`, settings), fuel + epoch + 64 MB memory limits, compiled on the user's machine. A WASM source never touches files, the torrent engine or the library. Permission sheet on install and whenever `hosts` grow.
 

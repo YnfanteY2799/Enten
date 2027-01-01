@@ -18,7 +18,7 @@ A user lands on a configurable Home (F32), can add a source in the UI, search th
 
 **Home MVP block types:** `hero`, `continue`, `followed_new`, `source_latest`, `recently_downloaded`, `airing_today`. Tracker types may be listed in the Add sheet as "Needs Sync" but must not depend on live tracker data yet.
 
-**Out:** Follow rules (M09), library filing templates (M08 can be called on completion if already present; otherwise leave in quarantine/completed staging and finish filing in M08), tracker-filled Home blocks and layout sharing (M11 / M14), block resize.
+**Out:** Follow rules (M09), library filing templates (M08 can be called on completion if already present; otherwise leave in quarantine/completed staging and finish filing in M08), tracker-filled Home blocks and layout sharing (M12 / M15), block resize.
 
 ## Tasks
 

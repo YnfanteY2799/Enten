@@ -16,7 +16,7 @@ The app looks like Enten before more screens are filled in: correct FOUC-free th
 
 **In:** tokens, first-paint script, Theme/Mode providers, fonts, AppShell, sidebar 248/76, Connections nav (Sources and Sync can be empty routes), Setup (all **seven** steps since v1.10: Welcome, Mode, Folders, Look, Lock, Sources, Ready; the Lock step is specified in `06b-setup-lock.md`; sources step can paste a feed and call `sources_test` / `sources_add_feed` if M03 landed), Splash, command palette (nav + appearance + sidebar), contrast tool, Ambient calm background.
 
-**Out:** filling Home/Search content (M07+), Sync OAuth (M11), redesign.
+**Out:** filling Home/Search content (M07+), Sync OAuth (M12), redesign.
 
 ## Tasks
 

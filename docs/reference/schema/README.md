@@ -11,4 +11,4 @@ Vocabulary (v1.9): a **source** is one site; an **extension** is the installed `
 
 The package format, trust flow and WIT host API live in [`../enten-package.md`](../enten-package.md). Mihon / Aniyomi backup field numbers and the `index.pb` layout live in [`../mihon-compat.md`](../mihon-compat.md) (F34).
 
-`enten-source validate` (Milestone 17) runs the same schema plus semantic lints.
+`enten-source validate` (Milestone 18) runs the same schema plus semantic lints.

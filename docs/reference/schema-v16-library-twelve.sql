@@ -1,5 +1,5 @@
 -- schema-v16-library-twelve.sql · migrations 0026–0033 (Milestone 08; D-93)
--- Applies on top of 0001–0024 (0025 belongs to M18). Contract: library.md §6.14. Never edit a migration that shipped.
+-- Applies on top of 0001–0024 (0025 belongs to M19). Contract: library.md §6.14. Never edit a migration that shipped.
 
 -- ---------- 0026_file_media.sql ----------
 -- D-93: what a file is and whether all of it is there, as far as Enten looked. A row counts while the size and date are

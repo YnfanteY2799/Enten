@@ -1,4 +1,4 @@
-# M16 — More languages and calmer updates ("Every Language", v1.3)
+# M17 — More languages and calmer updates ("Every Language", v1.3)
 
 ## Goal
 
@@ -6,7 +6,7 @@ A translation workflow beyond `en`/`es`, plus a beta update channel that never i
 
 ## Context
 
-F23 (already shipped in M13), F22, ROADMAP-POLISHED 第三章.
+F23 (already shipped in M14), F22, ROADMAP-POLISHED 第三章.
 
 ## Scope
 
@@ -41,7 +41,7 @@ Roadmap 第三章 "Done when" is met.
 
 Add an optional **Portable mode** so Enten can run from a USB drive or self-contained folder without writing to `%APPDATA%` / `~/.local/share`:
 
-- **Activation:** detected at startup if a sentinel file `portable.txt` sits beside the executable OR `--portable` is passed on the command line (also respected by M23 `enten` CLI).
+- **Activation:** detected at startup if a sentinel file `portable.txt` sits beside the executable OR `--portable` is passed on the command line (also respected by M24 `enten` CLI).
 - **Storage layout:** stores `enten.db`, `settings.json`, caches, and logs inside a `data/` folder beside the executable.
 - **Secrets:** never writes plaintext tokens into `data/`. Uses OS keychain scoped to the portable install ID when available, or prompts for an optional local encrypted vault passphrase (Argon2id + XChaCha20-Poly1305) when moving between machines.
 - **Updater interaction:** in portable mode, F22 notifies about updates and offers a portable zip/download link rather than running an MSIX/system installer overwrite.

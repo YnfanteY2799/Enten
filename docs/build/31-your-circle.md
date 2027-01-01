@@ -1,6 +1,6 @@
-# M30 — Your circle
+# M31 — Your circle
 
-> Added in docs v1.52 (31 Dec 2026, D-111). Scoped to **Phase 1 + Phase 2**. Phase 3 (direct peer-to-peer sync) is intentionally left to **M26** (`26-device-sync.md`). Note: **M29 is intentionally skipped** (D-111; the earlier "Simple by default" M29 proposal was rejected, and Windows integration became M06d).
+> Added in docs v1.52 (31 Dec 2026, D-111). Scoped to **Phase 1 + Phase 2**. Phase 3 (direct peer-to-peer sync) is intentionally left to **M27** (`27-device-sync.md`). Note: **M30 is intentionally skipped** (D-111 skipped the number M29, and the gap moved up by one with D-116; the earlier "Simple by default" M29 proposal was rejected, and Windows integration became M06d).
 
 ## Goal
 
@@ -10,8 +10,8 @@ Let a small, trusted circle of friends share what they love — shelves, recomme
 
 - Local-first rule (`AGENTS.md` §2.4): no Enten server, no public directory, no social feed.
 - M09 pluggable external-IDs model (`09-rules-scheduling.md`, D-103): shared items reference canonical external IDs (AniList / MAL / Kitsu / Fribb map) so friends using different main trackers still resolve the exact same series.
-- M26 (`26-device-sync.md`): hosts Phase 3 direct device-to-device sync later.
-- Decisions: D-111 (M30 scoped Phase 1 + Phase 2; M29 skipped), D-55 (single user).
+- M27 (`27-device-sync.md`): hosts Phase 3 direct device-to-device sync later.
+- Decisions: D-111 (M31 scoped Phase 1 + Phase 2; M30 skipped), D-55 (single user).
 - Suggested migration: `0055_circle.sql` (or next available `0048+` number).
 
 ## Hard privacy & legal boundaries (non-negotiable)
@@ -36,8 +36,8 @@ Let a small, trusted circle of friends share what they love — shelves, recomme
 2. **Pointer to a small metadata torrent (or inline payload):** if the encrypted JSON snapshot fits inside the BEP 44 1000-byte limit, store it inline; otherwise store a magnet/infohash pointer to a tiny encrypted metadata-only torrent (still strictly IDs + notes only, never media files or source manifests).
 3. **Pull on schedule:** Enten quietly fetches circle members' latest BEP 44 records on a gentle interval (respecting offline mode and low-resource goals), verifies each member's Ed25519 signature, decrypts with the circle secret, and updates local circle views.
 
-### Phase 3 (out of scope here → left to M26)
-- Direct peer-to-peer sync over LAN/Tailscale without DHT lives in M26.
+### Phase 3 (out of scope here → left to M27)
+- Direct peer-to-peer sync over LAN/Tailscale without DHT lives in M27.
 
 ## Screens (mode-scoped: anime and manga never mix)
 

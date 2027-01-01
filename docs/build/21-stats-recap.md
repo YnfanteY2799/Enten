@@ -1,4 +1,4 @@
-# M20 — Stats and yearly recap ("Year in Review", v1.6; road + Recap story since docs v1.13)
+# M21 — Stats and yearly recap ("Year in Review", v1.6; road + Recap story since docs v1.13)
 
 ## Goal
 

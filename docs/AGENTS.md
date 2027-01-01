@@ -6,7 +6,7 @@ You are implementing **Enten** in the existing repo:
 
 This file is the entry point. Read it once per session, then [`STATUS.md`](STATUS.md) (what is built), then only the current milestone in `docs/build/`. Obey `docs/reference/` when a milestone and a human doc disagree, and [`DECISIONS.md`](DECISIONS.md) over both.
 
-The repo already has Milestones 00–08 (incl. 04b, 06b, 06c), 10 (reader), 18 (built-in player for Windows), and F121 Safety Check working (`STATUS.md`). **Milestone 09 (rewritten in v1.52 with pluggable trackers)** is next. Build on it; do not throw it away. Follow the milestone order from where `STATUS.md` says you are.
+The repo already has Milestones 00–08 (incl. 04b, 06b, 06c), 10 (reader), 19 (built-in player for Windows), and F121 Safety Check working (`STATUS.md`). **Milestone 09 (rewritten in v1.52 with pluggable trackers)** is next. Build on it; do not throw it away. Follow the milestone order from where `STATUS.md` says you are.
 
 ---
 
@@ -167,8 +167,8 @@ Frontend MUST import Rust work only through `@tauri-apps/api` (`invoke`, `listen
 STOP and ask the user when:
 
 - You would need to add a new IPC command, table, or settings key not in `docs/reference/`.
-- A legal, security, or signing-key question comes up (updater keys when distributing, OAuth client IDs at M11). Do not publish sources. Do not give legal advice.
-- A milestone requires something listed under **Needed later** (OAuth at M11, signing keys when distributing) and the value is not available — implement the mock / fail-closed path in that milestone file, and stop if you would otherwise have to invent secrets.
+- A legal, security, or signing-key question comes up (updater keys when distributing, OAuth client IDs at M12). Do not publish sources. Do not give legal advice.
+- A milestone requires something listed under **Needed later** (OAuth at M12, signing keys when distributing) and the value is not available — implement the mock / fail-closed path in that milestone file, and stop if you would otherwise have to invent secrets.
 - `cargo test`, `bun run tsc`, or Biome fails for a reason you cannot fix without changing the contract.
 
 You MAY decide, without asking: file splits inside a module, test fixture names, obvious bugfixes, and lints.
@@ -196,6 +196,8 @@ Definition of done for a milestone is the **Done when** section of that file, no
 
 ## 9. Milestone map
 
+> **Numbers since docs v1.60 (D-116, 1 Jan 2027):** Music is M11. Every milestone that was 11 or higher moved up by one (sync is M12, the built-in player is M19, Your circle is M31). M30 is skipped. Decisions before D-116 use the old numbers; the mapping is in D-116.
+
 MVP (do in this order):
 
 | # | File | Outcome |
@@ -213,34 +215,35 @@ MVP (do in this order):
 | 04b | `docs/build/04b-engine-network.md` | Engine follow-up, done after 06c and before 07: VPN guard, peer blocklists, SOCKS5 proxy, laptop/metered rules, disk guard, seeding end action; Settings → **Network**; F93 F96 F100 F101 F102 F103 (v1.11) |
 | 07 | `docs/build/07-search-downloads.md` | Home (F32) + Search + Downloads UI wired to 03–05, F1 F2 F4; v1.11: connection check F94, stalled swap F95, qBittorrent import F104 |
 | 08 | `docs/build/08-library-series-playback.md` | Library, Series, external player F6 F7 F20 |
-| 09 | `docs/build/09-rules-scheduling.md` | **Rewritten (v1.52, D-103):** Pluggable trackers & metadata (AniList, MAL, Kitsu, Local; generic external IDs + Fribb maps; no separate M08b), follow rules, follow a release group, release radar, scanlator priority + fallback, prefetch (from M18/M10), F121 safety checks, calendar, bandwidth F5 F25 F26 F28 F29 |
+| 09 | `docs/build/09-rules-scheduling.md` | **Rewritten (v1.52, D-103):** Pluggable trackers & metadata (AniList, MAL, Kitsu, Local; generic external IDs + Fribb maps; no separate M08b), follow rules, follow a release group, release radar, scanlator priority + fallback, prefetch (from M19/M10), F121 safety checks, calendar, bandwidth F5 F25 F26 F28 F29 |
 | 10 | `docs/build/10-reader.md` | Manga reader F8 |
-| 11 | `docs/build/11-sync.md` | AniList / MAL / Kitsu F15 |
-| 12 | `docs/build/12-android.md` | Android beta F24 |
-| 13 | `docs/build/13-mvp-polish.md` | i18n ES, updater, notifications, storage UI, incognito, F10 F11 F19 F21 F22 F23 F30, F36 screen-reader pass |
+| 11 | `docs/build/11-music.md` | Music: openings, endings and soundtracks from your own files, theme playlists, liked themes (F80, F81, F130, the Music part of F157). Anime only; never bundles, downloads or proxies music (v1.60, D-116). **Not started** |
+| 12 | `docs/build/12-sync.md` | AniList / MAL / Kitsu F15 |
+| 13 | `docs/build/13-android.md` | Android beta F24 |
+| 14 | `docs/build/14-mvp-polish.md` | i18n ES, updater, notifications, storage UI, incognito, F10 F11 F19 F21 F22 F23 F30, F36 screen-reader pass |
 
 Polished (only after MVP):
 
 | # | File | Arc |
 |---|---|---|
-| 14 | `docs/build/14-visual-polish.md` | Fresh Ink |
-| 15 | `docs/build/15-perf-a11y.md` | Feather-light |
-| 16 | `docs/build/16-i18n-updates.md` | Every Language |
-| 17 | `docs/build/17-source-kit.md` | Open Workshop: source kit, `.enten` packages, WASM tier, JKAnime-style direct downloads, optional Debrid F185, mirror override/rollback F179 (v1.x Arc 4, D-35, D-113) |
-| 17b | `docs/build/17b-mihon-companion.md` | Mihon companion: `.tachibk` import, Suwayomi-Server thin Rust GraphQL bridge, `.cbz` sync, SyncYomi (v1.52, D-109; Suwayomi hosting choice open) |
-| 18 | `docs/build/18-player-libmpv.md` | Silver Screen — **done for Windows** (D-91–D-102); **M18b dropped (D-104)**, prefetch moved to M09 |
-| 19 | `docs/build/19-lan-remote.md` | Remote Control |
-| 20 | `docs/build/20-stats-recap.md` | Year in Review |
-| 21 | `docs/build/21-collections-cleanup.md` | Shelves & Tidying |
-| ~~22~~ | `docs/build/22-ios-plan.md` | ~~Across the Sea~~ — **withdrawn, iPhone / iPad out of scope (D-61)** |
-| 23 | `docs/build/23-cli-daemon.md` | Headless CLI & daemon (`enten-core` crate, `clap`, `--json`, low-resource background daemon; v1.52, D-110) |
-| 24 | `docs/build/24-watch-read-care.md` | Watch and read with care: sleep timer, binge guard, night dimming / warm tint, quiet hours (v1.52, D-110) |
-| 25 | `docs/build/25-automations-alerts.md` | Automations & alerts: local scripts, webhooks, ntfy / Telegram / Discord push, Discord Rich Presence (v1.52, D-110) |
-| 26 | `docs/build/26-device-sync.md` | Own devices in sync, no cloud: QR pairing PC↔Android over LAN/Tailscale, encrypted WebDAV/Drive/S3 backups, Wi-Fi library streaming to phone/TV, M30 Phase 3 host (v1.52, D-110) |
-| 27 | `docs/build/27-import-apps.md` | Move in from anywhere: Taiga, Seanime, Jellyfin/Plex history, Stremio, Kodi importers (v1.52, D-110) |
-| 28 | `docs/build/28-owned-collection.md` | Your collection, owned and official: physical volumes & Blu-rays, gaps, wishlist, Android ISBN scan, official links via tracker layer, notify when official (v1.52, D-110) |
-| — | *(M29 skipped)* | **M29 is intentionally skipped** (D-111; "Simple by default" rejected; Windows integration became M06d) |
-| 30 | `docs/build/30-your-circle.md` | Your circle (Phase 1 + Phase 2): Ed25519 identity, QR invite + circle secret, signed `.enten-shelf` / `enten://` / QR, encrypted BEP 44 DHT records; IDs & notes only (v1.52, D-111) |
+| 15 | `docs/build/15-visual-polish.md` | Fresh Ink |
+| 16 | `docs/build/16-perf-a11y.md` | Feather-light |
+| 17 | `docs/build/17-i18n-updates.md` | Every Language |
+| 18 | `docs/build/18-source-kit.md` | Open Workshop: source kit, `.enten` packages, WASM tier, JKAnime-style direct downloads, optional Debrid F185, mirror override/rollback F179 (v1.x Arc 4, D-35, D-113) |
+| 18b | `docs/build/18b-mihon-companion.md` | Mihon companion: `.tachibk` import, Suwayomi-Server thin Rust GraphQL bridge, `.cbz` sync, SyncYomi (v1.52, D-109; Suwayomi hosting choice open) |
+| 19 | `docs/build/19-player-libmpv.md` | Silver Screen — **done for Windows** (D-91–D-102); **the player follow-up M18b is dropped (D-104; not the Mihon companion, which is M18b since D-116)**, prefetch moved to M09 |
+| 20 | `docs/build/20-lan-remote.md` | Remote Control |
+| 21 | `docs/build/21-stats-recap.md` | Year in Review |
+| 22 | `docs/build/22-collections-cleanup.md` | Shelves & Tidying |
+| ~~23~~ | `docs/build/23-ios-plan.md` | ~~Across the Sea~~ — **withdrawn, iPhone / iPad out of scope (D-61)** |
+| 24 | `docs/build/24-cli-daemon.md` | Headless CLI & daemon (`enten-core` crate, `clap`, `--json`, low-resource background daemon; v1.52, D-110) |
+| 25 | `docs/build/25-watch-read-care.md` | Watch and read with care: sleep timer, binge guard, night dimming / warm tint, quiet hours (v1.52, D-110) |
+| 26 | `docs/build/26-automations-alerts.md` | Automations & alerts: local scripts, webhooks, ntfy / Telegram / Discord push, Discord Rich Presence (v1.52, D-110) |
+| 27 | `docs/build/27-device-sync.md` | Own devices in sync, no cloud: QR pairing PC↔Android over LAN/Tailscale, encrypted WebDAV/Drive/S3 backups, Wi-Fi library streaming to phone/TV, M31 Phase 3 host (v1.52, D-110) |
+| 28 | `docs/build/28-import-apps.md` | Move in from anywhere: Taiga, Seanime, Jellyfin/Plex history, Stremio, Kodi importers (v1.52, D-110) |
+| 29 | `docs/build/29-owned-collection.md` | Your collection, owned and official: physical volumes & Blu-rays, gaps, wishlist, Android ISBN scan, official links via tracker layer, notify when official (v1.52, D-110) |
+| — | *(M30 skipped)* | **M30 is intentionally skipped**: the number M29 was skipped before v1.60, and the gap moved up by one with D-116 (D-111; "Simple by default" rejected; Windows integration became M06d) |
+| 31 | `docs/build/31-your-circle.md` | Your circle (Phase 1 + Phase 2): Ed25519 identity, QR invite + circle secret, signed `.enten-shelf` / `enten://` / QR, encrypted BEP 44 DHT records; IDs & notes only (v1.52, D-111) |
 
 Polished 1.0 (approved 2 Dec 2026; **no build docs yet**): arcs 10–15 in `docs/human/ROADMAP-PHASES.md` (metadata and local intelligence → on-screen features → reader craft → plumbing → Create Source). Each arc gets its build docs (and an RC-05 design pass) when it is scheduled. Until then, `docs/reference/polished-features.md` is the contract and nothing in it is built.
 
@@ -249,8 +252,8 @@ Polished 1.0 (approved 2 Dec 2026; **no build docs yet**): arcs 10–15 in `docs
 ## 10. Settled decisions (do not reopen)
 
 1. **Bundle identifier** stays `com.enten.app`. Window title and `productName` are `Enten`.
-2. **OAuth client IDs** for AniList, MAL and Kitsu are needed **at Milestone 11**, not earlier, except MAL's: it wants one for public data too, so M09 uses Enten's own ID, given when the app is built (D-114). M09 does not wait for it. Do not hard-code borrowed IDs. If they are missing when M11 starts, use a mock server (see `docs/build/11-sync.md`).
-3. **i18n (F23, English + Spanish) and the updater (F22) stay in the MVP** (Milestone 13). Updater **signing keys are only needed when distributing builds.** Local dev builds must implement the updater UI and fail closed, and may skip live signed updates. Do not generate or commit keys. Source-repo signing keys belong to M17 and to whoever later hosts a repo — there is no official public repo to sign now.
+2. **OAuth client IDs** for AniList, MAL and Kitsu are needed **at Milestone 12**, not earlier, except MAL's: it wants one for public data too, so M09 uses Enten's own ID, given when the app is built (D-114). M09 does not wait for it. Do not hard-code borrowed IDs. If they are missing when M12 starts, use a mock server (see `docs/build/12-sync.md`).
+3. **i18n (F23, English + Spanish) and the updater (F22) stay in the MVP** (Milestone 14). Updater **signing keys are only needed when distributing builds.** Local dev builds must implement the updater UI and fail closed, and may skip live signed updates. Do not generate or commit keys. Source-repo signing keys belong to M18 and to whoever later hosts a repo — there is no official public repo to sign now.
 4. **No public Nyaa or community source repo for now.** Sources are added locally (file, folder, or pasted feed). Keep the generic signed-repo architecture in the code, but do not instruct anyone to publish a Nyaa manifest, and do not ship one.
 5. **Koi pond:** in Milestone 06, wire the existing `asciiEnten` component into the `SetupBackground` slot. Rename an `AsciiSharks` export if needed. Keep the slot swappable.
 6. **Configurable Home (F32)** is in the MVP (Milestone 07). Tracker-filled blocks, extra layouts and sharing layouts are Polished.
@@ -266,16 +269,16 @@ Polished 1.0 (approved 2 Dec 2026; **no build docs yet**): arcs 10–15 in `docs
 16. **The Sources page follows `sources-page.md`** (5 Dec 2026, F83–F89). Opening it makes no network request; only Check, the `sources.checkEvery` schedule and *Try a search here* contact a source. A repository is added only after the preview and the user's trust tick; exports never contain secrets or script code; the 18+ switch obeys `security.hide18` and the profile limit; anime and manga lists never mix; every destructive action has an Undo; Settings and the page's gear render the same `sources.*` keys.
 
 17. **Sources and extensions follow `reference/enten-package.md` and `DECISIONS.md` D-30…D-39** (6–9 Dec 2026). Words: *extension* = the installed `.enten` / `.json`; *source* = one site in it. Tier 1 JSON manifests (built) and Tier 2 `wasm` (planned). Every install path, file, drag-and-drop, repo or list, goes through the same preview and permission sheet. Never bundle a source; never name a public catalogue.
-18. **The lock and the RC-15 / RC-16 / RC-17 features follow `DECISIONS.md` D-40…D-59** (12 Dec 2026). **Blur (D-59, RC-17.1):** small elements only, 2–6 px, Windows / macOS by default, Linux opt-in (`theme.blurEffects`), drawn as a pre-blurred copy whose opacity fades, never an animated radius, off with reduced motion. Stats → *The road so far* (F109) and the Recap story (F110, F111) follow `stats-road-recap.md` and build with Milestone 20 (D-58). The repo is the source of truth (D-40); no LISS FormStepper (D-41). **Enten is a single-user app (D-55): no profiles, no `profile_id`, no per-profile overlay; accessibility, download folders, Home layout and tracker/device sync are app-wide**; downloads keep the folder chosen when they were added. The port check is passive (D-56) and the disk reserve is configurable, default 15 GB (D-57). F93–F108 live where D-50 says (Settings → **Network** is the 11th group, confirmed) and build in M06c, M04b, M07 and M18 (D-52) with the safe defaults of D-53. Transitions animate translate + `opacity` only — no animated blur radius, scale or shadow, reduced motion → fades (D-54, D-59). **v1.15 (D-60…D-64):** blur strength Small 4 / Medium 8 / High 14 px (default High, `theme.blurLevel`), High may soften a still hero backdrop; Library, Following, sidebar sub-menus and kaomoji follow `library-following.md` (D-62): hover **and** focus reveal, one tab stop per grid, ≥ 44 px targets, sidebar groups in `enten.ui`, `library.*` / `following.*` in settings. Approved backlog F120–F148 is ordered by `ROADMAP-PHASES.md` §7; do not start a phase before the one before it, except where a phase-1 item builds with its MVP screen. Streaming (F120) never starts before the F121 checks pass (D-64). iPhone / iPad are out of scope (D-61).
+18. **The lock and the RC-15 / RC-16 / RC-17 features follow `DECISIONS.md` D-40…D-59** (12 Dec 2026). **Blur (D-59, RC-17.1):** small elements only, 2–6 px, Windows / macOS by default, Linux opt-in (`theme.blurEffects`), drawn as a pre-blurred copy whose opacity fades, never an animated radius, off with reduced motion. Stats → *The road so far* (F109) and the Recap story (F110, F111) follow `stats-road-recap.md` and build with Milestone 21 (D-58). The repo is the source of truth (D-40); no LISS FormStepper (D-41). **Enten is a single-user app (D-55): no profiles, no `profile_id`, no per-profile overlay; accessibility, download folders, Home layout and tracker/device sync are app-wide**; downloads keep the folder chosen when they were added. The port check is passive (D-56) and the disk reserve is configurable, default 15 GB (D-57). F93–F108 live where D-50 says (Settings → **Network** is the 11th group, confirmed) and build in M06c, M04b, M07 and M19 (D-52) with the safe defaults of D-53. Transitions animate translate + `opacity` only — no animated blur radius, scale or shadow, reduced motion → fades (D-54, D-59). **v1.15 (D-60…D-64):** blur strength Small 4 / Medium 8 / High 14 px (default High, `theme.blurLevel`), High may soften a still hero backdrop; Library, Following, sidebar sub-menus and kaomoji follow `library-following.md` (D-62): hover **and** focus reveal, one tab stop per grid, ≥ 44 px targets, sidebar groups in `enten.ui`, `library.*` / `following.*` in settings. Approved backlog F120–F148 is ordered by `ROADMAP-PHASES.md` §7; do not start a phase before the one before it, except where a phase-1 item builds with its MVP screen. Streaming (F120) never starts before the F121 checks pass (D-64). iPhone / iPad are out of scope (D-61).
 
 The full, dated list of decisions is [`DECISIONS.md`](DECISIONS.md); it wins over this section if they ever disagree.
 
 ## 11. Needed later (not blockers before their milestone)
 
-- OAuth client IDs — at M11.
-- Updater signing key — when distributing builds (M13 hook stays fail-closed until then).
-- Source-repo signing key — only if someone later hosts a signed repo (M17).
+- OAuth client IDs — at M12.
+- Updater signing key — when distributing builds (M14 hook stays fail-closed until then).
+- Source-repo signing key — only if someone later hosts a signed repo (M18).
 
-When in doubt, implement what `docs/reference/` says. Use `TODO(distribute):` or `TODO(M11):` only for the later items above.
+When in doubt, implement what `docs/reference/` says. Use `TODO(distribute):` or `TODO(M12):` only for the later items above.
 14. **Trackers are pluggable, never hardcoded (D-103, 31 Dec 2026).** AniList is just one provider. Launch providers in M09 are AniList, MAL, Kitsu, and Local; never hardcode AniList in new Rust or frontend code.
-15. **M18b is dropped (D-104) and "Learn Japanese" is rejected (D-112).** Do not add subtitle-scraping or language-learning milestones; keep Enten strictly within its legal boundary. Real-site source manifests remain private (QA with friends only) and are never published.
+15. **The player follow-up M18b is dropped (D-104; since D-116, M18b is the Mihon companion, formerly M17b) and "Learn Japanese" is rejected (D-112).** Do not add subtitle-scraping or language-learning milestones; keep Enten strictly within its legal boundary. Real-site source manifests remain private (QA with friends only) and are never published.

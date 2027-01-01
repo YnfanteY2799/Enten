@@ -2,7 +2,7 @@
 
 **Docs v1.16 · Dec 13, 2026: RC-19 adds F149–F174 (People, Journal, Watch Party, unified player, reader parity, Design switcher, Favorites, setup steps, daily additions, card styles, Settings search; D-65…D-74, §2.23).** **Docs v1.15 · Dec 13, 2026: RC-18 adds F113–F119 (Library, Following, sidebar sub-menus, kaomoji, blur strength; D-60, D-62, §2.21) and the approved backlog F120–F148 in seven phases (D-63, D-64, §2.22).** **Docs v1.14 · Dec 12, 2026: RC-17.1 adds F112 Blur effects (D-59, §2.20).** **Docs v1.13 · Dec 12, 2026: RC-17 adds F109 (living road, four layouts), F110 (Recap story) and F111 (Recap share image) to Stats (D-58, §2.19, `stats-road-recap.md`).** **Docs v1.12 · Dec 12, 2026: RC-16 makes Enten a single-user app (D-55, §2.18): no profiles, so F63 and F91 are withdrawn, F90 becomes Setup → Lock and F92 becomes lock settings; F94's port check is passive (D-56); the disk reserve is configurable (D-57).** **Docs v1.10 · Dec 12, 2026: RC-14 added F90 Setup → You, F91 the Profile screen and F92 lock and profile settings (§2.16).** **Docs v1.9 · Dec 9, 2026: sources revised — F65 is now WASM sources, F66 resolvers are WASM, install from a file joins the MVP (§2.15, `enten-package.md`).** **Docs v1.8 · Dec 5, 2026 (RC-13: the Sources page, new F83–F89 in v1.8, §2.14; docs v1.7 · Dec 4, 2026 (RC-12: download controls on the Downloads page, new F82 in v1.7, §2.13; docs v1.6 · RC-11: Search design, the working lock and profiles, new F80 Music and F81 theme playlists in v1.6, §2.12; docs v1.5 · RC-10 design contracts for F4, F5, F6, F71, F68 and the F16 sandboxed-viewer fix in v1.5, §2.11; RC-09 design contracts for F19, F57, F72 and F16 in v1.4, §2.10; F73–F79 added in v1.2; F64–F72 in v1.1; F35–F63 from v1.0, Dec 2) · owner: Yassett Jimenez.** Yassett approved every proposal from `IDEAS.md` and every viewer-side idea for the polished version of Enten (2 Dec 2026). This file is their contract. Phase ordering and dependencies are in `docs/human/ROADMAP-PHASES.md`. Draft SQL is in `schema-v4-polished-draft.sql` (the two MVP tables are in `schema-v4-mvp-additions.sql`); settings keys are in `settings.schema.json`.
 
-> **Agents:** do not implement anything here during the MVP milestones (`docs/build/00–13`) except the rows marked **MVP**. The clickable prototype for every row is **RC-07** (`design/rc-07/`; RC-06 in `design/rc-06/` for screens RC-07 did not change) (`design/rc-06/`, coverage table in its README; RC-05 for screens RC-06 did not change). Build to those screens; don't invent a new UI. Nothing here changes a non-negotiable in `AGENTS.md` §2.
+> **Agents:** do not implement anything here during the MVP milestones (`docs/build/00–14`) except the rows marked **MVP**. The clickable prototype for every row is **RC-07** (`design/rc-07/`; RC-06 in `design/rc-06/` for screens RC-07 did not change) (`design/rc-06/`, coverage table in its README; RC-05 for screens RC-06 did not change). Build to those screens; don't invent a new UI. Nothing here changes a non-negotiable in `AGENTS.md` §2.
 
 ## 0. How to read this file
 
@@ -119,14 +119,14 @@ Each block: **Value** (why a user cares) · **Scope / acceptance** · **Data** (
   4. **Names and roles:** every icon button has an accessible name; dialogs, tabs, switches and sliders use correct ARIA roles/states; live regions announce toasts and download completion.
   5. **Not by colour alone:** status chips (downloading / queued / error / safe / warning) carry an icon or text as well as colour.
   6. Reduced motion and reduced transparency are honoured (`prefers-reduced-motion`, `prefers-reduced-transparency`).
-  7. Screen-reader pass (NVDA + Narrator on Windows, VoiceOver on macOS, TalkBack on Android) on Setup, Search, Downloads, Library, Series and Settings, recorded in `docs/build/15-perf-a11y.md` results.
+  7. Screen-reader pass (NVDA + Narrator on Windows, VoiceOver on macOS, TalkBack on Android) on Setup, Search, Downloads, Library, Series and Settings, recorded in `docs/build/16-perf-a11y.md` results.
 - **Finished in v1.x (arc 2):** reader announcements (page changes, chapter end), full keyboard parity for drag interactions (Sortable gets keyboard reorder), the F37 player controls and subtitle size, and an automated axe pass in CI.
 - **Data:** none. **Settings:** `accessibility.textScale`, `accessibility.contrast`, `accessibility.strongFocus`, `accessibility.reduceTransparency`. Placed under Settings → Appearance (not a new group).
 - **External / Privacy:** none.
 
 ### 2.2 v1.x: existing roadmap items, now numbered
 
-These entries replace the prose in the old §19. Their detailed milestones remain `docs/build/18–21`.
+These entries replace the prose in the old §19. Their detailed milestones remain `docs/build/19–22`.
 
 #### F37 · Built-in player (libmpv) · L · v1.x · anime
 - **Value:** play inside Enten with remembered tracks and the same progress pipeline as F20, which also unlocks F42–F47.
@@ -390,7 +390,7 @@ On the Series page (*Watch order* / *Reading order*), built from AniList `relati
 - Acceptance: a franchise of 4 entries with 1 finished shows "n of N" and *Plan the rest* adds exactly the 3 unfinished ones.
 
 #### F76 · Filler / canon guide · Extends F27 · S · anime · Polished 1.0 (Arc 12 with F27; the badges alone can ship in v1.x)
-> **Built 30 Dec 2026 (D-98), in M08:** `library.md` §6.17-3. The marks are in `units.marker`, so there is no `filler_markers`. Not built: community lists, suggested recaps, `filler.countAsWatched` (M11), and automatic downloads that leave filler out (M09).
+> **Built 30 Dec 2026 (D-98), in M08:** `library.md` §6.17-3. The marks are in `units.marker`, so there is no `filler_markers`. Not built: community lists, suggested recaps, `filler.countAsWatched` (M12), and automatic downloads that leave filler out (M09).
 
 Every episode carries **canon / mixed / filler / recap** when, and only when, a source for it exists: (1) the user's own marks, (2) a **user-added community list** (signed JSON, same trust model as source repos; format `filler-list.v1`: `{ anilistId, episodes: { "44": "filler", … }, source, signedBy }`), (3) a recap suggestion from release names (e.g. 総集編), shown as *suggested · confirm?*. **Enten bundles no filler data and does not scrape filler sites**; a list maintainer may derive theirs from public guides under those sites' terms. Without a list the Series page says so and offers *Add a community list* or *mark episodes yourself*.
 - UI: badges on episode cards and DDL rows, a legend with counts, **Skip filler in queue & auto-download** (global default + per rule). Skipped episodes appear in the queue as *skipped · filler* with *get anyway*; progress sync skips them (trackers count them as watched only if the user chooses `filler.countAsWatched`).
@@ -585,9 +585,9 @@ Contract: `sources-page.md` (§1 anatomy, §2–§9 one section per feature, §1
 
 No new feature IDs. Decisions: `../DECISIONS.md` D-30…D-39. Contract: `enten-package.md`.
 
-- **Install from a file (MVP, extends F14 / F85 / F88):** pick or drag a `.json` manifest, an `enten-sources.json` list, a repo index or a `.enten` package onto the Sources page; every path shows the same preview and permission sheet before anything installs. MVP installs Tier 1 only. *Acceptance:* a valid manifest installs after confirm; an invalid one shows the schema error and installs nothing; an unsigned file shows the strong warning; a `.enten` with `source.wasm` says "Needs a later Enten" until Milestone 17.
+- **Install from a file (MVP, extends F14 / F85 / F88):** pick or drag a `.json` manifest, an `enten-sources.json` list, a repo index or a `.enten` package onto the Sources page; every path shows the same preview and permission sheet before anything installs. MVP installs Tier 1 only. *Acceptance:* a valid manifest installs after confirm; an invalid one shows the schema error and installs nothing; an unsigned file shows the strong warning; a `.enten` with `source.wasm` says "Needs a later Enten" until Milestone 18.
 - **F65** is now *WASM sources* (above). **F66** resolvers are WASM. **F64** can be built as Tier 1 (`kind: "ddl"`) or Tier 2.
-- **F58 Create Source** still writes only Tier 1 manifests; for code it points to the Rust SDK / `enten-source` CLI (`build/17-source-kit.md`).
+- **F58 Create Source** still writes only Tier 1 manifests; for code it points to the Rust SDK / `enten-source` CLI (`build/18-source-kit.md`).
 - **F79, F85, F86:** wording only — "script" reads "WASM extension"; permission-changing updates (new hosts) wait for approval.
 - **Words:** *extension* = the installed package; *source* = one site inside it.
 ### 2.16 Docs v1.10 additions (12 Dec 2026): RC-14, lock in Setup, lock settings (F90–F92); profiles and the Profile screen withdrawn in v1.12
@@ -627,7 +627,7 @@ Tray / menu-bar icon with a native menu: speed and active count, VPN guard state
 #### F98 · When downloads finish · v1.x · Milestone 06c
 Nothing / Sleep / Shut down / Quit Enten once the queue is empty **and** Safety Check and filing are done. A 60 s countdown card (and tray item) with *Cancel* comes first; *Only this time* resets it to Nothing after one run. **Settings:** `desktop.whenDone`, `desktop.whenDoneOnce`. **IPC:** `when_done_set`, `when_done_cancel`; event `enten:when-done`. **OS:** Windows `SetSuspendState` / `shutdown /s /t 0`; macOS `pmset sleepnow` / AppleScript shutdown (asks permission once); Linux logind D-Bus `Suspend` / `PowerOff`; Android: Nothing / Quit only. **Acceptance:** never fires while anything is downloading, scanning or filing; Cancel always wins; seeding stops before sleep or shutdown; the choice shows on Downloads while armed.
 
-#### F99 · OS media controls · v1.x · Milestone 06c (OS session) + 18 (player wiring)
+#### F99 · OS media controls · v1.x · Milestone 06c (OS session) + 19 (player wiring)
 Media keys, headphone buttons and the OS panel control the built-in player: play/pause, next / previous episode, stop. The panel shows title, episode and cover — **incognito sessions and incognito series show "A series you follow" and no cover** (D-53). **Settings:** `player.mediaControls.{enabled, showTitles}`. **IPC:** `media_session_update`; event `enten:media-key`. **OS:** Windows SMTC (`souvlaki` or windows-rs), Linux MPRIS (D-Bus), macOS MPNowPlayingInfoCenter / MPRemoteCommandCenter, Android MediaSession. External players keep their own integration. **Acceptance:** keys work with Enten unfocused; nothing is published when off; titles never leak in incognito.
 
 #### F100 · SOCKS5 proxy · v1.x · Milestone 04b
@@ -654,7 +654,7 @@ Opt-in (off by default, D-53). While Enten is focused or in the tray, a copied `
 #### F107 · Global shortcuts · v1.x · Milestone 06c
 `Ctrl+Alt+E` (⌃⌥E on macOS) shows / hides Enten; `Ctrl+Alt+P` pauses / resumes everything. **Confirmed defaults (D-57).** Can be turned off or rebound when they clash. **Settings:** `desktop.shortcuts.{enabled, show, pauseAll}`. **IPC:** `desktop_register_shortcuts`; event `enten:shortcut`. **OS:** `tauri-plugin-global-shortcut`; Wayland may need the portal and ask once; Android: not offered. **Acceptance:** a conflict is reported, not silently ignored; the shortcuts work with the window hidden.
 
-#### F108 · Anime4K in the built-in player · Polished · Milestone 18
+#### F108 · Anime4K in the built-in player · Polished · Milestone 19
 Anime4K GLSL shaders (MIT) in libmpv: Off / Fast / Balanced / Quality, off on battery, steps down then off when frames drop, `Ctrl+4` toggles. External players untouched. **Settings:** `player.anime4k.{preset, offOnBattery, offOnDrops, toggleKey}`. **IPC:** `player_anime4k`. **DB:** none. **OS:** desktop GPUs via libmpv `glsl-shaders`; integrated GPUs get Fast at most; Android: Fast only and off on battery; HDR / 4K sources skip it. **Acceptance:** switching presets doesn't restart playback; dropped frames trigger the step-down within 5 s with a toast; the shaders ship with the app (no download).
 
 ### 2.18 Docs v1.12 additions (12 Dec 2026): RC-16, single user
@@ -668,13 +668,13 @@ Yassett (pt87u): "Remove the profile thing, I don't see it useful when from the 
 
 Yassett (t89u): "can we improve this component and make it more dynamic, has a 'hovered item aware decorations', and even more dynamic variants, also, let's add a 'Recap' functionality on this session, that makes a really well animated 'Spotify Wrapped' like animation/thing." Decision D-58. Full contract: `stats-road-recap.md`. Design: `design/rc-17/` (`#/Stats?hover=3`, `?road=path|seasons|stars`, `#/Stats/recap`).
 
-#### F109 · The road so far, alive · v1.x · Milestone 20 · extends F38
+#### F109 · The road so far, alive · v1.x · Milestone 21 · extends F38
 Hover, focus or tap a cover: the road fills to it, neighbours lift, the month label is underlined, a chip shows units · hours · score · status, the rest dims, an ink ensō circles the stop. Four layouts in a Segmented: Road (desktop default), Mountain path (phone default), Seasons ribbon, Constellation; draw-on entry, gliding changes, Reduced-motion fallback. **Acceptance:** first tap lights / second opens on touch; Tab + Enter work; incognito never shown. **Settings:** `stats.roadVariant` (auto). **Data:** `stats_road(year, mode)`.
 
-#### F110 · Recap story · v1.x · Milestone 20 · extends F38
+#### F110 · Recap story · v1.x · Milestone 21 · extends F38
 Nine full-screen cards per mode and year: intro, hours, top show, top genre, busiest month, longest binge, watcher type, road montage, summary. Tap / ← → / hold / Space / Esc, progress bars (6.5 s per card), Replay, Close. Palette-tinted ink cards, mincho numbers that count up, covers that slide in; Reduced motion = crossfades and static counts. Anime and manga recaps never mix. **Settings:** `stats.recapAutoplay`. **Data:** `stats_recap(year, mode)`, computed from `history` / `units` / `series` / `library_items`; no migration.
 
-#### F111 · Recap share image · Polished · Milestone 20
+#### F111 · Recap share image · Polished · Milestone 21
 The summary card rendered on the device as PNG (1080 × 1920 story, 1080 × 1350 post), saved to Pictures, file name shown. No upload, no link, no plot text, no incognito titles. **IPC:** `stats_recap_export`.
 
 ### 2.20 Docs v1.14 addition (12 Dec 2026): RC-17.1, blur effects (F112)
@@ -723,7 +723,7 @@ Yassett (t100u / t101u) approved the RC-18 delta. Screen contract with routes, h
 - **Mode:** desktop (strip on phones). **Phase:** Phase 1. **Asked:** t95u §4 / t96u.
 - **State:** device UI (`enten.ui.sidebarGroups`), not `settings.json`. Design: any page; `?sidebar=collapsed` for the flyout.
 
-#### F119 · Follow a studio or author · v1.x · 09 (alerts) + 14 · S
+#### F119 · Follow a studio or author · v1.x · 09 (alerts) + 15 · S
 - **What:** entry point on Following (studios for anime, authors / artists for manga), new-work alerts through F10 notifications; never downloads by itself; the unified People page is F133.
 - **Mode:** both. **Phase:** Phase 1. **Extends:** F48, F55. **Asked:** t100u (Kotatsu #1314).
 - **Data:** `people_follows` table (next migration). **IPC:** `people_follows`, `people_follow_set`. Network: AniList (already in the ledger), on the F48 schedule. Design `#/Following?people=1`.
@@ -732,7 +732,7 @@ Yassett (t100u / t101u) approved the RC-18 delta. Screen contract with routes, h
 
 Approved by Yassett from t95u to t100u; ordered by `ROADMAP-PHASES.md` §7 (D-63). Phase 7 (F146–F148) waits until almost everything else is done. Settings keys are proposed names; each lands in `settings.schema.json` with its phase (every new key needs a typed Rust field because `settings.rs` is `deny_unknown_fields`). Any table goes in the next new migration (never edit 0001–0006).
 
-#### F120 · Watch or read while downloading · v1.x · 18 (player) + 10 (reader) · M
+#### F120 · Watch or read while downloading · v1.x · 19 (player) + 10 (reader) · M
 - **What:** librqbit streaming (`api_stream`, Range + seek), first and last pieces first, the file in order; magic bytes and archive contents checked before the first frame or page; MKV, faststart MP4, image folders and most CBZ first, CBR / PDF / non-faststart MP4 partly.
 - **Built (29 Dec 2026): the video half**, for Windows (D-97, `player.md` §3). Without a web address: libmpv asks Enten for the bytes. **The reading half** came with M10 (31 Dec 2026, `reader.md` §9), for CBZ, ZIP and folders of images.
 - **Mode:** both. **Phase:** Phase 2. **Extends:** F37, F8, F82. **Asked:** t95u §1 (moved out of Later).
@@ -744,12 +744,12 @@ Approved by Yassett from t95u to t100u; ordered by `ROADMAP-PHASES.md` §7 (D-63
 - **Mode:** both. **Phase:** Phase 2. **Extends:** F31. **Asked:** t95u §6.
 - **Proposed keys:** `safety.markOfTheWeb` (default true, Windows), `safety.hashList` (default true), `safety.scanEnabled` stays default true and now applies on every desktop OS where a scanner is found. **Data:** `safety_hashes` table (sha256, reason, first_seen). See D-64 and `safety.md` §v1.15.
 
-#### F122 · File formats · v1.x · 10 + 18 · S
+#### F122 · File formats · v1.x · 10 + 19 · S
 - **What:** play everything libmpv / FFmpeg plays (MKV, MP4, WebM, AVI, M2TS, MOV; HEVC, AV1, AC3 / DTS / TrueHD; ASS with fonts, SRT, VTT, PGS, VobSub); read CBZ, CBT, CB7, image folders, CBR (licence-safe crate), PDF (pdfium), EPUB (F127); JXL / AVIF / WebP decoded in Rust.
 - **Mode:** both. **Phase:** Phase 2. **Extends:** F8, F37. **Asked:** t96u §2.
 - **Licences:** libmpv / FFmpeg LGPL builds only (risk 7); CBR via a licence-clean RAR reader or *not supported* with a plain message; pdfium is BSD-style.
 
-#### F123 · Player extras · Polished · 18 · M
+#### F123 · Player extras · Polished · 19 · M
 - **What:** hold for 2× (release to go back), per-series default speed, frame step, A-B loop, audio / subtitle delay, PiP mini player, HDR tone mapping, chapter list, Discord Rich Presence (opt-in, off), plus F42–F45 as specified.
 - **Mode:** anime. **Phase:** Phase 2. **Extends:** F37, F42–F45. **Asked:** t96u §4, t100u (Anikku #192).
 - **Proposed keys:** `player.holdSpeed` (default 2), `player.discordPresence` (default false). Per-series speed in `series_prefs`.
@@ -792,7 +792,7 @@ Approved by Yassett from t95u to t100u; ordered by `ROADMAP-PHASES.md` §7 (D-63
 - **What:** the home for F52: timeline by day per mode, rating spread, notes per episode / chapter, FTS5 search, filters (series, rating, date, has review, synced), Markdown / JSON export, 'on this day' memories; review sync is F138.
 - **Mode:** both. **Phase:** Phase 3. **Extends:** F52. **Asked:** t95u §2.
 
-#### F132 · Themed collections · v1.x · 21 · S
+#### F132 · Themed collections · v1.x · 22 · S
 - **What:** ready-made and rule-based collections (season, mood, studio, 'finished this year', 'short to finish'), plus tracker categories as collections (F140).
 - **Mode:** both. **Phase:** Phase 3. **Extends:** F39. **Asked:** t95u / t99u.
 
@@ -808,7 +808,7 @@ Approved by Yassett from t95u to t100u; ordered by `ROADMAP-PHASES.md` §7 (D-63
 - **What:** mixes local signals (F57), AniList recommendations and your scores into one 'For you' list with the reason shown on each card.
 - **Mode:** both. **Phase:** Phase 4. **Extends:** F57. **Asked:** t95u.
 
-#### F136 · News feeds (RSS) · Polished · 14 · S
+#### F136 · News feeds (RSS) · Polished · 15 · S
 - **What:** user-added RSS / Atom feeds (none bundled), per mode, read inside Enten, links open in the browser; off until a feed is added.
 - **Mode:** both. **Phase:** Phase 4. **Asked:** t95u.
 - **Network:** only the feeds the user adds (ledger row added in §3).
@@ -818,31 +818,31 @@ Approved by Yassett from t95u to t100u; ordered by `ROADMAP-PHASES.md` §7 (D-63
 - **Mode:** both. **Phase:** Phase 4. **Extends:** F46. **Asked:** t95u.
 - **Network:** AniList / MAL review endpoints on demand, cached 7 d (ledger).
 
-#### F138 · Review and notes sync · Polished · 11 follow-up · S
+#### F138 · Review and notes sync · Polished · 12 follow-up · S
 - **What:** Journal reviews and notes to AniList notes / MAL comments and back, conflicts asked like F15.
 - **Mode:** both. **Phase:** Phase 5. **Extends:** F15, F131. **Asked:** t95u.
 
-#### F139 · MAL tags, priority and comments · v1.x · 11 follow-up · S
+#### F139 · MAL tags, priority and comments · v1.x · 12 follow-up · S
 - **What:** read and write MAL list tags, priority and comments; shown on the series and in filters.
 - **Mode:** both. **Phase:** Phase 5. **Extends:** F15. **Asked:** t95u.
 
-#### F140 · Tracker categories → collections · v1.x · 11 + 21 · S
+#### F140 · Tracker categories → collections · v1.x · 12 + 22 · S
 - **What:** AniList custom lists and MAL tags appear as collections (badge 'AniList' / 'MAL'); edits sync back where the API allows.
 - **Mode:** both. **Phase:** Phase 5. **Extends:** F15, F39. **Asked:** t100u (Aniyomi #381).
 
-#### F141 · Tracker episode offset · v1.x · 11 · XS
+#### F141 · Tracker episode offset · v1.x · 12 · XS
 - **What:** per series: tracker unit = local unit + offset (split cours, renumbered seasons); applied on read and write.
 - **Mode:** both. **Phase:** Phase 5. **Extends:** F15. **Asked:** t100u (Aniyomi #42).
 
-#### F142 · Kitsu list import · v1.x · 11 (with F35) · XS
+#### F142 · Kitsu list import · v1.x · 12 (with F35) · XS
 - **What:** import a Kitsu library in Setup or Settings like F35 (AniList / MAL).
 - **Mode:** both. **Phase:** Phase 5. **Extends:** F35. **Asked:** t99u (moved out of Later).
 
-#### F143 · Kotatsu / Komikku import + CSV export · v1.x · 11 (with F34) · S
+#### F143 · Kotatsu / Komikku import + CSV export · v1.x · 12 (with F34) · S
 - **What:** read Kotatsu and Komikku backups (library, categories, history, trackers) into Enten; export the library as CSV.
 - **Mode:** manga (CSV both). **Phase:** Phase 5. **Extends:** F34, F35. **Asked:** t100u (Kotatsu #301, Komikku #1406, Mihon #43).
 
-#### F144 · LAN sync PC ↔ Android · v1.x · 19 follow-up · M
+#### F144 · LAN sync PC ↔ Android · v1.x · 20 follow-up · M
 - **What:** pair once over the F41 LAN channel; library, progress, history, journal and settings sync both ways on the same network; no cloud.
 - **Mode:** both. **Phase:** Phase 5. **Extends:** F41. **Asked:** t100u (Kotatsu #545, Komikku #1884).
 - **Network:** LAN only (F41 Noise channel), no relay.
@@ -852,16 +852,16 @@ Approved by Yassett from t95u to t100u; ordered by `ROADMAP-PHASES.md` §7 (D-63
 - **Mode:** manga. **Phase:** Phase 6. **Extends:** F8, F49. **Asked:** t100u (Kotatsu #1416).
 - **Models:** downloaded on request (manga-ocr class models), run locally; never uploads an image.
 
-#### F146 · Cast to a TV · Polished · 18 follow-up (last) · M
+#### F146 · Cast to a TV · Polished · 19 follow-up (last) · M
 - **What:** DLNA / UPnP and Chromecast on the local network, verified media only, progress tracked like F20.
 - **Mode:** anime. **Phase:** Phase 7. **Extends:** F37. **Asked:** t100u (Aniyomi #78, #162).
 - **Network:** LAN discovery (SSDP / mDNS) only while the cast picker is open.
 
-#### F147 · Volume boost · Polished · 18 follow-up (last) · XS
+#### F147 · Volume boost · Polished · 19 follow-up (last) · XS
 - **What:** player volume above 100 % (up to 200 %) with a limiter so it doesn't clip.
 - **Mode:** anime. **Phase:** Phase 7. **Extends:** F37. **Asked:** t100u.
 
-#### F148 · Small accessibility touches · Polished · 15 follow-up (last) · S
+#### F148 · Small accessibility touches · Polished · 16 follow-up (last) · S
 - **What:** subtitle size / outline presets, larger player controls, novel font and spacing presets, captions on by default when the audio language isn't yours, screen-reader labels in the player and reader.
 - **Mode:** both. **Phase:** Phase 7. **Extends:** F36. **Asked:** t100u.
 

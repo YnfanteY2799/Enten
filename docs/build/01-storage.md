@@ -17,12 +17,12 @@ Enten can persist data locally: `enten.db` (WAL, sqlx migrations), `settings.jso
 
 **In:** db pool + writer actor, migrations 0001, 0002 and 0003, settings load/save, keychain wrapper, backup export/import, IPC commands `settings_get`, `settings_set`, `backup_export`, `backup_import`.
 
-**Out:** UI for Settings / Backup (M13), Safety logic (M05), any source or torrent code.
+**Out:** UI for Settings / Backup (M14), Safety logic (M05), any source or torrent code.
 
 ## Tasks
 
 1. Add Rust deps: `sqlx` (runtime-tokio, sqlite, migrate, macros), `tokio`, `thiserror`, `tracing`, `keyring`, `zip`, `sha2`.
-2. Copy `schema-v1.sql` to `src-tauri/migrations/0001_init.sql`, `schema-v2-safety.sql` to `src-tauri/migrations/0002_safety.sql`, and `schema-v3-home.sql` to `src-tauri/migrations/0003_home.sql`. Queries are runtime-checked, so there is no `.sqlx/` cache to commit. Collections (Polished, M21) are `0004_collections.sql` — do not use 0003 for that.
+2. Copy `schema-v1.sql` to `src-tauri/migrations/0001_init.sql`, `schema-v2-safety.sql` to `src-tauri/migrations/0002_safety.sql`, and `schema-v3-home.sql` to `src-tauri/migrations/0003_home.sql`. Queries are runtime-checked, so there is no `.sqlx/` cache to commit. Collections (Polished, M22) are `0004_collections.sql` — do not use 0003 for that.
 3. Implement `src-tauri/src/db/mod.rs`:
    - Open `<app_data_dir>/enten.db`.
    - `PRAGMA journal_mode=WAL; foreign_keys=ON; busy_timeout=5000; synchronous=NORMAL`.
@@ -36,7 +36,7 @@ Enten can persist data locally: `enten.db` (WAL, sqlx migrations), `settings.jso
    pub fn delete(ref_id: &str) -> Result<(), Error>;
    ```
    Service name `Enten`. Ref format `enten:source:<id>:<key>` / `enten:sync:<service>:token`. Never log the secret.
-6. Implement `src-tauri/src/backup.rs` per SPEC §17.5: `VACUUM INTO`, zip `enten.db` + `settings.json` + `manifest.json` (`format: 1`, sha256 of each file). Exclude caches, session, logs, keychain secrets. Restore: verify hashes, open read-only, migrate the copy, confirm, swap on next launch. Automatic weekly backups can be a stub timer deferred to M13, but the export/import path MUST work.
+6. Implement `src-tauri/src/backup.rs` per SPEC §17.5: `VACUUM INTO`, zip `enten.db` + `settings.json` + `manifest.json` (`format: 1`, sha256 of each file). Exclude caches, session, logs, keychain secrets. Restore: verify hashes, open read-only, migrate the copy, confirm, swap on next launch. Automatic weekly backups can be a stub timer deferred to M14, but the export/import path MUST work.
 7. Register IPC commands. Default folders: SPEC §17.2 (e.g. Windows `%USERPROFILE%\Videos\Enten` and `%USERPROFILE%\Documents\Enten Manga`) if the user has not picked any.
 
 ## Data contracts

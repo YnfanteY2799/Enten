@@ -1,4 +1,4 @@
-# M15 — Performance and accessibility ("Feather-light", v1.2)
+# M16 — Performance and accessibility ("Feather-light", v1.2)
 
 ## Goal
 
@@ -44,7 +44,7 @@ Complete the F36 items not in the MVP slice: reader announcements (page change, 
 
 ## v1.52 addition: Resource diet (31 Dec 2026, D-108)
 
-Yassett wants Enten to use as few resources as possible (disk, RAM, CPU, and idle wakeups). Fold this resource diet into M15:
+Yassett wants Enten to use as few resources as possible (disk, RAM, CPU, and idle wakeups). Fold this resource diet into M16:
 
 1. **Font subsetting (measured on disk):** `dist/` was measured at **47.9 MB**, of which Shippori Mincho accounts for **39.5 MB** (1,150 unicode-subset font files) and M PLUS 1 for **4.9 MB**. Ship only the needed Latin + Japanese subsets (or subsetted WOFF2 files) so the frontend bundle drops dramatically without changing typography.
 2. **Memory & CPU budget:** audit idle RAM (WebView2 + Rust backend + librqbit) and eliminate unnecessary background timers/polling wakeups when the window is minimized to tray or idle.

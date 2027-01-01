@@ -690,8 +690,8 @@ There's a strict Tauri capability allowlist (fs is scoped to the library roots +
 **Added in docs v1.11 (RC-15, 12 Dec 2026; v1.x unless marked above)**
 - [ ] **F94 Connection check** (one button: internet, VPN, whether peers can reach you, DHT, trackers, one plain diagnosis; passive, no website asked) · **F95 Stalled release swap** (same episode, Safety-checked, ask first) · **F104 Import from qBittorrent** (keeps files and seeding) — Milestone 07
 - [ ] **F96 Peer blocklists** · **F100 Proxy** (SOCKS5 / HTTP, fail-closed) · **F101 Laptop & metered** (battery and metered rules) — Milestone 04b
-- [ ] **F98 When downloads finish** (nothing / sleep / shut down / quit, 60 s countdown) · **F99 OS media controls** (media keys, system panel, incognito-safe) · **F106 Clipboard magnets** (opt-in) · **F107 Global shortcuts** — Milestone 06c (F99's player half in M18)
-- [ ] **F108 Anime4K upscaling** (built-in player, Polished) — Milestone 18
+- [ ] **F98 When downloads finish** (nothing / sleep / shut down / quit, 60 s countdown) · **F99 OS media controls** (media keys, system panel, incognito-safe) · **F106 Clipboard magnets** (opt-in) · **F107 Global shortcuts** — Milestone 06c (F99's player half in M19)
+- [ ] **F108 Anime4K upscaling** (built-in player, Polished) — Milestone 19
 - Kids profiles are gone (D-48); see `DECISIONS.md` D-48…D-54.
 
 ### The polished version (approved, after the MVP)
@@ -701,7 +701,7 @@ There's a strict Tauri capability allowlist (fs is scoped to the library roots +
 **v1.x (Season 2)**
 - [ ] **F37 Built-in player** (L): plays inside Enten, remembers audio and subtitles per series
 - [ ] **F38 Stats + yearly recap** (M): your year in anime / manga as a card you can save, made on your computer
-- [ ] **F109 The road so far, alive** (S): hover-aware road with four layouts · **F110 Recap story** (M): nine animated cards · **F111 Recap image** (Polished, XS) — all Milestone 20
+- [ ] **F109 The road so far, alive** (S): hover-aware road with four layouts · **F110 Recap story** (M): nine animated cards · **F111 Recap image** (Polished, XS) — all Milestone 21
 - [ ] **F112 Blur effects** (XS): Settings → Appearance, Auto / On / Off; small pre-blurred fade-in, Linux opt-in (D-59)
 - **v1.16 (13 Dec 2026), RC-19:**
   - [ ] **F149 People pages** (M, v1.x)

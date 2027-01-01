@@ -15,7 +15,7 @@ Every torrent is inspected before payload download. Suspicious files are deselec
 
 **In:** `safety::evaluate`, magic-byte check, Windows MpCmdRun path, macOS quarantine xattr, quarantine folder, IPC, events, persistence on `torrent_files` and `safety_events`.
 
-**Out:** Downloads badges UI (M07), Settings → Safety UI (M06/M13), ClamAV, blocklists, AMSI, revocation (M17+).
+**Out:** Downloads badges UI (M07), Settings → Safety UI (M06/M14), ClamAV, blocklists, AMSI, revocation (M18+).
 
 ## Tasks
 
@@ -27,7 +27,7 @@ Every torrent is inspected before payload download. Suspicious files are deselec
 6. macOS: set `com.apple.quarantine` on written files. Do not claim content scanning happened.
 7. Linux/Android/iOS: no false scanner; `scan_unavailable` if `scanEnabled` and no tool, still perform allowlist + magic bytes.
 8. IPC: `safety_evaluate`, `safety_scan`, `safety_events`. Event `enten:safety-status`.
-9. Policy table or constants MUST be versioned (a simple `POLICY_VERSION: u32 = 1` is enough) so M13+ can tighten lists without a schema change.
+9. Policy table or constants MUST be versioned (a simple `POLICY_VERSION: u32 = 1` is enough) so M14+ can tighten lists without a schema change.
 
 ## Acceptance criteria
 

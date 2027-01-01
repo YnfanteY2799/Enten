@@ -57,12 +57,12 @@ MyAnimeList wants a client ID with each request, also for public facts. Enten ha
 - **A build without it** shows MyAnimeList as *Not in this version* and keeps everything else. So the work does not wait for the ID: until it is there, tests use answers made after MyAnimeList's documentation, and real recorded ones replace them later.
 - ***Use my own client ID*** is in Settings, folded away. It is for the day when Enten's is limited or blocked. It is kept in the keychain (`enten:tracker:mal:client`) and never shown again.
 - **When MyAnimeList refuses the ID,** Enten stops asking, says so once, and goes on with what it knows. It does not change to another tracker by itself.
-- **M11 uses the same ID** for signing in, with PKCE and without a secret. The address MyAnimeList sends the user back to is registered together with the ID. `sync.md` plans `http://127.0.0.1:<random port>/cb`. By the published descriptions of its API, the address must be exactly one that was registered, so a changing port will probably be refused. Register a fixed one, and settle it in `sync.md` **before** registering.
+- **M12 uses the same ID** for signing in, with PKCE and without a secret. The address MyAnimeList sends the user back to is registered together with the ID. `sync.md` plans `http://127.0.0.1:<random port>/cb`. By the published descriptions of its API, the address must be exactly one that was registered, so a changing port will probably be refused. Register a fixed one, and settle it in `sync.md` **before** registering.
 - **Before registering,** Yassett reads the terms of the API and decides whether Enten fits them.
 
 ## 4. IDs
 
-- Each series has at most one ID per tracker, in `series_external_ids`. The three old columns are copied there. During M09 they stay as a copy that only the resolver in `trackers/` writes and nobody reads. A migration after M11 takes them out, once nothing needs them.
+- Each series has at most one ID per tracker, in `series_external_ids`. The three old columns are copied there. During M09 they stay as a copy that only the resolver in `trackers/` writes and nobody reads. A migration after M12 takes them out, once nothing needs them.
 - MyAnimeList and Kitsu number anime and manga separately, so an ID only counts together with its mode.
 - **From one tracker to another,** the first that answers counts:
   1. an ID the user picked;
@@ -441,7 +441,7 @@ Rust is written in a copy of the tree, as always: the app of `bun td` runs on th
 
 | Older | Here | Why |
 |---|---|---|
-| D-08, `AGENTS.md` §10: client IDs only at M11 | MyAnimeList's is needed for M09's part of it to be switched on | It wants one for public facts too |
+| D-08, `AGENTS.md` §10: client IDs only at M12 | MyAnimeList's is needed for M09's part of it to be switched on | It wants one for public facts too |
 | `sync.md`: client IDs come from the user | One of Enten's, the user's own if they want | D-114 |
 | M09: 0049 makes `follow_rules`, `release_prefs` and `rule_decisions` | They are changed | They are there since 0001 |
 | M09: `scanlator_priority`, `backup_sources`, `prefetch_state`, `tracker_providers` | Not made | §10 |
@@ -452,7 +452,7 @@ Rust is written in a copy of the tree, as always: the app of `bun td` runs on th
 | `following.design`, F154 | One design | §14 |
 | `prefetch.enabled` on | Off | D-104 and the build doc: the user switches it on |
 
-**Not in M09:** signing in and syncing lists (M11), other trackers, an inbox (F169), the calendar by month and `.ics` (F77), the season planner (F74), SeaDex (F73), noticing games by itself (`bandwidth.onGame`), rules for categories, and direct downloads by a rule.
+**Not in M09:** signing in and syncing lists (M12), other trackers, an inbox (F169), the calendar by month and `.ics` (F77), the season planner (F74), SeaDex (F73), noticing games by itself (`bandwidth.onGame`), rules for categories, and direct downloads by a rule.
 
 ## 14. Decided
 

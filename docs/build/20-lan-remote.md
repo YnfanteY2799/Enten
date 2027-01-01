@@ -1,4 +1,4 @@
-# M19 — LAN remote ("Remote Control", v1.5)
+# M20 — LAN remote ("Remote Control", v1.5)
 
 ## Goal
 

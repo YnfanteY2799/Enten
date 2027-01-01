@@ -146,7 +146,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 
 ## 6. Screens
 
-- **Library:** one design, with cards you can edit (D-79, instead of the three of F154). Tabs, find, filter, sort and view are worked out in the page from one `library_list`. Card styles (F172), quick edit, badge and *aired* sort (F167). Franchise cards came with D-88 (§6.13-16). Collections are not shown until M21.
+- **Library:** one design, with cards you can edit (D-79, instead of the three of F154). Tabs, find, filter, sort and view are worked out in the page from one `library_list`. Card styles (F172), quick edit, badge and *aired* sort (F167). Franchise cards came with D-88 (§6.13-16). Collections are not shown until M22.
   Built 26 Dec 2026: §6.1, §6.5 and, how it looks now, §6.6 (D-80) §6.7 (D-82), §6.8 (D-83), §6.9 (D-84), §6.10 (D-85) and §6.11 (D-86).
 - **Order of the favorites (F157):** the Favorites tab opens in *My order*. *Change order* makes it a list: drag by the handle, Space and the arrows, or the arrow buttons.
 - **Series** `#/Series/:id`: SPEC-technical §3.4. A series card anywhere calls `series_open` first, which gives a series its id without adding it to the library. Built 26 Dec 2026: §6.2. Release options and *Get missing* use `search_query`; release comparison (F164) sets two or three of those results side by side, so neither needs a command.
@@ -170,7 +170,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 - **Keyboard:** the shelf is one tab stop. Arrows, Home and End move inside it, *E* edits the series. The hero stays with the card that has the focus until the mouse really moves.
 - **Unsorted** groups the files of one release, so one pick links them all. What names the group is what AniList was asked for, not the name of each file: volumes often have a name of their own, as in `v08 - Gold & Silver v01`.
 
-**Differs from the prototype until later:** the hero (now §6.9) offers *Watch* or *Resume* when the next episode is on this computer, or *Find*, which opens the Series page on that unit. A chapter that is here has *Read* since M10. No History link (M13), no franchises or Collections (M21). The hero shows facts in place of a synopsis: `library_list` has none.
+**Differs from the prototype until later:** the hero (now §6.9) offers *Watch* or *Resume* when the next episode is on this computer, or *Find*, which opens the Series page on that unit. A chapter that is here has *Read* since M10. No History link (M14), no franchises or Collections (M22). The hero shows facts in place of a synopsis: `library_list` has none.
 
 ### 6.2 The Series page
 
@@ -222,7 +222,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 
 **Differs from the prototype on purpose:** *Plan* becomes the shelf menu (Watching, Up next, Finished...) once the series is in the library; your score is stars; an episode's date is under its title; *Get missing* asks how before it starts; a manga's backdrop is its cover out of focus, so the text stays readable.
 
-**Left out until later:** *Follow* (M09), trackers (M11), incognito (M13), Music and SeaDex.
+**Left out until later:** *Follow* (M09), trackers (M12), incognito (M14), Music and SeaDex.
 
 **Known limit:** AniList has no chapter count for a manga that is still coming out. Its list has only what is on disk, and the picker shows everything the sources have.
 
@@ -308,7 +308,7 @@ The first that fits wins, in this order: watched, in progress, on disk, download
 
 **No migration:** `series.title_user`, `library_items.tags`, `started_at` and `completed_at` have been in the database since 0001.
 
-**Not in this:** your own cover picture (F128), changing several series at once (F71), collections and franchises (M21), and the switch of Following (M09), which keeps `following.design` until it is decided there.
+**Not in this:** your own cover picture (F128), changing several series at once (F71), collections and franchises (M22), and the switch of Following (M09), which keeps `following.design` until it is decided there.
 
 **Done when:**
 
@@ -357,7 +357,7 @@ Within a drawer, choices of the same kind add up (*TV or film*); genres and tags
 
 **Also new:**
 
-- **Your own shelves.** *Keep as a shelf* gives a filter a name and a tab. It fills itself. Rename, move and remove from its menu, with Undo. At most 12 a mode. Collections you fill by hand stay in M21.
+- **Your own shelves.** *Keep as a shelf* gives a filter a name and a tab. It fills itself. Rename, move and remove from its menu, with Undo. At most 12 a mode. Collections you fill by hand stay in M22.
 - **Pick for me** is a box of sticks, as at a shrine: one for each unfinished series on the shelf now, at most 15 at a time, picked at random. Three ways: *Shake the box*, grab the box and shake it yourself, or pull a stick out. The sticks rattle as the box moves, one works itself out, leaps, turns in the air and clatters on the floor (a small simulation, not a film, so no two are the same). Then it stands up, turns and opens as a paper slip with the series' name beside its cover, with *Watch* or *Find*, and *Put it back*. Never the same one twice in a row. The arrows go along the sticks and *Enter* takes one; with reduced motion the slip is simply there. Screen readers hear the name when it is out.
 - **A look inside:** *Space* on a card opens a small sheet with the synopsis, the next episodes and *Watch*, without leaving the shelf. The arrows go to the next series while it is open.
 - ***Share*** a file of a series without opening its page (§2.1).
@@ -390,7 +390,7 @@ Within a drawer, choices of the same kind add up (*TV or film*); genres and tags
 
 **Types:** `LibraryItem` gains `studio: string | null` (the author for manga), `season: string | null`, `averageScore: number | null`, `minutes: number | null`. No new command and no migration: they are in `series` and its `metadata_json`. AniList's score and minutes are only known today for a series whose page was opened, so the Library asks for the missing ones in the background, many in one request, and keeps them. Until then a series counts as *not known* and is not left out in silence: the filter says how many.
 
-**Not in this:** your own cover picture (F128), changing several at once (F71), collections and franchises (M21).
+**Not in this:** your own cover picture (F128), changing several at once (F71), collections and franchises (M22).
 
 **Done when:**
 
@@ -533,7 +533,7 @@ No new setting or command. `library.mine` in the address gains `untagged`.
 - The page gets it through an address of the app's own, which `img-src` in the content policy allows: `http://enten-cover.localhost/<seriesId>?v=<updated_at>` on Windows and Android, `enten-cover://localhost/…` elsewhere. A new picture is a new address. As text inside `library_list`, five hundred covers would weigh too much.
 - While Enten is locked, that address answers nothing (403).
 - *Escape* while placing puts only the picture away. A file that is not a picture says so, and SVG is not taken.
-- A picture from an episode or a page of a chapter waits for Enten's own player and reader (M18, M10).
+- A picture from an episode or a page of a chapter waits for Enten's own player and reader (M19, M10).
 
 *Built 27 Dec 2026* (migration 0020, `series/covers.rs`, `utils/picture.ts`, `parts/editor/`). Checked in the separate copy: an older database moved to 0020, the cover on Library, Series and Home and in the printed card style, in the answer Search uses, after a restart, and back from a backup. Search itself was not seen with one: the copy has no sources. In the mocked preview: choose, paste, drop, drag, arrows, size, wrong files, Undo, a failed save, manga in Spanish and light at 900 px, reduced motion. The lock is covered by a test. Not checked on macOS and Linux.
 
@@ -622,7 +622,7 @@ CREATE TABLE shared_files (
 CREATE INDEX idx_shared_files_file ON shared_files(file_id);
 ```
 
-**Not in this:** bin after watching by itself and *Free up space* (F21, M13), release preferences for what to keep (F25, M09), a plan over many series with hours a week (the rest of F51), Collections (M21).
+**Not in this:** bin after watching by itself and *Free up space* (F21, M14), release preferences for what to keep (F25, M09), a plan over many series with hours a week (the rest of F51), Collections (M22).
 
 **Done when:**
 
@@ -643,7 +643,7 @@ CREATE INDEX idx_shared_files_file ON shared_files(file_id);
 
 | # | What | Comes from |
 |---|---|---|
-| 1 | Categories | F39, the part you fill by hand (was M21) |
+| 1 | Categories | F39, the part you fill by hand (was M22) |
 | 2 | A note on a series | new |
 | 3 | More than one folder per mode | new |
 | 4 | Change the Library folder, move a series | new |
@@ -658,7 +658,7 @@ CREATE INDEX idx_shared_files_file ON shared_files(file_id);
 | 13 | Covers that work offline | new |
 | 14 | Remember how much you shared | F103 |
 | 15 | Play from the keyboard | `library-following.md` §3 |
-| 16 | Seasons as one card, and the watch order | F115 (was M21), F54 and F75 (were Polished) |
+| 16 | Seasons as one card, and the watch order | F115 (was M22), F54 and F75 (were Polished) |
 
 **Settings gets its own group, *Library* (書庫, `?g=library`)**, as in RC-19: folders, names, manga, upkeep. What the shelf looks like stays under *Appearance*, with a link between the two.
 
@@ -970,7 +970,7 @@ How it works (added while building):
 **Migration 0022** (`schema-v14-library-sixteen.sql`), all of it at once:
 
 ```sql
-CREATE TABLE collections (               -- 1. The app says "category". M21 adds the ones that fill themselves
+CREATE TABLE collections (               -- 1. The app says "category". M22 adds the ones that fill themselves
   id         INTEGER PRIMARY KEY,
   mode       TEXT NOT NULL CHECK (mode IN ('anime','manga')),
   name       TEXT NOT NULL COLLATE NOCASE,
@@ -1291,11 +1291,11 @@ What to watch tonight, one after the other, from any series. It is not *Plan to 
 |---|---|
 | Reading while it downloads (F120) | Built with M10 (`reader.md` §9), as watching is (`player.md` §3) |
 | Follow, rules, people's alerts | M09 |
-| Tracker status, favourites sync | M11 |
-| History page, incognito. *Free up space* (F21) and cleanup rules are built here (§6.14) | M13 |
-| Collections that fill themselves by a rule, and the ones of trackers (rest of F39, F132, F140) | M21, M11 |
-| Music among the favorites (F157) | F81 |
+| Tracker status, favourites sync | M12 |
+| History page, incognito. *Free up space* (F21) and cleanup rules are built here (§6.14) | M14 |
+| Collections that fill themselves by a rule, and the ones of trackers (rest of F39, F132, F140) | M22, M12 |
+| Music among the favorites (F157) | F81 (M11 since D-116) |
 | Community lists for filler and for where an anime ends (F27, F53) | The trust code of source lists |
-| Filler that counts as watched on a tracker (`filler.countAsWatched`) | M11 |
+| Filler that counts as watched on a tracker (`filler.countAsWatched`) | M12 |
 | Automatic downloads that leave filler out (F76) | M09: they use the view `skipped` |
 | Hardlink / reflink filing (F61) | Post-MVP. Sharing no longer needs it |

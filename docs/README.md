@@ -31,7 +31,7 @@ This folder is the repo's `docs/`. Paths written like `docs/reference/ipc.md` ar
 | `DECISIONS.md` | Single decisions log |
 | `CHANGELOG.md` | Docs versions, newest first |
 | `MERGE-NOTES.md` | Detailed per-version notes (history; CHANGELOG is the short form) |
-| `build/00…30-*.md` | One file per milestone, in order (00–13 MVP incl. 04b/06b/06c/06d; 14–21 Polished incl. 17b; 22 withdrawn; 23–28 & 30 post-M21; M18b dropped; M29 skipped) |
+| `build/00…31-*.md` | One file per milestone, in order (00–14 MVP incl. 04b/06b/06c/06d and 11 Music; 15–22 Polished incl. 18b; 23 withdrawn; 24–29 & 31 later; the player follow-up M18b dropped; M30 skipped). Since v1.60 (D-116): Music is M11 and every milestone from the old 11 up is one number higher |
 | `human/` | Friendly SPEC, EXTENSIONS (sources + safety), ROADMAP-MVP, ROADMAP-PHASES, ROADMAP-POLISHED |
 | `reference/` | Contracts: `SPEC-technical.md`, `ipc.md`, `sources.md`, **`enten-package.md`** (new), `extensions-research.md` (background), `mihon-compat.md`, `safety.md`, `security-lock.md`, `stats-road-recap.md`, `sources-page.md`, `download-controls.md`, `music.md`, `home.md`, **`library.md`** (M08), `sync.md`, `polished-features.md`, `design-system.md`, `globals.css`, `settings.schema.json`, SQL schemas and drafts |
 | `reference/schema/` | JSON Schemas (source manifest, repo index) and examples. **The app embeds `source-manifest.v1.json` at build time.** |

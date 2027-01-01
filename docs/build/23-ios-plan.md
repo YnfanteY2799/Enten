@@ -1,4 +1,4 @@
-# M22 — iOS plan ("Across the Sea") — withdrawn
+# M23 — iOS plan ("Across the Sea") — withdrawn
 
 > **Withdrawn in docs v1.15 (D-61, 13 Dec 2026).** iPhone and iPad are out of scope: Enten is not meant for them (Yassett, t98u). Nothing in this file is planned; it is kept as history.
 

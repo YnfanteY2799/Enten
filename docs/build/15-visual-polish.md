@@ -1,4 +1,4 @@
-# M14 — Visual polish ("Fresh Ink", v1.1)
+# M15 — Visual polish ("Fresh Ink", v1.1)
 
 ## Goal
 

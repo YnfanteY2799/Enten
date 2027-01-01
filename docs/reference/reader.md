@@ -186,7 +186,7 @@ ALTER TABLE series_prefs ADD COLUMN reader_first_alone INTEGER CHECK (reader_fir
 2. **Then:** the time that is left, learned on this computer (`reader.timeEstimate`, F153); auto-scroll and pages that turn by themselves (F125); which group's copy of a chapter is read (F126); reading while it downloads (F120), for CBZ and folders and with the gate of D-64. How each works is in §9.
 3. **Last, with a contract of its own:** light novels (EPUB, F127), in [`novel.md`](novel.md).
 
-**Not in M10:** PDF, CBR and CB7. The docs name both pdf.js and pdfium for PDF, and that is decided with F122. Image tools (F49), bookmarks (F50), incognito (M13), trackers (M11) and Android (M12).
+**Not in M10:** PDF, CBR and CB7. The docs name both pdf.js and pdfium for PDF, and that is decided with F122. Image tools (F49), bookmarks (F50), incognito (M14), trackers (M12) and Android (M13).
 
 ## 9. Step 2
 

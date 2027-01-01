@@ -13,7 +13,7 @@ Version 1.16 (design RC-19 covers F1–F174 except the withdrawn F63 and F91; RC
 
 > **What changed in 1.12 (12 Dec 2026).** Design **RC-16** (`design/rc-16/`). **Enten is a single-user app (D-55).** Profiles are gone: no profile picker, no Profile screen, no household, no profile PINs, no `profile_id`, no migrations 0007 / 0008. F63 and F91 are withdrawn; F90 is Setup → **Lock**; F92 is lock settings plus a **Devices** group. Accessibility, download folders, Home layout and sync are **app-wide** again. The app lock is an optional 4-digit PIN (`security-lock.md`, which replaces `security-profiles.md`). **F94's port check is passive** (inbound peers seen, no outside service, D-56). **The disk reserve is configurable** (`storage.reserveGb`, default 15 GB, 5–500, D-57); `Ctrl+Alt+E` / `Ctrl+Alt+P` and D-50 (Network as the 11th Settings group) are confirmed.
 
-> **What changed in 1.11 (12 Dec 2026).** Design **RC-15** (`design/rc-15/`). Sixteen new IDs, **F93–F108** (`polished-features.md` §2.17): VPN guard, connection check, stalled release swap, peer blocklists, tray icon, when downloads finish, OS media controls, proxy, laptop & metered, disk guard, when sharing ends, import from qBittorrent, start with the system, clipboard magnets, global shortcuts, Anime4K. New milestones **M06c** (desktop integration) and **M04b** (engine follow-up); F94/F95/F104 join M07, F108 joins M18 (`DECISIONS.md` D-50…D-53). **Kids profiles are removed** (D-48). (v1.11 made accessibility, download folders, Home layout and sync per profile (D-49); v1.12 withdrew that, D-55.) Transitions animate translate + opacity only (D-54).
+> **What changed in 1.11 (12 Dec 2026).** Design **RC-15** (`design/rc-15/`). Sixteen new IDs, **F93–F108** (`polished-features.md` §2.17): VPN guard, connection check, stalled release swap, peer blocklists, tray icon, when downloads finish, OS media controls, proxy, laptop & metered, disk guard, when sharing ends, import from qBittorrent, start with the system, clipboard magnets, global shortcuts, Anime4K. New milestones **M06c** (desktop integration) and **M04b** (engine follow-up); F94/F95/F104 join M07, F108 joins M19 (`DECISIONS.md` D-50…D-53). **Kids profiles are removed** (D-48). (v1.11 made accessibility, download folders, Home layout and sync per profile (D-49); v1.12 withdrew that, D-55.) Transitions animate translate + opacity only (D-54).
 >
 > **What changed in 1.10 (12 Dec 2026).** Design **RC-14**: F90 Setup → You, F91 Profile screen, F92 lock and profile settings; milestone M06b; the repo at `dd1dc2f` is the source of truth (D-40…D-47).
 >
@@ -338,7 +338,7 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 | F96 | **Peer blocklists**: P2P / DAT / gz lists by URL or file, refresh, blocked-peer count | both | v1.x (M04b) | S |
 | F97 | **Tray icon**: speed, Pause all, when-done, Airing today, close to tray | desktop | **MVP** (M06c) | S |
 | F98 | **When downloads finish**: nothing / sleep / shut down / quit after queue + Safety + filing, 60 s countdown | desktop | v1.x (M06c) | S |
-| F99 | **OS media controls**: media keys, SMTC / MPRIS / Now Playing, incognito-safe | anime | v1.x (M06c + M18) | S |
+| F99 | **OS media controls**: media keys, SMTC / MPRIS / Now Playing, incognito-safe | anime | v1.x (M06c + M19) | S |
 | F100 | **Proxy**: SOCKS5 / HTTP for peers, trackers and sources, remote DNS, fail-closed | both | v1.x (M04b) | S |
 | F101 | **Laptop & metered**: on battery / metered → keep / throttle / pause (supersedes `bandwidth.pauseOnMetered`) | both | v1.x (M04b) | S |
 | F102 | **Disk guard** (part of F21): keep N GB free (**configurable, default 15, 5–500**, D-57), preflight, *Waiting for space* | both | **MVP** (M04b) | XS |
@@ -347,10 +347,10 @@ Everything below is approved for the polished version (2 Dec 2026) but is **not*
 | F105 | **Start with the system**, optionally hidden in the tray | desktop | **MVP** (M06c) | XS |
 | F106 | **Clipboard magnets** (opt-in): offer to add a copied magnet; nothing stored | desktop | v1.x (M06c) | XS |
 | F107 | **Global shortcuts**: show / hide, pause all | desktop | v1.x (M06c) | XS |
-| F108 | **Anime4K upscaling** in the built-in player: presets, off on battery / frame drops | anime | Polished (M18) | S |
-| F109 | **The road so far, alive**: hover-aware decorations and four layouts (Road, Mountain path, Seasons, Constellation) on Stats | both | v1.x (M20) | S |
-| F110 | **Recap story**: nine full-screen cards for the year, tap / keys / hold, per mode | both | v1.x (M20) | M |
-| F111 | **Recap share image**: summary card as a local PNG (story / post) | both | Polished (M20) | XS |
+| F108 | **Anime4K upscaling** in the built-in player: presets, off on battery / frame drops | anime | Polished (M19) | S |
+| F109 | **The road so far, alive**: hover-aware decorations and four layouts (Road, Mountain path, Seasons, Constellation) on Stats | both | v1.x (M21) | S |
+| F110 | **Recap story**: nine full-screen cards for the year, tap / keys / hold, per mode | both | v1.x (M21) | M |
+| F111 | **Recap share image**: summary card as a local PNG (story / post) | both | Polished (M21) | XS |
 | F112 | **Blur effects**: Settings → Appearance, Auto / On / Off; small 2–6 px pre-blurred fade-in on Windows / macOS, opt-in on Linux; off with reduced motion (D-59) | both | v1.x (follow-up to M06) | XS |
 | F113 | **Blur strength**: Small 4 px / Medium 8 px / High 14 px (default High) next to Blur effects; always a pre-blurred still layer, only its opacity animates; High may also soften hero / backdrop art; Linux stays opt-in, reduced motion = no blur | both | v1.x (06 follow-up; Phase 1) | XS |
 | F114 | **Library, redesigned**: hover- and focus-aware cover cards with progress and next-up, Grid / List / Compact, collection and tag chips, layout motion on filter and view changes, arrow-key grid navigation with one tab stop, anime and manga apart | both | MVP (08 (with F6); Phase 1) | S |

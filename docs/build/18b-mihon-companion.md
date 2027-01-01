@@ -1,6 +1,6 @@
-# M17b — Mihon companion
+# M18b — Mihon companion
 
-> Added in docs v1.52 (31 Dec 2026, D-109). Builds on M17 (`17-source-kit.md`) and `docs/reference/mihon-compat.md` (F34). Manga mode only (anime and manga never mix).
+> Added in docs v1.52 (31 Dec 2026, D-109). Builds on M18 (`18-source-kit.md`) and `docs/reference/mihon-compat.md` (F34). Manga mode only (anime and manga never mix).
 
 ## Goal
 
@@ -12,8 +12,8 @@ Enten still ships **zero built-in sources**, does **not** run Mihon APKs, does *
 
 - Contract: `docs/reference/mihon-compat.md` (F34: Mihon source IDs, `.tachibk` protobuf schema, `ComicInfo.xml`, chapter layout).
 - M09 pluggable tracker & external-IDs layer (`09-rules-scheduling.md`, D-103) maps `BackupTracking.syncId` (1 = MAL, 2 = AniList, 3 = Kitsu, etc.) directly into `series_external_ids`.
-- Decisions: D-109 (M17b Mihon companion; Suwayomi hosting choice still open).
-- Suggested migration: `0051_mihon_bridge.sql` (or next available `0048+` number when M17b starts).
+- Decisions: D-109 (M18b Mihon companion; Suwayomi hosting choice still open).
+- Suggested migration: `0051_mihon_bridge.sql` (or next available `0048+` number when M18b starts).
 
 ## Open question (UNDECIDED — do not pick silently)
 
@@ -22,7 +22,7 @@ Enten still ships **zero built-in sources**, does **not** run Mihon APKs, does *
 - **Option A — External Suwayomi URL only (to start):** the user runs their own Suwayomi-Server (locally, on a NAS, or over Tailscale) and pastes its base URL + optional credentials (stored in OS keychain `secret_ref`) into Settings → Sources → *Mihon bridge*. Enten stays lightweight with zero bundled Java/server management.
 - **Option B — 1-click managed Suwayomi sidecar:** Enten can optionally download/launch and manage a local Suwayomi-Server process on demand (with health checks, port binding to `127.0.0.1`, and clean shutdown on exit), while still supporting an external URL.
 
-> **Stop rule for implementers:** Before writing sidecar download/process-management code, confirm with Yassett whether M17b ships Option A first or includes Option B from day one. The thin Rust GraphQL adapter itself is identical for both options.
+> **Stop rule for implementers:** Before writing sidecar download/process-management code, confirm with Yassett whether M18b ships Option A first or includes Option B from day one. The thin Rust GraphQL adapter itself is identical for both options.
 
 ## Scope
 

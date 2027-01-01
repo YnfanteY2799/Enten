@@ -1,6 +1,6 @@
 # M09 — Pluggable trackers, following, rules, and scheduling
 
-> **Rewritten in docs v1.52 (31 Dec 2026, D-103, D-104).** Pluggable trackers and metadata live here inside M09 (there is **no separate M08b**). M10 (reader), M18 (Windows player), and F121 (stronger Safety Check, migration `0047_safety_known.sql`) are already built; **M09 is the next milestone**. M18b is dropped (D-104), and prefetching the next episodes/chapters moves here. New migrations start at **`0048`**.
+> **Rewritten in docs v1.52 (31 Dec 2026, D-103, D-104).** Pluggable trackers and metadata live here inside M09 (there is **no separate M08b**). M10 (reader), M19 (Windows player), and F121 (stronger Safety Check, migration `0047_safety_known.sql`) are already built; **M09 is the next milestone**. The player follow-up M18b is dropped (D-104), and prefetching the next episodes/chapters moves here. New migrations start at **`0048`**.
 
 ## Goal
 
@@ -9,9 +9,9 @@
 
 ## Context
 
-- Repo reality checked at `e44e6faa` (31 Dec 2026): `anilist` is referenced **666 times** across `src-tauri/**/*.rs` and `series.anilist_id` sits in migration `0001_init.sql`. Refactoring this now — before M09 rules and M11 two-way sync add more call sites — is far cheaper than untangling it later.
+- Repo reality checked at `e44e6faa` (31 Dec 2026): `anilist` is referenced **666 times** across `src-tauri/**/*.rs` and `series.anilist_id` sits in migration `0001_init.sql`. Refactoring this now — before M09 rules and M12 two-way sync add more call sites — is far cheaper than untangling it later.
 - Contracts: `docs/reference/sync.md` (updated v1.52), `docs/reference/safety-more.md` (F121), `docs/reference/library.md` (skipped/filler marks), `docs/reference/rc22-leftovers.md` (F178, F187–F189), `docs/reference/ipc.md` (`rules_*`), SPEC §9 (F5, F25–F29).
-- Decisions: D-100 (M10 before M09), D-101 (F121 safety before M09), D-103 (pluggable trackers inside M09 + release group follow, release radar, scanlator priority, prefetch), D-104 (M18b dropped).
+- Decisions: D-100 (M10 before M09), D-101 (F121 safety before M09), D-103 (pluggable trackers inside M09 + release group follow, release radar, scanlator priority, prefetch), D-104 (player follow-up M18b dropped).
 - Suggested migrations: `0048_tracker_providers.sql` and `0049_follow_rules_v2.sql`.
 
 ## Scope
@@ -19,7 +19,7 @@
 **In:**
 
 ### Part A — Pluggable trackers & metadata layer (before rules)
-1. **Provider trait (`TrackerProvider` / `MetadataProvider`):** provider-agnostic Rust trait in `src-tauri/src/trackers/` for search, series metadata, airing/release schedules, synonyms/aliases, and external links (used later by M28).
+1. **Provider trait (`TrackerProvider` / `MetadataProvider`):** provider-agnostic Rust trait in `src-tauri/src/trackers/` for search, series metadata, airing/release schedules, synonyms/aliases, and external links (used later by M29).
 2. **Main tracker = user's choice:** no hardcoded AniList. The user chooses their main tracker in Setup and Settings → Sync & Metadata.
    - **Launch providers:** **AniList**, **MyAnimeList (MAL)**, **Kitsu**, and **Local** (zero external tracker calls; works completely offline).
    - **Where Local gets its data:** titles, covers, episode/chapter lists and numbering come only from the user's own files and folders (names, embedded metadata, `cover.*`/`folder.*` images, CBZ `ComicInfo.xml`, EPUB metadata), from the user's enabled sources' release listings, and from manual edits. The calendar and Release Radar in Local mode show only what those sources have actually released, plus ETAs guessed from the series' own past release rhythm (clearly labelled as estimates). No airing dates come from any outside service.
@@ -27,8 +27,8 @@
 3. **Generic external-IDs model & Fribb ID maps (migration `0048_tracker_providers.sql`):**
    - Add `series_external_ids (series_id, provider, external_id, PRIMARY KEY (series_id, provider))` and `tracker_providers` config table.
    - Backfill existing `series.anilist_id` rows into `series_external_ids (provider = 'anilist')` without losing data, and move every direct `anilist_id` read across the 666 Rust call sites to the generic resolver.
-   - **`series.anilist_id` stays only as a read-only cache** during M09: the resolver writes it, and nothing reads it directly. Dropping the column is a later cleanup migration after M11, once nothing depends on it.
-   - Bundle/cache **Fribb anime-offline-database / ID mapping** lookups (opt-in refresh, cached locally) so a series tracked on AniList, MAL, or Kitsu resolves to the same canonical entry and supports M27/M30 cross-tracker matching.
+   - **`series.anilist_id` stays only as a read-only cache** during M09: the resolver writes it, and nothing reads it directly. Dropping the column is a later cleanup migration after M12, once nothing depends on it.
+   - Bundle/cache **Fribb anime-offline-database / ID mapping** lookups (opt-in refresh, cached locally) so a series tracked on AniList, MAL, or Kitsu resolves to the same canonical entry and supports M28/M31 cross-tracker matching.
    - Replace hardcoded AniList metadata calls in Home, Search, Series, Calendar, and Setup with the active `MetadataProvider`.
 
 ### Part B — Following, rules, scheduling, and prefetch (migration `0049_follow_rules_v2.sql`)
@@ -38,11 +38,11 @@
    - Always scoped to the **current mode** (an anime group never grabs manga and vice versa) and to the user's **NSFW setting**: with NSFW hidden, NSFW releases from a followed group are never shown or grabbed.
 6. **Release radar:** mode-scoped feed and Home/Following view showing expected upcoming episodes/chapters, recent drops from followed series and followed groups, and ETA countdowns (replaces hardcoded AniList-only calendar assumptions).
 7. **Scanlator priority with fallback (Manga mode):** ordered list of preferred scanlation groups per series (or mode default). If the top group hasn't released within a configurable wait window, fall back cleanly to the next group in the priority list; optionally upgrade when a higher-priority group drops later.
-8. **Prefetch next episodes / chapters (moved from M18/M10, D-104):** opt-in setting (*Keep next N episodes / chapters ready*, **default off**; when the user turns it on, N defaults to 1) that queues the next unwatched episode(s) or unread chapter(s) for followed/in-progress series via the same rule + safety pipeline, respecting disk reserve (M04b) and bandwidth schedule.
+8. **Prefetch next episodes / chapters (moved from M19/M10, D-104):** opt-in setting (*Keep next N episodes / chapters ready*, **default off**; when the user turns it on, N defaults to 1) that queues the next unwatched episode(s) or unread chapter(s) for followed/in-progress series via the same rule + safety pipeline, respecting disk reserve (M04b) and bandwidth schedule.
 9. **F121 Safety Check integration (D-101):** every auto-queued download (series rule, group follow, or prefetch) MUST pass through `torrent_inspect` + F31 + F121 (`reference/safety-more.md`: magic bytes, ZIP/CBZ/EPUB inspection, Windows Mark-of-the-Web, known-bad memory `0047_safety_known.sql`). Auto-grabs hold back password-protected archives and quarantine suspicious files automatically; every skip/hold is logged in `rule_decisions` with a clear reason.
 10. **Source resilience & Search signals (from RC-22 leftovers):** backup source failover per series (F178) so rules and reading/watching keep working if a primary source dies; absolute ↔ seasonal episode search & provider alias expansion (F187), negative search chips & smart paste (F188), and library-aware / Best Pick row signals (F189).
 
-**Out:** Full two-way OAuth sync & conflict UI (M11 — M09 builds the provider abstraction and read/metadata layer; M11 wires OAuth loopback & two-way write sync); visual polish of Home (M14); bundled filler scrapers (F27 remains user marks + signed user-chosen lists); mixing anime and manga rules.
+**Out:** Full two-way OAuth sync & conflict UI (M12 — M09 builds the provider abstraction and read/metadata layer; M12 wires OAuth loopback & two-way write sync); visual polish of Home (M15); bundled filler scrapers (F27 remains user marks + signed user-chosen lists); mixing anime and manga rules.
 
 ## Tasks
 

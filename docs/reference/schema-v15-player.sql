@@ -1,4 +1,4 @@
--- schema-v15-player.sql · migration 0023 (Milestone 18; D-92)
+-- schema-v15-player.sql · migration 0023 (Milestone 19; D-92)
 -- Applies on top of 0001–0022. Contract: player.md §5. Never edit a migration that shipped.
 
 
@@ -15,7 +15,7 @@ INSERT INTO series_prefs_new (series_id, player_kind, updated_at) SELECT series_
 DROP TABLE series_prefs;
 ALTER TABLE series_prefs_new RENAME TO series_prefs;
 
--- F42. M18 writes only origin = 'user'; what the chapters of a file say is read from the file.
+-- F42. M19 writes only origin = 'user'; what the chapters of a file say is read from the file.
 CREATE TABLE skip_markers (
   id         INTEGER PRIMARY KEY,
   unit_id    INTEGER NOT NULL REFERENCES units(id) ON DELETE CASCADE,

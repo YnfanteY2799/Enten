@@ -103,7 +103,7 @@ A later hook (with F80 Music) may play an opening from the year's top show under
 
 No new table and **no migration**: everything is computed from tables that exist at `dd1dc2f` (`history`, `units`, `series`, `library_items`) plus the F38 `stats_daily` roll-up when it lands (draft in `schema-v4-polished-draft.sql`). Results are cached in memory per `(year, mode)` and dropped on any `history` write.
 
-### 3.1 Commands (`ipc.md`, Milestone 20)
+### 3.1 Commands (`ipc.md`, Milestone 21)
 
 | Command | Args | Returns |
 |---|---|---|
@@ -164,7 +164,7 @@ Target: **< 2 s** on a 5,000-row history fixture (F38 acceptance), computed off 
 | `stats.roadVariant` | `"auto" \| "road" \| "path" \| "seasons" \| "stars"` | `"auto"` | auto = Road on wide windows, Mountain path on phones. Written when the user picks a layout. |
 | `stats.recapAutoplay` | boolean | `true` | off = the story waits for taps (no timer); Reduced motion keeps the timer unless this is off. |
 
-`settings.rs` already has `stats: Map<String, Value>` at `dd1dc2f`, so these keys pass `deny_unknown_fields` without a struct change; type them when M20 is built.
+`settings.rs` already has `stats: Map<String, Value>` at `dd1dc2f`, so these keys pass `deny_unknown_fields` without a struct change; type them when M21 is built.
 
 ## 4 · Tests
 

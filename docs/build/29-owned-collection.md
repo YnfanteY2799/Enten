@@ -1,4 +1,4 @@
-# M28 — Your collection, owned and official
+# M29 — Your collection, owned and official
 
 > Added in docs v1.52 (31 Dec 2026, D-110). Approved by Yassett as Option A: track physical volumes and Blu-rays you own, spot gaps, and see where a series is officially available.
 
@@ -10,8 +10,8 @@ Give collectors a first-class way to track physical manga volumes and anime Blu-
 
 - M08 Library & Series page (`docs/reference/library.md`).
 - M09 pluggable tracker & metadata layer (`09-rules-scheduling.md`, D-103): generalizes `externalLinks` (from AniList and other providers that expose official links) without hardcoding AniList.
-- Android app (`12-android.md`) for ISBN barcode scanning.
-- Decisions: D-110 (M28 approved as Option A), D-61 (no iOS/iPadOS).
+- Android app (`13-android.md`) for ISBN barcode scanning.
+- Decisions: D-110 (M29 approved as Option A), D-61 (no iOS/iPadOS).
 - Suggested migration: `0054_owned_collection.sql` (or next available `0048+` number).
 
 ## Scope
@@ -24,12 +24,12 @@ Give collectors a first-class way to track physical manga volumes and anime Blu-
    - Automatic gap detection (*You own vols 1–4, 6–9 — missing vol 5*) shown subtly on the Series page and in a dedicated *Collection* view.
    - Wishlist shelf for volumes/sets you plan to buy, with export (CSV/JSON) for shopping trips.
 3. **ISBN / barcode scan on Android:**
-   - Camera barcode scanner in the Android app (M12) to scan an ISBN-13 / EAN on a physical manga volume or Blu-ray, match it to a series/volume, and mark it owned in one tap.
+   - Camera barcode scanner in the Android app (M13) to scan an ISBN-13 / EAN on a physical manga volume or Blu-ray, match it to a series/volume, and mark it owned in one tap.
 4. **Official & legal availability links:**
    - Surface official streaming, digital store, and publisher links from the active tracker provider's `externalLinks` (e.g. AniList `externalLinks` and equivalent fields on other M09 providers) on the Series page under *Official & owned*.
    - Works gracefully in Local-only mode (user can still add their own links or track physical volumes with zero network calls).
 5. **Notify when official:**
-   - Opt-in per-series toggle (*Notify when officially available*) that checks cached tracker metadata / `externalLinks` on the normal refresh cadence and raises a calm notification (respecting M24 quiet hours) when a new official stream or licensed volume appears.
+   - Opt-in per-series toggle (*Notify when officially available*) that checks cached tracker metadata / `externalLinks` on the normal refresh cadence and raises a calm notification (respecting M25 quiet hours) when a new official stream or licensed volume appears.
 
 **Out:** Scraping retail store prices or running an affiliate/shopping engine; mixing anime Blu-rays and manga volumes in one view; requiring AniList (must work through M09's provider abstraction and in Local-only mode).
 
@@ -40,7 +40,7 @@ Give collectors a first-class way to track physical manga volumes and anime Blu-
 3. Generalize `externalLinks` ingestion inside M09's metadata providers so official links are cached cleanly regardless of main tracker.
 4. Build the *Official & owned* section on the Series page and the *Collection* / *Wishlist* view in Library (respecting anime/manga separation and the Enten aesthetic).
 5. Add Android camera ISBN-13 / EAN scanner integration (behind Android feature gate) that resolves to `owned_items`.
-6. Wire *Notify when official* into the notification dispatcher (and M25 `official.released` event).
+6. Wire *Notify when official* into the notification dispatcher (and M26 `official.released` event).
 
 ## Acceptance criteria
 

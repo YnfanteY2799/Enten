@@ -1,6 +1,6 @@
 # The built-in player (F37, F108, the player half of F99)
 
-> **Contract for Milestone 18, approved by Yassett on 29 Dec 2026**, with migration 0023 and the LGPL libmpv shipped with Enten. Decisions: M18 before M09–M13 (D-91), a player for any video file on the computer (D-92). What is in the code is in [`../STATUS.md`](../STATUS.md).
+> **Contract for Milestone 19, approved by Yassett on 29 Dec 2026**, with migration 0023 and the LGPL libmpv shipped with Enten. Decisions: M19 before M09–M14 (D-91), a player for any video file on the computer (D-92). What is in the code is in [`../STATUS.md`](../STATUS.md).
 
 ## 1. What the test showed (29 Dec 2026)
 
@@ -202,7 +202,7 @@ In the panel *Picture & Anime4K*. It only changes what is on the screen, never t
 - **Only in Enten's own player,** on Windows. Other players would need a web address on this computer.
 - **Reading** while it downloads: `reader.md` §9.
 
-### After M18
+### After M19
 
 Watch party and casting.
 
@@ -313,7 +313,7 @@ type Arriving = {
 ```sql
 -- series_prefs is made again so that player_kind can also be 'enten'. Every row is kept.
 --   new: audio_track TEXT, sub_track TEXT   JSON {"lang","title"} or {"off":true}; NULL: nothing was picked
-CREATE TABLE skip_markers (   -- as drafted in schema-v4-polished-draft.sql; M18 writes only origin = 'user'
+CREATE TABLE skip_markers (   -- as drafted in schema-v4-polished-draft.sql; M19 writes only origin = 'user'
   id INTEGER PRIMARY KEY,
   unit_id INTEGER NOT NULL REFERENCES units(id) ON DELETE CASCADE,
   type TEXT NOT NULL CHECK (type IN ('op','ed','recap','mixed-op','mixed-ed')),

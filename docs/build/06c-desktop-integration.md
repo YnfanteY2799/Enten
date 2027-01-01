@@ -13,9 +13,9 @@ Enten behaves like a desktop torrent app that lives in the background: a tray ic
 
 ## Scope
 
-**In:** tray icon + native menu (speed, active count, guard state from M04b if present, Pause all / Resume all, When downloads finish, Airing today ×3, Open, Quit) with a pause badge; close-to-tray + first-close note; autostart (+ hidden start); when-done (wait for queue empty + Safety + filing, 60 s countdown with Cancel in the window and tray, run sleep / shutdown / quit, reset when *once*); clipboard watcher (magnet: only, focus/tray only, once per magnet, offer card); global shortcuts (show/hide, pause all) with conflict reporting; OS media session object and media-key events (the player wiring is M18); Settings → General sections; Playback → *Media keys* rows.
+**In:** tray icon + native menu (speed, active count, guard state from M04b if present, Pause all / Resume all, When downloads finish, Airing today ×3, Open, Quit) with a pause badge; close-to-tray + first-close note; autostart (+ hidden start); when-done (wait for queue empty + Safety + filing, 60 s countdown with Cancel in the window and tray, run sleep / shutdown / quit, reset when *once*); clipboard watcher (magnet: only, focus/tray only, once per magnet, offer card); global shortcuts (show/hide, pause all) with conflict reporting; OS media session object and media-key events (the player wiring is M19); Settings → General sections; Playback → *Media keys* rows.
 
-**Out:** Anime4K (M18); connection check (M07); the player itself (M18).
+**Out:** Anime4K (M19); connection check (M07); the player itself (M19).
 
 ## Tasks
 

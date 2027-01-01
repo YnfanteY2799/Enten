@@ -1,6 +1,6 @@
-# M26 — Own devices in sync, no cloud
+# M27 — Own devices in sync, no cloud
 
-> Added in docs v1.52 (31 Dec 2026, D-110). Approved by Yassett: own-device sync without any Enten cloud, **plus** streaming the library to a phone or TV on the same Wi-Fi (decided 31 Dec 2026: lives here in M26, not M19), and hosts M30 Phase 3 direct sync later.
+> Added in docs v1.52 (31 Dec 2026, D-110). Approved by Yassett: own-device sync without any Enten cloud, **plus** streaming the library to a phone or TV on the same Wi-Fi (decided 31 Dec 2026: lives here in M27, not M20), and hosts M31 Phase 3 direct sync later.
 
 ## Goal
 
@@ -8,10 +8,10 @@ Keep Yassett's own devices (Windows desktop, Android phone/tablet, headless daem
 
 ## Context
 
-- Existing QR pairing prototype & M19 (`19-lan-remote.md`) LAN transport patterns.
-- Existing `.enten-backup` format (`src-tauri/src/backup.rs`) and Android app (`12-android.md`).
-- M30 (`30-your-circle.md`): Phase 3 (direct peer-to-peer sync with circle friends) is deferred to reuse M26's transport layer.
-- Decisions: D-110 (M26 includes Wi-Fi library streaming), D-55 (single user, no profiles), D-61 (no iOS/iPadOS).
+- Existing QR pairing prototype & M20 (`20-lan-remote.md`) LAN transport patterns.
+- Existing `.enten-backup` format (`src-tauri/src/backup.rs`) and Android app (`13-android.md`).
+- M31 (`31-your-circle.md`): Phase 3 (direct peer-to-peer sync with circle friends) is deferred to reuse M27's transport layer.
+- Decisions: D-110 (M27 includes Wi-Fi library streaming), D-55 (single user, no profiles), D-61 (no iOS/iPadOS).
 - Suggested migration: `0053_device_sync.sql` (or next available `0048+` number).
 
 ## Scope
@@ -25,11 +25,11 @@ Keep Yassett's own devices (Windows desktop, Android phone/tablet, headless daem
    - Encrypt `.enten-backup` archives locally with a user passphrase / recovery key (Argon2id + XChaCha20-Poly1305) before uploading.
    - Supported destinations: **WebDAV** (Nextcloud, Synology, etc.), **S3-compatible** (R2, Backblaze B2, MinIO, AWS), and user's own **Google Drive** (app-folder scope, OAuth via system browser). Credentials stored only in OS keychain `secret_ref`.
    - Scheduled automatic encrypted backups + 1-click *Restore & verify*.
-3. **Stream library to a phone or TV on the same Wi-Fi (decided for M26):**
+3. **Stream library to a phone or TV on the same Wi-Fi (decided for M27):**
    - Opt-in local LAN media server (off by default, bound strictly to LAN/Tailscale interface, authenticated via paired device token or local PIN — never exposed to the public internet).
    - Serves anime episodes (direct play over HTTP Range when supported, plus optional on-the-fly remux/HLS or DLNA/Chromecast casting hook for F146) and manga chapters (page images / CBZ) to the user's phone browser, Enten Android, or smart TV on the same Wi-Fi.
    - Respects incognito, hidden categories behind the lock, and anime/manga mode separation.
-4. **Transport foundation for M30 Phase 3:** design the paired-peer sync protocol cleanly so M30 Phase 3 (direct circle sync) can later plug into it without a rewrite.
+4. **Transport foundation for M31 Phase 3:** design the paired-peer sync protocol cleanly so M31 Phase 3 (direct circle sync) can later plug into it without a rewrite.
 
 **Out:** An Enten-hosted cloud sync server or user accounts; exposing the LAN streaming server to the public internet without user-managed VPN/Tailscale; iPhone/iPad apps (D-61).
 

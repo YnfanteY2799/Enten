@@ -171,7 +171,7 @@ The build order in `docs/build/` puts the Rust foundation **before** the pretty 
 flowchart TB
   OV[OVERVIEW.md — you are here]
   AG[AGENTS.md — rules for the builder]
-  BL[docs/build/M00…M22 — do these in order]
+  BL[docs/build/M00…M23 — do these in order]
   RF[docs/reference/ — contracts]
   HU[docs/human/ — readable SPEC, roadmaps, EXTENSIONS]
   DE[design/rc-13/ in the docs zip — what it should look like]

@@ -1,4 +1,4 @@
-# M23 — Headless CLI and daemon
+# M24 — Headless CLI and daemon
 
 > Added in docs v1.52 (31 Dec 2026, D-110). Enables running Enten from a terminal, SSH session, or always-on home box without launching the GUI.
 
@@ -10,7 +10,7 @@ Extract Enten's core engine into a reusable `enten-core` Rust crate and ship a f
 
 - Existing backend modules in `src-tauri/src/` (`db/`, `parse/`, `sources/`, `engine/`, `safety/`, `rules/`, `sync/`, `backup.rs`).
 - Low-resource goal: the daemon runs without WebView2 / Chromium / GTK, keeping RAM and CPU footprint minimal on a headless Linux box, NAS, or Windows background service.
-- Decisions: D-110 (M23 CLI & daemon), D-103 (pluggable trackers), D-55 (single user).
+- Decisions: D-110 (M24 CLI & daemon), D-103 (pluggable trackers), D-55 (single user).
 
 ## Scope
 
@@ -19,13 +19,13 @@ Extract Enten's core engine into a reusable `enten-core` Rust crate and ship a f
 2. **`enten` CLI (`clap`):**
    - Mode-scoped commands (`--mode anime|manga`, defaulting to last mode or config; never mixes modes).
    - Subcommands: `status`, `search <query>`, `add <magnet|file|url>`, `downloads [list|pause|resume|remove]`, `library [list|show|mark]`, `rules [list|dry-run|run]`, `sources [list|check|install]`, `sync [now|status]`, `backup [create|verify]`, `daemon`.
-   - `--json` flag on every command for clean scripting and piping (M25 automations can call it directly).
+   - `--json` flag on every command for clean scripting and piping (M26 automations can call it directly).
 3. **Headless daemon (`enten daemon`):**
-   - Runs the torrent engine, Safety Check pipeline, M09 follow-rule poller, and optional LAN/Tailscale sync listener (M26) without opening a window.
+   - Runs the torrent engine, Safety Check pipeline, M09 follow-rule poller, and optional LAN/Tailscale sync listener (M27) without opening a window.
    - Single-lock coordination with the GUI: if the daemon is running, the GUI attaches to or cleanly hands off the DB/engine lock instead of corrupting SQLite.
    - Example `systemd` unit (Linux) and Windows service / scheduled-task instructions in docs.
 
-**Out:** A web UI bundled into the daemon (LAN remote lives in M19; Wi-Fi streaming lives in M26); any cloud relay or Enten account; hardcoding AniList in CLI output.
+**Out:** A web UI bundled into the daemon (LAN remote lives in M20; Wi-Fi streaming lives in M27); any cloud relay or Enten account; hardcoding AniList in CLI output.
 
 ## Tasks
 

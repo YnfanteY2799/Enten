@@ -1,4 +1,4 @@
-# M18 — Built-in player ("Silver Screen", v1.4)
+# M19 — Built-in player ("Silver Screen", v1.4)
 
 > **Built for Windows, 29 Dec 2026.** The contract is [`../reference/player.md`](../reference/player.md); where it differs from this file, it wins. What is in the code is in [`../STATUS.md`](../STATUS.md).
 
@@ -60,4 +60,4 @@ Streaming while downloading (F120), formats (F122), player extras (hold for 2×,
 ## v1.52 status note (31 Dec 2026, D-104)
 
 - The built-in player is **finished for Windows** (built ahead of turn per D-91, through D-102).
-- **M18b is dropped (D-104):** nearly everything proposed for M18b was built directly inside M18. The only remaining item — **prefetching the next episodes** — has been moved to **M09** (`09-rules-scheduling.md`).
+- **The player follow-up M18b is dropped (D-104).** Since D-116, M18b is the Mihon companion (formerly M17b), a different thing. Nearly everything proposed for the player follow-up M18b was built directly inside M19. The only remaining item — **prefetching the next episodes** — has been moved to **M09** (`09-rules-scheduling.md`).

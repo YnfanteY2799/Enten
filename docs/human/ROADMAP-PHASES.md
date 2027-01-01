@@ -159,7 +159,7 @@ Arc 7 grows from ≈ 11 d to ≈ 6.5 wk with F73, F77 and F78; if that turns out
 
 ### 4.3 Added in docs v1.4 (RC-09, no new feature IDs)
 
-- **F19 / F72 History journal** (design only; same phases): hero sentence + resume card, "This time last year", day entries with prose, week strips, ink month rail; filters, pause, memories, CSV and clear in one quiet drawer. MVP cost over the plain list: ≈ 1.5 d (M13 with F19); the F72 drawer stays v1.x Arc 7.
+- **F19 / F72 History journal** (design only; same phases): hero sentence + resume card, "This time last year", day entries with prose, week strips, ink month rail; filters, pause, memories, CSV and clear in one quiet drawer. MVP cost over the plain list: ≈ 1.5 d (M14 with F19); the F72 drawer stays v1.x Arc 7.
 - **F57 For you shelf** (Polished Arc 11 with F54/F38 as before): hero pick with reason chips, because / mood / people / rewatch / plan shelves. ≈ 1 d over the plain grid.
 - **F16 Setup fixes** (MVP M06): the eight acceptance items in `polished-features.md` §2.10 (Skip reachable, scrollable stage, EN/ES live, Browse = Tauri folder dialog, draft + `?step=` survive Back/Next/reload, Mihon import option, full summary, 17-palette list). ≈ 1 d, mostly tests.
 
@@ -172,7 +172,7 @@ Arc 7 grows from ≈ 11 d to ≈ 6.5 wk with F73, F77 and F78; if that turns out
 ### 4.5 Added in docs v1.6 (RC-11)
 
 - **Search redesign** (F1/F2/F67/F70, design only; MVP M09): question hero, match hero, grouped releases, filters drawer. ≈ 1 d.
-- **F33 Require lock** (MVP M14 with Security): Rust lock state, Argon2id + keychain, idle and session-lock events, PIN pad with backoff, Windows Hello / Touch ID / BiometricPrompt, recovery through the OS. ≈ 2 d.
+- **F33 Require lock** (MVP M15 with Security): Rust lock state, Argon2id + keychain, idle and session-lock events, PIN pad with backoff, Windows Hello / Touch ID / BiometricPrompt, recovery through the OS. ≈ 2 d.
 - ~~**F63 Profiles**~~ **Withdrawn in v1.12 (D-55).** Nothing to build; the estimate is gone.
 - **F80 Music** (new, Polished Arc 11 next to F75 / F55): AnimeThemes.moe client (opt-in), chapter and audio-match detection, More → Music, teaser, player hand-off. ≈ 2 d.
 - **F81 Theme playlists** (new, Polished Arc 11 after F80): tables, page, reorder, auto-playlists, `.m3u` export. ≈ 2 d.
@@ -205,7 +205,7 @@ Order after M06: **06b → 06c → 04b → 07** (D-52). No migration for F93–F
 | F96 | Peer blocklists | v1.x | 04b | ≈ 1 d |
 | F97 | Tray icon + close-to-tray | MVP | 06c | ≈ 1.5 d |
 | F98 | When downloads finish | v1.x | 06c | ≈ 1 d |
-| F99 | OS media controls | v1.x | 06c (OS) + 18 (player) | ≈ 1 d |
+| F99 | OS media controls | v1.x | 06c (OS) + 19 (player) | ≈ 1 d |
 | F100 | Proxy (SOCKS5 / HTTP) | v1.x | 04b | ≈ 1.5 d |
 | F101 | Laptop & metered rules (supersedes `pauseOnMetered`) | v1.x | 04b | ≈ 1 d |
 | F102 | Disk guard (part of F21) | MVP | 04b | ≈ 0.5 d |
@@ -214,10 +214,10 @@ Order after M06: **06b → 06c → 04b → 07** (D-52). No migration for F93–F
 | F105 | Start with the system | MVP | 06c | ≈ 0.5 d |
 | F106 | Clipboard magnets (opt-in) | v1.x | 06c | ≈ 0.5 d |
 | F107 | Global shortcuts | v1.x | 06c | ≈ 0.5 d |
-| F108 | Anime4K upscaling | Polished | 18 | ≈ 2 d |
-| F109 | The road so far: hover + four layouts (v1.13) | v1.x | 20 | ≈ 2 d |
-| F110 | Recap story, nine cards (v1.13) | v1.x | 20 | ≈ 4 d |
-| F111 | Recap share image (v1.13) | Polished | 20 | ≈ 1 d |
+| F108 | Anime4K upscaling | Polished | 19 | ≈ 2 d |
+| F109 | The road so far: hover + four layouts (v1.13) | v1.x | 21 | ≈ 2 d |
+| F110 | Recap story, nine cards (v1.13) | v1.x | 21 | ≈ 4 d |
+| F111 | Recap share image (v1.13) | Polished | 21 | ≈ 1 d |
 | F112 | Blur effects setting + pre-blurred fade-in (v1.14) | v1.x | 06 follow-up | ≈ 0.5 d |
 
 Also in v1.11: kids profiles removed (D-48). v1.12 (D-55) removed profiles altogether; accessibility, download folder, Home layout and sync are plain app-wide data (the ≈ 1.5 d + ≈ 1 d of per-profile work in v1.11 is gone).
@@ -230,15 +230,15 @@ RC-18 (F113–F119) is phase 1 of §7. F120–F148 are phases 2–7. Full contra
 |---|---|---|---|---|---|
 | F113 | Blur strength | v1.x | 06 follow-up | ≈ 0.5–1 d | Phase 1 |
 | F114 | Library, redesigned | MVP | 08 (with F6) | ≈ 1 wk | Phase 1 |
-| F115 | Franchise grouping | v1.x | 21 (with F39) | ≈ 1 wk | Phase 1 |
+| F115 | Franchise grouping | v1.x | 22 (with F39) | ≈ 1 wk | Phase 1 |
 | F116 | Following, redesigned | MVP | 09–10 (with F5) | ≈ 1 wk | Phase 1 |
 | F117 | Kaomoji empty states | MVP | 06 (shell kit) + each screen | ≈ 0.5–1 d | Phase 1 |
 | F118 | Sidebar sub-menus | MVP | 06 (shell) | ≈ 0.5–1 d | Phase 1 |
-| F119 | Follow a studio or author | v1.x | 09 (alerts) + 14 | ≈ 1 wk | Phase 1 |
-| F120 | Watch or read while downloading | v1.x | 18 (player) + 10 (reader) | ≈ 2.5 wk | Phase 2 |
+| F119 | Follow a studio or author | v1.x | 09 (alerts) + 15 | ≈ 1 wk | Phase 1 |
+| F120 | Watch or read while downloading | v1.x | 19 (player) + 10 (reader) | ≈ 2.5 wk | Phase 2 |
 | F121 | Malware hardening | MVP | 05 follow-up (05b) | ≈ 2.5 wk | Phase 2 |
-| F122 | File formats | v1.x | 10 + 18 | ≈ 1 wk | Phase 2 |
-| F123 | Player extras | Polished | 18 | ≈ 2.5 wk | Phase 2 |
+| F122 | File formats | v1.x | 10 + 19 | ≈ 1 wk | Phase 2 |
+| F123 | Player extras | Polished | 19 | ≈ 2.5 wk | Phase 2 |
 | F124 | External players | MVP | 08 (with F20) | ≈ 1 wk | Phase 2 |
 | F125 | Reader auto-scroll and auto page turn | v1.x | Arc 13 (reader) | ≈ 1 wk | Phase 2 |
 | F126 | Skip duplicate chapters | v1.x | 10 | ≈ 1 wk | Phase 2 |
@@ -247,23 +247,23 @@ RC-18 (F113–F119) is phase 1 of §7. F120–F148 are phases 2–7. Full contra
 | F129 | Home blocks | v1.x | 07 follow-up | ≈ 2.5 wk | Phase 3 |
 | F130 | Music, redesigned, with a global strip | Polished | Arc 11 (with F80 / F81) | ≈ 2.5 wk | Phase 3 |
 | F131 | Journal screen | Polished | Arc 11 (with F52, moved earlier) | ≈ 1 wk | Phase 3 |
-| F132 | Themed collections | v1.x | 21 | ≈ 1 wk | Phase 3 |
+| F132 | Themed collections | v1.x | 22 | ≈ 1 wk | Phase 3 |
 | F133 | People page | Polished | Arc 11 | ≈ 2.5 wk | Phase 3 |
 | F134 | Discover | Polished | Arc 11 | ≈ 2.5 wk | Phase 4 |
 | F135 | Blended suggestions | Polished | Arc 11 (after F57) | ≈ 1 wk | Phase 4 |
-| F136 | News feeds (RSS) | Polished | 14 | ≈ 1 wk | Phase 4 |
+| F136 | News feeds (RSS) | Polished | 15 | ≈ 1 wk | Phase 4 |
 | F137 | Community reviews | Polished | Arc 11 | ≈ 1 wk | Phase 4 |
-| F138 | Review and notes sync | Polished | 11 follow-up | ≈ 1 wk | Phase 5 |
-| F139 | MAL tags, priority and comments | v1.x | 11 follow-up | ≈ 1 wk | Phase 5 |
-| F140 | Tracker categories → collections | v1.x | 11 + 21 | ≈ 1 wk | Phase 5 |
-| F141 | Tracker episode offset | v1.x | 11 | ≈ 0.5–1 d | Phase 5 |
-| F142 | Kitsu list import | v1.x | 11 (with F35) | ≈ 0.5–1 d | Phase 5 |
-| F143 | Kotatsu / Komikku import + CSV export | v1.x | 11 (with F34) | ≈ 1 wk | Phase 5 |
-| F144 | LAN sync PC ↔ Android | v1.x | 19 follow-up | ≈ 2.5 wk | Phase 5 |
+| F138 | Review and notes sync | Polished | 12 follow-up | ≈ 1 wk | Phase 5 |
+| F139 | MAL tags, priority and comments | v1.x | 12 follow-up | ≈ 1 wk | Phase 5 |
+| F140 | Tracker categories → collections | v1.x | 12 + 22 | ≈ 1 wk | Phase 5 |
+| F141 | Tracker episode offset | v1.x | 12 | ≈ 0.5–1 d | Phase 5 |
+| F142 | Kitsu list import | v1.x | 12 (with F35) | ≈ 0.5–1 d | Phase 5 |
+| F143 | Kotatsu / Komikku import + CSV export | v1.x | 12 (with F34) | ≈ 1 wk | Phase 5 |
+| F144 | LAN sync PC ↔ Android | v1.x | 20 follow-up | ≈ 2.5 wk | Phase 5 |
 | F145 | Japanese reading aids | Polished | Arc 13 | ≈ 2.5 wk | Phase 6 |
-| F146 | Cast to a TV | Polished | 18 follow-up (last) | ≈ 2.5 wk | Phase 7 |
-| F147 | Volume boost | Polished | 18 follow-up (last) | ≈ 0.5–1 d | Phase 7 |
-| F148 | Small accessibility touches | Polished | 15 follow-up (last) | ≈ 1 wk | Phase 7 |
+| F146 | Cast to a TV | Polished | 19 follow-up (last) | ≈ 2.5 wk | Phase 7 |
+| F147 | Volume boost | Polished | 19 follow-up (last) | ≈ 0.5–1 d | Phase 7 |
+| F148 | Small accessibility touches | Polished | 16 follow-up (last) | ≈ 1 wk | Phase 7 |
 
 ## 5. Polished 1.0 arcs, in order
 
@@ -323,11 +323,11 @@ Design RC-18. Build these with the screens they touch.
 |---|---|---|---|---|
 | F113 | Blur strength | v1.x | 06 follow-up | XS |
 | F114 | Library, redesigned | MVP | 08 (with F6) | S |
-| F115 | Franchise grouping | v1.x | 21 (with F39) | S |
+| F115 | Franchise grouping | v1.x | 22 (with F39) | S |
 | F116 | Following, redesigned | MVP | 09–10 (with F5) | S |
 | F117 | Kaomoji empty states | MVP | 06 (shell kit) + each screen | XS |
 | F118 | Sidebar sub-menus | MVP | 06 (shell) | XS |
-| F119 | Follow a studio or author | v1.x | 09 (alerts) + 14 | S |
+| F119 | Follow a studio or author | v1.x | 09 (alerts) + 15 | S |
 
 ### 7.2 Phase 2 · Play and read while it downloads, safely
 
@@ -336,10 +336,10 @@ Streaming needs the safety additions first (F121 before F120).
 | F | Feature | Phase label | Milestone | Size |
 |---|---|---|---|---|
 | F121 | Malware hardening | MVP | 05 follow-up (05b) | M |
-| F120 | Watch or read while downloading | v1.x | 18 (player) + 10 (reader) | M |
-| F122 | File formats | v1.x | 10 + 18 | S |
+| F120 | Watch or read while downloading | v1.x | 19 (player) + 10 (reader) | M |
+| F122 | File formats | v1.x | 10 + 19 | S |
 | F124 | External players | MVP | 08 (with F20) | S |
-| F123 | Player extras | Polished | 18 | M |
+| F123 | Player extras | Polished | 19 | M |
 | F125 | Reader auto-scroll and auto page turn | v1.x | Arc 13 (reader) | S |
 | F126 | Skip duplicate chapters | v1.x | 10 | S |
 | F127 | Light novels (EPUB) | v1.x | 10b | M |
@@ -354,7 +354,7 @@ F55 (characters & voice actors) moves here from Arc 11, next to the People page.
 | F129 | Home blocks | v1.x | 07 follow-up | M |
 | F130 | Music, redesigned, with a global strip | Polished | Arc 11 (with F80 / F81) | M |
 | F131 | Journal screen | Polished | Arc 11 (with F52, moved earlier) | S |
-| F132 | Themed collections | v1.x | 21 | S |
+| F132 | Themed collections | v1.x | 22 | S |
 | F55 | Characters & voice actors (moved here from Arc 11) | Polished | Arc 11 → phase 3 | M |
 | F133 | People page | Polished | Arc 11 | M |
 
@@ -366,7 +366,7 @@ All network calls opt-in, listed in the ledger.
 |---|---|---|---|---|
 | F134 | Discover | Polished | Arc 11 | M |
 | F135 | Blended suggestions | Polished | Arc 11 (after F57) | S |
-| F136 | News feeds (RSS) | Polished | 14 | S |
+| F136 | News feeds (RSS) | Polished | 15 | S |
 | F137 | Community reviews | Polished | Arc 11 | S |
 
 ### 7.5 Phase 5 · Trackers, import and sync
@@ -375,13 +375,13 @@ AniList, MAL and Kitsu only (extra sync services dropped for now).
 
 | F | Feature | Phase label | Milestone | Size |
 |---|---|---|---|---|
-| F138 | Review and notes sync | Polished | 11 follow-up | S |
-| F139 | MAL tags, priority and comments | v1.x | 11 follow-up | S |
-| F140 | Tracker categories → collections | v1.x | 11 + 21 | S |
-| F141 | Tracker episode offset | v1.x | 11 | XS |
-| F142 | Kitsu list import | v1.x | 11 (with F35) | XS |
-| F143 | Kotatsu / Komikku import + CSV export | v1.x | 11 (with F34) | S |
-| F144 | LAN sync PC ↔ Android | v1.x | 19 follow-up | M |
+| F138 | Review and notes sync | Polished | 12 follow-up | S |
+| F139 | MAL tags, priority and comments | v1.x | 12 follow-up | S |
+| F140 | Tracker categories → collections | v1.x | 12 + 22 | S |
+| F141 | Tracker episode offset | v1.x | 12 | XS |
+| F142 | Kitsu list import | v1.x | 12 (with F35) | XS |
+| F143 | Kotatsu / Komikku import + CSV export | v1.x | 12 (with F34) | S |
+| F144 | LAN sync PC ↔ Android | v1.x | 20 follow-up | M |
 
 ### 7.6 Phase 6 · Reading aids
 
@@ -395,16 +395,16 @@ When almost everything else is done (Yassett, t100u).
 
 | F | Feature | Phase label | Milestone | Size |
 |---|---|---|---|---|
-| F146 | Cast to a TV | Polished | 18 follow-up (last) | M |
-| F147 | Volume boost | Polished | 18 follow-up (last) | XS |
-| F148 | Small accessibility touches | Polished | 15 follow-up (last) | S |
+| F146 | Cast to a TV | Polished | 19 follow-up (last) | M |
+| F147 | Volume boost | Polished | 19 follow-up (last) | XS |
+| F148 | Small accessibility touches | Polished | 16 follow-up (last) | S |
 
 **Why this order**
 - Phase 1 is designed (RC-18) and touches screens the MVP builds anyway.
 - Phase 2 before anything else new: watching and reading are the core, and streaming must not ship before the safety additions (F121 first, D-64).
 - Phase 3 gives the app life once the core plays and reads well; F55 joins the People page so people data is built once.
 - Phase 4 adds optional network features; each is opt-in and in the ledger.
-- Phase 5 is tracker and device plumbing on top of M11 and F41.
+- Phase 5 is tracker and device plumbing on top of M12 and F41.
 - Phase 6 needs model downloads and benchmarking.
 - Phase 7 is last by Yassett's call (t100u).
 

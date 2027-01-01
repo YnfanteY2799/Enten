@@ -1,4 +1,4 @@
-# M13 — MVP polish and release hooks
+# M14 — MVP polish and release hooks
 
 ## Goal
 
@@ -14,7 +14,7 @@ Close remaining MVP features: notifications (F10), Settings completeness (F11), 
 
 **In:** the feature list above, QA pass against F1–F36, crash log export, About screen.
 
-**Out:** Polished visual rewrite (M14), extra locales (M16), WASM (M17).
+**Out:** Polished visual rewrite (M15), extra locales (M17), WASM (M18).
 
 ## Tasks
 
@@ -58,4 +58,4 @@ The desktop app meets the MVP definition in OVERVIEW.md: follow one anime and on
 
 ## Added in docs v1.0: F36 screen-reader pass
 
-Run and record the screen-reader pass (NVDA + Narrator on Windows, VoiceOver on macOS, TalkBack on Android) on Setup, Search, Downloads, Library, Series and Settings, and confirm no clipped labels at 150 % text. The remainder of F36 (reader announcements, keyboard reorder, player controls, axe in CI) is v1.x, `15-perf-a11y.md`.
+Run and record the screen-reader pass (NVDA + Narrator on Windows, VoiceOver on macOS, TalkBack on Android) on Setup, Search, Downloads, Library, Series and Settings, and confirm no clipped labels at 150 % text. The remainder of F36 (reader announcements, keyboard reorder, player controls, axe in CI) is v1.x, `16-perf-a11y.md`.

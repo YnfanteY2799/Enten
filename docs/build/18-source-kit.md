@@ -1,4 +1,4 @@
-# M17 — Source kit, `.enten` packages, WASM sources and Safety+
+# M18 — Source kit, `.enten` packages, WASM sources and Safety+
 
 > **Revised in docs v1.9 (9 Dec 2026).** QuickJS / JavaScript sources are withdrawn (`../DECISIONS.md` D-30). This milestone now carries the WASM tier, the `.enten` package with code, the Rust SDK + CLI, direct downloads (F64) and resolvers (F66). It starts **after torrents work end to end** (D-35); the first real target is a private JKAnime-style source. Nothing here is in the code yet.
 

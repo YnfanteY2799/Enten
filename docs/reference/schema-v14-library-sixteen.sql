@@ -1,7 +1,7 @@
 -- schema-v14-library-sixteen.sql · migration 0022 (Milestone 08, docs v1.27; D-88)
 -- Applies on top of 0001–0021. Contract: library.md §6.13. Never edit a migration that shipped.
 
-CREATE TABLE collections (               -- 1. The app says "category". M21 adds the ones that fill themselves
+CREATE TABLE collections (               -- 1. The app says "category". M22 adds the ones that fill themselves
   id         INTEGER PRIMARY KEY,
   mode       TEXT NOT NULL CHECK (mode IN ('anime','manga')),
   name       TEXT NOT NULL COLLATE NOCASE,

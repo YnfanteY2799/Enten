@@ -2,7 +2,7 @@
 
 Home is a per-mode board of blocks. It is not a fixed marketing page. The user builds it from their library, sources they added, and (in Polished) trackers they connect. Anime Home and manga Home are stored and edited separately. This is the Mihon-style "you arrange the front page" idea, adapted to Enten.
 
-See also: `schema-v3-home.sql`, `ipc.md` (`home_*`), `design-system.md` (Home), `docs/build/07-search-downloads.md` (MVP UI), M11 / M14 for tracker blocks.
+See also: `schema-v3-home.sql`, `ipc.md` (`home_*`), `design-system.md` (Home), `docs/build/07-search-downloads.md` (MVP UI), M12 / M15 for tracker blocks.
 
 ## Designs
 
@@ -25,7 +25,7 @@ How the whole page looks (asked by the user on 26 Dec 2026; `utils/design.ts`, `
 | `source_latest` | yes | One installed source, latest query | `grid` | 6 | Requires `config.sourceId`. Safety badges on items. One release in several qualities is one item (`versions`). |
 | `recently_downloaded` | yes | Local torrents / library (recent completed) | `grid` | 6 | |
 | `airing_today` | yes | Local following / calendar | `timeline` | 8 | Anime: airing today. Manga: expected today. |
-| `tracker_trending` | **Polished** | Connected tracker | `grid` | 6 | Needs Sync (M11+). `config.provider`. |
+| `tracker_trending` | **Polished** | Connected tracker | `grid` | 6 | Needs Sync (M12+). `config.provider`. |
 | `tracker_seasonal` | **Polished** | Connected tracker | `grid` | 6 | |
 | `tracker_list` | **Polished** | Connected tracker list | `grid` | 6 | `config.listKind`: `planning` or `current`. |
 | `plan_list` | yes (v1.1, F67/F68) | Local plan order (`plan_order`) | `grid` | 6 | Your Plan to Watch / Read in your own order. Same list as the Search column, where the order is set. |
@@ -140,7 +140,7 @@ interface HomeBlockConfig {
 3. Rust resolves the provider:
    - Library types query SQLite live (optional short cache is fine).
    - `source_latest` reuses the M03 search/latest path, scoped to one source, then Safety badges from cached `SafetyReport` when the item was already evaluated, or a neutral "not checked yet" state for unseen releases (never imply a scan passed).
-   - Tracker types (Polished) use the M11 client; unconnected provider → empty state with "Connect a tracker".
+   - Tracker types (Polished) use the M12 client; unconnected provider → empty state with "Connect a tracker".
 4. Results that come from the network are written to `home_cache` with `expires_at = now + TTL`.
 5. If the network fails or the app is offline, return the cached payload with `stale: true` when one exists; otherwise the block's empty/error state.
 
@@ -164,7 +164,7 @@ The RC-03.1 prototype may show a source block already, because the mock profile 
 
 - *Customize* on Home opens the section builder (below). It is the only place: the edit mode Home had in place (`?edit=1`) did the same again and is gone since 26 Dec 2026, asked by the user.
 - `hero` can only exist once. In the gallery, a section already on Home is ticked, and pressing it again takes it off.
-- Tracker types in the gallery are visible in MVP but labelled "Needs Sync" and, if no account is connected, the block renders the connect empty state. Filling them is Polished (M11+ / M14).
+- Tracker types in the gallery are visible in MVP but labelled "Needs Sync" and, if no account is connected, the block renders the connect empty state. Filling them is Polished (M12+ / M15).
 - Changes persist immediately via `home_save_layout`; there is no Save. *Start from* → *Default* is the reset, with Undo.
 - Anime and manga layouts never mix.
 

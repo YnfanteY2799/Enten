@@ -19,11 +19,11 @@ Enten can load manifests, talk to RSS / Torznab / JSON / HTML sources, test a fe
 
 **In:** manifest loader, four adapters, rate limiter, health probe, repo index verify (ed25519 + sha256), aggregation, IPC listed for M03, fixture tests.
 
-**Out:** Sources UI (M06/M07), the WASM runtime and `.enten` packages with code (M17), Safety (M05), publishing CLI (M17). Do not create or publish a public source repo as part of this milestone.
+**Out:** Sources UI (M06/M07), the WASM runtime and `.enten` packages with code (M18), Safety (M05), publishing CLI (M18). Do not create or publish a public source repo as part of this milestone.
 
 ## Tasks
 
-1. `src-tauri/src/sources/manifest.rs` — validate JSON against the schema. Reject unknown types except `wasm` (and its deprecated alias `extension`), which are parsed and refused as "not supported yet — Milestone 17".
+1. `src-tauri/src/sources/manifest.rs` — validate JSON against the schema. Reject unknown types except `wasm` (and its deprecated alias `extension`), which are parsed and refused as "not supported yet — Milestone 18".
 2. HTTP client with per-host rate limit, `timeoutMs`, ETag / If-Modified-Since, backoff on 429/5xx, 60 s cache. Host allowlist from `permissions.hosts`.
 3. Adapters:
    - `rss` including the Nyaa mappings in `sources.md` (Yes/No, synthesized magnet, `nyaa:*` fields).

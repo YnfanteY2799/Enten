@@ -134,7 +134,7 @@ The user sees a **permission prompt** the first time a WASM source is installed 
 - The WIT world is already sketched in SPEC-technical.md §18.9 (`search`, `latest`, `probe`, plus `host.fetch` / `setting` / `log`). This document does not change that ABI; it just states the capability boundary in product language.
 - iOS is why native plugins are off the table: App Store apps cannot load extra unsigned native code, and a JIT is a problem. Tier 1 works everywhere. If WASM ever lands on iOS, it would have to be an interpreter path (Wasmtime's Pulley is the usual candidate), and that is a research item for the iOS plan, not a promise.
 - Android can run wasmtime more comfortably, but we still do not load native `.so` plugins from a repo. Same two tiers on every OS, so a source you install on your laptop is the same one on your phone.
-- `type: "wasm"` exists in the schema (the older name `extension` still reads as an alias); the loader waits for Milestone 17.
+- `type: "wasm"` exists in the schema (the older name `extension` still reads as an alias); the loader waits for Milestone 18.
 - JavaScript in a sandbox (QuickJS) was the v1.1 plan for code sources. It was dropped on 6 Dec 2026: people don't trust scripts running on their machine, and one sandbox model (WASM) is easier to explain and audit.
 </details>
 

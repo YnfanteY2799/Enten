@@ -157,5 +157,5 @@ Errors: `package_invalid`, `package_signature`, `package_unsigned_needs_confirm`
 | When | What |
 |---|---|
 | **MVP** (now) | Tier 1 only. Add **From file / drag-and-drop** for `.json` manifests, `enten-sources.json` and repo index files through the preview sheet. `.enten` packages holding only a manifest may be accepted too. |
-| **v1.x Arc 4** (after torrents work end to end) | Milestone 17 becomes "Source kit + WASM": spike → host + WIT → `.enten` with `source.wasm` → SDK/CLI → a private JKAnime-style source → F64 DDL downloads → F66 resolvers as WASM. |
+| **v1.x Arc 4** (after torrents work end to end) | Milestone 18 becomes "Source kit + WASM": spike → host + WIT → `.enten` with `source.wasm` → SDK/CLI → a private JKAnime-style source → F64 DDL downloads → F66 resolvers as WASM. |
 | **Later** | TypeScript authoring, out-of-process host, browser-based sites (Cloudflare, captchas, logins). |

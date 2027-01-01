@@ -1,5 +1,16 @@
 # Changelog — Enten docs
 
+## v1.60 · 1 Jan 2027 — Music is M11, the milestones after it move up, and For you joins M09
+
+**Why:** Yassett asked (1 Jan 2027) for Music to be Milestone 11, for every later milestone to move one number higher, and for For you to be part of M09 (D-116).
+
+### What changed
+
+- **New M11, Music** (`build/11-music.md`): F80, F81 and F130 from `reference/music.md`. Anime only. Enten plays the user's own files and links out; it never bundles, downloads or proxies music. The Music part of Favorites (`theme_likes`, F157) moves here from the collections milestone. Not started.
+- **Renumbered:** every milestone from the old 11 up is one number higher. Sync is M12, Android M13, MVP polish M14, and so on up to Your circle, now M31. The skipped number moves from M29 to M30. Build files were renamed to match (`11-sync.md` → `12-sync.md`, …, `17b-mihon-companion.md` → `18b-mihon-companion.md`, `30-your-circle.md` → `31-your-circle.md`), and live references in `AGENTS.md`, `STATUS.md`, `README.md`, the build files and the reference and human docs were updated. `CHANGELOG.md`, `DECISIONS.md` and `MERGE-NOTES.md` keep the old numbers as history; D-116 has the mapping. The dropped player follow-up "M18b" (D-104) is now called "the player follow-up M18b", because M18b is now the Mihon companion.
+- **For you (F57) is step 7 of M09** (`reference/trackers-rules.md` §15 and `build/09-rules-scheduling.md`). Steps 1–6 are built; step 7 is not started.
+- Only docs changed. Code comments and migrations still use the old numbers.
+
 ## v1.59 · 1 Jan 2027 — M09 step 6: sources that fail, and Search
 
 **Why:** the last step of the approved contract (D-115): a rule goes on when its source is down, and Search finds what is written another way.

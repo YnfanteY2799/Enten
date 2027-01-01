@@ -78,8 +78,8 @@ Do not expose raw `sqlx` or `reqwest` errors to the UI.
 | `repos_set_auto_update` | `{ url: string; auto: boolean }` | `Repo` (F85; `repo_prefs`, migration 0012; removing the repository forgets it) | 03 |
 | `repos_check_updates` | `{}` | `{ mode: Mode; id: string; from: string; to: string }[]` (F85: each installed source whose own repository's stored index lists a later version (as `update` in `sources_available`), once per mode it serves; reads the stored indexes only, so *Check for updates* calls `repos_refresh` first; 18+ sources are included, D-81) | 03 |
 | `sources_update_settings` | `{ id: string; settings: Record<string, unknown> }` | `Source` | 03 |
-| `sources_read_file` *(v1.9)* | `{ path: string }` | `InstallPreview`: `{ kind: "package" \| "manifest" \| "list" \| "index"; name: string \| null; signed: boolean; signer: string \| null; entries: { id; name; mode; lang; type; tier: 1 \| 2; hosts: string[]; nsfw: boolean; version: string \| null; installed: boolean; installedVersion: string \| null; blocked: "wasm" \| "needs_repo" \| "missing" \| "dropped" \| "key_changed" \| "unsigned_now" \| null }[]; warnings: ("unsigned" \| "wasm" \| "dropped_index")[] }`. Sniffed by content (a zip is a package), at most 20 MB; reads only, installs nothing, contacts nothing. `signer` is the key fingerprint (`xxxx xxxx xxxx xxxx`). A list carries no code, so it has no `unsigned` warning. Errors: `package_invalid` (`details.reason`), `package_signature` | 03 (Tier 1) / 17 (`.enten` with WASM) |
-| `sources_install_package` *(v1.9)* | `{ path: string; pick?: string[]; acceptUnsigned?: boolean }` | `Source[]` (what it installed or updated). Reads the file again. A manifest or package installs as a user-added source; a list goes through `sources_import_apply` (add, never replace); an index adds its folder as a local repository and installs the picked plugins (refused for a dropped copy, which has lost its folder). A signed package pins its author key on the first install (`sources.signer_fp`, migration 0013); another key, or an unsigned copy over a pinned source, is `package_key_changed` until the source is removed. A manifest whose id starts with `user.` (kept for feeds added in Enten) is `package_invalid`, here and in `sources_import_manifest`. Errors: `package_unsigned_needs_confirm`, `package_key_changed`, `wasm_unsupported_abi` ("This extension needs a later Enten."), `package_invalid`, `package_signature`, `unsigned_repo` | 03 / 17 |
+| `sources_read_file` *(v1.9)* | `{ path: string }` | `InstallPreview`: `{ kind: "package" \| "manifest" \| "list" \| "index"; name: string \| null; signed: boolean; signer: string \| null; entries: { id; name; mode; lang; type; tier: 1 \| 2; hosts: string[]; nsfw: boolean; version: string \| null; installed: boolean; installedVersion: string \| null; blocked: "wasm" \| "needs_repo" \| "missing" \| "dropped" \| "key_changed" \| "unsigned_now" \| null }[]; warnings: ("unsigned" \| "wasm" \| "dropped_index")[] }`. Sniffed by content (a zip is a package), at most 20 MB; reads only, installs nothing, contacts nothing. `signer` is the key fingerprint (`xxxx xxxx xxxx xxxx`). A list carries no code, so it has no `unsigned` warning. Errors: `package_invalid` (`details.reason`), `package_signature` | 03 (Tier 1) / 18 (`.enten` with WASM) |
+| `sources_install_package` *(v1.9)* | `{ path: string; pick?: string[]; acceptUnsigned?: boolean }` | `Source[]` (what it installed or updated). Reads the file again. A manifest or package installs as a user-added source; a list goes through `sources_import_apply` (add, never replace); an index adds its folder as a local repository and installs the picked plugins (refused for a dropped copy, which has lost its folder). A signed package pins its author key on the first install (`sources.signer_fp`, migration 0013); another key, or an unsigned copy over a pinned source, is `package_key_changed` until the source is removed. A manifest whose id starts with `user.` (kept for feeds added in Enten) is `package_invalid`, here and in `sources_import_manifest`. Errors: `package_unsigned_needs_confirm`, `package_key_changed`, `wasm_unsupported_abi` ("This extension needs a later Enten."), `package_invalid`, `package_signature`, `unsigned_repo` | 03 / 18 |
 | `sources_permissions` | `{ id: string }` | `{ tier: 1 \| 2; hosts: string[]; signer?: string; unsigned: boolean }` (F86 summary). `hosts` is `permissions.hosts`, or the host of `endpoints.base`; `signer` is the key fingerprint of its signed repository, or of the author key pinned at a file install | 03 |
 | `search_query` | `{ mode: Mode; query: string; filters: SearchFilters }` | `SearchHandle` (each source is asked in its default category for the mode; with `audio` or `subs` set, Nyaa is asked with the language words as an `(a\|b)` group, and Spanish or multi-sub filters ask every anime or literature category) | 03 / 07 |
 | `search_cancel` | `{ handle: string }` | `{ ok: true }` | 03 |
@@ -229,47 +229,47 @@ New `IpcError` variants: `DiskReserve { needGb, freeGb }`, `BadBlocklist`, `Prox
 | `when_done_set` | `{ action: "none" \| "sleep" \| "shutdown" \| "quit"; once: boolean }` | `{ ok: true }` | 06c |
 | `when_done_cancel` | — | `{ ok: true }` (cancels a running countdown) | 06c |
 | `clipboard_watch` | `{ enabled: boolean }` | `{ ok: true }` (magnet: only, focus/tray only, nothing stored; offers arrive on `enten:clipboard-magnet`) | 06c |
-| `media_session_update` | `{ title: string; subtitle?: string; artUrl?: string; playing: boolean } \| null` | `{ ok: true }` (webview → OS panel; incognito sends the generic title and no art) | 06c / 18 |
+| `media_session_update` | `{ title: string; subtitle?: string; artUrl?: string; playing: boolean } \| null` | `{ ok: true }` (webview → OS panel; incognito sends the generic title and no art) | 06c / 19 |
 
-### Player (F37, F42, F99, F108) — Milestone 18
+### Player (F37, F42, F99, F108) — Milestone 19
 
 Contract, `PlayerAction`, `SkipMark` and `WatchState`: `player.md` §4. Windows only for now; elsewhere `player_start` answers `player_unsupported`.
 
 | Command | Args | Result | Milestone |
 |---|---|---|---|
-| `player_start` | `{ fileId: number; startS?: number } \| { path: string; startS?: number } \| { torrentId: number; index?: number }` | `WatchState`. Closes what was playing. A `path` that belongs to a file of the Library plays as that file. `torrentId`: a download that still arrives (F120); it answers when that can begin, and has errors of its own (`player.md` §4). Errors: those of `player_open`, `player_missing` (no libmpv), `player_unsupported`, `video_kind` | 18 |
-| `player_state` | none | `WatchState \| null` | 18 |
-| `player_do` | `{ action: PlayerAction }` | `null`. Error: `not_playing` | 18 |
-| `player_stop` | none | `null`, once the position is written | 18 |
-| `player_add_subtitles` | `{ files: { path: string; lang: string \| null }[] }` | `AddedSubtitles & { paths: string[] }`. Subtitles for what plays, from anywhere on this computer: copies for an episode of the Library, and only their places for another video. Errors: `not_playing`, `invalid_args`, `file_missing` | 18 (F44) |
-| `player_drop_subtitles` | `{ paths: string[] }` | `null`. Takes them out of what plays. No file is deleted. Error: `not_playing` | 18 (F44) |
-| `player_lines` | none | `{ lines: { startS: number; endS: number; text: string }[]; whole: boolean }`. Every line of the subtitles that are shown. Errors: `not_playing`, `no_subtitles`, `subtitle_pictures`, `lines_failed` | 18 (F44) |
-| `player_fit_subtitles` | none | `{ ms: number; stretch: number }`. The subtitles that are shown go to the voices they belong to. Errors: those of `player_lines`, `fit_arriving`, `fit_unsure`, `fit_other_cut` | 18 (F44) |
-| `player_pip` | `{ on: boolean }` | `null`. Enten's window becomes small, without a frame and over the others, and is put back. `player_stop` and the lock put it back too. Error: `not_playing` | 18 (F123) |
-| `player_place` | `{ part: { x: number; y: number; width: number; height: number } \| null }` | `null`. The video is drawn in a part of the window (the mini-player), or in all of it. Error: `invalid_args` | 18 (F165) |
-| `capture_still` | none | `Capture` (`player.md` §4). Errors: `not_playing`, `capture_failed` | 18 (F45) |
-| `capture_clip` | `{ gif: boolean; fromS: number; toS: number }` | `Capture`, when it is written. Errors: `not_playing`, `invalid_args`, `capture_busy`, `capture_failed` | 18 (F45) |
-| `captures_list` | `{ seriesId: number }` | `Capture[]`, the newest first | 18 (F45) |
-| `capture_note` | `{ id: number; note: string }` | `null`. Errors: `not_found`, `invalid_args` | 18 (F45) |
-| `capture_remove` | `{ id: number }` | `null`. Its file goes to the recycle bin. Errors: `not_found`, `capture_failed` | 18 (F45) |
-| `player_audio_devices` | none | `{ id: string; name: string }[]` | 18 |
-| `player_opened_with` | none | `string \| null`: the video Windows started Enten with. Answers once | 18 |
-| `player_forget_opened` | none | `null` | 18 |
-| `player_anime4k` | `{ preset: "off" \| "fast" \| "balanced" \| "quality" }` | `{ applied: string; reason?: "battery" \| "drops" \| "unsupported" }` | 18 |
-| `skip_mark_set` | `{ unitId: number; type: "op" \| "ed"; startS: number; endS: number }` | `SkipMark[]` | 18 |
-| `skip_mark_clear` | `{ unitId: number; type: "op" \| "ed" }` | `SkipMark[]` | 18 |
-| `skip_mark_answer` | `{ unitId: number; type: "op" \| "ed"; yes: boolean \| null }` | `SkipMark[]`. `null` takes the answer back | 18 (F42) |
-| `skip_marks_find` | `{ private: boolean }` | `null`, at once; what it finds comes with `enten:watch` | 18 (F42) |
+| `player_start` | `{ fileId: number; startS?: number } \| { path: string; startS?: number } \| { torrentId: number; index?: number }` | `WatchState`. Closes what was playing. A `path` that belongs to a file of the Library plays as that file. `torrentId`: a download that still arrives (F120); it answers when that can begin, and has errors of its own (`player.md` §4). Errors: those of `player_open`, `player_missing` (no libmpv), `player_unsupported`, `video_kind` | 19 |
+| `player_state` | none | `WatchState \| null` | 19 |
+| `player_do` | `{ action: PlayerAction }` | `null`. Error: `not_playing` | 19 |
+| `player_stop` | none | `null`, once the position is written | 19 |
+| `player_add_subtitles` | `{ files: { path: string; lang: string \| null }[] }` | `AddedSubtitles & { paths: string[] }`. Subtitles for what plays, from anywhere on this computer: copies for an episode of the Library, and only their places for another video. Errors: `not_playing`, `invalid_args`, `file_missing` | 19 (F44) |
+| `player_drop_subtitles` | `{ paths: string[] }` | `null`. Takes them out of what plays. No file is deleted. Error: `not_playing` | 19 (F44) |
+| `player_lines` | none | `{ lines: { startS: number; endS: number; text: string }[]; whole: boolean }`. Every line of the subtitles that are shown. Errors: `not_playing`, `no_subtitles`, `subtitle_pictures`, `lines_failed` | 19 (F44) |
+| `player_fit_subtitles` | none | `{ ms: number; stretch: number }`. The subtitles that are shown go to the voices they belong to. Errors: those of `player_lines`, `fit_arriving`, `fit_unsure`, `fit_other_cut` | 19 (F44) |
+| `player_pip` | `{ on: boolean }` | `null`. Enten's window becomes small, without a frame and over the others, and is put back. `player_stop` and the lock put it back too. Error: `not_playing` | 19 (F123) |
+| `player_place` | `{ part: { x: number; y: number; width: number; height: number } \| null }` | `null`. The video is drawn in a part of the window (the mini-player), or in all of it. Error: `invalid_args` | 19 (F165) |
+| `capture_still` | none | `Capture` (`player.md` §4). Errors: `not_playing`, `capture_failed` | 19 (F45) |
+| `capture_clip` | `{ gif: boolean; fromS: number; toS: number }` | `Capture`, when it is written. Errors: `not_playing`, `invalid_args`, `capture_busy`, `capture_failed` | 19 (F45) |
+| `captures_list` | `{ seriesId: number }` | `Capture[]`, the newest first | 19 (F45) |
+| `capture_note` | `{ id: number; note: string }` | `null`. Errors: `not_found`, `invalid_args` | 19 (F45) |
+| `capture_remove` | `{ id: number }` | `null`. Its file goes to the recycle bin. Errors: `not_found`, `capture_failed` | 19 (F45) |
+| `player_audio_devices` | none | `{ id: string; name: string }[]` | 19 |
+| `player_opened_with` | none | `string \| null`: the video Windows started Enten with. Answers once | 19 |
+| `player_forget_opened` | none | `null` | 19 |
+| `player_anime4k` | `{ preset: "off" \| "fast" \| "balanced" \| "quality" }` | `{ applied: string; reason?: "battery" \| "drops" \| "unsupported" }` | 19 |
+| `skip_mark_set` | `{ unitId: number; type: "op" \| "ed"; startS: number; endS: number }` | `SkipMark[]` | 19 |
+| `skip_mark_clear` | `{ unitId: number; type: "op" \| "ed" }` | `SkipMark[]` | 19 |
+| `skip_mark_answer` | `{ unitId: number; type: "op" \| "ed"; yes: boolean \| null }` | `SkipMark[]`. `null` takes the answer back | 19 (F42) |
+| `skip_marks_find` | `{ private: boolean }` | `null`, at once; what it finds comes with `enten:watch` | 19 (F42) |
 
-### Stats road and Recap (F109–F111) — Milestone 20 (v1.13, D-58)
+### Stats road and Recap (F109–F111) — Milestone 21 (v1.13, D-58)
 
 Contract and aggregation: `stats-road-recap.md` §3. Computed in Rust from `history`, `units`, `series`, `library_items`; incognito series and deleted history are excluded; no new table.
 
 | Command | Args | Returns | Milestone |
 |---|---|---|---|
-| `stats_road` | `{ year: number; mode: Mode }` | `RoadStop[]` (`seriesId, title, titleNative, cover, month, units, totalUnits, hours, score?, status, ring, season, genre`), in first-touch order | 20 |
-| `stats_recap` | `{ year: number; mode: Mode }` | `Recap` (`stats-road-recap.md` §3.1) | 20 |
-| `stats_recap_export` | `{ year: number; mode: Mode; size: "story" \| "post" }` | `{ path: string }` (F111, Polished) | 20 |
+| `stats_road` | `{ year: number; mode: Mode }` | `RoadStop[]` (`seriesId, title, titleNative, cover, month, units, totalUnits, hours, score?, status, ring, season, genre`), in first-touch order | 21 |
+| `stats_recap` | `{ year: number; mode: Mode }` | `Recap` (`stats-road-recap.md` §3.1) | 21 |
+| `stats_recap_export` | `{ year: number; mode: Mode; size: "story" \| "post" }` | `{ path: string }` (F111, Polished) | 21 |
 
 ### Safety
 
@@ -304,14 +304,14 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 
 **App-wide settings (v1.12, D-55).** `settings_get` / `settings_set` read and write one `settings.json`: accessibility (`accessibility.*`), `folders.<mode>`, look, preferences and the lock flags are plain keys, with no overlay and no `x-profileScoped`. `home_*` and `sync_*` act on the single set of tables (no `profile_id`). `torrent_add` resolves `save_path` from `folders.<mode>` at add time and stores it in `torrents.save_path`; changing a folder later never moves files.
 
-### Home (F32) — Milestone 07 (tracker payloads: 11 / 14)
+### Home (F32) — Milestone 07 (tracker payloads: 12 / 15)
 
 | Command | Input | Output | Milestone |
 |---|---|---|---|
 | `home_list_blocks` | `{ mode: Mode }` | `HomeBlock[]` | 07 |
 | `home_save_layout` | `{ mode: Mode; blocks: HomeBlock[] }` | `HomeBlock[]` | 07 |
 | `home_reset_layout` | `{ mode: Mode }` | `HomeBlock[]` | 07 |
-| `home_block_data` | `{ mode: Mode; blockId: string; refresh?: boolean }` | `HomeBlockPayload` | 07 / 11 |
+| `home_block_data` | `{ mode: Mode; blockId: string; refresh?: boolean }` | `HomeBlockPayload` | 07 / 12 |
 | `home_builder` | `{ mode: Mode }` | `HomeBuilder` (what the section builder offers: a few items per local section, genres, seeds; never asks a source) | 07 (F68) |
 
 ### Library, series, progress
@@ -346,15 +346,15 @@ New `IpcError` variants: `Locked`, `WrongSecret { triesLeft: number }`, `Wait { 
 | `series_get` | `{ id: number }` | `SeriesDetail`. Answers from the database; AniList data older than 24 h is asked for again and arrives as `enten:library-changed` | 08 |
 | `series_set_player` | `{ id: number; kind: PlayerKind \| null }` | `null` (F124 *Open with*; null follows `player.external`) | 08 |
 | `series_credits` | `{ seriesId: number }` | `SeriesCredit[]`: studios, staff, main characters, their voices, then the other characters and theirs, each in AniList's order. Waits for AniList the first time, then kept 30 days. Errors: `not_found`, `anilist_*` (only when nothing was kept) | 08 (F149) |
-| `series_set_incognito` | `{ id: number; incognito: boolean }` | `SeriesDetail` | 13 |
+| `series_set_incognito` | `{ id: number; incognito: boolean }` | `SeriesDetail` | 14 |
 | `progress_set` | `{ unitId: number; positionS?: number; page?: number; fraction: number; completed?: boolean }` | `Progress` (`completed: false` with `fraction: 0` marks it unwatched) | 08 |
 | `units_mark_upto` | `{ unitId: number }` | `{ changed: number }`: this unit and every earlier one of its kind. The page calls it when the undo toast ends | 08 (F163) |
 | `units_set_done` | `{ seriesId: number; done: number }` | `{ changed: number }`: the first `done` main units are watched and the later ones are not. History stays. The page calls it when the undo toast ends. Errors: `not_found`, `invalid_args` | 08 (D-79) |
-| `history_list` | `{ mode: Mode; cursor?: number }` | `HistoryPage` | 13 |
+| `history_list` | `{ mode: Mode; cursor?: number }` | `HistoryPage` | 14 |
 | `reader_detect` | — | `ReaderFound[]`, the programs for comics this computer has: `{ name: string; path: string }` | 08 (D-96) |
 | `reader_open` | `{ fileId: number }` | `{ name: string \| null }`: opens a chapter or a volume in the program of `reader.external`. `name: null`: the one this computer uses. The file is looked at first; nothing is marked as read. Errors: `reader_not_set`, `reader_not_found`, `reader_failed`, `file_missing`, `file_unsafe`, `invalid_args` (no book), `not_found` | 08 (D-96) |
-| `player_detect` | none | `PlayerFound[]` (nothing is started). Enten itself comes first, with an empty `path`, where its own player works (M18) | 08 (F124) |
-| `player_open` | `{ fileId: number; startS?: number; player?: PlayerKind }` | `{ launched: boolean; player: PlayerKind }`. `player`: in this one, only this time (M18). With `player: "enten"` in the answer nothing plays yet: the Watch page calls `player_start`. Without `startS` it resumes where the unit stopped. `launched: false`: that file is open already, and nothing was started. Errors: `not_found`, `invalid_args` (not a video), `file_missing`, `file_unsafe`, `player_not_set`, `player_not_found`, `player_failed` | 08 |
+| `player_detect` | none | `PlayerFound[]` (nothing is started). Enten itself comes first, with an empty `path`, where its own player works (M19) | 08 (F124) |
+| `player_open` | `{ fileId: number; startS?: number; player?: PlayerKind }` | `{ launched: boolean; player: PlayerKind }`. `player`: in this one, only this time (M19). With `player: "enten"` in the answer nothing plays yet: the Watch page calls `player_start`. Without `startS` it resumes where the unit stopped. `launched: false`: that file is open already, and nothing was started. Errors: `not_found`, `invalid_args` (not a video), `file_missing`, `file_unsafe`, `player_not_set`, `player_not_found`, `player_failed` | 08 |
 | `favorites_list` | `{ mode: Mode; kind: FavoriteKind }` | `number[]`, ids of series, or of people for the other kinds (D-98), in the user's order | 08 (F157) |
 | `favorite_set` | `{ mode: Mode; kind: FavoriteKind; ref: number; on: boolean }` | `null`. Errors: `not_found`, also for someone of the other mode or of another kind | 08 (F157) |
 | `favorites_reorder` | `{ mode: Mode; kind: FavoriteKind; refs: number[] }` | `null` | 08 (F157) |
@@ -688,11 +688,11 @@ Contract and types: [`trackers-rules.md`](trackers-rules.md) §5–§7 and §11.
 
 | Command | Args | Result | Milestone |
 |---|---|---|---|
-| `sync_accounts` | none | `SyncAccount[]` | 11 |
-| `sync_connect` | `{ service: "anilist" \| "mal" \| "kitsu" }` | `{ started: true }` — OAuth finishes on `enten:sync-auth` | 11 |
-| `sync_disconnect` | `{ service: "anilist" \| "mal" \| "kitsu" }` | `{ ok: true }` | 11 |
-| `sync_now` | `{ service?: string }` | `{ started: true }` | 11 |
-| `sync_resolve` | `{ conflictId: number; resolution: "local" \| "remote" \| "dismissed" }` | `SyncConflict` | 11 |
+| `sync_accounts` | none | `SyncAccount[]` | 12 |
+| `sync_connect` | `{ service: "anilist" \| "mal" \| "kitsu" }` | `{ started: true }` — OAuth finishes on `enten:sync-auth` | 12 |
+| `sync_disconnect` | `{ service: "anilist" \| "mal" \| "kitsu" }` | `{ ok: true }` | 12 |
+| `sync_now` | `{ service?: string }` | `{ started: true }` | 12 |
+| `sync_resolve` | `{ conflictId: number; resolution: "local" \| "remote" \| "dismissed" }` | `SyncConflict` | 12 |
 
 ### Reader
 
@@ -727,8 +727,8 @@ Listen with `listen(name, handler)` from `@tauri-apps/api/event`.
 | `enten:library-changed` | `{ mode: Mode; seriesIds: number[]; binned?: { seriesId: number; title: string; volume: number; chapters: number } }` (`seriesIds` empty: ask for the whole library again; `binned`: a volume came and this many of its loose chapters went to the recycle bin, D-88) | 08 · after filing, a scan or a match; while matching, at most one a second. After `library_set`, `library_remove` and `favorite_set` too. After fresh AniList data, and while the credits of the library are being asked for |
 | `enten:player` | `{ fileId: number; unitId: number \| null; unitIds: number[]; seriesId: number \| null; title: string \| null; unit: { kind: UnitKind; number: number } \| null; player: PlayerKind; state: "opening" \| "playing" \| "paused" \| "ended"; positionS: number \| null; durationS: number \| null; ask: boolean; watched: boolean }` | 08 · on change, and about every 5 s while it is open. `unitIds` has every episode in the file. `ask` with `ended`: the player gave no position, so ask whether it was finished; `positionS` is then a guess from the time it was open. `watched`: it reached the mark in this sitting. While the app is locked nothing is sent, and `ended` waits for the unlock |
 | `enten:read` | `{ waits: "start" \| "check"; fraction: number; bps: number; peers: number } \| { session: string; arriving: ReaderArriving } \| { session: string; filed: ReaderSession } \| { session: string; failed: string }` | 10 · only for a download that is read while it arrives ([reader.md](reader.md) §6) |
-| `enten:watch` | `WatchState \| { positionS: number } \| { waits: "start" \| "check"; fraction: number; bps: number; peers: number } \| { arriving: Arriving } \| { failed: "file_threat" \| "download_gone" } \| { anime4k: string; reason: "battery" \| "drops" } \| { reason: "device" \| "untouched" } \| null` | 18 · all of it when something changed, only the position four times a second while it plays, a `reason` when Enten changed something by itself (the sound device went away, or the receiver refused the untouched sound), the three forms of a download that still arrives (`player.md` §4), and `null` when nothing plays any more |
-| `enten:open-video` | `{ path: string }` | 18 · a video was opened from Windows while Enten runs |
+| `enten:watch` | `WatchState \| { positionS: number } \| { waits: "start" \| "check"; fraction: number; bps: number; peers: number } \| { arriving: Arriving } \| { failed: "file_threat" \| "download_gone" } \| { anime4k: string; reason: "battery" \| "drops" } \| { reason: "device" \| "untouched" } \| null` | 19 · all of it when something changed, only the position four times a second while it plays, a `reason` when Enten changed something by itself (the sound device went away, or the receiver refused the untouched sound), the three forms of a download that still arrives (`player.md` §4), and `null` when nothing plays any more |
+| `enten:open-video` | `{ path: string }` | 19 · a video was opened from Windows while Enten runs |
 | `enten:safety-status` | `SafetyReport` | after inspect, after scan, on policy skip |
 | `enten:search-results` | `{ handle: string; status: "partial" \| "done" \| "error"; items: SearchHit[]; errors?: IpcError[]; sources: SourceAnswer[]; also?: string[] }` (`also`: what was asked besides the typed words, F187; `SourceAnswer = { id: string; state: "asking" \| "answered" \| "failed" \| "timeout" \| "waiting" \| "skipped"; ms: number \| null }`, one per source in the user's order; `ms` counts from the start of the search. The first event lists every source as `asking`, before any answers; in order, the line after its first source starts `waiting`, and the sources the line never reaches end `skipped`) | streaming |
 | `enten:source-health` | `{ id: string; ok: boolean; latencyMs: number \| null; error: string \| null; reason: FailReason \| null }` (`sources_health`) | after each probe |

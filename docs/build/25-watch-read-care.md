@@ -1,4 +1,4 @@
-# M24 — Watch and read with care
+# M25 — Watch and read with care
 
 > Added in docs v1.52 (31 Dec 2026, D-110). Approved by Yassett as Option B: gentle, opt-in guardrails for late-night watching and reading.
 
@@ -8,11 +8,11 @@ Give the user calm, opt-in controls so late-night anime or manga sessions never 
 
 ## Context
 
-- Built-in player (`docs/reference/player.md`, M18) and reader (`docs/reference/reader.md`, M10).
+- Built-in player (`docs/reference/player.md`, M19) and reader (`docs/reference/reader.md`, M10).
 - Desktop notifications and when-done actions (`06c-desktop-integration.md`, `06d-windows-integration.md`).
 - Aesthetic: simple, modern, quiet — never preachy, never nagging, always easy to snooze or turn off.
 - Motion: `motion/react`, transform/opacity only, reduced-motion fallback.
-- Decisions: D-110 (M24 approved).
+- Decisions: D-110 (M25 approved).
 
 ## Scope
 
@@ -27,7 +27,7 @@ Give the user calm, opt-in controls so late-night anime or manga sessions never 
 ## Tasks
 
 1. Add `care.*` settings keys to `docs/reference/settings.schema.json` and `settings.rs` (all features off by default).
-2. Implement the sleep timer controller in the player (M18) and reader (M10) with smooth 5-second audio fade-out and exact position save.
+2. Implement the sleep timer controller in the player (M19) and reader (M10) with smooth 5-second audio fade-out and exact position save.
 3. Implement the binge guard counter in the player/reader session store and render the calm end-of-unit interstitial card (transform/opacity only, reduced-motion safe).
 4. Implement night dimming / warm tint overlay in the reader (and subtle chrome dim in the player) with custom intensity slider and schedule.
 5. Wire quiet hours into the notification dispatcher (M06c/M06d) and sound utility (`src/utils/sound.ts`).

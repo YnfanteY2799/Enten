@@ -1,4 +1,4 @@
-# M21 — Collections and cleanup ("Shelves & Tidying", v1.7)
+# M22 — Collections and cleanup ("Shelves & Tidying", v1.7)
 
 ## Goal
 
@@ -42,7 +42,7 @@ Feature numbers **F39** (collections, tags, custom lists; optional AniList custo
 
 ## RC-19 additions (docs v1.16)
 
-**F157 Favorites** (table `favorites`, Music = `theme_likes`); cleanup and *Free up space* skip favourites while `storage.favourites` is on (D-67).
+**F157 Favorites** (table `favorites`, Music = `theme_likes`; since D-116 the Music part, `theme_likes` and the Music tab, is built in M11 Music, and this milestone only keeps the cleanup rule); cleanup and *Free up space* skip favourites while `storage.favourites` is on (D-67).
 
 ---
 

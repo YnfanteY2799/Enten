@@ -11,7 +11,7 @@ These files are normative for a coding agent. The friendly docs in `docs/human/`
 | [rc19-screens.md](rc19-screens.md) | RC-19 screens contract (F149–F174, D-65…D-74) |
 | [watch-party.md](watch-party.md) | Watch Party protocol, settings, IPC (F151, D-68) |
 | [people.md](people.md) | People pages, follows, new-work alerts (F149, D-66) |
-| [player.md](player.md) | The built-in player (F37, F108, F99), for any video (D-91, D-92); contract for M18 |
+| [player.md](player.md) | The built-in player (F37, F108, F99), for any video (D-91, D-92); contract for M19 |
 | [reader.md](reader.md) | The built-in reader (F8, D-100): the contract of M10, with migration `0041_reader.sql` |
 | [safety-more.md](safety-more.md) | The stronger safety checks (F121, D-101): names, first bytes, inside archives, what is remembered, the mark of Windows, ClamAV |
 | [trackers-rules.md](trackers-rules.md) | Trackers, following and rules: the contract of M09, approved (D-115). All six steps are built |
@@ -45,7 +45,7 @@ These files are normative for a coding agent. The friendly docs in `docs/human/`
 |---|---|
 | [ipc.md](ipc.md) | Tauri command and event names, shared types; which commands are registered today |
 | [settings.schema.json](settings.schema.json) | `settings.json` |
-| [schema-v15-player.sql](schema-v15-player.sql) | Built as migration `0023_player.sql` (M18): `series_prefs` again with Enten and the tracks, `skip_markers`, `opened_videos` |
+| [schema-v15-player.sql](schema-v15-player.sql) | Built as migration `0023_player.sql` (M19): `series_prefs` again with Enten and the tracks, `skip_markers`, `opened_videos` |
 | [schema-v16-library-twelve.sql](schema-v16-library-twelve.sql) | Built as migrations `0026`–`0033` (M08, D-93): what is in each file, series parts, hidden categories, rewatches, placements, cleanup rules, the play queue, pictures out of the videos |
 | [schema-v17-player-more.sql](schema-v17-player-more.sql) | Built as migrations `0034` and `0035` (F42, F123): what was heard and what the user said of it, and a subtitle delay for one file |
 | [schema-v18-library-four.sql](schema-v18-library-four.sql) | Built as migrations `0036`, `0037` and `0038` (F46, F27, F53): the spoiler shield of one series, filler that is skipped, and where an anime ends in its manga |

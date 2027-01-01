@@ -1,4 +1,4 @@
-# M27 — Move in from anywhere
+# M28 — Move in from anywhere
 
 > Added in docs v1.52 (31 Dec 2026, D-110). Makes switching to Enten from other desktop/media apps painless and non-destructive.
 
@@ -8,9 +8,9 @@ Let a new user bring their existing anime and manga library, watch/read history,
 
 ## Context
 
-- Existing tracker list import (F35 in M01/M06), qBittorrent import (F104 in M07), and Mihon `.tachibk` import (M17b).
+- Existing tracker list import (F35 in M01/M06), qBittorrent import (F104 in M07), and Mihon `.tachibk` import (M18b).
 - M09 pluggable tracker & external-IDs layer (`09-rules-scheduling.md`, D-103) + Fribb ID maps allow matching imported IDs across AniList, MAL, Kitsu, TMDB, TVDB, and IMDB without hardcoding AniList.
-- Decisions: D-110 (M27 move in from anywhere).
+- Decisions: D-110 (M28 move in from anywhere).
 
 ## Scope
 

@@ -2,7 +2,7 @@
 
 ## Goal
 
-Setup finishes with an optional app lock; the lock screen that already exists in the shell reads real data; Settings gains **Security 鍵** and **Devices 端末**. F16 (rest), F33, F90, F92. Added in docs v1.10 (12 Dec 2026, GAP-20). **Revised in v1.12 (D-55): Enten is a single-user app.** There are no profiles, no profile switcher, no Profile screen and no migration 0007 / 0008. Accessibility, download folders, Home layout and (with M11) sync are plain app-wide data.
+Setup finishes with an optional app lock; the lock screen that already exists in the shell reads real data; Settings gains **Security 鍵** and **Devices 端末**. F16 (rest), F33, F90, F92. Added in docs v1.10 (12 Dec 2026, GAP-20). **Revised in v1.12 (D-55): Enten is a single-user app.** There are no profiles, no profile switcher, no Profile screen and no migration 0007 / 0008. Accessibility, download folders, Home layout and (with M12) sync are plain app-wide data.
 
 ## Context
 
@@ -14,7 +14,7 @@ Setup finishes with an optional app lock; the lock screen that already exists in
 
 **In:** Setup steps 2–6 (Folders, Look, **Lock**, Sources, Ready) with `SETUP_STEP_COUNT = 7`; `lock_*` commands; the keychain entry `enten:lock`; swap `sessionStore` for a **plain lock session** `{ locked }` over those commands (the session parts keep working); **remove the profile placeholder** (`profiles`, `activeProfileId`, `switchProfile`, `ProfileSwitcher`, `ProfileAvatar`, `SidebarProfile`, the footer's `<ProfileSwitcher>`; `LockScreen` loses the avatar and "Welcome back, name"); Settings → Security and Devices; lock triggers (start, idle, minimise, OS session lock); opaque privacy curtain; tests.
 
-**Out:** any profile, household or per-profile code (D-55); tracker OAuth itself (M11); a password mode (PIN only).
+**Out:** any profile, household or per-profile code (D-55); tracker OAuth itself (M12); a password mode (PIN only).
 
 ## Tasks
 

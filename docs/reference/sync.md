@@ -1,12 +1,12 @@
 # Sync and pluggable trackers — agent spec (F15 · updated v1.52, D-103)
 
-Full product rules: SPEC-technical.md §12. **Pluggable tracker & metadata layer lands in M09** (`docs/build/09-rules-scheduling.md`, D-103); **two-way OAuth write sync & conflict resolution land in M11** (`docs/build/11-sync.md`).
+Full product rules: SPEC-technical.md §12. **Pluggable tracker & metadata layer lands in M09** (`docs/build/09-rules-scheduling.md`, D-103); **two-way OAuth write sync & conflict resolution land in M12** (`docs/build/12-sync.md`).
 
 ## Services (never hardcoded)
 
 Tracker use **must not be hardcoded** (D-103). The user picks whichever main tracker they want:
 
-- **Launch providers (M09 / M11):** **AniList**, **MyAnimeList (MAL)**, **Kitsu**, and **Local** (offline-only, zero external tracker calls).
+- **Launch providers (M09 / M12):** **AniList**, **MyAnimeList (MAL)**, **Kitsu**, and **Local** (offline-only, zero external tracker calls).
 - **Planned later providers (same `TrackerProvider` trait):** SIMKL, TMDB/Trakt, Shikimori, MangaUpdates, **MangaBaka**.
 
 The user may connect one or more providers (or choose **Local**). Exactly one active provider is `is_primary`.
@@ -18,10 +18,10 @@ Client IDs are configuration (see `AGENTS.md` §10). MyAnimeList's is one of Ent
 ## Generic external IDs & metadata (M09, migration `0048_tracker_providers.sql`)
 
 - Series IDs are stored in `series_external_ids (series_id, provider, external_id)` rather than assuming `series.anilist_id`.
-- Cross-provider ID matching uses locally cached **Fribb ID maps**, so switching main trackers or sharing shelves in M30 resolves the same series across AniList, MAL, and Kitsu.
-- Metadata (search matching, Home, calendar, official links for M28) comes from the user's **chosen active metadata provider** (cached 24 h in `series.metadata_at`), never hardcoded to AniList. In **Local** mode, Enten makes zero external tracker requests and runs cleanly off local files and user-edited metadata.
+- Cross-provider ID matching uses locally cached **Fribb ID maps**, so switching main trackers or sharing shelves in M31 resolves the same series across AniList, MAL, and Kitsu.
+- Metadata (search matching, Home, calendar, official links for M29) comes from the user's **chosen active metadata provider** (cached 24 h in `series.metadata_at`), never hardcoded to AniList. In **Local** mode, Enten makes zero external tracker requests and runs cleanly off local files and user-edited metadata.
 
-## What syncs (M11)
+## What syncs (M12)
 
 Per mode, per connected service: list status, progress (episode or chapter), score (converted to the service's scale), start/complete dates. Enten is the write authority for progress once the user watches or reads in Enten, subject to conflict rules.
 
@@ -39,4 +39,4 @@ UI: `#/Sync` with accounts, mapping, behaviour, activity, conflicts. Series page
 
 See `ipc.md`: `sync_connect`, `sync_disconnect`, `sync_now`, `sync_resolve`, `sync_accounts`, events `enten:sync-auth`, `enten:sync-event`.
 
-A Mihon / Aniyomi `.tachibk` (F34, M17b) carries `BackupTracking.syncId` (1 = MAL, 2 = AniList, 3 = Kitsu) and `mediaId`. Import attaches those into `series_external_ids` so F15 sync and M09 metadata work immediately.
+A Mihon / Aniyomi `.tachibk` (F34, M18b) carries `BackupTracking.syncId` (1 = MAL, 2 = AniList, 3 = Kitsu) and `mediaId`. Import attaches those into `series_external_ids` so F15 sync and M09 metadata work immediately.
