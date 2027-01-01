@@ -39,6 +39,33 @@ type SidebarFooterProps = {
 	footerEnter: Record<string, unknown>;
 };
 
+type SeasonNameProps = { season: SceneTheme; collapsed: boolean; enter: Record<string, unknown> };
+
+/** The season of the scene behind the sidebar. On the rail only in Japanese. */
+function SeasonName({ season, collapsed, enter }: SeasonNameProps): ReactNode {
+	// Hooks
+	const t = useT();
+
+	return (
+		<m.p className={cn(SEASON_LABEL, collapsed ? "font-heading" : "flex items-baseline gap-2 self-start px-2 text-[11px]")} {...enter}>
+			{collapsed ? (
+				// Long names shrink to stay on one line of the rail
+				<span
+					className={cn("flex justify-center whitespace-nowrap", season.labelJa.length > 3 && "text-[10px]")}
+					title={`${seasonName(season, t)} · ${season.labelJa}`}
+				>
+					{season.labelJa}
+				</span>
+			) : (
+				<>
+					<span className="font-heading text-[13px] leading-none text-foreground/80">{season.labelJa}</span>
+					<span className="tracking-wide">{seasonName(season, t)}</span>
+				</>
+			)}
+		</m.p>
+	);
+}
+
 /**
  * Season label, incognito pill, transfer readout, and the settings / theme /
  * notifications / lock / command-palette row (no profiles — D-55).
@@ -86,24 +113,7 @@ export default function SidebarFooter(props: SidebarFooterProps): ReactNode {
 				className="pointer-events-none absolute -inset-x-3 -top-4 -bottom-3 z-0 bg-[linear-gradient(to_bottom,transparent,color-mix(in_oklab,var(--sidebar)_70%,transparent)_20%,color-mix(in_oklab,var(--sidebar)_90%,transparent)_50%,color-mix(in_oklab,var(--sidebar)_96%,transparent))] group-data-collapsed/sidebar:-top-6 group-data-collapsed/sidebar:bg-[linear-gradient(to_bottom,transparent,color-mix(in_oklab,var(--sidebar)_94%,transparent)_3.5rem)]"
 			/>
 			<m.div className="relative z-1 flex w-full flex-col gap-3" style={{ opacity: fade }}>
-				{backgroundOn && season && (
-					<m.p className={cn(SEASON_LABEL, collapsed ? "font-heading" : "flex items-baseline gap-2 self-start px-2 text-[11px]")} {...seasonEnter}>
-						{collapsed ? (
-							// Long names shrink to stay on one line of the rail
-							<span
-								className={cn("flex justify-center whitespace-nowrap", season.labelJa.length > 3 && "text-[10px]")}
-								title={`${seasonName(season, t)} · ${season.labelJa}`}
-							>
-								{season.labelJa}
-							</span>
-						) : (
-							<>
-								<span className="font-heading text-[13px] leading-none text-foreground/80">{season.labelJa}</span>
-								<span className="tracking-wide">{seasonName(season, t)}</span>
-							</>
-						)}
-					</m.p>
-				)}
+				{backgroundOn && season && <SeasonName season={season} collapsed={collapsed} enter={seasonEnter} />}
 
 				<IncognitoPill collapsed={collapsed} />
 
