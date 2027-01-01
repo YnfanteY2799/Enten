@@ -13,6 +13,7 @@ import useParsedTitles from "../utils/useParsedTitles.ts";
 import useSigns from "../utils/useSigns.ts";
 import { PAGE_VARIANTS } from "../utils/motion.ts";
 import SearchResultRow from "./SearchResultRow.tsx";
+import PresenceShield from "./PresenceShield.tsx";
 import FollowHeight from "./FollowHeight.tsx";
 import Pager from "./Pager.tsx";
 
@@ -114,6 +115,7 @@ export default function FreshReleases({
 	const parsedByKey = useParsedTitles(parsing, mode);
 	const signsByKey = useSigns(parsing, mode, `fresh:${String(dataUpdatedAt)}`);
 	const total = intl.formatNumber(newest.length);
+	const view = isPending ? "asking" : newest.length > 0 ? "list" : (picked || narrowing) && !isError ? "none-match" : "empty";
 
 	// Functions
 	function keep(nextAll: boolean, nextPage: number): void {
@@ -155,127 +157,141 @@ export default function FreshReleases({
 				</SectionTitle>
 				<p className="text-[12.5px] text-muted-foreground">{t("search.fresh.caption")}</p>
 			</div>
-			{isPending ? (
-				<p role="status" className="text-[13.5px] text-muted-foreground">
-					{t("search.fresh.asking")}
-				</p>
-			) : newest.length === 0 && (picked || narrowing) && !isError ? (
-				<p
-					aria-busy={isPlaceholderData}
-					className={cn(
-						"rounded-[24px] border border-border/60 bg-card/70 px-5 py-6 text-[14px] text-foreground/80 transition-opacity dark:bg-card/55",
-						isPlaceholderData && "opacity-60",
-					)}
-				>
-					{t(narrowing ? "search.fresh.noneMatch" : "search.fresh.nonePicked")}
-				</p>
-			) : newest.length === 0 ? (
-				<div className="rounded-[24px] border border-border/60 bg-card/70 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55">
-					<KaomojiEmpty
-						key={`${mode}-${isError ? "failed" : "empty"}`}
-						kind={`search-fresh-${isError ? "failed" : "empty"}`}
-						faces={isError ? SEARCH_FACES.failed : SEARCH_FACES.fresh}
-						line={t(isError ? "search.fresh.failed" : "search.fresh.empty")}
-						hint={t(isError ? "search.fresh.failedHint" : "search.fresh.emptyHint")}
-						className="py-10"
-						action={
-							isError && (
-								<button
-									type="button"
-									disabled={isFetching}
-									onClick={(): void => void refetch()}
-									className="inline-flex h-9 items-center gap-2 rounded-full border border-border px-4 text-[13px] font-medium transition-colors hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-60"
-								>
-									<RefreshIcon busy={isFetching} />
-									{t("search.fresh.retry")}
-								</button>
-							)
-						}
-					/>
-				</div>
-			) : (
-				<div
-					aria-busy={isPlaceholderData}
-					className={cn(
-						"rounded-[24px] border border-border/60 bg-card/70 px-4 py-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-opacity dark:bg-card/55",
-						isPlaceholderData && "opacity-60",
-					)}
-				>
-					<FollowHeight appear={false} className="[overflow-clip-margin:8px]">
-						{/* The first page keeps the five's place: opening all lets the rest in under them, and a turn slides the page aside. */}
-						<AnimatePresence mode="wait" custom={direction} initial={false}>
-							<m.ul
-								key={current}
-								custom={direction}
-								variants={PAGE_VARIANTS}
-								initial={reduced ? false : "hidden"}
-								animate="shown"
-								exit={reduced ? undefined : "gone"}
-								className="relative m-0 flex list-none flex-col p-0"
-							>
-								<AnimatePresence initial={false} mode="popLayout">
-									{shown.map(({ hit, index }) => {
-										const parsed = parsedByKey[hitKey(hit, index)] ?? null;
-										const key = freshKey(hit, index);
-										return (
-											<SearchResultRow
-												key={key}
-												hit={hit}
-												mode={mode}
-												terms={[]}
-												sourceNames={sourceNames}
-												sourceFilter={sourceFilter}
-												expanded={expandedKey === key}
-												parsed={parsed}
-												getPhase={getPhases[key] ?? "idle"}
-												getError={getErrors[key] ?? null}
-												getNote={getNotes[key] ?? null}
-												inLibrary={hitInLibrary(hit, parsed, libraryKeys)}
-												signs={signsByKey[hitKey(hit, index)] ?? null}
-												onToggle={(): void => setExpandedKey((prev) => (prev === key ? null : key))}
-												onGet={(): void => onGet(hit, key)}
-											/>
-										);
-									})}
-								</AnimatePresence>
-							</m.ul>
-						</AnimatePresence>
-						{all ? (
-							<Pager
-								page={current}
-								pages={pages}
-								total={newest.length}
-								size={PAGE_SIZE}
-								label={t("search.fresh.title")}
-								onPage={turn}
-								extra={
-									<button
-										type="button"
-										onClick={showNewest}
-										className="rounded-sm text-[12.5px] font-medium text-foreground underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-									>
-										{t("search.fresh.fewer")}
-									</button>
-								}
-							/>
-						) : (
-							more && (
-								<div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/50 px-1 pt-3 pb-2">
-									<p className="text-[12.5px] text-muted-foreground tabular-nums">{t("search.fresh.newest", { shown: intl.formatNumber(SHOWN), total })}</p>
-									<button
-										type="button"
-										onClick={showAll}
-										className="-my-1 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium text-foreground transition-colors hover:bg-foreground/6 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
-									>
-										{t("search.fresh.all", { total })}
-										<CaretDownIcon aria-hidden weight="bold" className="size-3.5" />
-									</button>
-								</div>
-							)
+			{/* The list fades before what takes its place; the lines and the face leave at once. */}
+			<AnimatePresence mode="wait" initial={false}>
+				{view === "asking" && (
+					<p key="asking" role="status" className="text-[13.5px] text-muted-foreground">
+						{t("search.fresh.asking")}
+					</p>
+				)}
+				{view === "none-match" && (
+					<p
+						key="none-match"
+						aria-busy={isPlaceholderData}
+						className={cn(
+							"rounded-[24px] border border-border/60 bg-card/70 px-5 py-6 text-[14px] text-foreground/80 transition-opacity dark:bg-card/55",
+							isPlaceholderData && "opacity-60",
 						)}
-					</FollowHeight>
-				</div>
-			)}
+					>
+						{t(narrowing ? "search.fresh.noneMatch" : "search.fresh.nonePicked")}
+					</p>
+				)}
+				{view === "empty" && (
+					<div key="empty" className="rounded-[24px] border border-border/60 bg-card/70 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55">
+						<KaomojiEmpty
+							key={`${mode}-${isError ? "failed" : "empty"}`}
+							kind={`search-fresh-${isError ? "failed" : "empty"}`}
+							faces={isError ? SEARCH_FACES.failed : SEARCH_FACES.fresh}
+							line={t(isError ? "search.fresh.failed" : "search.fresh.empty")}
+							hint={t(isError ? "search.fresh.failedHint" : "search.fresh.emptyHint")}
+							className="py-10"
+							action={
+								isError && (
+									<button
+										type="button"
+										disabled={isFetching}
+										onClick={(): void => void refetch()}
+										className="inline-flex h-9 items-center gap-2 rounded-full border border-border px-4 text-[13px] font-medium transition-colors hover:bg-foreground/5 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-60"
+									>
+										<RefreshIcon busy={isFetching} />
+										{t("search.fresh.retry")}
+									</button>
+								)
+							}
+						/>
+					</div>
+				)}
+				{view === "list" && (
+					<m.div key="list" initial={false} animate={{ opacity: 1 }} exit={reduced ? undefined : { opacity: 0 }} transition={{ duration: 0.16 }}>
+						{/* Shielded: the card's own height must not fold as it leaves. */}
+						<PresenceShield>
+							<div
+								aria-busy={isPlaceholderData}
+								className={cn(
+									"rounded-[24px] border border-border/60 bg-card/70 px-4 py-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-opacity dark:bg-card/55",
+									isPlaceholderData && "opacity-60",
+								)}
+							>
+								<FollowHeight appear={false} className="[overflow-clip-margin:8px]">
+									{/* The first page keeps the five's place: opening all lets the rest in under them, and a turn slides the page aside. */}
+									<AnimatePresence mode="wait" custom={direction} initial={false}>
+										<m.ul
+											key={current}
+											custom={direction}
+											variants={PAGE_VARIANTS}
+											initial={reduced ? false : "hidden"}
+											animate="shown"
+											exit={reduced ? undefined : "gone"}
+											className="relative m-0 flex list-none flex-col p-0"
+										>
+											<AnimatePresence initial={false} mode="popLayout">
+												{shown.map(({ hit, index }) => {
+													const parsed = parsedByKey[hitKey(hit, index)] ?? null;
+													const key = freshKey(hit, index);
+													return (
+														<SearchResultRow
+															key={key}
+															hit={hit}
+															mode={mode}
+															terms={[]}
+															sourceNames={sourceNames}
+															sourceFilter={sourceFilter}
+															expanded={expandedKey === key}
+															parsed={parsed}
+															getPhase={getPhases[key] ?? "idle"}
+															getError={getErrors[key] ?? null}
+															getNote={getNotes[key] ?? null}
+															inLibrary={hitInLibrary(hit, parsed, libraryKeys)}
+															signs={signsByKey[hitKey(hit, index)] ?? null}
+															onToggle={(): void => setExpandedKey((prev) => (prev === key ? null : key))}
+															onGet={(): void => onGet(hit, key)}
+														/>
+													);
+												})}
+											</AnimatePresence>
+										</m.ul>
+									</AnimatePresence>
+									{all ? (
+										<Pager
+											page={current}
+											pages={pages}
+											total={newest.length}
+											size={PAGE_SIZE}
+											label={t("search.fresh.title")}
+											onPage={turn}
+											extra={
+												<button
+													type="button"
+													onClick={showNewest}
+													className="rounded-sm text-[12.5px] font-medium text-foreground underline-offset-4 hover:underline focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+												>
+													{t("search.fresh.fewer")}
+												</button>
+											}
+										/>
+									) : (
+										more && (
+											<div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/50 px-1 pt-3 pb-2">
+												<p className="text-[12.5px] text-muted-foreground tabular-nums">
+													{t("search.fresh.newest", { shown: intl.formatNumber(SHOWN), total })}
+												</p>
+												<button
+													type="button"
+													onClick={showAll}
+													className="-my-1 inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-medium text-foreground transition-colors hover:bg-foreground/6 focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+												>
+													{t("search.fresh.all", { total })}
+													<CaretDownIcon aria-hidden weight="bold" className="size-3.5" />
+												</button>
+											</div>
+										)
+									)}
+								</FollowHeight>
+							</div>
+						</PresenceShield>
+					</m.div>
+				)}
+			</AnimatePresence>
 		</section>
 	);
 }
