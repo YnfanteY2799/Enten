@@ -1,8 +1,9 @@
 import { useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { drawnAround, pageAt, stripOf } from "../utils/spreads.ts";
 import { stripPlaces } from "@/stores/readerStore.ts";
-import { isControl } from "../utils/view.ts";
+import usePageClick from "../utils/usePageClick.ts";
 import { useReducedMotion } from "motion/react";
+import BarsButton from "./BarsButton.tsx";
 import PageImage from "./PageImage.tsx";
 
 import type { ViewProps } from "../utils/view.ts";
@@ -55,6 +56,7 @@ export default function StripView(props: StripViewProps): ReactNode {
 
 	// Hooks
 	const reduce = Boolean(useReducedMotion());
+	usePageClick(scroller, onMiddle);
 
 	// Memoized Constants
 	const width = Math.round(Math.max((stage.width * wide) / 100, Math.min(stage.width, LEAST_WIDTH)));
@@ -151,36 +153,31 @@ export default function StripView(props: StripViewProps): ReactNode {
 	}));
 
 	return (
-		// biome-ignore lint/a11y/noStaticElementInteractions: a click only shows the bars; every action has its button and its key.
-		// biome-ignore lint/a11y/useKeyWithClickEvents: the bars come with any focus, too.
-		<div
-			ref={scroller}
-			data-read-strip
-			onScroll={onScroll}
-			onClick={({ target }): void => (isControl(target) ? undefined : onMiddle())}
-			className="absolute inset-0 overflow-x-hidden overflow-y-auto select-none"
-		>
-			<div className="relative mx-auto" style={{ width, height: strip.bottom }}>
-				{pages.slice(first, last + 1).map((one, offset) => {
-					const index = first + offset;
-					return (
-						<div key={index} className="absolute left-0" style={{ top: strip.tops[index] }}>
-							<PageImage
-								page={index}
-								coming={coming}
-								address={address}
-								onReady={onReady}
-								broken={one.broken}
-								onTrouble={onTrouble}
-								size={{ width, height: strip.heights[index] ?? 1 }}
-							/>
-						</div>
-					);
-				})}
+		<>
+			<BarsButton onToggle={onMiddle} />
+			<div ref={scroller} data-read-strip onScroll={onScroll} className="absolute inset-0 overflow-x-hidden overflow-y-auto select-none">
+				<div className="relative mx-auto" style={{ width, height: strip.bottom }}>
+					{pages.slice(first, last + 1).map((one, offset) => {
+						const index = first + offset;
+						return (
+							<div key={index} className="absolute left-0" style={{ top: strip.tops[index] }}>
+								<PageImage
+									page={index}
+									coming={coming}
+									address={address}
+									onReady={onReady}
+									broken={one.broken}
+									onTrouble={onTrouble}
+									size={{ width, height: strip.heights[index] ?? 1 }}
+								/>
+							</div>
+						);
+					})}
+				</div>
+				<div className="grid place-items-center px-6 pt-10 pb-28" style={{ minHeight: stage.height * 0.6 }}>
+					{end}
+				</div>
 			</div>
-			<div className="grid place-items-center px-6 pt-10 pb-28" style={{ minHeight: stage.height * 0.6 }}>
-				{end}
-			</div>
-		</div>
+		</>
 	);
 }

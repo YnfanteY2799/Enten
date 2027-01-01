@@ -4758,6 +4758,7 @@
 	"reader.end.find": "Find it",
 	"reader.end.back": "Back",
 	"reader.end.close": "Back to the page (Esc)",
+	"reader.bars.toggle": "Show or hide the controls",
 	"reader.keys.pages": "Pages",
 	"reader.keys.sides": "Turn to that side",
 	"reader.keys.forward": "Forward",
