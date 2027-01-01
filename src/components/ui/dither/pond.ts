@@ -35,11 +35,14 @@ export function paintPond(image: ImageData, { horizon, quietTo, ink, glitter, ti
 	const { width: cols, height: rows } = image;
 	const top = Math.max(0, Math.round(horizon));
 	const depth = Math.max(1, rows - top);
+	// How much ink a column takes. The same for every row, so it is worked out once and not for each cell.
+	const quiet = new Float32Array(cols);
+	for (let x = 0; x < cols; x++) quiet[x] = QUIET + (1 - QUIET) * smoothstep(quietTo - 14, quietTo + 14, x);
 
 	for (let y = top; y < rows; y++) {
 		const near = (y - top) / depth;
 		for (let x = 0; x < cols; x++) {
-			const presence = QUIET + (1 - QUIET) * smoothstep(quietTo - 14, quietTo + 14, x);
+			const presence = quiet[x] ?? 1;
 			// The shoreline: a dotted line, then the first rows of open water.
 			if (y === top) {
 				if (ditherAt(x, y) < 0.55 * presence) putCell(image, x, y, ink, tones[1]);

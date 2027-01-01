@@ -21,12 +21,25 @@ type DitherCanvasOptions = {
 	paint: (image: ImageData, tools: DitherTools) => void;
 };
 
+/** Colours that were read before. A painter asks for the same few on every frame, and reading one fills a pixel and reads it back. */
+const KNOWN_RGB = new Map<string, Rgb>();
+/** A colour that fades (the accent, when the mode changes) is a new string on each frame. Past this many the list starts over. */
+const MOST_KNOWN = 256;
+
 function readRgb(ctx: CanvasRenderingContext2D, color: string): Rgb {
+	const known = KNOWN_RGB.get(color);
+	if (known) return known;
 	ctx.clearRect(0, 0, 1, 1);
 	ctx.fillStyle = color;
 	ctx.fillRect(0, 0, 1, 1);
 	const [r = 0, g = 0, b = 0] = ctx.getImageData(0, 0, 1, 1).data;
-	return [r, g, b];
+	const rgb: Rgb = [r, g, b];
+	// One that names another colour (`currentColor`, `var()`) can mean something else next time.
+	if (!/current|var\(/i.test(color)) {
+		if (KNOWN_RGB.size >= MOST_KNOWN) KNOWN_RGB.clear();
+		KNOWN_RGB.set(color, rgb);
+	}
+	return rgb;
 }
 
 /**

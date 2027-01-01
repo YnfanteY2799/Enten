@@ -64,6 +64,10 @@ export function paintSky(image: ImageData, { horizon, quietFrom, quietTo = 0, li
 	const { width: cols } = image;
 	const bottom = Math.min(image.height, horizon + 8);
 	const reach = light.radius * 5.5;
+	// How much ink a column takes. The same for every row, so it is worked out once and not for each cell.
+	const quiet = new Float32Array(cols);
+	for (let x = 0; x < cols; x++)
+		quiet[x] = (1 - 0.72 * smoothstep(quietFrom - 12, quietFrom + 12, x)) * (quietTo > 0 ? 0.28 + 0.72 * smoothstep(quietTo - 12, quietTo + 12, x) : 1);
 	image.data.fill(0);
 
 	for (let y = 0; y < bottom; y++) {
@@ -71,7 +75,7 @@ export function paintSky(image: ImageData, { horizon, quietFrom, quietTo = 0, li
 		// None at the top, where the header is.
 		const haze = 0.55 * height * height;
 		for (let x = 0; x < cols; x++) {
-			const presence = (1 - 0.72 * smoothstep(quietFrom - 12, quietFrom + 12, x)) * (quietTo > 0 ? 0.28 + 0.72 * smoothstep(quietTo - 12, quietTo + 12, x) : 1);
+			const presence = quiet[x] ?? 1;
 			if (discAt(x, y, light)) {
 				putCell(image, x, y, light.color, 255);
 				continue;
