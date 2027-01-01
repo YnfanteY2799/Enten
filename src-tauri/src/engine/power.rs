@@ -3,8 +3,10 @@
 //! All four end in the same two levers: pause every transfer, or lower the speed limit.
 
 use std::collections::HashSet;
+use std::time::Duration;
 
 use serde::Serialize;
+use tokio::sync::Notify;
 
 use super::games;
 use super::week::{self, Speed};
@@ -262,6 +264,129 @@ pub fn status(settings: &Settings) -> PowerStatus {
     }
 }
 
+/// Signalled when the power loop has to look again before its rest is over.
+static NEWS: Notify = Notify::const_new();
+
+/// The rules changed. The power loop looks again, and decides anew how long it may rest.
+pub fn look_again() {
+    NEWS.notify_one();
+}
+
+/// Waits until the system says that the battery or the network changed, or somebody that the rules did.
+pub async fn news() {
+    NEWS.notified().await;
+}
+
+/// How long the power loop may wait for [`news`] after a look that found `status`. `None`: it has to look again at
+/// once, because nobody says when a game starts, when the keyboard was last touched, or whether Enten is in use while
+/// Gaming mode is on.
+pub fn rests(status: &PowerStatus, rules: &BandwidthRules, now: i64) -> Option<Duration> {
+    if rules.gaming_mode != GamingMode::Off || rules.idle_only {
+        return None;
+    }
+    // The hour of the week and *Full speed* end by the clock.
+    let ends = status
+        .week_until
+        .into_iter()
+        .chain(status.week_skipped_until);
+    let left = ends
+        .min()
+        .map(|at| Duration::from_millis(at.saturating_sub(now).max(0) as u64));
+    Some(left.map_or(super::RESTS, |left| left.min(super::RESTS)))
+}
+
+/// Asks the system to say when the power source, the battery or what the network costs changes, for the rest of the
+/// process. Call once. False: it does not say all of it, and has to be asked again and again.
+#[cfg(windows)]
+pub fn watch_system() -> bool {
+    use std::ffi::c_void;
+
+    use windows::Win32::Networking::WinSock::NL_NETWORK_CONNECTIVITY_HINT;
+
+    unsafe extern "system" fn battery(_: *const c_void, _: u32, _: *const c_void) -> u32 {
+        NEWS.notify_one();
+        0
+    }
+    unsafe extern "system" fn network(_: *const c_void, _: NL_NETWORK_CONNECTIVITY_HINT) {
+        NEWS.notify_one();
+    }
+    // Both are asked for, also when the first one fails.
+    let battery = windows_only::watch_battery(battery);
+    windows_only::watch_network(network) && battery
+}
+
+#[cfg(not(windows))]
+pub fn watch_system() -> bool {
+    // ponytail: nothing is read on macOS and Linux yet (see `battery_state`), so nothing is watched either.
+    false
+}
+
+#[cfg(windows)]
+mod windows_only {
+    use std::ffi::c_void;
+
+    use windows::Win32::Foundation::HANDLE;
+    use windows::Win32::NetworkManagement::IpHelper::NotifyNetworkConnectivityHintChange;
+    use windows::Win32::Networking::WinSock::NL_NETWORK_CONNECTIVITY_HINT;
+    use windows::core::GUID;
+
+    pub type BatteryTold = unsafe extern "system" fn(*const c_void, u32, *const c_void) -> u32;
+    pub type NetworkTold = unsafe extern "system" fn(*const c_void, NL_NETWORK_CONNECTIVITY_HINT);
+
+    /// `GUID_ACDC_POWER_SOURCE`, `GUID_BATTERY_PERCENTAGE_REMAINING` and `GUID_POWER_SAVING_STATUS`.
+    const SETTINGS: [GUID; 3] = [
+        GUID::from_u128(0x5d3e9a59_e9d5_4b00_a6bd_ff34ff516548),
+        GUID::from_u128(0xa7ad8041_b45a_4cae_87a3_eecbb468a9e1),
+        GUID::from_u128(0xe00958c0_c213_4ace_ac77_fecced2eeea5),
+    ];
+
+    /// Calls `told` when the computer goes to its battery or back, when the charge changes, and when battery saver is
+    /// switched. Windows also calls it once at the start, for each of the three.
+    pub fn watch_battery(told: BatteryTold) -> bool {
+        /// `DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS`.
+        #[repr(C)]
+        struct Subscriber {
+            told: BatteryTold,
+            context: *const c_void,
+        }
+        const DEVICE_NOTIFY_CALLBACK: u32 = 2;
+        #[link(name = "powrprof")]
+        unsafe extern "system" {
+            fn PowerSettingRegisterNotification(
+                setting: *const GUID,
+                flags: u32,
+                recipient: *const Subscriber,
+                registration: *mut *mut c_void,
+            ) -> u32;
+        }
+        // Never freed: the watch is never cancelled, and nothing says how long Windows reads it.
+        let subscriber: &'static Subscriber = Box::leak(Box::new(Subscriber {
+            told,
+            context: std::ptr::null(),
+        }));
+        SETTINGS.iter().all(|setting| {
+            let mut registration = std::ptr::null_mut();
+            // SAFETY: every pointer is to something that lives for the call or longer, and ERROR_SUCCESS is 0.
+            unsafe {
+                PowerSettingRegisterNotification(
+                    setting,
+                    DEVICE_NOTIFY_CALLBACK,
+                    subscriber,
+                    &mut registration,
+                ) == 0
+            }
+        })
+    }
+
+    /// Calls `told` when the network becomes metered or stops being so (Windows 10 2004 and later), and once at the
+    /// start.
+    pub fn watch_network(told: NetworkTold) -> bool {
+        let mut handle = HANDLE::default();
+        // SAFETY: `handle` is ours, and the watch is never cancelled.
+        unsafe { NotifyNetworkConnectivityHintChange(Some(told), None, true, &mut handle) }.is_ok()
+    }
+}
+
 const IDLE_SUPPORTED: bool = cfg!(windows);
 
 #[cfg(windows)]
@@ -442,6 +567,80 @@ mod tests {
         // Less than the uptime: the tick count and the last input share one clock.
         let secs = idle_seconds().expect("GetLastInputInfo answers in a desktop session");
         assert!(secs < 60 * 60 * 24 * 50, "{secs} s");
+    }
+
+    #[test]
+    fn the_loop_rests_until_the_clock_has_news_and_asks_what_nobody_says() {
+        let mut found = status(&Settings::fresh());
+        let rules = BandwidthRules::default();
+        let now = 1_000_000;
+        let mut rests_for = |hour: Option<i64>, skipped: Option<i64>| {
+            found.week_until = hour.map(|ms| now + ms);
+            found.week_skipped_until = skipped.map(|ms| now + ms);
+            rests(&found, &rules, now)
+        };
+        assert_eq!(rests_for(None, None), Some(crate::engine::RESTS));
+        assert_eq!(rests_for(Some(10_000), None), Some(Duration::from_secs(10)));
+        // *Full speed* ends before the hour does.
+        assert_eq!(
+            rests_for(Some(10_000), Some(4_000)),
+            Some(Duration::from_secs(4))
+        );
+        assert_eq!(rests_for(Some(-5), None), Some(Duration::ZERO));
+        // Far away: the loop looks before it all the same.
+        assert_eq!(rests_for(Some(3_600_000), None), Some(crate::engine::RESTS));
+
+        let asks = [
+            BandwidthRules {
+                gaming_mode: GamingMode::On,
+                ..rules
+            },
+            BandwidthRules {
+                gaming_mode: GamingMode::Auto,
+                ..rules
+            },
+            BandwidthRules {
+                idle_only: true,
+                ..rules
+            },
+        ];
+        for rules in asks {
+            assert_eq!(rests(&found, &rules, now), None, "{rules:?}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_says_what_the_battery_and_the_network_are() {
+        use std::ffi::c_void;
+        use std::sync::atomic::{AtomicU32, Ordering};
+
+        use windows::Win32::Networking::WinSock::NL_NETWORK_CONNECTIVITY_HINT;
+
+        static BATTERY: AtomicU32 = AtomicU32::new(0);
+        static NETWORK: AtomicU32 = AtomicU32::new(0);
+        unsafe extern "system" fn battery(_: *const c_void, _: u32, _: *const c_void) -> u32 {
+            BATTERY.fetch_add(1, Ordering::Relaxed);
+            0
+        }
+        unsafe extern "system" fn network(_: *const c_void, _: NL_NETWORK_CONNECTIVITY_HINT) {
+            NETWORK.fetch_add(1, Ordering::Relaxed);
+        }
+        assert!(windows_only::watch_battery(battery));
+        assert!(windows_only::watch_network(network));
+        // Both say at once what is the case now, which shows that what they say later arrives too.
+        let told = |count: &AtomicU32, times: u32| {
+            (0..200).any(|_| {
+                let told = count.load(Ordering::Relaxed) >= times;
+                if !told {
+                    std::thread::sleep(Duration::from_millis(25));
+                }
+                told
+            })
+        };
+        // The power source, the charge and battery saver.
+        assert!(told(&BATTERY, 3), "{BATTERY:?}");
+        assert!(told(&NETWORK, 1));
     }
 
     #[test]

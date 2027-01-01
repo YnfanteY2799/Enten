@@ -26,6 +26,7 @@ use crate::quiet;
 use crate::settings::{Downloads, SeedAction, Settings, SettingsStore, Storage};
 
 const GUARD_POLL: Duration = Duration::from_secs(1);
+/// The power loop never looks more often than this.
 const POWER_POLL: Duration = Duration::from_secs(2);
 /// How often a session that could not open is tried again.
 const SESSION_RETRY: Duration = Duration::from_secs(10);
@@ -154,7 +155,7 @@ impl TorrentEngine {
         Ok(())
     }
 
-    /// Starts the 1 s VPN guard watcher, the 2 s power poll and the session retry.
+    /// Starts the 1 s VPN guard watcher, the power loop and the session retry.
     pub fn start_network_loops(&self, app: AppHandle, db: Db) {
         // Its own task: the guard loop can wait on the queue lock, and this must not.
         #[cfg(windows)]
@@ -227,20 +228,46 @@ impl TorrentEngine {
             }
         });
 
+        // Looks every 2 s only while it has to ask (`power::rests`). Otherwise it waits until the system, the rules or
+        // the clock have something new.
         let engine = self.clone();
         tauri::async_runtime::spawn(async move {
-            let mut interval = tokio::time::interval(POWER_POLL);
-            interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            let told = power::watch_system();
+            if !told {
+                tracing::debug!(
+                    "the system does not say when the battery or the network changes; it is asked"
+                );
+            }
+            let mut written = db.written();
             let mut last: Option<PowerStatus> = None;
             loop {
-                interval.tick().await;
-                let Some(settings) = load_settings(&app).await else {
+                // Before the look: what is written while it runs is news for the next one.
+                written.borrow_and_update();
+                let mut until = None;
+                let mut paused = false;
+                if let Some(settings) = load_settings(&app).await {
+                    let status = engine.power_step(Some(&app), &db, &settings).await;
+                    let rules = settings.bandwidth_rules();
+                    let rests = power::rests(&status, &rules, crate::clock::now_ms());
+                    until = rests
+                        .filter(|_| told)
+                        .map(|rests| tokio::time::Instant::now() + rests);
+                    paused = status.applied == AppliedPower::Pause;
+                    if last.as_ref() != Some(&status) {
+                        let _ = app.emit("enten:power", &status);
+                        last = Some(status);
+                    }
+                }
+                tokio::time::sleep(POWER_POLL).await;
+                let Some(until) = until else {
                     continue;
                 };
-                let status = engine.power_step(Some(&app), &db, &settings).await;
-                if last.as_ref() != Some(&status) {
-                    let _ = app.emit("enten:power", &status);
-                    last = Some(status);
+                tokio::select! {
+                    () = power::news() => {}
+                    // A torrent that starts while everything is paused is paused at the next look. It starts with a
+                    // write.
+                    _ = written.changed(), if paused => {}
+                    () = tokio::time::sleep_until(until) => {}
                 }
             }
         });
@@ -358,10 +385,11 @@ impl TorrentEngine {
         status
     }
 
-    /// The rules changed: the next look of the loop is now, and the page is told.
+    /// The rules changed: they are applied now, the page is told, and the loop decides anew how long it rests.
     pub async fn power_now(&self, app: &AppHandle, db: &Db, settings: &Settings) {
         let status = self.power_step(Some(app), db, settings).await;
         let _ = app.emit("enten:power", &status);
+        power::look_again();
     }
 
     async fn power_hold(&self, db: &Db) -> Result<(), IpcError> {
