@@ -1,7 +1,7 @@
 //! One file over HTTPS: what is behind a link, and bringing it here in as many tries as it takes.
 
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 
 use reqwest::header::{
@@ -25,13 +25,19 @@ const MAX_REDIRECTS: usize = 5;
 const READ_TIMEOUT: Duration = Duration::from_secs(30);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(15);
 
-/// The waits between tries that brought nothing. After the last one the download stops on its error.
+/// The waits between tries that brought nothing. After the last one the download stops on its error, unless it is the
+/// connection that is missing.
 const BACKOFF: [Duration; 4] = [
     Duration::from_secs(if cfg!(test) { 0 } else { 2 }),
     Duration::from_secs(if cfg!(test) { 0 } else { 5 }),
     Duration::from_secs(if cfg!(test) { 0 } else { 15 }),
     Duration::from_secs(if cfg!(test) { 0 } else { 40 }),
 ];
+
+/// How often a host that cannot be reached is tried again, once the waits above are used up.
+/// ponytail: a fixed wait. Trying at once when Windows says the network is back (`engine/power.rs` hears it) is the
+/// upgrade.
+const OFFLINE_WAIT: Duration = Duration::from_secs(if cfg!(test) { 0 } else { 60 });
 
 /// The longest a host may ask us to wait before that counts as a refusal.
 const MAX_RETRY_AFTER: Duration = Duration::from_secs(120);
@@ -58,6 +64,8 @@ pub struct Live {
     pub done: AtomicU64,
     /// 0 while nobody knows.
     pub total: AtomicU64,
+    /// The host cannot be reached, and the next try is waited for.
+    pub offline: AtomicBool,
 }
 
 impl Live {
@@ -91,6 +99,8 @@ enum Fault {
     Fatal(IpcError),
     /// Worth another try, after the wait the host asked for.
     Retry(IpcError, Option<Duration>),
+    /// No connection to the host. That says nothing about the file, so it is tried for as long as it takes.
+    Offline(IpcError),
 }
 
 impl From<std::io::Error> for Fault {
@@ -128,7 +138,7 @@ pub async fn probe(client: &Client, url: &Url) -> Result<Remote, IpcError> {
         send(client, url, Some(0), Some(0), None)
             .await
             .map_err(|fault| match fault {
-                Fault::Fatal(e) | Fault::Retry(e, _) => e,
+                Fault::Fatal(e) | Fault::Retry(e, _) | Fault::Offline(e) => e,
             })?;
     let headers = response.headers();
     let partial = response.status() == StatusCode::PARTIAL_CONTENT;
@@ -159,7 +169,8 @@ pub async fn probe(client: &Client, url: &Url) -> Result<Remote, IpcError> {
 }
 
 /// Brings the whole file into `job.part`. Returns once it is complete, stopped, or not worth another try.
-/// A try that brought something starts the count of failures again.
+/// A try that brought something starts the count of failures again. A host that cannot be reached is not counted out:
+/// the connection of this computer may be what is missing, and it comes back.
 pub async fn download(
     client: &Client,
     job: &Job,
@@ -170,22 +181,26 @@ pub async fn download(
     let mut failures = 0;
     loop {
         let before = live.done.load(Ordering::Relaxed);
-        let (error, wait) = match attempt(client, job, live, limiter, &mut stop).await {
+        let (error, wait, offline) = match attempt(client, job, live, limiter, &mut stop).await {
             Ok(end) => return Ok(end),
             Err(Fault::Fatal(e)) => return Err(e),
-            Err(Fault::Retry(e, wait)) => (e, wait),
+            Err(Fault::Retry(e, wait)) => (e, wait, false),
+            Err(Fault::Offline(e)) => (e, None, true),
         };
         if live.done.load(Ordering::Relaxed) > before {
             failures = 0;
         }
-        let Some(pause) = BACKOFF.get(failures) else {
-            return Err(error);
+        let pause = match BACKOFF.get(failures) {
+            Some(pause) => *pause,
+            None if offline => OFFLINE_WAIT,
+            None => return Err(error),
         };
         failures += 1;
+        live.offline.store(offline, Ordering::Relaxed);
         tracing::debug!(error = %error.message, failures, "direct download will try again");
         tokio::select! {
             () = stopped(&mut stop) => return Ok(End::Stopped),
-            () = tokio::time::sleep(wait.unwrap_or(*pause)) => {}
+            () = tokio::time::sleep(wait.unwrap_or(pause)) => {}
         }
     }
 }
@@ -222,6 +237,7 @@ async fn attempt(
         let _ = tokio::fs::remove_file(&job.part).await;
     }
     let mut response = response?;
+    live.offline.store(false, Ordering::Relaxed);
     refuse_pages(text(response.headers(), CONTENT_TYPE)).map_err(Fault::Fatal)?;
 
     let total = if response.status() == StatusCode::PARTIAL_CONTENT {
@@ -363,7 +379,7 @@ fn lost(e: reqwest::Error) -> Fault {
     if redirect {
         Fault::Fatal(error)
     } else {
-        Fault::Retry(error, None)
+        Fault::Offline(error)
     }
 }
 

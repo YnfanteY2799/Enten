@@ -36,6 +36,13 @@ export function isWaitingForSpace(torrent: Pick<QueueRow, "error">): boolean {
 	return torrent.error === WAITING_SPACE;
 }
 
+/** `error` of a direct download whose host cannot be reached right now. It goes on by itself. */
+const WAITING_CONNECTION = "waiting_connection";
+
+export function isWaitingForConnection(transfer: Pick<QueueRow, "error">): boolean {
+	return transfer.error === WAITING_CONNECTION;
+}
+
 /**
  * What arrives first, then the line in its real order, then what waits for the user, then what is finished.
  *

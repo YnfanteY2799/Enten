@@ -194,6 +194,8 @@ type DirectTransfer = {
   error: string | null; addedAt: number; completedAt: number | null;
   boosted: boolean; folder: string | null; // null until it passed the Safety Check
 };
+// `error` is also a mark on a row that is not in `error`: "waiting_space" on a queued one (no room on the disk yet), and
+// "waiting_connection" on a downloading one (its host cannot be reached right now; it tries again by itself, every 60 s at most).
 ```
 
 ### Network, power and seeding (F93–F96, F100–F104) — Milestone 04 follow-up (04b) / 07 (v1.11)

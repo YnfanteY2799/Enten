@@ -47,6 +47,9 @@ pub use self::types::{DirectList, DirectTransfer};
 /// Added to the name while a file is on its way, so nothing mistakes half a video for a whole one.
 const PART: &str = "part";
 
+/// `error` of a download whose host cannot be reached right now. It is still downloading: the next try comes by itself.
+const WAITING_CONNECTION: &str = "waiting_connection";
+
 /// How much the newest second counts in the speed that is shown. Hosts send in bursts.
 const SPEED_WEIGHT: f64 = 0.4;
 
@@ -59,6 +62,8 @@ struct Running {
     /// Bytes at the last tick, and the speed since then.
     seen: (Instant, u64),
     bps: f64,
+    /// What its row says about the connection.
+    offline: bool,
 }
 
 /// Where a download was when its connection closed.
@@ -445,9 +450,19 @@ impl DirectEngine {
 
         let now = Instant::now();
         let mut items = Vec::with_capacity(queue.running.len());
+        let mut turned = Vec::new();
         for (id, running) in &mut queue.running {
             running.measure(now);
             items.push(running.stats(*id));
+            let offline = running.live.offline.load(Ordering::Relaxed);
+            if std::mem::replace(&mut running.offline, offline) != offline {
+                turned.push((*id, offline));
+            }
+        }
+        for (id, offline) in turned {
+            let waiting = offline.then(|| WAITING_CONNECTION.to_string());
+            store::set_state(db, id, TorrentState::Downloading, waiting).await?;
+            self.emit_changed(app, id);
         }
         let down_bps: i64 = items.iter().map(|item| item.download_bps).sum();
         let down_bps = down_bps.max(0) as u64;
@@ -643,6 +658,7 @@ impl DirectEngine {
             task,
             seen: (Instant::now(), done),
             bps: 0.0,
+            offline: false,
         })
     }
 

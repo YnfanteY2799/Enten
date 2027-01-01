@@ -1,7 +1,7 @@
 import { formatSizeBytes, formatSpeed, roughEta } from "@/utils/functions/helpers.ts";
 import { errorText, heldFile, isHeld, isUnfiled } from "./index.ts";
 import { heldSentence } from "./rowCopy.ts";
-import { isWaitingForSpace } from "./queueOrder.ts";
+import { isWaitingForConnection, isWaitingForSpace } from "./queueOrder.ts";
 
 import type { DirectStats, DirectTransfer } from "@/api/Direct/index.ts";
 import type { IntlState } from "@/utils/i18n/types.ts";
@@ -48,7 +48,7 @@ function sentenceOf({ transfer, ahead, held, perHost, t }: DirectCopyInput, pct:
 			if (isHeld(transfer, transfer.state)) return heldSentence(transfer.error, t);
 			return isUnfiled(transfer, transfer.state) ? t("downloads.row.unfiled") : t("downloads.row.error");
 		default:
-			return t("downloads.direct.row.arriving");
+			return isWaitingForConnection(transfer) ? t("downloads.direct.row.waitingConnection") : t("downloads.direct.row.arriving");
 	}
 }
 

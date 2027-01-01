@@ -1018,6 +1018,7 @@
 	"downloads.direct.row.left": "faltan {eta}",
 	"downloads.direct.row.held": "Esperando con el resto",
 	"downloads.direct.row.arriving": "Llega directo del servidor, sin peers",
+	"downloads.direct.row.waitingConnection": "Sin conexión con el servidor. Se reintenta solo",
 	"downloads.direct.row.next": "Es el próximo; {count, plural, one {un archivo} other {# archivos}} a la vez por servidor",
 	"downloads.direct.row.startsOver": "En pausa. Este servidor no puede seguir a medias, así que empezará de nuevo",
 	"downloads.boost.toggle": "Primero lo que sigue",
