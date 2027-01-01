@@ -1,7 +1,7 @@
 import {
 	LIBRARY_KEY,
 	librarySet,
-	progressSet,
+	progressSetMany,
 	seriesDetailOptions,
 	unitsMarkUpto,
 	unitsSetDone,
@@ -344,7 +344,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 		const now = (unit: Unit): Unit => (ids.has(unit.id) ? { ...unit, state: watched ? "watched" : backTo(unit) } : unit);
 		client.setQueryData(queryKey, (prev) => prev && { ...prev, units: prev.units.map(now) });
 		try {
-			for (const { id } of marked) await progressSet(id, watched ? { fraction: 1, completed: true } : { fraction: 0, completed: false });
+			await progressSetMany(marked.map(({ id }) => ({ unitId: id, fraction: watched ? 1 : 0, completed: watched })));
 		} catch (cause) {
 			failed(cause);
 		}
@@ -353,7 +353,7 @@ export default function useSeriesPage(detail: SeriesDetail, reveal?: () => void)
 
 	async function putBack(marked: ReadonlyArray<Unit>): Promise<void> {
 		try {
-			for (const { id, progress } of marked) await progressSet(id, { fraction: progress?.fraction ?? 0, completed: progress?.completed ?? false });
+			await progressSetMany(marked.map(({ id, progress }) => ({ unitId: id, fraction: progress?.fraction ?? 0, completed: progress?.completed ?? false })));
 		} catch (cause) {
 			failed(cause);
 		}
