@@ -22,12 +22,12 @@ export default function SleepRow({ episodes }: { /** It has episodes that follow
 	const [minutes, setMinutes] = useState<Choice | null>(null);
 
 	// Hooks
-	const { t, locale } = useIntl();
+	const { t, intl } = useIntl();
 	const sleep = usePlayerStore((store) => store.sleep);
 
 	// Constants
 	const now: Choice | null = sleep === null ? "off" : sleep === "episode" ? sleep : minutes;
-	const at = typeof sleep === "number" ? new Intl.DateTimeFormat(locale, { hour: "numeric", minute: "2-digit" }).format(sleep) : null;
+	const at = typeof sleep === "number" ? intl.formatDate(sleep, { hour: "numeric", minute: "2-digit" }) : null;
 
 	// Functions
 	function pick(choice: Choice): void {
