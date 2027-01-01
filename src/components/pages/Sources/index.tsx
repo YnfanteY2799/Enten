@@ -69,7 +69,7 @@ export default function SourcesPage(): ReactNode {
 	const { data: allRepos = NO_REPOS } = useQuery(reposListOptions());
 	const hidden = useHiddenKeys();
 	useAmbientFocus(null, "calm");
-	useIneligibleNotice(mode, listed, setSheetId);
+	useIneligibleNotice(mode, setSheetId);
 
 	// §4a: source files dropped anywhere on the page open the install sheet, one file at a time. Dialogs of their own drop targets win.
 	const dragging = useFileDrop({
