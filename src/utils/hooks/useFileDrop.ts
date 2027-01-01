@@ -168,7 +168,7 @@ export default function useFileDrop({
 		const accepted = files.filter(({ name }) => isAccepted(name));
 		if (onPlaces && accepted.length < Math.max(files.length, linked.length)) {
 			void findPlaces(
-				files.filter((one) => !accepted.includes(one)),
+				files.filter(({ name }) => !isAccepted(name)),
 				linked.filter((path) => !isAccepted(path)),
 			);
 			if (accepted.length === 0) return;
