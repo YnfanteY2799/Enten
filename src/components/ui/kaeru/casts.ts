@@ -35,8 +35,8 @@ export type Cast = {
 	gift: { art: Rows; way: GiftWay };
 	/** What passes through the sky, facing right: one picture, or two that take turns. */
 	flyer: { art: ReadonlyArray<Rows>; way: FlyWay };
-	/** What he stands guard with: the end of a pole, and a hat. */
-	guard: { tip: Rows; shaft: Ink; hat: HatName };
+	/** What he stands guard with: the end of a pole, and a hat. `lit`: the end is a lamp. */
+	guard: { tip: Rows; shaft: Ink; hat: HatName; lit?: boolean };
 	dream: DreamWay;
 };
 
@@ -270,7 +270,12 @@ export const CASTS: Record<EntenPalette, Cast> = {
 			],
 			way: "flap",
 		},
-		guard: { tip: ["..SSS..", ".S...S.", "S..T..S", "S.TTT.S", ".S.T.S.", "..SSS..", "...S..."], shaft: "S", hat: "wizard" },
+		guard: {
+			tip: ["...KKK...", "..K...K..", ".KKKKKKK.", "..YYEYY..", "..YEEEY..", "..YYEYY..", ".KKKKKKK.", "...WWW..."],
+			shaft: "W",
+			hat: "wizard",
+			lit: true,
+		},
 		dream: "chase",
 	},
 	"frieren-night": {
@@ -286,7 +291,12 @@ export const CASTS: Record<EntenPalette, Cast> = {
 		bloom: { art: ["....V....", "..C.V.C..", "...VYV...", "VVVYEYVVV", "...VYV...", "..C.V.C..", "....V...."], end: "light" },
 		gift: { art: ["CCCC...CCCC", "CVVVC.CVVVC", "CVNVVCVVNVC", "CVVNVCVNVVC", "CVNVVCVVNVC", "CCCCCCCCCCC"], way: "fly" },
 		flyer: { art: [["........CC...", ".......CCCC..", ".....CCCCCCCC", ".......IIP...", "S.....HHHH...", "SSWWWWWWWWWWW", "S............"]], way: "glide" },
-		guard: { tip: ["..SS...", ".S..T..", "S..TTT.", "S...T..", ".S....S", "..SSSS.", "...S..."], shaft: "W", hat: "wizard" },
+		guard: {
+			tip: ["....S....", "...CCC...", "..CCCCC..", ".CYYEYYC.", ".CYEEEYC.", ".CYYEYYC.", "..CCCCC..", "...WWW..."],
+			shaft: "W",
+			hat: "wizard",
+			lit: true,
+		},
 		dream: "ride",
 	},
 	journey: {

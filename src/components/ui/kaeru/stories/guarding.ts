@@ -60,13 +60,23 @@ const helmet = ({ cast }: Stage, slip = 0): Array<Layer> => {
 const POLE_X = 33;
 const TIP = -2;
 function pole({ cast, night, frame }: Stage, up = 0): Array<Layer> {
-	const { tip, shaft } = cast.guard;
+	const { tip, shaft, lit } = cast.guard;
 	return [
 		line(shaft, [POLE_X - 1, TIP - up], [POLE_X - 1, 20 - up]),
 		line(shaft === "W" ? "D" : shaft, [POLE_X, TIP - up], [POLE_X, 20 - up]),
 		...standing(tip, POLE_X, TIP - up),
-		// A small lamp for the night watch.
-		...(night
+		// Its own light, or a small lamp for the night watch.
+		...(lit && frame % 8 < 5
+			? [
+					dots("Y", [
+						[POLE_X - 7, TIP - 4 - up],
+						[POLE_X + 6, TIP - 4 - up],
+						[POLE_X - 6, TIP - 9 - up],
+						[POLE_X + 5, TIP - 9 - up],
+					]),
+				]
+			: []),
+		...(night && !lit
 			? [
 					line("K", [POLE_X + 1, 4 - up], [POLE_X + 4, 4 - up]),
 					...stamp(["KKK", "YYY", "YEY", "YYY", "KKK"], POLE_X + 3, 5 - up),
