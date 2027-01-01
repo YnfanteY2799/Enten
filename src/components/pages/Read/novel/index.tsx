@@ -99,7 +99,6 @@ export function NovelGround(): ReactNode {
 export default function Novel({ session, text, sitting, actions }: NovelProps): ReactNode {
 	// Refs
 	const root = useRef<HTMLDivElement>(null);
-	const room = useRef<HTMLDivElement>(null);
 	const view = useRef<NovelViewRef>(null);
 	/** What is pressed in the text, as it is now. */
 	const press = useRef<NovelPress | null>(null);
@@ -115,7 +114,7 @@ export default function Novel({ session, text, sitting, actions }: NovelProps): 
 
 	// Hooks
 	const t = useT();
-	const stage = useStage(room);
+	const { stage, room } = useStage();
 	const bars = useBars(root);
 	const reduce = Boolean(useReducedMotion());
 	const { fullscreen, setFull } = useReadWindow();

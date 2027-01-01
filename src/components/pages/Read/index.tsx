@@ -92,7 +92,6 @@ type ReaderProps = { target: ReaderTarget; place: string; sitting: Sitting; acti
 function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 	// Refs
 	const root = useRef<HTMLDivElement>(null);
-	const room = useRef<HTMLDivElement>(null);
 	const view = useRef<View>(null);
 	/** Someone went to a page. Before that, nothing is written down. */
 	const turned = useRef<boolean>(false);
@@ -115,7 +114,7 @@ function Reader({ target, place, sitting, actions }: ReaderProps): ReactNode {
 	const { session, waits, arriving, look, problem, again, saw, setLook, check } = sitting;
 	const { series, detail, title, fileId, outside, favorite, back, open, openCopy, openUnit, openOutside, setFavorite } = actions;
 	const { fullscreen, setFull } = useReadWindow();
-	const stage = useStage(room);
+	const { stage, room } = useStage();
 	const bars = useBars(root);
 
 	// Memoized Constants
