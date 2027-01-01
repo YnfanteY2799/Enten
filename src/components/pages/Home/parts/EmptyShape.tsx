@@ -213,6 +213,32 @@ function Tiles(): ReactNode {
 	);
 }
 
+function Shape({ block }: { block: HomeBlock }): ReactNode {
+	// Constants
+	const pieces = Array.from({ length: PIECES[shapeOf(cardOf(block))] }, (_, index) => index).map((index) => <Piece key={index} block={block} index={index} />);
+
+	switch (block.config.layout) {
+		case "timeline":
+			return <Rows hours />;
+		case "list":
+			return holdsReleases(block.type) ? pieces : <Rows hours={false} />;
+		case "compact":
+			return <Lines />;
+		case "feature":
+			return <Large />;
+		case "ranked":
+			return <Places />;
+		case "week":
+			return <Days />;
+		case "deck":
+			return <Fan />;
+		case "mosaic":
+			return <Tiles />;
+		default:
+			return pieces;
+	}
+}
+
 /**
  * The outline of what a section will hold, in its own look: wide pictures for *Continue*, covers with their place for the plan, the hours
  * of today, tickets for downloads. It stands still: a shape that moves means loading.
@@ -225,30 +251,9 @@ function Tiles(): ReactNode {
  * ```
  */
 export default function EmptyShape({ block, className }: { block: HomeBlock; className?: string }): ReactNode {
-	// Constants
-	const ticket = holdsReleases(block.type);
-	const style = shapeOf(cardOf(block));
-	const { layout } = block.config;
-
 	return (
 		<span aria-hidden className={cn("flex gap-2.5 overflow-hidden", className)}>
-			{layout === "timeline" || (layout === "list" && !ticket) ? (
-				<Rows hours={layout === "timeline"} />
-			) : layout === "compact" ? (
-				<Lines />
-			) : layout === "feature" ? (
-				<Large />
-			) : layout === "ranked" ? (
-				<Places />
-			) : layout === "week" ? (
-				<Days />
-			) : layout === "deck" ? (
-				<Fan />
-			) : layout === "mosaic" ? (
-				<Tiles />
-			) : (
-				Array.from({ length: PIECES[style] }, (_, index) => index).map((index) => <Piece key={index} block={block} index={index} />)
-			)}
+			<Shape block={block} />
 		</span>
 	);
 }
