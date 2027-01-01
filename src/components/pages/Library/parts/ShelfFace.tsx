@@ -67,7 +67,7 @@ export default function ShelfFace({ item, look, layout, show, badge, parts }: Sh
 	// Constants
 	const Face = FACES[look];
 	const room = roomFor(look, layout);
-	const seen = show.filter((one) => room.includes(one));
+	const seen = show.filter((one) => room.has(one));
 
 	return (
 		<span className={`lib-card lib-k-${look}`} style={faceStyle(item)}>

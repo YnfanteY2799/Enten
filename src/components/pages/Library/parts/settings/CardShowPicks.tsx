@@ -33,17 +33,18 @@ export default function CardShowPicks({ mode, look, view, show, onChange }: Card
 
 	// Constants
 	const room = roomFor(look, view);
+	const on = new Set(show);
 	const native = writesNative(look, view);
 	const card = t(`library.card.${look}`);
 	// Books have no badges.
 	const shows = LIBRARY_SHOWS.filter((one) => one !== "marks" || mode === "anime");
-	const cramped = shows.some((one) => !room.includes(one) && !(one === "native" && native));
+	const cramped = shows.some((one) => !room.has(one) && !(one === "native" && native));
 	const why = [cramped && t("library.cards.noRoom", { card, view }), native && t("library.cards.native", { card })].filter(Boolean);
 
 	// Functions
 	function toggle(one: LibraryShow): void {
 		// In the order of the list, whatever the order they are pressed in.
-		const next = LIBRARY_SHOWS.filter((other) => (other === one ? !show.includes(one) : show.includes(other)));
+		const next = LIBRARY_SHOWS.filter((other) => (other === one ? !on.has(one) : on.has(other)));
 		onChange(next, one);
 	}
 
@@ -52,15 +53,15 @@ export default function CardShowPicks({ mode, look, view, show, onChange }: Card
 			<legend className="float-left mb-2.5 w-full text-[13.5px] font-medium">{t("library.cards.show")}</legend>
 			<div className="clear-both flex flex-wrap gap-1.5">
 				{shows.map((one) => {
-					const fits = room.includes(one);
-					const on = fits ? show.includes(one) : one === "native" && native;
+					const fits = room.has(one);
+					const checked = fits ? on.has(one) : one === "native" && native;
 					return (
 						<label
 							key={one}
 							data-card-show={one}
-							className={cn(TOGGLE, on ? "border-foreground bg-foreground text-background" : "border-border hover:bg-foreground/5")}
+							className={cn(TOGGLE, checked ? "border-foreground bg-foreground text-background" : "border-border hover:bg-foreground/5")}
 						>
-							<input type="checkbox" checked={on} disabled={!fits} onChange={(): void => toggle(one)} className="sr-only" />
+							<input type="checkbox" checked={checked} disabled={!fits} onChange={(): void => toggle(one)} className="sr-only" />
 							{t(`library.cards.show.${one}`, { mode })}
 						</label>
 					);

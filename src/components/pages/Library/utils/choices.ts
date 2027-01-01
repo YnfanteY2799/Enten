@@ -30,10 +30,13 @@ export function firstCards(mode: Mode): { card: LibraryCard; size: LibrarySize; 
 	return { card: mode === "anime" ? "poster" : "spine", size: "medium", show: mode === "anime" ? ["next", "progress", "marks"] : ["next", "progress"] };
 }
 
+type Room = Record<"grid" | "compact", ReadonlySet<LibraryShow>>;
+
+const ALL_SHOWS: ReadonlySet<LibraryShow> = new Set(LIBRARY_SHOWS);
 /** A cover with its lines under it has room for all of them, and alone in *Compact*. */
-const UNDER_COVER = { grid: LIBRARY_SHOWS, compact: ["progress"] } as const;
-const UNDER_NATIVE = { grid: LIBRARY_SHOWS.filter((show) => show !== "native"), compact: ["progress"] } as const;
-const ROOM: Record<LibraryCard, { grid: ReadonlyArray<LibraryShow>; compact: ReadonlyArray<LibraryShow> }> = {
+const UNDER_COVER: Room = { grid: ALL_SHOWS, compact: new Set(["progress"]) };
+const UNDER_NATIVE: Room = { grid: new Set(LIBRARY_SHOWS.filter((show) => show !== "native")), compact: new Set(["progress"]) };
+const ROOM: Record<LibraryCard, Room> = {
 	poster: UNDER_COVER,
 	print: UNDER_COVER,
 	depth: UNDER_COVER,
@@ -42,16 +45,16 @@ const ROOM: Record<LibraryCard, { grid: ReadonlyArray<LibraryShow>; compact: Rea
 	tide: UNDER_COVER,
 	upright: UNDER_NATIVE,
 	book: UNDER_NATIVE,
-	obi: { grid: ["next", "progress", "count", "native"], compact: ["progress", "native"] },
-	spine: { grid: ["progress", "count"], compact: ["progress"] },
-	ticket: { grid: LIBRARY_SHOWS, compact: ["next", "progress"] },
-	enso: { grid: ["next", "progress", "count", "score"], compact: ["progress", "count"] },
-	catalogue: { grid: LIBRARY_SHOWS, compact: ["next", "progress", "count", "facts"] },
+	obi: { grid: new Set(["next", "progress", "count", "native"]), compact: new Set(["progress", "native"]) },
+	spine: { grid: new Set(["progress", "count"]), compact: new Set(["progress"]) },
+	ticket: { grid: ALL_SHOWS, compact: new Set(["next", "progress"]) },
+	enso: { grid: new Set(["next", "progress", "count", "score"]), compact: new Set(["progress", "count"]) },
+	catalogue: { grid: ALL_SHOWS, compact: new Set(["next", "progress", "count", "facts"]) },
 };
 
 /** What a card style can show in a layout. A line of the list has room for all of it. */
-export function roomFor(card: LibraryCard, layout: LibraryLayout): ReadonlyArray<LibraryShow> {
-	return layout === "list" ? LIBRARY_SHOWS : ROOM[card][layout];
+export function roomFor(card: LibraryCard, layout: LibraryLayout): ReadonlySet<LibraryShow> {
+	return layout === "list" ? ALL_SHOWS : ROOM[card][layout];
 }
 
 /** These are written in Japanese, whatever is picked. */
