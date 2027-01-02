@@ -97,7 +97,6 @@ export default function SourceAnswers({ view }: SourceAnswersProps): ReactNode {
 					<AnswerLane
 						ms={lane.ms}
 						key={lane.id}
-						live={asking}
 						ink={lane.ink}
 						name={lane.name}
 						scaleMs={scaleMs}

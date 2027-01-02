@@ -11,7 +11,7 @@ type AnswerLine = {
 	/** 0 to 1 of the shared time scale. */
 	fraction: number;
 	ink: LaneInk;
-	/** Seconds the lane has been running, for the waves. */
+	/** Seconds the lane has been drawn, for the waves. */
 	time: number;
 	color: Rgb;
 	/** The dry bed under the whole scale. */
@@ -28,6 +28,11 @@ const CAP = 2;
 const USUAL = 0.45;
 /** How much of the track takes the paper ink: a groove to read the scale against, not a dashed line. */
 const GROOVE = 0.38;
+
+/** A slow swell along a lane, -1 to 1, towards the time it ends at. */
+function drift(x: number, y: number, time: number): number {
+	return 0.6 * Math.sin(x * 0.09 + y * 0.25 - time * 1.1) + 0.4 * Math.sin(x * 0.037 - time * 0.6);
+}
 
 /** Corner cells left out at the line's ends, so it ends round. */
 function cornerCut(y: number, rows: number): number {
@@ -46,9 +51,9 @@ function strengthAt(ink: LaneInk, x: number, y: number, edge: number, time: numb
 			return 1;
 		case "failed":
 			// The ink runs dry along the way: half density at the start, a quarter at the end.
-			return 0.5 - 0.25 * (x / Math.max(1, edge));
+			return 0.5 - 0.25 * (x / Math.max(1, edge)) + 0.1 * drift(x, y, time);
 		case "usual":
-			return USUAL;
+			return USUAL + 0.22 * drift(x, y, time);
 		case "none":
 			return 0;
 	}
@@ -58,7 +63,8 @@ function strengthAt(ink: LaneInk, x: number, y: number, edge: number, time: numb
  * One frame of a source's answer lane in ordered-dither ink, the same print as the Downloads river and progress lines.
  *
  * How: each cell gets an ink strength from 0 to 1 and the fixed Bayer matrix decides whether it takes it, so the ink can move while the
- * pattern stands still. A settled lane (answered, failed, usual) ends in a solid tick at its time.
+ * pattern stands still. A settled lane (answered, failed, usual) ends in a solid tick at its time, which never moves. An answered one stays
+ * solid too: only a paler sheen drifts along it.
  *
  * @example
  * ```ts
@@ -82,7 +88,8 @@ export function paintAnswerLine(image: ImageData, { fraction, ink, time, color, 
 				}
 				const strength = strengthAt(ink, x, y, edge, time);
 				if (strength >= threshold) {
-					putCell(image, x, y, color, ink === "usual" ? 200 : 255);
+					const sheen = ink === "answered" && 0.45 * drift(x, y, time) >= threshold;
+					putCell(image, x, y, color, ink === "usual" || sheen ? 200 : 255);
 					continue;
 				}
 			} else if (ink === "asking" && x < edge + SPRAY) {
@@ -92,7 +99,7 @@ export function paintAnswerLine(image: ImageData, { fraction, ink, time, color, 
 					continue;
 				}
 			}
-			if (threshold < GROOVE) putCell(image, x, y, paper, 46);
+			if (threshold < GROOVE + 0.16 * drift(x, y, time)) putCell(image, x, y, paper, 46);
 		}
 	}
 }
@@ -106,8 +113,7 @@ type Wash = {
 };
 
 /**
- * The band of ink along the top edge of *How your sources answer*: solid at the edge, thinning to nothing before the title, with a slow swell
- * running through it. Same ordered-dither print as the lanes.
+ * The band of ink along the top edge of a card: solid at the edge, thinning to nothing before the title, with two slow swells crossing in it. Same ordered-dither print as the lanes.
  *
  * @example
  * ```ts
@@ -120,7 +126,7 @@ export function paintWash(image: ImageData, { time, color, strength }: Wash): vo
 	for (let y = 0; y < rows; y++) {
 		const down = (1 - y / rows) ** 1.6;
 		for (let x = 0; x < cols; x++) {
-			const swell = 0.7 + 0.3 * Math.sin(x * 0.07 - y * 0.5 + time * 0.9);
+			const swell = 0.64 + 0.22 * Math.sin(x * 0.07 - y * 0.5 + time * 0.9) + 0.2 * Math.sin(x * 0.026 + y * 0.2 - time * 0.55);
 			if (down * swell * strength >= ditherAt(x, y)) putCell(image, x, y, color, 150);
 		}
 	}

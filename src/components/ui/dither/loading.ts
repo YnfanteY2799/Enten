@@ -52,10 +52,12 @@ type FrameFrame = {
 const EDGE = 2;
 /** How much of the way round the running ink's tail reaches. */
 const TAIL = 0.32;
+/** Swells of the border at rest, round the whole card. */
+const SWELLS = 3;
 
 /**
- * One frame of a card's dithered border: a quiet dotted edge along a rounded rectangle, and, while `running`, a run of ink that goes round
- * it with a fading tail, the loading state of whatever the card holds.
+ * One frame of a card's dithered border along a rounded rectangle. At rest the dots swell and thin out slowly as they go round, with a
+ * little ink at the top of each swell. While `running`, one run of full ink goes round with a fading tail: whatever the card holds loads.
  *
  * How: a signed distance to the rounded rectangle picks the cells of the edge; the angle round the centre, measured on a square of the card's
  * own proportions, says how far round each cell is.
@@ -71,9 +73,12 @@ export function paintFrame(image: ImageData, { time, paper, ink, radius, running
 	const halfH = rows / 2;
 	const r = Math.min(radius, halfW, halfH);
 	const head = (((time * 0.42) % 1) + 1) % 1;
+	// Between the corners only the first and the last rows hold border: the inside of the card is stepped over.
+	const corner = Math.max(EDGE, Math.ceil(r));
 	image.data.fill(0);
 	for (let y = 0; y < rows; y++) {
 		for (let x = 0; x < cols; x++) {
+			if (x === corner && y >= EDGE && y < rows - EDGE) x = Math.max(x, cols - corner);
 			const px = x + 0.5 - halfW;
 			const py = y + 0.5 - halfH;
 			const qx = Math.abs(px) - (halfW - r);
@@ -81,8 +86,8 @@ export function paintFrame(image: ImageData, { time, paper, ink, radius, running
 			const outside = Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
 			if (outside > 0 || outside < -EDGE) continue;
 			const threshold = ditherAt(x, y);
+			const round = (Math.atan2(py / halfH, px / halfW) / (2 * Math.PI) + 1) % 1;
 			if (running) {
-				const round = (Math.atan2(py / halfH, px / halfW) / (2 * Math.PI) + 1) % 1;
 				const behind = (((head - round) % 1) + 1) % 1;
 				const strength = behind < TAIL ? 1 - behind / TAIL : 0;
 				if (strength * strength >= threshold) {
@@ -90,7 +95,9 @@ export function paintFrame(image: ImageData, { time, paper, ink, radius, running
 					continue;
 				}
 			}
-			if (threshold < 0.42) putCell(image, x, y, paper, 70);
+			const swell = running ? 0 : Math.sin(2 * Math.PI * (round * SWELLS - time * 0.16));
+			if (swell > 0 && swell * swell * 0.5 >= threshold) putCell(image, x, y, ink, 190);
+			else if (threshold < 0.42 + swell * 0.2) putCell(image, x, y, paper, 70);
 		}
 	}
 }

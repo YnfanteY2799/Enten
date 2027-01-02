@@ -25,8 +25,6 @@ type AnswerLaneProps = {
 	startedAt: number | null;
 	/** Top of the shared time scale. */
 	scaleMs: number;
-	/** Keep painting every frame: the lane runs, or the scale can still move. */
-	live: boolean;
 	/** The reading on the right: "0.8 s · 42 rows", "asking…". */
 	value: ReactNode;
 	/** Asks this one source now. Leave out while a search is running. */
@@ -40,14 +38,15 @@ const ROWS = 10;
  * One source's row in the answer chart, laid out like its row on the Sources page: the tile, the name with its kind, and a dot with the
  * reading under it; then a lane of dithered ink that reaches its time on the shared scale.
  *
- * Trap: the scale changes while a search runs. A live lane eases to the new scale on its own loop; a settled one is painted once per render.
+ * The ink moves in every state, slowly once it has settled; its end, the time you read, holds still.
+ * Trap: the scale changes while a search runs. Each lane eases to the new scale on its own loop.
  *
  * @example
  * ```tsx
- * <AnswerLane name="Nyaa" monogram="Ny" kind="RSS" tone="ok" ink="answered" ms={820} startedAt={t0} scaleMs={2000} live={false} value="0.8 s · 42 rows" />
+ * <AnswerLane name="Nyaa" monogram="Ny" kind="RSS" tone="ok" ink="answered" ms={820} startedAt={t0} scaleMs={2000} value="0.8 s · 42 rows" />
  * ```
  */
-export default function AnswerLane({ name, monogram, kind, tone, ink, ms, startedAt, scaleMs, live, value, onTest }: AnswerLaneProps): ReactNode {
+export default function AnswerLane({ name, monogram, kind, tone, ink, ms, startedAt, scaleMs, value, onTest }: AnswerLaneProps): ReactNode {
 	// Refs
 	const paperRef = useRef<HTMLSpanElement>(null);
 	const stateRef = useRef({ time: 0, scale: 0 });
@@ -58,8 +57,7 @@ export default function AnswerLane({ name, monogram, kind, tone, ink, ms, starte
 	const canvasRef = useDitherCanvas({
 		cols,
 		rows: ROWS,
-		fps: 14,
-		still: !live,
+		fps: ink === "asking" ? 15 : 10,
 		paint: (image, { canvas, elapsed, rgb }) => {
 			if (!paperRef.current) return;
 			const state = stateRef.current;

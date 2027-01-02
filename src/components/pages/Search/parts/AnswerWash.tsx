@@ -3,18 +3,23 @@ import useCells from "@/components/ui/dither/useCells.ts";
 import { paintWash } from "../utils/answerLine.ts";
 import { useRef, type ReactNode } from "react";
 
+type AnswerWashProps = {
+	/** Sources are out: the ink is fuller and runs faster. */
+	live?: boolean;
+};
+
 /** Height of the band in dither cells of 2px: it ends in the card's top padding, above the title. */
 const ROWS = 11;
 
 /**
- * The dithered band along the top of *How your sources answer* (`paintWash`). It swells while sources are out and holds still otherwise.
+ * The dithered band along the top of *How your sources answer* (`paintWash`). It is always moving, slowly, and runs while sources are out.
  *
  * @example
  * ```tsx
  * <SideCard backdrop={<AnswerWash live={view.asking} />} … />
  * ```
  */
-export default function AnswerWash({ live }: { live: boolean }): ReactNode {
+export default function AnswerWash({ live = false }: AnswerWashProps): ReactNode {
 	// Refs
 	const timeRef = useRef(0);
 
@@ -24,9 +29,8 @@ export default function AnswerWash({ live }: { live: boolean }): ReactNode {
 		cols,
 		rows: ROWS,
 		fps: 10,
-		still: !live,
 		paint: (image, { canvas, elapsed, rgb }) => {
-			timeRef.current += elapsed;
+			timeRef.current += elapsed * (live ? 2.4 : 1);
 			paintWash(image, { time: timeRef.current, color: rgb(getComputedStyle(canvas).color), strength: live ? 1 : 0.85 });
 		},
 	});

@@ -4,15 +4,15 @@ import useCells from "./useCells.ts";
 import { useRef, type ReactNode } from "react";
 
 type DitherFrameProps = {
-	/** Something in the card is loading: ink runs round the border. Otherwise the border holds still. */
+	/** Something in the card is loading: ink runs round the border. Otherwise it only swells, slowly. */
 	running: boolean;
 	/** The card's corner radius in CSS pixels, so the border follows it. */
 	radius: number;
 };
 
 /**
- * A card's border in dithered ink, laid over its edge: quiet dots at rest, a run of ink going round while what it holds loads
- * (`paintFrame`). Under reduced motion the run holds still, so the border still says it is loading.
+ * A card's border in dithered ink, laid over its edge: dots that swell slowly at rest, a run of ink going round while what it holds loads
+ * (`paintFrame`). Under reduced motion both hold still, and the run still says it is loading.
  *
  * Trap: it covers the card (`absolute inset-0`), so the card needs `relative` and no border of its own. Decorative.
  *
@@ -33,8 +33,7 @@ export default function DitherFrame({ running, radius }: DitherFrameProps): Reac
 	const canvasRef = useDitherCanvas({
 		cols,
 		rows,
-		fps: 16,
-		still: !running,
+		fps: running ? 15 : 10,
 		paint: (image, { canvas, elapsed, rgb }) => {
 			if (!paperRef.current) return;
 			timeRef.current += elapsed;
