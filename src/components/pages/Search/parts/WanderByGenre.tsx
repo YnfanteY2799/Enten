@@ -9,6 +9,7 @@ import { useQuery } from "@tanstack/react-query";
 import { CompassIcon } from "@phosphor-icons/react";
 import SectionTitle from "@/components/ui/SectionTitle.tsx";
 import DitherCard from "@/components/ui/dither/DitherCard.tsx";
+import AnswerWash from "./AnswerWash.tsx";
 import FoldToggle from "./FoldToggle.tsx";
 import Fold from "./Fold.tsx";
 
@@ -55,7 +56,7 @@ function searchName(series: SeriesCard): string {
 	return series.titleRomaji ?? series.title;
 }
 
-/** The panel's light: two soft pools in the colours of the shelf's own covers, so each genre reads differently. */
+/** The card's light: two soft pools in the colours of the shelf's own covers, so each genre reads differently. */
 function shelfLight(shelf: GenreShelf): string | undefined {
 	const colors = shelf.series.map((series) => series.coverColor).filter((color): color is string => color !== null);
 	const first = colors[0];
@@ -65,6 +66,12 @@ function shelfLight(shelf: GenreShelf): string | undefined {
 		`radial-gradient(80% 70% at 100% 0%, color-mix(in srgb, ${first} 24%, transparent), transparent 70%)`,
 		`radial-gradient(70% 60% at 0% 100%, color-mix(in srgb, ${second} 16%, transparent), transparent 70%)`,
 	].join(", ");
+}
+
+/** The ink along the card's top, in the colour of the shelf's first cover. Mixed with the text colour, so it shows on any base. */
+function shelfInk(shelf: GenreShelf | null): string | undefined {
+	const color = shelf?.series.find((series) => series.coverColor !== null)?.coverColor;
+	return color ? `color-mix(in oklab, ${color} 75%, var(--foreground))` : undefined;
 }
 
 /** Warms the browser's cache with a shelf's covers, so switching to it shows them at once. */
@@ -114,7 +121,7 @@ function Cover({ series, onPick }: { series: SeriesCard; onPick: (query: string)
 }
 
 /**
- * *Wander by genre* on the open Search page (RC-11): the genres as an index on the left, the chosen one's most popular series on the right.
+ * *Wander by genre* on the open Search page (RC-11), one card like those beside the page: the genres as an index on the left, the chosen one's most popular series on the right.
  * Torrent sources cannot search by genre (Nyaa matches words in release names), so the shelf comes from AniList, and picking a cover
  * searches your sources for its name.
  *
@@ -185,7 +192,27 @@ export default function WanderByGenre({ mode, fold, onFold, onPick }: WanderByGe
 	if (!isTauriRuntime() || isError || (!isPending && shelf === null)) return null;
 
 	return (
-		<section aria-labelledby="wander-by-genre">
+		<section
+			aria-labelledby="wander-by-genre"
+			className="relative isolate overflow-hidden rounded-[22px] border border-border/50 bg-card/75 p-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/65"
+		>
+			<AnimatePresence initial={false}>
+				{open && shelf !== null && (
+					<m.span
+						aria-hidden
+						key={shelf.genre}
+						exit={{ opacity: 0 }}
+						initial={{ opacity: 0 }}
+						animate={{ opacity: 1 }}
+						style={{ backgroundImage: shelfLight(shelf) }}
+						className="pointer-events-none absolute inset-0 -z-10"
+						transition={{ duration: reduced ? 0 : 0.6, ease: MOTION_EASE_SMOOTH }}
+					/>
+				)}
+			</AnimatePresence>
+			<div className="pointer-events-none absolute inset-x-0 top-0 -z-10">
+				<AnswerWash color={shelfInk(shelf)} />
+			</div>
 			<div className="flex items-center gap-2">
 				<SectionTitle id="wander-by-genre" icon={CompassIcon} mark="分野" onClick={toggle} className="flex-1 cursor-pointer scroll-mt-6 select-none">
 					{t("search.genre.title")}
@@ -193,7 +220,7 @@ export default function WanderByGenre({ mode, fold, onFold, onPick }: WanderByGe
 				<FoldToggle label={t("search.genre.title")} open={open} controls={bodyId} onClick={toggle} />
 			</div>
 			<Fold open={open} still={fold === "jumped"}>
-				<div id={bodyId} className="pt-3">
+				<div id={bodyId} className="pt-5">
 					{/* The placeholders fade before the shelf takes their place. */}
 					<AnimatePresence mode="wait" initial={false}>
 						{shelf === null ? (
@@ -207,7 +234,7 @@ export default function WanderByGenre({ mode, fold, onFold, onPick }: WanderByGe
 										role="tablist"
 										aria-labelledby="wander-by-genre"
 										onKeyDown={onTabKey}
-										className="flex flex-wrap gap-1 @min-[60rem]:flex-col @min-[60rem]:flex-nowrap @min-[60rem]:gap-0.5 @min-[60rem]:py-1"
+										className="flex flex-wrap gap-1 @min-[60rem]:flex-col @min-[60rem]:flex-nowrap @min-[60rem]:gap-0.5"
 									>
 										{filled.map((entry) => {
 											const active = entry === shelf;
@@ -239,7 +266,7 @@ export default function WanderByGenre({ mode, fold, onFold, onPick }: WanderByGe
 															aria-hidden
 															layoutId={`${baseId}-mark`}
 															transition={reduced ? { duration: 0 } : { type: "spring", stiffness: 460, damping: 38 }}
-															className="absolute inset-0 rounded-[inherit] border border-border/60 bg-card shadow-[0_1px_2px_rgb(0_0_0/0.05)] dark:bg-card/80"
+															className="absolute inset-0 rounded-[inherit] border border-border/60 bg-foreground/6"
 														/>
 													)}
 													<span className="relative font-heading text-[17px] font-semibold @min-[60rem]:text-[19px]">{t(`search.genre.${entry.genre}`)}</span>
@@ -262,20 +289,8 @@ export default function WanderByGenre({ mode, fold, onFold, onPick }: WanderByGe
 										id={panelId}
 										role="tabpanel"
 										aria-labelledby={tabId(shelf.genre)}
-										className="@container/shelf relative isolate flex flex-col overflow-hidden rounded-[24px] border border-border/60 bg-card/70 p-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55"
+										className="@container/shelf flex flex-col @min-[60rem]:border-l @min-[60rem]:border-border/50 @min-[60rem]:pl-6"
 									>
-										<AnimatePresence initial={false}>
-											<m.span
-												aria-hidden
-												key={shelf.genre}
-												exit={{ opacity: 0 }}
-												initial={{ opacity: 0 }}
-												animate={{ opacity: 1 }}
-												style={{ backgroundImage: shelfLight(shelf) }}
-												className="pointer-events-none absolute inset-0 -z-10"
-												transition={{ duration: reduced ? 0 : 0.6, ease: MOTION_EASE_SMOOTH }}
-											/>
-										</AnimatePresence>
 										<AnimatePresence mode="wait" initial={false}>
 											<m.ol
 												animate="shown"
@@ -290,7 +305,7 @@ export default function WanderByGenre({ mode, fold, onFold, onPick }: WanderByGe
 												))}
 											</m.ol>
 										</AnimatePresence>
-										{/* Under the covers it is about, at the panel's foot. */}
+										{/* Under the covers it is about, at the shelf's foot. */}
 										<p className="mt-auto pt-5 text-[12.5px] text-muted-foreground">
 											{t(mode === "anime" ? "search.genre.caption.anime" : "search.genre.caption.manga")}
 										</p>
@@ -325,7 +340,7 @@ function ShelfLoading({ label }: { label: string }): ReactNode {
 						<DitherCard key={width + String(index)} index={index} className={cn("aspect-auto h-6 rounded-full", width)} />
 					))}
 				</div>
-				<div className="@container/shelf rounded-[24px] border border-border/60 bg-card/70 p-5 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55">
+				<div className="@container/shelf @min-[60rem]:border-l @min-[60rem]:border-border/50 @min-[60rem]:pl-6">
 					<div className="grid grid-cols-3 gap-x-4 gap-y-5 @min-[40rem]/shelf:grid-cols-6">
 						{[0, 1, 2, 3, 4, 5].map((index) => (
 							<div key={index} className="flex flex-col gap-2.5">
