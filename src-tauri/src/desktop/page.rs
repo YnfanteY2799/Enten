@@ -20,6 +20,15 @@ pub fn settle(app: &AppHandle) {
     let _ = app;
 }
 
+/// Whether the page draws and reads what it is sent. Where the web view hears it from the window, nobody tells Enten,
+/// and the answer is yes.
+pub fn is_awake() -> bool {
+    #[cfg(windows)]
+    return windows_only::AWAKE.load(std::sync::atomic::Ordering::Relaxed);
+    #[cfg(not(windows))]
+    true
+}
+
 #[cfg(windows)]
 mod windows_only {
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,7 +39,7 @@ mod windows_only {
     use crate::player::watch::Watching;
 
     /// What the page was told last. A new window is on screen.
-    static AWAKE: AtomicBool = AtomicBool::new(true);
+    pub(super) static AWAKE: AtomicBool = AtomicBool::new(true);
 
     /// The lock screen and the curtain come in with a fade as the window goes. A page that stops in the middle of it
     /// shows what is under them for a moment when the window comes back, so it gets the time to finish.

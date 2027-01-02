@@ -108,6 +108,8 @@ pub(crate) async fn rest(written: &mut tokio::sync::watch::Receiver<u64>) {
 
 /// How long an inbound-connection delta stays visible to the port check (F94, D-56).
 const INBOUND_HOUR: Duration = Duration::from_secs(60 * 60);
+/// The inbound connections are counted on one of this many seconds.
+const INBOUND_EVERY: u32 = 10;
 
 /// Positive jumps in the summed inbound counter. `last_total` follows the counter
 /// downward so a later arrival still counts after peers leave.
@@ -1431,7 +1433,10 @@ impl TorrentEngine {
                 }
                 // Before the reads: what is written while they run is news for the next turn.
                 news.borrow_and_update();
-                engine.sample_inbound();
+                // It walks every peer of every torrent, and the answer is read as "in the last hour".
+                if seconds.is_multiple_of(INBOUND_EVERY) {
+                    engine.sample_inbound();
+                }
                 if written.elapsed() >= WRITE_SENT {
                     written = Instant::now();
                     if let Err(e) = engine.write_sent(&db).await {

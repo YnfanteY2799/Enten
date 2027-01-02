@@ -38,9 +38,13 @@ async fn until_off(mut quiet: watch::Receiver<bool>) {
 }
 
 /// For a loop that runs once a second: whether it may leave this one out.
+///
+/// Also while nobody sees the page (tray, minimized): nobody reads the numbers then. The tray menu and a download that
+/// ends wait up to five seconds for it.
 pub fn leaves_out(seconds: &mut u32) -> bool {
     *seconds = seconds.wrapping_add(1);
-    RESTING.load(Ordering::Relaxed) && !seconds.is_multiple_of(EVERY)
+    let slow = RESTING.load(Ordering::Relaxed) || !crate::desktop::page::is_awake();
+    slow && !seconds.is_multiple_of(EVERY)
 }
 
 /// Takes over what Gaming mode is now. The power loop calls this at every look.
