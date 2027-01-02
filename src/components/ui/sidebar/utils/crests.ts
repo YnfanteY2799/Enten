@@ -86,7 +86,7 @@ type Loop = { transform: Array<string>; opacity: Array<number>; duration: number
 /** Where the four keyframes of every loop fall. */
 export const LOOP_TIMES = [0, 0.2, 0.75, 1];
 
-/** Four keyframes per kind, all on `transform` and `opacity` so they run off the main thread. */
+/** Four keyframes per kind, all on `transform` and `opacity`, so a mote is painted once and then only moved. */
 export const LOOPS: Record<MoteKind, Loop> = {
 	fall: {
 		transform: [

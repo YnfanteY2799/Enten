@@ -1,25 +1,22 @@
 import { LOOP_TIMES, LOOPS, u, type Mote, type MoteGlyph, type MoteKind } from "../utils/crests.ts";
+import { easeInOut, m, useAnimationFrame, useMotionValue, useTransform } from "motion/react";
+import { CALM_STEPS, calmBeat } from "@/utils/functions/calmBeat.ts";
 import { MAPLE } from "./CrestArt.tsx";
-import { m, type Transition } from "motion/react";
 import DitherSvg from "./DitherSvg.tsx";
+import { useRef } from "react";
 
 import type { ReactElement, ReactNode } from "react";
 
 type CrestMoteProps = { mote: Mote; landing: number };
 
-/**
- * Wings beat on their own short loop, inside the flight path. Down and back up in one cycle rather than
- * `repeatType: "mirror"`, which Motion cannot hand to the compositor.
- */
-const FLAP = { duration: 0.34, ease: "easeInOut", repeat: Number.POSITIVE_INFINITY } as const;
-const FLAP_SLOW = { ...FLAP, duration: 0.48 } as const;
+/** Wings beat on their own short loop, inside the flight path: down and back up in this many seconds. */
+const FLAP_S = 0.34;
+const FLAP_SLOW_S = 0.48;
+const FLAP_TIMES = [0, 0.5, 1];
 
 type Track = { transform: Array<string>; opacity: Array<number>; times: Array<number>; duration: number };
 
-/**
- * Each loop with its pause baked in as a held last frame.
- * Trap: no `repeatDelay`. Motion runs any animation that has one on the main thread, which repaints the sidebar every frame.
- */
+/** Each loop with its pause baked in as a held last frame. Every loop ends unseen, so nothing is drawn for the pause. */
 const TRACKS = Object.fromEntries(
 	Object.entries(LOOPS).map(([kind, loop]) => {
 		const duration = loop.duration + loop.gap;
@@ -40,14 +37,17 @@ const TRACKS = Object.fromEntries(
  */
 const GROW = 1.35;
 
-type Flap = { transform: Array<string>; transition: Transition };
+type Flap = { transform: Array<string>; duration: number };
 
 /** Glyphs whose wings beat. The beat scales the finished sprite, so the dots squash with it. */
 const FLAPS: Partial<Record<MoteGlyph, Flap>> = {
-	bat: { transform: ["scaleY(1)", "scaleY(0.35)", "scaleY(1)"], transition: FLAP },
-	swallow: { transform: ["scaleY(1)", "scaleY(0.45)", "scaleY(1)"], transition: FLAP },
-	butterfly: { transform: ["scaleX(1)", "scaleX(0.25)", "scaleX(1)"], transition: FLAP_SLOW },
+	bat: { transform: ["scaleY(1)", "scaleY(0.35)", "scaleY(1)"], duration: FLAP_S },
+	swallow: { transform: ["scaleY(1)", "scaleY(0.45)", "scaleY(1)"], duration: FLAP_S },
+	butterfly: { transform: ["scaleX(1)", "scaleX(0.25)", "scaleX(1)"], duration: FLAP_SLOW_S },
 };
+
+/** What a glyph without wings gets, so the hooks are the same for all of them. */
+const NO_FLAP: Flap = { transform: ["scaleY(1)", "scaleY(1)", "scaleY(1)"], duration: 1 };
 
 /**
  * Each glyph as one plain SVG, the source for its dithered sprite.
@@ -157,16 +157,45 @@ const SHAPES: Record<MoteGlyph, ReactElement> = {
 
 /**
  * One small thing that keeps moving on the crest: a petal, a note, a star.
- * Only `transform` and `opacity` are animated, so the loops run on the compositor, not the main thread; the dithered
- * sprite is painted once and then only moved.
+ * It moves on the calm beat, 30 times a second, as the picture of the sidebar beside it does. Only `transform` and `opacity`
+ * change and the mote is a layer of its own, so the dithered sprite is painted once and then only moved.
+ * Trap: not a loop of `animate`. The browser runs such a loop by itself and draws the whole window on every frame of the screen
+ * for as long as it runs, also through the pause of the loop (`calmBeat.ts` has the numbers).
+ *
+ * @example
+ * ```tsx
+ * <CrestMote mote={mote} landing={0.6} />
+ * ```
  */
 export default function CrestMote({ mote, landing }: CrestMoteProps): ReactNode {
+	// Refs
+	const startRef = useRef<number | null>(null);
+
+	// Hooks
+	const seconds = useMotionValue(0);
+
 	// Constants
 	const loop = LOOPS[mote.kind];
 	const track = TRACKS[mote.kind];
 	const wide = mote.glyph === "streak";
 	const size = mote.s * GROW;
 	const flap = FLAPS[mote.glyph];
+	const wings = flap ?? NO_FLAP;
+	const delay = landing + mote.d;
+	const ease = loop.linear === true ? undefined : easeInOut;
+
+	// Dependant Hooks
+	const progress = useTransform(seconds, (at) => (at <= delay ? 0 : ((at - delay) % track.duration) / track.duration));
+	const transform = useTransform(progress, track.times, track.transform, { ease });
+	const opacity = useTransform(progress, track.times, track.opacity, { ease });
+	const beat = useTransform(seconds, (at) => (at % wings.duration) / wings.duration);
+	const flapping = useTransform(beat, FLAP_TIMES, wings.transform, { ease: easeInOut });
+	useAnimationFrame(() => {
+		const now = calmBeat();
+		startRef.current ??= now;
+		seconds.set((now - startRef.current) / CALM_STEPS);
+	});
+
 	const sprite = (
 		<DitherSvg className="absolute inset-0" shade={false}>
 			{SHAPES[mote.glyph]}
@@ -182,19 +211,13 @@ export default function CrestMote({ mote, landing }: CrestMoteProps): ReactNode 
 				width: u(size),
 				height: u(wide ? 1.2 : size),
 				["--c" as string]: `var(--${mote.c})`,
-			}}
-			initial={{ opacity: 0 }}
-			animate={{ transform: track.transform, opacity: track.opacity }}
-			transition={{
-				delay: landing + mote.d,
-				duration: track.duration,
-				times: track.times,
-				ease: loop.linear === true ? "linear" : "easeInOut",
-				repeat: Number.POSITIVE_INFINITY,
+				willChange: "transform, opacity",
+				transform,
+				opacity,
 			}}
 		>
 			{flap ? (
-				<m.span className="absolute inset-0" animate={{ transform: flap.transform }} transition={flap.transition}>
+				<m.span className="absolute inset-0" style={{ transform: flapping, willChange: "transform" }}>
 					{sprite}
 				</m.span>
 			) : (
