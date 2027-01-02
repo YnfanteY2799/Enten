@@ -1,5 +1,6 @@
 /**
- * Stops everything the page draws, and starts it again where it was. For Gaming mode, while Enten is not in use.
+ * Stops everything the page draws, and starts it again where it was. For Gaming mode, while Enten is not in use, for the time
+ * the privacy curtain covers the page, and for a locked Enten that nobody touches.
  *
  * Every moving thing here asks for its next frame: motion, the pond, the seasons, the pictures of dots. So one gate in front of
  * `requestAnimationFrame` stops them all, the same way a browser does for a page that is out of sight. CSS and Web Animations run
@@ -59,18 +60,27 @@ for (const start of ["animationstart", "transitionrun"]) {
 	});
 }
 
+/** Who asks the page to rest. It draws again when none of them does any more. */
+type RestReason = "gaming" | "curtain" | "lock";
+
+const reasons = new Set<RestReason>();
+
 /**
- * Stops or starts what the page draws. Asking for what already is does nothing.
+ * Stops or starts what the page draws, for one reason. Asking for what already is does nothing.
+ *
+ * Trap: start what has to be seen before asking for rest. What starts to move while the page rests is held at its first frame.
  *
  * @example
  * ```ts
- * setResting(true);
+ * setResting(true, "curtain");
  * ```
  */
-export function setResting(on: boolean): void {
-	if (resting === on) return;
-	resting = on;
-	if (on) {
+export function setResting(on: boolean, why: RestReason = "gaming"): void {
+	if (on) reasons.add(why);
+	else reasons.delete(why);
+	if (resting === reasons.size > 0) return;
+	resting = reasons.size > 0;
+	if (resting) {
 		stopAnimations();
 		return;
 	}
