@@ -91,8 +91,11 @@ export default function useDitherCanvas({ cols, rows, fps, still = false, paint 
 		let painted = 0;
 		const loop = (clock: number): void => {
 			frame = requestAnimationFrame(loop);
-			if (clock - painted < 1000 / fps || isShellSettling()) return;
-			painted = clock;
+			// By the number of the step, not by the time since the last one: canvases of one rate paint on the same frames, and
+			// 15 a second falls on every second step of the calm beat (`calmBeat.ts`).
+			const step = Math.floor((clock * fps) / 1000);
+			if (step === painted || isShellSettling()) return;
+			painted = step;
 			draw(clock);
 		};
 		frame = requestAnimationFrame(loop);

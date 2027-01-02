@@ -187,8 +187,10 @@ export default function SeasonalLayer(props: SeasonalLayerProps): ReactNode {
 
 		const loop = (now: number): void => {
 			if (!running) return;
-			if (now - lastPaint >= FRAME_MS) {
-				lastPaint = now;
+			// By the number of the step, not by the time since the last one: what else paints at this rate does so on the same frames.
+			const step = Math.floor(now / FRAME_MS);
+			if (step !== lastPaint) {
+				lastPaint = step;
 				paint(now);
 			}
 			raf = requestAnimationFrame(loop);
