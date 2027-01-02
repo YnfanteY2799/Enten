@@ -6,6 +6,7 @@ import useCells from "@/components/ui/dither/useCells.ts";
 import { formatSpeed } from "@/utils/functions/helpers.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { useMemo, useRef, type ReactNode } from "react";
+import { useShallow } from "zustand/react/shallow";
 import WidgetCard from "./WidgetCard.tsx";
 
 import type { HomeBlock } from "@/api/Home/index.ts";
@@ -68,7 +69,9 @@ export default function WidgetDownloads({ block }: { block: HomeBlock }): ReactN
 	// Hooks
 	const t = useT();
 	const { samples, downloadBps, peakBps } = useThroughput();
-	const { torrents, stats, direct, directStats } = useTransfersStore();
+	const { torrents, stats, direct, directStats } = useTransfersStore(
+		useShallow(({ torrents, stats, direct, directStats }) => ({ torrents, stats, direct, directStats })),
+	);
 
 	// Memoized Constants
 	const moving = useMemo(
