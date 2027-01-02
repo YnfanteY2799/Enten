@@ -1,23 +1,30 @@
 import { MOTION_EASE_OUT } from "@/components/ui/animated/shared/motion-presets.ts";
-import { AnimatePresence, m, useMotionTemplate, useMotionValue, useReducedMotion, useSpring } from "motion/react";
+import { AnimatePresence, easeInOut, m, useAnimationFrame, useMotionTemplate, useMotionValue, useReducedMotion, useSpring, useTransform } from "motion/react";
+import AmbientBlob, { type AmbientBlobSpec } from "@/components/ui/Ambient/parts/AmbientBlob.tsx";
+import { alongPath, DRIFT_EVERY } from "@/components/ui/Ambient/drift.ts";
+import { CALM_STEPS, calmBeat } from "@/utils/functions/calmBeat.ts";
 import { useAmbientStore, type AmbientLevel } from "@/stores/ambient.ts";
 import { useEffect, useId, type ReactNode } from "react";
 
-type BlobSpec = {
-	size: string;
-	top: string;
-	left: string;
-	color: string;
-	duration: number;
-	x: Array<number>;
-	y: Array<number>;
-};
+import type { MotionValue } from "motion/react";
 
-const BLOBS: ReadonlyArray<Omit<BlobSpec, "color">> = [
+const BLOBS: ReadonlyArray<AmbientBlobSpec> = [
 	{ size: "58vmax", top: "-18%", left: "-12%", duration: 28, x: [0, 36, -18, 0], y: [0, 22, -28, 0] },
 	{ size: "48vmax", top: "28%", left: "42%", duration: 32, x: [0, -30, 20, 0], y: [0, -24, 18, 0] },
 	{ size: "42vmax", top: "52%", left: "-8%", duration: 26, x: [0, 24, -32, 0], y: [0, 30, -16, 0] },
 ];
+
+/** The grain breathes: its opacity, there and back in `GRAIN_S` seconds. */
+const GRAIN = [0.08, 0.13, 0.08];
+const GRAIN_S = 8;
+
+/** Counts the seconds of the drift, in steps. Mounted to run it, unmounted to stop it, so a still page holds no frame callback. */
+function DriftClock({ beat }: { beat: MotionValue<number> }): null {
+	// Hooks
+	useAnimationFrame(() => beat.set((Math.floor(calmBeat() / DRIFT_EVERY) * DRIFT_EVERY) / CALM_STEPS));
+
+	return null;
+}
 
 function blobColors(level: AmbientLevel): Array<string> {
 	// Calm is quieter; hero pushes the mesh so mode ink is obvious. No series art yet — mesh is the wash.
@@ -67,6 +74,8 @@ export default function Ambient(): ReactNode {
 	const springX = useSpring(parallaxX, { stiffness: 90, damping: 22, mass: 0.4 });
 	const springY = useSpring(parallaxY, { stiffness: 90, damping: 22, mass: 0.4 });
 	const meshTransform = useMotionTemplate`translate3d(${springX}px, ${springY}px, 0)`;
+	const beat = useMotionValue(0);
+	const grain = useTransform(beat, (seconds) => alongPath(GRAIN, GRAIN_S, seconds, easeInOut));
 
 	// Constants
 	const colors = blobColors(level);
@@ -112,20 +121,7 @@ export default function Ambient(): ReactNode {
 					{/* Palette mesh — three drifting blobs; --primary tracks the mode */}
 					<m.div className="absolute inset-0" style={{ transform: meshTransform }}>
 						{BLOBS.map((blob, index) => (
-							<m.div
-								key={blob.duration}
-								className="absolute rounded-full"
-								style={{
-									width: blob.size,
-									height: blob.size,
-									top: blob.top,
-									left: blob.left,
-									background: colors[index],
-									filter: "blur(48px)",
-								}}
-								animate={reduce ? undefined : { x: blob.x, y: blob.y }}
-								transition={reduce ? undefined : { duration: blob.duration, repeat: Infinity, ease: "linear" }}
-							/>
+							<AmbientBlob key={blob.duration} blob={blob} color={colors[index]} beat={beat} />
 						))}
 					</m.div>
 
@@ -133,12 +129,7 @@ export default function Ambient(): ReactNode {
 					<div className={`absolute inset-0 ${veilClass(level)}`} />
 
 					{/* Grain — opacity breathes via Motion (no CSS/SMIL loops) */}
-					<m.svg
-						className="absolute inset-0 h-full w-full mix-blend-overlay"
-						initial={false}
-						animate={reduce ? { opacity: 0.1 } : { opacity: [0.08, 0.13, 0.08] }}
-						transition={reduce ? { duration: 0 } : { duration: 8, repeat: Infinity, ease: "easeInOut" }}
-					>
+					<m.svg className="absolute inset-0 h-full w-full mix-blend-overlay" style={{ opacity: reduce ? 0.1 : grain }}>
 						<filter id={grainId}>
 							<feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="4" stitchTiles="stitch" />
 							<feColorMatrix type="saturate" values="0" />
@@ -147,6 +138,7 @@ export default function Ambient(): ReactNode {
 					</m.svg>
 				</m.div>
 			</AnimatePresence>
+			{!reduce && <DriftClock beat={beat} />}
 		</div>
 	);
 }
