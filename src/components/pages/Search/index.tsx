@@ -1,6 +1,7 @@
 import { summarizeReleases, type SearchSort } from "./utils/index.ts";
 import { seriesByGenreOptions, seriesMatchOptions, type SearchFilters, type SeriesMatch } from "@/api/Search/index.ts";
-import { useMemo, type ReactNode, type ComponentProps } from "react";
+import { useMemo, useState, type ReactNode, type ComponentProps } from "react";
+import { flushSync } from "react-dom";
 import { useQuery } from "@tanstack/react-query";
 import { AnimatePresence, m, useReducedMotion } from "motion/react";
 import GetConfirmDialog from "@/components/ui/safety/GetConfirmDialog.tsx";
@@ -10,6 +11,7 @@ import SearchEmptySources from "./parts/SearchEmptySources.tsx";
 import SeriesMatchBanner from "./parts/SeriesMatchBanner.tsx";
 import PageHeader from "@/components/ui/Shell/PageHeader.tsx";
 import { isTauriRuntime } from "@/utils/functions/helpers.ts";
+import { readFlag, writeFlag } from "@/utils/functions/flags.ts";
 import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import useParsedTitles from "./utils/useParsedTitles.ts";
 import SavedSearches from "./parts/SavedSearches.tsx";
@@ -35,6 +37,9 @@ import type { Mode } from "@/types/common.ts";
 
 const BANNER_LEAVES = { duration: 0.25 } as const;
 const SOURCES_SWAP = { duration: 0.18 } as const;
+
+/** *Wander by genre* is folded. Kept on this device, one for anime and manga. */
+const GENRES_FOLDED_KEY = "enten.search.folded.genres";
 
 /** Filters that differ from the defaults, for *Reset (n)* (D-76). */
 function countActive(filters: SearchFilters, sort: SearchSort, sources: ReadonlyArray<string>): number {
@@ -108,6 +113,7 @@ function SearchDialogs({ get, paste }: Pick<ReturnType<typeof useSearchForm>, "g
 	);
 }
 
+type GenresFold = ComponentProps<typeof WanderByGenre>["fold"];
 type SearchScreenProps = { mode: Mode; onModeChange: (mode: Mode) => void };
 
 /**
@@ -127,6 +133,9 @@ type SearchScreenProps = { mode: Mode; onModeChange: (mode: Mode) => void };
  * the hero has room for it, so the page never shows both at once.
  */
 function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
+	// State
+	const [genresFold, setGenresFold] = useState<GenresFold>(() => (readFlag(GENRES_FOLDED_KEY) ? "folded" : "open"));
+
 	// Hooks
 	const t = useT();
 	const reduced = Boolean(useReducedMotion());
@@ -161,8 +170,14 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	const browse = !searching && shelves.some((shelf) => shelf.series.length > 0) ? browseGenres : undefined;
 
 	// Functions
-	/** To *Wander by genre*, with the keyboard on its chosen genre. */
+	function foldGenres(next: GenresFold): void {
+		setGenresFold(next);
+		writeFlag(GENRES_FOLDED_KEY, next === "folded");
+	}
+
+	/** To *Wander by genre*, with the keyboard on its chosen genre. Folded, it opens first, so there is a genre to go to. */
 	function browseGenres(): void {
+		if (genresFold === "folded") flushSync(() => foldGenres("jumped"));
 		document.getElementById("wander-by-genre")?.scrollIntoView({ block: "start", behavior: reduced ? "auto" : "smooth" });
 		document.querySelector<HTMLElement>('[aria-labelledby="wander-by-genre"] [aria-selected="true"]')?.focus({ preventScroll: true });
 	}
@@ -245,7 +260,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 							<AnimatePresence initial={false}>
 								{!searching && (
 									<StateSwap key="wander" className="pt-12">
-										<WanderByGenre mode={mode} onPick={pickRecent} />
+										<WanderByGenre mode={mode} fold={genresFold} onFold={foldGenres} onPick={pickRecent} />
 									</StateSwap>
 								)}
 							</AnimatePresence>

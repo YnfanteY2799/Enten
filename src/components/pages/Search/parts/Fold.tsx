@@ -7,6 +7,8 @@ import type { ReactNode } from "react";
 
 type FoldProps = {
 	open: boolean;
+	/** When it opens, it is there at once: for a jump to what it holds, which needs the full height. */
+	still?: boolean;
 	children: ReactNode;
 	className?: string;
 };
@@ -25,11 +27,11 @@ type FoldProps = {
  * </Fold>
  * ```
  */
-export default function Fold({ open, children, className }: FoldProps): ReactNode {
+export default function Fold({ open, still, children, className }: FoldProps): ReactNode {
 	return (
 		<AnimatePresence initial={false}>
 			{open && (
-				<FoldBox leave={FOLD} transition={FOLD} className={cn("flow-root overflow-clip [overflow-clip-margin:16px]", className)}>
+				<FoldBox still={still} leave={FOLD} transition={FOLD} className={cn("flow-root overflow-clip [overflow-clip-margin:16px]", className)}>
 					{children}
 				</FoldBox>
 			)}
