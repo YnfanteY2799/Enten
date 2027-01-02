@@ -1,4 +1,4 @@
-import { ArrowDownIcon, ArrowUpIcon, MagnifyingGlassIcon, StarIcon, XIcon } from "@phosphor-icons/react";
+import { ArrowDownIcon, ArrowUpIcon, StarIcon, XIcon } from "@phosphor-icons/react";
 import { factsText } from "@/components/pages/Library/utils/words.ts";
 import { shelfPath } from "@/components/pages/Library/utils/shelf.ts";
 import Cover from "@/components/pages/Home/parts/Cover.tsx";
@@ -25,7 +25,7 @@ type PlanRowProps = {
 	item: LibraryItem;
 	/** What stands before the cover: the handle, or its number. */
 	lead: ReactNode;
-	/** The keyboard is on this row: its link and its buttons can be reached. */
+	/** The keyboard is on this row: the row, its name and its buttons can be reached. */
 	active: boolean;
 	first: boolean;
 	last: boolean;
@@ -47,7 +47,7 @@ function Tool({ icon: ToolIcon, label, active, disabled = false, pressed, onClic
 			}}
 			className={cn(
 				FOCUS_RING,
-				"grid size-7 place-items-center rounded-full transition-colors",
+				"pointer-events-auto grid size-7 place-items-center rounded-full transition-colors",
 				disabled ? "cursor-default text-muted-foreground/40" : "text-muted-foreground hover:bg-foreground/8 hover:text-foreground",
 				pressed && "text-primary hover:text-primary",
 			)}
@@ -61,7 +61,10 @@ type ToolProps = { icon: Icon; label: string; active: boolean; disabled?: boolea
 
 /**
  * One planned series: its cover, its name and its facts. Under the pointer or with the focus the facts give way to what you can do with it,
- * in the same room, so nothing moves.
+ * in the same room, so nothing moves. A press on the row searches its releases, and one on the name opens its page.
+ *
+ * How: the row's own button lies under all of it, and what only shows lets a press through. So the name, the handle and the small buttons
+ * keep theirs, and a drag that ends on the row is not a press on it. It is also what the keyboard lands on.
  *
  * Trap: it goes in a `group/plan`, the list item, which is what is hovered and focused.
  *
@@ -81,26 +84,41 @@ export default function PlanRow({ item, lead, active, first, last, actions }: Pl
 	const { move } = actions;
 
 	return (
-		<div data-plan-row={seriesId} className="flex items-center gap-2.5 rounded-2xl py-1.5 pr-1 transition-colors group-hover/plan:bg-foreground/[0.035]">
+		<div
+			data-plan-row={seriesId}
+			className="relative flex items-center gap-2.5 rounded-2xl py-1.5 pr-1 transition-colors group-hover/plan:bg-foreground/[0.035]"
+		>
+			<button
+				type="button"
+				data-shelf-link
+				tabIndex={active ? 0 : -1}
+				title={t("search.plan.find", { name: title })}
+				aria-label={t("search.plan.find", { name: title })}
+				onClick={(): void => actions.find(item)}
+				className={cn(
+					FOCUS_RING,
+					// Drawn inside: a row that folds cuts what is outside it.
+					"absolute inset-0 cursor-pointer rounded-[inherit] transition-colors hover:bg-foreground/[0.03] focus-visible:-outline-offset-2 active:bg-foreground/[0.06]",
+				)}
+			/>
 			<span className="grid w-7 shrink-0 place-items-center">{lead}</span>
 			<Cover
 				item={{ title, seriesId, poster: cover ?? undefined, color: coverColor ?? undefined, native: titleNative ?? undefined }}
-				className="h-14 w-9.5 shrink-0 rounded-[9px] ring-1 ring-foreground/10"
+				className="pointer-events-none h-14 w-9.5 shrink-0 rounded-[9px] ring-1 ring-foreground/10"
 			/>
 			<div className="min-w-0 flex-1">
 				<p className="flex min-w-0 items-center gap-1.5">
 					<Link
-						data-shelf-link
 						title={title}
 						to={shelfPath(item)}
 						tabIndex={active ? 0 : -1}
-						className={cn(FOCUS_RING, "truncate rounded-sm text-[14px] font-semibold underline-offset-4 hover:underline")}
+						className={cn(FOCUS_RING, "relative truncate rounded-sm text-[14px] font-semibold underline-offset-4 hover:underline")}
 					>
 						{title}
 					</Link>
 					{starred && <StarIcon aria-label={t("search.plan.starred")} weight="fill" className="size-3.5 shrink-0 text-primary" />}
 				</p>
-				<div className="relative h-7">
+				<div className="pointer-events-none relative h-7">
 					<p className="truncate text-[12.5px] leading-7 text-muted-foreground tabular-nums transition-opacity group-focus-within/plan:opacity-0 group-hover/plan:opacity-0 pointer-coarse:hidden">
 						{facts.filter(Boolean).join(" · ")}
 					</p>
@@ -118,7 +136,6 @@ export default function PlanRow({ item, lead, active, first, last, actions }: Pl
 								<Tool icon={ArrowDownIcon} active={active} disabled={last} label={t("search.plan.down", { name: title })} onClick={(): void => move(item, 1)} />
 							</>
 						)}
-						<Tool icon={MagnifyingGlassIcon} active={active} label={t("search.plan.find", { name: title })} onClick={(): void => actions.find(item)} />
 						<Tool icon={XIcon} active={active} label={t("search.plan.remove", { name: title })} onClick={(): void => actions.remove(item)} />
 					</div>
 				</div>
