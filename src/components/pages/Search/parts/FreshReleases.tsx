@@ -11,7 +11,7 @@ import useSigns from "../utils/useSigns.ts";
 import { PAGE_VARIANTS } from "../utils/motion.ts";
 import SearchResultRow from "./SearchResultRow.tsx";
 import PresenceShield from "./PresenceShield.tsx";
-import FollowHeight from "./FollowHeight.tsx";
+import GlideHeight from "./GlideHeight.tsx";
 
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import FreshEmpty from "./FreshEmpty.tsx";
@@ -209,70 +209,74 @@ export default function FreshReleases({
 				</SectionTitle>
 				<p className="text-[12.5px] text-muted-foreground">{t("search.fresh.caption")}</p>
 			</div>
-			{/* The list fades before what takes its place; the lines and the face leave at once. */}
-			<AnimatePresence mode="wait" initial={false}>
-				{view === "asking" && (
-					<p key="asking" role="status" className="text-[13.5px] text-muted-foreground">
-						{t("search.fresh.asking")}
-					</p>
-				)}
-				{view === "none-match" && <NoneMatch key="none-match" busy={isPlaceholderData} narrowing={narrowing} />}
-				{view === "empty" && <FreshEmpty key="empty" mode={mode} failed={isError} busy={isFetching} onRetry={(): void => void refetch()} />}
-				{view === "list" && (
-					<m.div key="list" initial={false} animate={{ opacity: 1 }} exit={reduced ? undefined : { opacity: 0 }} transition={{ duration: 0.16 }}>
-						{/* Shielded: the card's own height must not fold as it leaves. */}
-						<PresenceShield>
-							<div
-								aria-busy={isPlaceholderData}
-								className={cn(
-									"rounded-[24px] border border-border/60 bg-card/70 px-4 py-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-opacity dark:bg-card/55",
-									isPlaceholderData && "opacity-60",
-								)}
-							>
-								<FollowHeight appear={false} className="[overflow-clip-margin:8px]">
-									{/* The first page keeps the five's place: opening all lets the rest in under them, and a turn slides the page aside. */}
-									<TurningPage page={current} direction={direction}>
-										{shown.map(({ hit, index }) => {
-											const parsed = parsedByKey[hitKey(hit, index)] ?? null;
-											const key = freshKey(hit, index);
-											return (
-												<SearchResultRow
-													key={key}
-													hit={hit}
-													mode={mode}
-													terms={[]}
-													sourceNames={sourceNames}
-													sourceFilter={sourceFilter}
-													expanded={expandedKey === key}
-													parsed={parsed}
-													getPhase={getPhases[key] ?? "idle"}
-													getError={getErrors[key] ?? null}
-													getNote={getNotes[key] ?? null}
-													inLibrary={hitInLibrary(hit, parsed, libraryKeys)}
-													signs={signsByKey[hitKey(hit, index)] ?? null}
-													onToggle={(): void => setExpandedKey((prev) => (prev === key ? null : key))}
-													onGet={(): void => onGet(hit, key)}
-												/>
-											);
-										})}
-									</TurningPage>
-									<FreshFoot
-										all={all}
-										page={current}
-										pages={pages}
-										size={PAGE_SIZE}
-										newest={SHOWN}
-										total={newest.length}
-										onPage={turn}
-										onAll={showAll}
-										onNewest={showNewest}
-									/>
-								</FollowHeight>
-							</div>
-						</PresenceShield>
-					</m.div>
-				)}
-			</AnimatePresence>
+			<GlideHeight>
+				{/* The list fades before what takes its place; the lines and the face leave at once. */}
+				<AnimatePresence mode="wait" initial={false}>
+					{view === "asking" && (
+						<p key="asking" role="status" className="text-[13.5px] text-muted-foreground">
+							{t("search.fresh.asking")}
+						</p>
+					)}
+					{view === "none-match" && <NoneMatch key="none-match" busy={isPlaceholderData} narrowing={narrowing} />}
+					{view === "empty" && <FreshEmpty key="empty" mode={mode} failed={isError} busy={isFetching} onRetry={(): void => void refetch()} />}
+					{view === "list" && (
+						<m.div key="list" initial={false} animate={{ opacity: 1 }} exit={reduced ? undefined : { opacity: 0 }} transition={{ duration: 0.16 }}>
+							{/* Shielded: the card's own height must not fold as it leaves. */}
+							<PresenceShield>
+								<div
+									aria-busy={isPlaceholderData}
+									className={cn(
+										"rounded-[24px] border border-border/60 bg-card/70 px-4 py-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] transition-opacity dark:bg-card/55",
+										isPlaceholderData && "opacity-60",
+									)}
+								>
+									<GlideHeight className="[overflow-clip-margin:8px]">
+										{/* The first page keeps the five's place: opening all lets the rest in under them, and a turn slides the page aside. */}
+										<TurningPage page={current} direction={direction}>
+											{shown.map(({ hit, index }) => {
+												const parsed = parsedByKey[hitKey(hit, index)] ?? null;
+												const key = freshKey(hit, index);
+												return (
+													<SearchResultRow
+														key={key}
+														hit={hit}
+														mode={mode}
+														terms={[]}
+														sourceNames={sourceNames}
+														sourceFilter={sourceFilter}
+														expanded={expandedKey === key}
+														parsed={parsed}
+														getPhase={getPhases[key] ?? "idle"}
+														getError={getErrors[key] ?? null}
+														getNote={getNotes[key] ?? null}
+														inLibrary={hitInLibrary(hit, parsed, libraryKeys)}
+														signs={signsByKey[hitKey(hit, index)] ?? null}
+														onToggle={(): void => setExpandedKey((prev) => (prev === key ? null : key))}
+														onGet={(): void => onGet(hit, key)}
+													/>
+												);
+											})}
+										</TurningPage>
+									</GlideHeight>
+									<GlideHeight>
+										<FreshFoot
+											all={all}
+											page={current}
+											pages={pages}
+											size={PAGE_SIZE}
+											newest={SHOWN}
+											total={newest.length}
+											onPage={turn}
+											onAll={showAll}
+											onNewest={showNewest}
+										/>
+									</GlideHeight>
+								</div>
+							</PresenceShield>
+						</m.div>
+					)}
+				</AnimatePresence>
+			</GlideHeight>
 		</section>
 	);
 }

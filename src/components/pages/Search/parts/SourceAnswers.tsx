@@ -6,6 +6,7 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { sourceMonogram } from "@/utils/functions/helpers.ts";
 import AnswerStats from "./AnswerStats.tsx";
 import AnswerLane from "./AnswerLane.tsx";
+import GlideHeight from "./GlideHeight.tsx";
 import SideCard from "./SideCard.tsx";
 import AnswerWash from "./AnswerWash.tsx";
 import CardAction from "./CardAction.tsx";
@@ -91,7 +92,9 @@ export default function SourceAnswers({ view }: SourceAnswersProps): ReactNode {
 			<div className="pt-4">
 				<AnswerStats view={view} />
 			</div>
-			<p className="mt-3 text-[13.5px] leading-relaxed text-muted-foreground">{view.summary()}</p>
+			<GlideHeight>
+				<p className="mt-3 text-[13.5px] leading-relaxed text-muted-foreground">{view.summary()}</p>
+			</GlideHeight>
 			<ul className="m-0 flex list-none flex-col gap-5 p-0 pt-5">
 				{shownLanes.map((lane) => (
 					<AnswerLane

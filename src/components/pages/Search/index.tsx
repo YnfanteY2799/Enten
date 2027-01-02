@@ -31,11 +31,12 @@ import FoldBox from "./parts/FoldBox.tsx";
 import { FOLD } from "./utils/motion.ts";
 import SearchTop from "./parts/SearchTop.tsx";
 import StateSwap from "./parts/StateSwap.tsx";
+import GlideHeight from "./parts/GlideHeight.tsx";
+import Fold from "./parts/Fold.tsx";
 import SearchFound from "./parts/SearchFound.tsx";
 
 import type { Mode } from "@/types/common.ts";
 
-const BANNER_LEAVES = { duration: 0.25 } as const;
 const SOURCES_SWAP = { duration: 0.18 } as const;
 
 /** *Wander by genre* is folded. Kept on this device, one for anime and manga. */
@@ -76,7 +77,7 @@ function FoundSeries({ match, ...rest }: Omit<ComponentProps<typeof SeriesMatchB
 			{match !== null && (
 				<FoldBox
 					key={`${rest.mode}:${rest.query}`}
-					leave={BANNER_LEAVES}
+					leave={FOLD}
 					transition={FOLD}
 					className="overflow-clip [overflow-clip-margin:16px] @min-[68rem]:col-span-2"
 				>
@@ -131,6 +132,8 @@ type SearchScreenProps = { mode: Mode; onModeChange: (mode: Mode) => void };
  *
  * The change between the two is one move: the hero folds on its curve while what is under it steps out, and the other state comes in once
  * the hero has room for it, so the page never shows both at once.
+ *
+ * Nothing on the page jumps when its size changes: what comes or goes folds (`Fold`), and what stays glides to its new height (`GlideHeight`).
  */
 function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	// State
@@ -215,42 +218,49 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 										settling={phase !== "done" && phase !== "error"}
 										openPick={searchParams.get("pick") === "1"}
 									/>
-									<AnimatePresence mode="wait" initial={false}>
-										<StateSwap key={searching ? "results" : "open"} className="min-w-0">
-											{searching ? (
-												<SearchFound
-													mode={mode}
-													form={form}
-													sources={sources}
-													library={library}
-													sourceNames={sourceNames}
-													libraryKeys={libraryKeys}
-													parsedByKey={parsedByKey}
-													activeFilters={activeFilters}
-												/>
-											) : (
-												// Level with the side card's title (its border and padding), so the two columns' titles read as one line.
-												<div className="flex flex-col gap-10 @min-[68rem]:pt-[21px]">
-													<SavedSearches mode={mode} sourceNames={sourceNames} onRun={form.runSaved} />
-													<FreshReleases
+									<GlideHeight free className="min-w-0">
+										<AnimatePresence mode="wait" initial={false}>
+											<StateSwap key={searching ? "results" : "open"} className="min-w-0">
+												{searching ? (
+													<SearchFound
 														mode={mode}
+														form={form}
+														sources={sources}
+														library={library}
 														sourceNames={sourceNames}
-														filters={filters}
-														sourceFilter={shownSources}
-														ready={!sourcesLoading}
 														libraryKeys={libraryKeys}
-														getPhases={get.phases}
-														getErrors={get.errors}
-														getNotes={get.notes}
-														onGet={(hit, key): void => void get.start(hit, key)}
+														parsedByKey={parsedByKey}
+														activeFilters={activeFilters}
 													/>
-												</div>
-											)}
-										</StateSwap>
-									</AnimatePresence>
+												) : (
+													// Level with the side card's title (its border and padding), so the two columns' titles read as one line.
+													<div className="flex flex-col @min-[68rem]:pt-[21px]">
+														<SavedSearches mode={mode} sourceNames={sourceNames} onRun={form.runSaved} />
+														<FreshReleases
+															mode={mode}
+															sourceNames={sourceNames}
+															filters={filters}
+															sourceFilter={shownSources}
+															ready={!sourcesLoading}
+															libraryKeys={libraryKeys}
+															getPhases={get.phases}
+															getErrors={get.errors}
+															getNotes={get.notes}
+															onGet={(hit, key): void => void get.start(hit, key)}
+														/>
+													</div>
+												)}
+											</StateSwap>
+										</AnimatePresence>
+									</GlideHeight>
 									{/* Under the page, the two cards sit side by side once there is room for both. */}
-									<aside className="grid items-start gap-4 @max-[68rem]:pt-8 @min-[44rem]:@max-[68rem]:grid-cols-2 @min-[68rem]:sticky @min-[68rem]:top-6">
-										<SourceAnswers view={answers} />
+									<aside className="grid items-start gap-x-4 @max-[68rem]:pt-8 @min-[44rem]:@max-[68rem]:grid-cols-2 @min-[68rem]:sticky @min-[68rem]:top-6">
+										{/* The sources are known a moment after the page is up. */}
+										<Fold open={answers.lanes.length > 0}>
+											<div className="pb-4">
+												<SourceAnswers view={answers} />
+											</div>
+										</Fold>
 										{prefs.showPlanList && <PlanToWatch mode={mode} compact={searching} onFind={pickRecent} onBrowse={browse} />}
 									</aside>
 								</div>

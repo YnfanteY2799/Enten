@@ -1,5 +1,4 @@
 import { savedSearchesNotify, savedSearchesOptions, savedSearchesRemove, type SavedSearch } from "@/api/Search/index.ts";
-import { MOTION_EASE_SMOOTH } from "@/components/ui/animated/shared/motion-presets.ts";
 import { AnimatePresence } from "motion/react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { BellIcon, BellSlashIcon, BookmarkSimpleIcon, XIcon } from "@phosphor-icons/react";
@@ -7,7 +6,9 @@ import SectionTitle from "@/components/ui/SectionTitle.tsx";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { cn } from "@/utils/functions/helpers.ts";
 import { KIND_LABEL, kindFromBatches, qualityLabel } from "../utils/index.ts";
+import { GLIDE } from "../utils/motion.ts";
 import FoldBox from "./FoldBox.tsx";
+import Fold from "./Fold.tsx";
 
 import type { Mode } from "@/types/common.ts";
 import type { ReactNode } from "react";
@@ -18,8 +19,6 @@ type SavedSearchesProps = {
 	sourceNames: Record<string, string>;
 	onRun: (saved: SavedSearch) => void;
 };
-
-const COMES_AND_GOES = { duration: 0.32, ease: MOTION_EASE_SMOOTH } as const;
 
 /** The filters a saved search carries, named as their chips name them: "1080p", "Trusted only", "Spanish dub". Defaults are left out. */
 function savedFilterNames(saved: SavedSearch, mode: Mode, sourceNames: Record<string, string>, t: ReturnType<typeof useT>): Array<string> {
@@ -42,7 +41,7 @@ function savedFilterNames(saved: SavedSearch, mode: Mode, sourceNames: Record<st
 /**
  * Saved searches (F70) on the open page: one line each, the words as a link that runs them with their filters, the filters named after
  * them, the bell and ×. Hidden while there are none; *Save search* at the end of the filters adds them (words are needed; filters alone are
- * not saved).
+ * not saved). The section folds with its first and its last one, with the gap under it.
  *
  * @example
  * ```tsx
@@ -66,69 +65,63 @@ export default function SavedSearches({ mode, sourceNames, onRun }: SavedSearche
 		onSuccess: (next) => client.setQueryData(options.queryKey, next),
 	});
 
-	if (saved.length === 0) return null;
-
 	return (
-		<section aria-labelledby="saved-searches" className="flex flex-col">
-			<SectionTitle id="saved-searches" icon={BookmarkSimpleIcon} mark="保存" className="mb-2">
-				{t("search.saved.title")}
-			</SectionTitle>
-			<ul className="flex flex-col">
-				<AnimatePresence initial={false}>
-					{saved.map((item) => (
-						<FoldBox
-							as="li"
-							key={item.id}
-							leave={COMES_AND_GOES}
-							transition={COMES_AND_GOES}
-							className="overflow-clip border-b border-border/60 last:border-b-0"
-						>
-							<div className="flex items-center gap-3 py-3.5">
-								<div className="min-w-0 flex-1">
-									<p className="text-[14.5px] text-foreground/75">
-										<button
-											type="button"
-											onClick={(): void => onRun(item)}
-											className="font-medium text-foreground underline decoration-foreground/40 underline-offset-4 hover:decoration-primary"
-										>
-											{item.query}
-										</button>
-										{savedFilterNames(item, mode, sourceNames, t).map((name) => (
-											<span key={name}>
-												<span aria-hidden className="px-1.5 text-muted-foreground">
-													·
+		<Fold open={saved.length > 0}>
+			<section aria-labelledby="saved-searches" className="flex flex-col pb-10">
+				<SectionTitle id="saved-searches" icon={BookmarkSimpleIcon} mark="保存" className="mb-2">
+					{t("search.saved.title")}
+				</SectionTitle>
+				<ul className="flex flex-col">
+					<AnimatePresence initial={false}>
+						{saved.map((item) => (
+							<FoldBox as="li" key={item.id} leave={GLIDE} transition={GLIDE} className="overflow-clip border-b border-border/60 last:border-b-0">
+								<div className="flex items-center gap-3 py-3.5">
+									<div className="min-w-0 flex-1">
+										<p className="text-[14.5px] text-foreground/75">
+											<button
+												type="button"
+												onClick={(): void => onRun(item)}
+												className="font-medium text-foreground underline decoration-foreground/40 underline-offset-4 hover:decoration-primary"
+											>
+												{item.query}
+											</button>
+											{savedFilterNames(item, mode, sourceNames, t).map((name) => (
+												<span key={name}>
+													<span aria-hidden className="px-1.5 text-muted-foreground">
+														·
+													</span>
+													{name}
 												</span>
-												{name}
-											</span>
-										))}
-									</p>
-									<p className="mt-0.5 text-[12.5px] text-muted-foreground">{t(item.notify ? "search.saved.lineOn" : "search.saved.lineOff")}</p>
+											))}
+										</p>
+										<p className="mt-0.5 text-[12.5px] text-muted-foreground">{t(item.notify ? "search.saved.lineOn" : "search.saved.lineOff")}</p>
+									</div>
+									<button
+										type="button"
+										aria-pressed={item.notify}
+										aria-label={t(item.notify ? "search.saved.bellOff" : "search.saved.bellOn", { query: item.query })}
+										onClick={(): void => bell.mutate({ id: item.id, notify: !item.notify })}
+										className={cn(
+											"grid size-9 place-items-center rounded-full transition-colors hover:bg-foreground/6",
+											item.notify ? "text-primary" : "text-muted-foreground hover:text-foreground",
+										)}
+									>
+										{item.notify ? <BellIcon aria-hidden weight="fill" className="size-4.5" /> : <BellSlashIcon aria-hidden className="size-4.5" />}
+									</button>
+									<button
+										type="button"
+										aria-label={t("search.saved.remove", { query: item.query })}
+										onClick={(): void => remove.mutate(item.id)}
+										className="grid size-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/6 hover:text-foreground"
+									>
+										<XIcon aria-hidden weight="bold" className="size-4" />
+									</button>
 								</div>
-								<button
-									type="button"
-									aria-pressed={item.notify}
-									aria-label={t(item.notify ? "search.saved.bellOff" : "search.saved.bellOn", { query: item.query })}
-									onClick={(): void => bell.mutate({ id: item.id, notify: !item.notify })}
-									className={cn(
-										"grid size-9 place-items-center rounded-full transition-colors hover:bg-foreground/6",
-										item.notify ? "text-primary" : "text-muted-foreground hover:text-foreground",
-									)}
-								>
-									{item.notify ? <BellIcon aria-hidden weight="fill" className="size-4.5" /> : <BellSlashIcon aria-hidden className="size-4.5" />}
-								</button>
-								<button
-									type="button"
-									aria-label={t("search.saved.remove", { query: item.query })}
-									onClick={(): void => remove.mutate(item.id)}
-									className="grid size-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/6 hover:text-foreground"
-								>
-									<XIcon aria-hidden weight="bold" className="size-4" />
-								</button>
-							</div>
-						</FoldBox>
-					))}
-				</AnimatePresence>
-			</ul>
-		</section>
+							</FoldBox>
+						))}
+					</AnimatePresence>
+				</ul>
+			</section>
+		</Fold>
 	);
 }

@@ -1,11 +1,11 @@
 import { m, useReducedMotion, type Transition } from "motion/react";
-
-import type { HTMLAttributes, ReactNode } from "react";
+import { useRef, type HTMLAttributes, type ReactNode } from "react";
+import { setGliding } from "../utils/motion.ts";
 
 const BOXES = { div: m.div, li: m.li, p: m.p } as const;
 const AT_ONCE: Transition = { duration: 0 };
 
-type FoldBoxProps = Pick<HTMLAttributes<HTMLElement>, "role" | "aria-label" | "onKeyDown"> & {
+type FoldBoxProps = Pick<HTMLAttributes<HTMLElement>, "role" | "aria-label" | "onKeyDown" | "onFocus"> & {
 	as?: keyof typeof BOXES;
 	/** It is there at once, and does not open. */
 	still?: boolean;
@@ -32,6 +32,9 @@ type FoldBoxProps = Pick<HTMLAttributes<HTMLElement>, "role" | "aria-label" | "o
  * ```
  */
 export default function FoldBox({ as = "div", still = false, transition, leave, children, ...rest }: FoldBoxProps): ReactNode {
+	// Refs
+	const boxRef = useRef<HTMLElement | null>(null);
+
 	// Hooks
 	const reduced = Boolean(useReducedMotion());
 
@@ -41,6 +44,11 @@ export default function FoldBox({ as = "div", still = false, transition, leave, 
 	return (
 		<MotionBox
 			{...rest}
+			ref={(node: HTMLElement | null): void => {
+				boxRef.current = node;
+			}}
+			onAnimationStart={(): void => setGliding(boxRef.current, true)}
+			onAnimationComplete={(): void => setGliding(boxRef.current, false)}
 			initial={still || reduced ? false : { height: 0, opacity: 0 }}
 			// The height is meant: see above.
 			// react-doctor-disable-next-line react-doctor/no-layout-property-animation

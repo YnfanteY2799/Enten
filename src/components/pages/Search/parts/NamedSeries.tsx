@@ -1,5 +1,6 @@
 import SeriesTile from "@/components/pages/Series/parts/SeriesTile.tsx";
-import SmoothHeight from "@/components/pages/Series/parts/SmoothHeight.tsx";
+import GlideHeight from "./GlideHeight.tsx";
+import Fold from "./Fold.tsx";
 import useShelfKeys from "@/components/pages/Library/utils/useShelfKeys.ts";
 import useOpenSeries from "@/components/pages/Series/utils/useOpenSeries.ts";
 import useSize from "@/components/pages/Home/utils/useSize.ts";
@@ -98,14 +99,16 @@ export default function NamedSeries({ mode, query, series, owned, onPick, pickin
 					</button>
 				)}
 			</div>
-			{onPick && <p className="mt-1 text-[13.5px] text-muted-foreground">{t("search.match.pickHint")}</p>}
-			{pickFailed && (
+			<Fold open={onPick !== undefined}>
+				<p className="mt-1 text-[13.5px] text-muted-foreground">{t("search.match.pickHint")}</p>
+			</Fold>
+			<Fold open={pickFailed}>
 				<p role="alert" className="mt-1 text-[13.5px] text-destructive">
 					{t("search.match.pickFailed")}
 				</p>
-			)}
+			</Fold>
 			<div ref={sizeRef} className="mt-4">
-				<SmoothHeight token={String(opened)}>
+				<GlideHeight>
 					<ul
 						ref={keys.ref}
 						onKeyDown={keys.onKeyDown}
@@ -130,7 +133,7 @@ export default function NamedSeries({ mode, query, series, owned, onPick, pickin
 							</SeriesTile>
 						))}
 					</ul>
-				</SmoothHeight>
+				</GlideHeight>
 			</div>
 		</section>
 	);

@@ -3,6 +3,7 @@ import type useSearchForm from "../utils/useSearchForm.ts";
 import SourceRulesNote from "./SourceRulesNote.tsx";
 import { libraryMatches } from "../utils/index.ts";
 import { useMemo, type ReactNode } from "react";
+import GlideHeight from "./GlideHeight.tsx";
 import InYourLibrary from "./InYourLibrary.tsx";
 import SearchResults from "./SearchResults.tsx";
 import NothingFound from "./NothingFound.tsx";
@@ -49,7 +50,7 @@ export default function SearchFound({ mode, form, sources, sourceNames, library,
 
 	return (
 		<>
-			{prefs.libraryFirst && <InYourLibrary items={mine} />}
+			<GlideHeight>{prefs.libraryFirst && <InYourLibrary items={mine} />}</GlideHeight>
 			<SearchResults
 				key={runId}
 				runId={runId}

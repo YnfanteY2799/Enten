@@ -4,7 +4,10 @@ import useDropOrder from "@/utils/hooks/useDropOrder.ts";
 import PlanRow, { type PlanActions } from "./PlanRow.tsx";
 import { useIntl } from "@/utils/i18n/IntlProvider.tsx";
 import { useMemo, useState, type FocusEvent, type ReactNode } from "react";
+import { AnimatePresence } from "motion/react";
 import { Reorder } from "motion/react-m";
+import { GLIDE } from "../utils/motion.ts";
+import FoldBox from "./FoldBox.tsx";
 
 import type { LibraryItem } from "@/api/Library/index.ts";
 
@@ -109,11 +112,20 @@ export function WorkedOut({ items, label, actions }: PlanListProps): ReactNode {
 
 	return (
 		<ul ref={ref} aria-label={label} onKeyDown={onKeyDown} className="m-0 flex list-none flex-col p-0">
-			{items.map((item, index) => (
-				<li key={item.seriesId} onFocus={(): void => onStop(index)} className="group/plan">
-					<PlanRow item={item} first last actions={actions} active={index === stop} lead={<Place index={index} />} />
-				</li>
-			))}
+			<AnimatePresence initial={false}>
+				{items.map((item, index) => (
+					<FoldBox
+						as="li"
+						key={item.seriesId}
+						leave={GLIDE}
+						transition={GLIDE}
+						onFocus={(): void => onStop(index)}
+						className="group/plan overflow-clip [overflow-clip-margin:4px]"
+					>
+						<PlanRow item={item} first last actions={actions} active={index === stop} lead={<Place index={index} />} />
+					</FoldBox>
+				))}
+			</AnimatePresence>
 		</ul>
 	);
 }

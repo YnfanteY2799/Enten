@@ -8,6 +8,7 @@ import { patchView, readView, type GroupPages } from "../utils/searchMemory.ts";
 import { isTypingTarget } from "@/utils/functions/helpers.ts";
 import { FOLD, PAGE_VARIANTS } from "../utils/motion.ts";
 import SearchResultRow from "./SearchResultRow.tsx";
+import GlideHeight from "./GlideHeight.tsx";
 import FoldBox from "./FoldBox.tsx";
 import useSigns from "../utils/useSigns.ts";
 import Pager from "./Pager.tsx";
@@ -63,11 +64,11 @@ const SINGLE: Record<Mode, { icon: Icon; mark: string }> = { anime: { icon: Film
 
 /**
  * A group arriving mid-search opens from nothing, so the group below slides down instead of jumping
- * (the whole season often answers after the episodes).
+ * (the whole season often answers after the episodes). One that a filter empties closes the same way.
  */
 function Unfold({ still, children }: { still: boolean; children: ReactNode }): ReactNode {
 	return (
-		<FoldBox still={still} transition={FOLD} className="overflow-clip pt-6 [overflow-clip-margin:12px]">
+		<FoldBox still={still} leave={FOLD} transition={FOLD} className="overflow-clip pt-6 [overflow-clip-margin:12px]">
 			{children}
 		</FoldBox>
 	);
@@ -94,6 +95,8 @@ function KeysHint(): ReactNode {
 type ReleaseGroupProps = {
 	/** Shown at once, as it was left. */
 	still: boolean;
+	/** Rows are still coming in, or going back to where they were: they take their room at once. */
+	growing: boolean;
 	kind: GroupKind;
 	title: string;
 	icon: Icon;
@@ -106,7 +109,7 @@ type ReleaseGroupProps = {
 };
 
 /** One titled group (RC-11): a Mincho heading with its kanji, a caption, one page of rows in a card, and its count, with pager buttons past one page. */
-function ReleaseGroup({ still, kind, title, icon, mark, caption, rows, page, onPage, renderRow }: ReleaseGroupProps): ReactNode {
+function ReleaseGroup({ still, growing, kind, title, icon, mark, caption, rows, page, onPage, renderRow }: ReleaseGroupProps): ReactNode {
 	// Refs
 	const sectionRef = useRef<HTMLElement>(null);
 
@@ -149,21 +152,23 @@ function ReleaseGroup({ still, kind, title, icon, mark, caption, rows, page, onP
 			<div className="rounded-[24px] border border-border/60 bg-card/70 px-4 py-1 shadow-[0_1px_2px_rgb(0_0_0/0.04)] dark:bg-card/55">
 				{/* A page turn slides the old page out and the new one in from the side it was turned to, its rows one after another.
 				    Within a page, a row that streams in fades in at once and the rest slide to their place. */}
-				<AnimatePresence mode="wait" custom={direction}>
-					<m.ul
-						key={current}
-						custom={direction}
-						variants={PAGE_VARIANTS}
-						initial={reduced || still ? false : "hidden"}
-						animate="shown"
-						exit={reduced ? undefined : "gone"}
-						className="relative flex flex-col"
-					>
-						<AnimatePresence initial={false} mode="popLayout">
-							{shown.map(renderRow)}
-						</AnimatePresence>
-					</m.ul>
-				</AnimatePresence>
+				<GlideHeight free={growing}>
+					<AnimatePresence mode="wait" custom={direction}>
+						<m.ul
+							key={current}
+							custom={direction}
+							variants={PAGE_VARIANTS}
+							initial={reduced || still ? false : "hidden"}
+							animate="shown"
+							exit={reduced ? undefined : "gone"}
+							className="relative flex flex-col"
+						>
+							<AnimatePresence initial={false} mode="popLayout">
+								{shown.map(renderRow)}
+							</AnimatePresence>
+						</m.ul>
+					</AnimatePresence>
+				</GlideHeight>
 				<Pager page={current} pages={pages} total={rows.length} size={size} label={title} onPage={turn} />
 			</div>
 		</m.section>
@@ -393,7 +398,7 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 				</p>
 				{placed.length > 0 && <KeysHint />}
 			</div>
-			{note}
+			<GlideHeight>{note}</GlideHeight>
 			{instead !== null ? (
 				<m.div
 					initial={reduced ? false : { opacity: 0, y: 8 }}
@@ -404,11 +409,12 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 					{instead}
 				</m.div>
 			) : (
-				<>
+				<AnimatePresence>
 					{batches.length > 0 && (
 						<Unfold key="batches" still={still}>
 							<ReleaseGroup
 								still={still}
+								growing={phase !== "done" || still}
 								kind="batches"
 								icon={StackIcon}
 								title={t(`search.group.whole.${unit}`)}
@@ -425,6 +431,7 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 						<Unfold key="singles" still={still}>
 							<ReleaseGroup
 								still={still}
+								growing={phase !== "done" || still}
 								kind="singles"
 								icon={SINGLE[mode].icon}
 								title={t(`search.group.single.${unit}`)}
@@ -437,7 +444,7 @@ export default function SearchResults(props: SearchResultsProps): ReactNode {
 							/>
 						</Unfold>
 					)}
-				</>
+				</AnimatePresence>
 			)}
 		</div>
 	);

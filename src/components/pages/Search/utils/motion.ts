@@ -3,10 +3,26 @@ import { MOTION_EASE_EXIT, MOTION_EASE_SMOOTH } from "@/components/ui/animated/s
 import type { Variants } from "motion/react";
 
 /**
+ * How a height gets from one size to another: slow at both ends. A curve that starts fast covers most of the way in its first frames, and
+ * those are the slow ones, since what is new is drawn in them: it looked like a jump.
+ */
+const SIZE_EASE = [0.4, 0, 0.2, 1] as const;
+
+/** One block changes size, or a line comes or goes. What moves half the page takes `FOLD`. */
+export const GLIDE = { duration: 0.38, ease: SIZE_EASE } as const;
+
+/**
  * The one curve the hero folds on between its two states. Every height that changes with the fold uses it, so the title, the recent
  * searches, the chart's figure and the card itself arrive together instead of in a ripple of small jumps.
  */
-export const FOLD = { duration: 0.5, ease: MOTION_EASE_SMOOTH } as const;
+export const FOLD = { duration: 0.5, ease: SIZE_EASE } as const;
+
+/** On an element whose height is on its way: what is around it follows, and does not glide as well (`GlideHeight`). */
+export const GLIDING = "data-gliding";
+
+export function setGliding(node: Element | null, on: boolean): void {
+	node?.toggleAttribute(GLIDING, on);
+}
 
 /** How far a page of rows slides when it turns, in pixels. */
 const PAGE_SHIFT = 28;

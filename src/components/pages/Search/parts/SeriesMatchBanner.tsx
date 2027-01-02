@@ -7,6 +7,7 @@ import useOpenSeries from "@/components/pages/Series/utils/useOpenSeries.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useState, type ReactNode } from "react";
+import GlideHeight from "./GlideHeight.tsx";
 import NamedSeries from "./NamedSeries.tsx";
 
 import type { ReleaseSummary } from "../utils/index.ts";
@@ -189,9 +190,11 @@ export default function SeriesMatchBanner({ mode, query, match, releases, owned,
 								{series.title}
 							</button>
 						</h2>
-						<p role="status" className="max-w-[60ch] text-[15px] leading-relaxed text-foreground/80">
-							{sentence()}
-						</p>
+						<GlideHeight>
+							<p role="status" className="max-w-[60ch] text-[15px] leading-relaxed text-foreground/80">
+								{sentence()}
+							</p>
+						</GlideHeight>
 						<div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2 text-[13.5px] text-foreground/80">
 							<span className="rounded-full bg-foreground/8 px-3 py-1 font-medium text-foreground">
 								{match.picked
@@ -210,15 +213,17 @@ export default function SeriesMatchBanner({ mode, query, match, releases, owned,
 					</div>
 				</div>
 			</div>
-			<NamedSeries
-				mode={mode}
-				query={query}
-				owned={owned}
-				series={others}
-				pickFailed={picking && pick.isError}
-				pickingId={pick.isPending ? seriesKey(pick.variables) : null}
-				onPick={picking ? (picked): void => pick.mutate(picked) : undefined}
-			/>
+			<GlideHeight>
+				<NamedSeries
+					mode={mode}
+					query={query}
+					owned={owned}
+					series={others}
+					pickFailed={picking && pick.isError}
+					pickingId={pick.isPending ? seriesKey(pick.variables) : null}
+					onPick={picking ? (picked): void => pick.mutate(picked) : undefined}
+				/>
+			</GlideHeight>
 		</section>
 	);
 }
