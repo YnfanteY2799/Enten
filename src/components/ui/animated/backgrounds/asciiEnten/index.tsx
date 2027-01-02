@@ -80,6 +80,7 @@ export default function AsciiSharks(props: AsciiSharksProps): ReactNode {
 		cellHeight = 14,
 		water = "calm",
 		paused = false,
+		fps,
 		cellWidth = 9,
 		depth = true,
 		speed = 1,
@@ -146,6 +147,7 @@ export default function AsciiSharks(props: AsciiSharksProps): ReactNode {
 		water,
 		waterIntensity,
 		transitions,
+		fps,
 	};
 
 	// Dependant Hooks

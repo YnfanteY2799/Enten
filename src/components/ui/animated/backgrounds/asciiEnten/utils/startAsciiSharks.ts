@@ -38,6 +38,9 @@ import { createRenewal, resolveRenewable } from "./renewal.ts";
 import { createIntro, REPLAY_EVENT, type IntroState } from "@/components/ui/animated/backgrounds/asciiEnten/utils/intro/intro.ts";
 import type { ProgressLive } from "./presets.ts";
 
+/** `fps`: for this long after the pointer moved over the pond, every frame is drawn. */
+const TOUCHED_MS = 1500;
+
 /** Samples per cell along each axis in the offscreen fields. */
 /** Props that may change at runtime without restarting the sim. */
 export type LiveValues = Required<
@@ -65,7 +68,17 @@ export type LiveValues = Required<
 > &
 	Pick<
 		AsciiSharksProps,
-		"background" | "backgroundLight" | "appColors" | "entenRadius" | "bladesEgg" | "fishingEgg" | "smallEgg" | "renewable" | "onEasterEgg" | "introAnimation"
+		| "background"
+		| "backgroundLight"
+		| "appColors"
+		| "entenRadius"
+		| "bladesEgg"
+		| "fishingEgg"
+		| "smallEgg"
+		| "renewable"
+		| "onEasterEgg"
+		| "introAnimation"
+		| "fps"
 	> & {
 		/** the variant being shown (for variant="progressive": the current stage) */
 		variant: AsciiSharksVariant;
@@ -289,6 +302,8 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 	// ------------------------------------------------ simulation step
 	let raf = 0;
 	let last = performance.now();
+	/** `fps`: the number of the step that was drawn last. */
+	let drawn = -1;
 	let t = 0;
 	const pondLife = createPondLife({
 		rand,
@@ -585,9 +600,20 @@ export function startAsciiSharks(props: AsciiSharksEngineOptions): (() => void) 
 			raf = requestAnimationFrame(frame);
 			return;
 		}
+		const L = live.current;
+		// With `fps`, frames are left out while nobody touches the pond. The steps below are of a fixed size, so it swims the same.
+		// By the number of the step, not by the time since the last one: what else on the page moves at this rate does so on the
+		// same frames, and the window is put together once for all of it.
+		if (L.fps && !grab.held && now - pointer.t > TOUCHED_MS) {
+			const beat = Math.floor((now * L.fps) / 1000);
+			if (beat === drawn) {
+				raf = requestAnimationFrame(frame);
+				return;
+			}
+			drawn = beat;
+		}
 		const dt = Math.min(0.05, (now - last) / 1000);
 		last = now;
-		const L = live.current;
 		const fading = scheme.step(dt);
 		if (!L.paused && !reduceMotion.matches) {
 			// fixed-size substeps keep the steering stable at any frame rate

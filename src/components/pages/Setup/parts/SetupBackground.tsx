@@ -1,5 +1,6 @@
 import { DEFAULT_SAFE } from "@/components/ui/animated/backgrounds/asciiEnten/utils/presets.ts";
 import AsciiSharks from "@/components/ui/animated/backgrounds/asciiEnten/index.tsx";
+import { CALM_STEPS } from "@/utils/functions/calmBeat.ts";
 import { cn } from "@/utils/functions/helpers.ts";
 import { useReducedMotion } from "motion/react";
 
@@ -42,6 +43,7 @@ export default function SetupBackground({ safeArea = DEFAULT_SAFE, paused = fals
 				variant="progressive"
 				introAnimation={!reduce}
 				paused={paused || reduce}
+				fps={CALM_STEPS}
 			/>
 		</div>
 	);

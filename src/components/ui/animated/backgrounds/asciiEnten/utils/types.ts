@@ -431,6 +431,11 @@ export interface AsciiSharksProps {
 	interactive?: boolean;
 	/** Freeze the animation. Reduced-motion users get a still frame anyway. */
 	paused?: boolean;
+	/**
+	 * The most frames a second while nobody touches the pond. Without it, it draws at the rate of the screen, which on a fast screen
+	 * is most of a processor core. The pointer moving over it, or a held fish, gets every frame again.
+	 */
+	fps?: number;
 	/** Deterministic layout for a given seed. */
 	seed?: number;
 	className?: string;
