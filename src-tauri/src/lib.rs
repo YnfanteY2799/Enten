@@ -391,8 +391,6 @@ pub fn run() {
             if matches!(event, tauri::WindowEvent::Focused(true)) {
                 quiet::wake(window.app_handle());
             }
-            if let tauri::WindowEvent::Resized(size) = event
-                && let Some(watching) = window.try_state::<player::watch::Watching>()
             // Minimized, brought back, or in front again.
             if matches!(
                 event,
@@ -400,6 +398,8 @@ pub fn run() {
             ) {
                 desktop::page::settle(window.app_handle());
             }
+            if let tauri::WindowEvent::Resized(size) = event
+                && let Some(watching) = window.try_state::<player::watch::Watching>()
             {
                 watching.resized(size.width, size.height);
             }
@@ -418,8 +418,8 @@ pub fn run() {
 fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let dir = app.path().app_data_dir()?;
     std::fs::create_dir_all(&dir)?;
-    dropped::clear(&dir);
     logs::start(&dir);
+    dropped::clear(&dir);
     backup::apply_pending_on_launch(&dir)?;
     if let Err(e) = tauri::async_runtime::block_on(backup::auto::before_update(&dir)) {
         tracing::warn!(error = %e.message, "the backup before the database changes failed");
@@ -521,10 +521,10 @@ fn start(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         && let Some(window) = app.get_webview_window("main")
     {
         let _ = window.hide();
+        desktop::page::settle(app.handle());
     }
     Ok(())
 }
-        desktop::page::settle(app.handle());
 
 /// The last write of how much was shared. Enten does not wait long for it.
 fn keep_totals(app: &tauri::AppHandle) {
