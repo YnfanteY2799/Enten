@@ -4,6 +4,8 @@ import { readMode, readUiPrefs } from "@/utils/uiPrefs.ts";
 import { PALETTE_LABELS, type EntenPalette } from "@/utils/consts/palettes.ts";
 import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import { CaretRightIcon } from "@phosphor-icons/react";
+import { FOCUS_RING } from "@/utils/consts/classes.ts";
+import { cn } from "@/utils/functions/helpers.ts";
 import { useMemo, type ReactNode } from "react";
 
 import type { MessageValues } from "@/utils/i18n/types.ts";
@@ -130,7 +132,11 @@ export default function ReadyStep({ onJump }: ReadyStepProps): ReactNode {
 						<button
 							type="button"
 							onClick={(): void => onJump(row.step)}
-							className="flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors hover:bg-foreground/4 focus-visible:bg-foreground/4 focus-visible:outline-none"
+							className={cn(
+								FOCUS_RING,
+								// Inside the row: the list cuts what is outside.
+								"flex w-full items-start gap-3 px-4 py-3.5 text-left transition-colors [--enten-focus-offset:-3px] hover:bg-foreground/4 focus-visible:rounded-[15px] focus-visible:bg-foreground/4",
+							)}
 						>
 							<span className="min-w-0 flex-1">
 								<span className="block text-[12px] font-medium tracking-wide text-muted-foreground uppercase">{row.label}</span>
