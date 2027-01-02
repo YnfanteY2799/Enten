@@ -497,9 +497,11 @@ impl SourceEngine {
                 let Ok(settings) = store.get().await else {
                     continue;
                 };
-                // While the adapter that everything leaves through is down, no source and no repository is asked.
+                // While the adapter that everything leaves through is down, or the computer has no network at all, no
+                // source and no repository is asked: every one would be written down as failing.
                 if quiet::is_on()
                     || engine.http.is_down()
+                    || crate::engine::offline()
                     || crate::engine::TorrentEngine::power_status(&settings).battery_saver
                 {
                     continue;

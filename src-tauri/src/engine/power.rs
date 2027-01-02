@@ -481,19 +481,20 @@ fn battery_state() -> Battery {
     Battery::default()
 }
 
+/// `NL_NETWORK_CONNECTIVITY_HINT`.
 #[cfg(windows)]
-fn is_metered() -> bool {
-    // GetNetworkConnectivityHint (iphlpapi, Win10 2004+): Fixed/Variable = metered.
-    #[repr(C)]
-    struct ConnectivityHint {
-        connectivity_level: u32,
-        connectivity_cost: u32,
-        approaching_data_limit: u8,
-        over_data_limit: u8,
-        roaming: u8,
-    }
-    const COST_FIXED: u32 = 2;
-    const COST_VARIABLE: u32 = 3;
+#[repr(C)]
+struct ConnectivityHint {
+    connectivity_level: u32,
+    connectivity_cost: u32,
+    approaching_data_limit: u8,
+    over_data_limit: u8,
+    roaming: u8,
+}
+
+/// What Windows says about the connection (iphlpapi, Windows 10 2004 and later). None: it does not say.
+#[cfg(windows)]
+fn connectivity() -> Option<ConnectivityHint> {
     #[link(name = "iphlpapi")]
     unsafe extern "system" {
         fn GetNetworkConnectivityHint(hint: *mut ConnectivityHint) -> u32;
@@ -507,18 +508,40 @@ fn is_metered() -> bool {
     };
     // SAFETY: API writes into our stack struct; ERROR_SUCCESS is 0.
     let err = unsafe { GetNetworkConnectivityHint(&mut hint) };
-    if err != 0 {
-        return false;
-    }
-    hint.connectivity_cost == COST_FIXED
-        || hint.connectivity_cost == COST_VARIABLE
-        || hint.over_data_limit != 0
-        || hint.roaming != 0
+    (err == 0).then_some(hint)
+}
+
+#[cfg(windows)]
+fn is_metered() -> bool {
+    // Fixed/Variable = metered.
+    const COST_FIXED: u32 = 2;
+    const COST_VARIABLE: u32 = 3;
+    connectivity().is_some_and(|hint| {
+        hint.connectivity_cost == COST_FIXED
+            || hint.connectivity_cost == COST_VARIABLE
+            || hint.over_data_limit != 0
+            || hint.roaming != 0
+    })
 }
 
 #[cfg(not(windows))]
 fn is_metered() -> bool {
     // ponytail: macOS NWPath / Linux NetworkManager Metered not wired yet.
+    false
+}
+
+/// Whether the computer has no network at all. A network without a way to the internet (a hotel page, a router
+/// with its cable out) does not count: a source can be on the same network.
+#[cfg(windows)]
+pub fn offline() -> bool {
+    /// `NetworkConnectivityLevelHintNone`.
+    const LEVEL_NONE: u32 = 1;
+    connectivity().is_some_and(|hint| hint.connectivity_level == LEVEL_NONE)
+}
+
+#[cfg(not(windows))]
+pub fn offline() -> bool {
+    // ponytail: only Windows is asked (see `is_metered`); elsewhere a round without a network counts its failures.
     false
 }
 

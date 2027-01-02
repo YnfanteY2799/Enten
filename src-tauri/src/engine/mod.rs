@@ -68,7 +68,7 @@ pub use self::filed::ShareLink;
 pub use self::games::SUPPORTED as GAMES_SUPPORTED;
 pub use self::guard::{GuardStatus, NetInterface};
 pub use self::intake::IntakeItem;
-pub use self::power::{PowerStatus, metered, on_battery};
+pub use self::power::{PowerStatus, metered, offline, on_battery};
 pub use self::proxy::ProxyTestResult;
 pub use self::qb::{
     QbDetect, QbImportResult, QbItem, QbSkip, detect as qb_detect_backup,
