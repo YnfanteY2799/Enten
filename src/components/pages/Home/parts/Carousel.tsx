@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import { CaretLeftIcon, CaretRightIcon } from "@phosphor-icons/react";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
@@ -54,6 +54,11 @@ export default function Carousel({ label, children }: CarouselProps): ReactNode 
 		row?.scrollBy({ left: direction * row.clientWidth * STEP, behavior: reduced ? "auto" : "smooth" });
 	}
 
+	/** Tab leaves a card that is half in sight where it is, and the row would cut its focus ring. */
+	function onFocus({ target }: FocusEvent<HTMLElement>): void {
+		if (target.matches(":focus-visible")) target.closest("li")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+	}
+
 	// Effects
 	// biome-ignore lint/correctness/useExhaustiveDependencies: other cards can change what fits.
 	useLayoutEffect(() => {
@@ -67,12 +72,14 @@ export default function Carousel({ label, children }: CarouselProps): ReactNode 
 
 	return (
 		<div className="relative">
-			{/* Padded and pulled back out, or the row cuts off the cards' shadows and focus rings. In the magazine it ends where the rule over it ends. */}
+			{/* Padded and pulled back out, or the row cuts off the cards' shadows and focus rings. In the magazine it ends where the rule over it ends.
+			    It does not snap while the keyboard is in it: snapping pulls the card `onFocus` brought in half out again. */}
 			<ul
 				ref={rowRef}
 				aria-label={label}
+				onFocus={onFocus}
 				onScroll={measure}
-				className="-mx-2 -mt-3 -mb-10 flex snap-x scroll-px-2 scrollbar-none list-none gap-4 overflow-x-auto overscroll-x-contain px-2 pt-3 pb-10 *:snap-start in-data-[design=magazine]:mr-0 in-data-[design=magazine]:pr-0.5"
+				className="-mx-2 -mt-3 -mb-10 flex snap-x scroll-px-2 scrollbar-none list-none gap-4 overflow-x-auto overscroll-x-contain px-2 pt-3 pb-10 *:snap-start in-data-[design=magazine]:mr-0 in-data-[design=magazine]:pr-0.5 has-focus-visible:snap-none"
 			>
 				{children}
 			</ul>
