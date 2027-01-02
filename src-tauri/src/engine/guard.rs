@@ -34,6 +34,15 @@ pub struct GuardStatus {
     pub since: i64,
 }
 
+/// What the tray says of the guard, in the words of `desktop/words.rs`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GuardSays {
+    Off,
+    Holding,
+    Up,
+    Down,
+}
+
 /// In-memory guard. Tracks which torrents it paused so user Pause is preserved.
 #[derive(Debug, Default)]
 pub struct VpnGuard {

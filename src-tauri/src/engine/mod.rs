@@ -66,7 +66,7 @@ pub use self::direct::{DirectEngine, DirectList, DirectTransfer};
 pub use self::disk::DiskStatus;
 pub use self::filed::ShareLink;
 pub use self::games::SUPPORTED as GAMES_SUPPORTED;
-pub use self::guard::{GuardStatus, NetInterface};
+pub use self::guard::{GuardSays, GuardStatus, NetInterface};
 pub use self::intake::IntakeItem;
 pub use self::power::{PowerStatus, metered, offline, on_battery};
 pub use self::proxy::ProxyTestResult;
@@ -956,18 +956,18 @@ impl TorrentEngine {
         )
     }
 
-    /// Tray phrase for the VPN guard. `enabled` is the cached kill-switch + bind flag.
-    pub async fn guard_tray_label(&self, enabled: bool) -> &'static str {
+    /// What the tray says of the VPN guard. `enabled` is the cached kill-switch + bind flag.
+    pub async fn guard_says(&self, enabled: bool) -> GuardSays {
         if !enabled {
-            return "VPN guard · off";
+            return GuardSays::Off;
         }
         let guard = self.guard.lock().await;
         if guard.is_holding() {
-            "VPN guard · holding"
+            GuardSays::Holding
         } else if guard.link_up() {
-            "VPN guard · up"
+            GuardSays::Up
         } else {
-            "VPN guard · down"
+            GuardSays::Down
         }
     }
 

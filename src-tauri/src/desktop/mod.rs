@@ -7,6 +7,7 @@ pub mod open_with;
 pub mod page;
 pub mod shortcuts;
 pub mod when_done;
+mod words;
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,15 +21,19 @@ use tauri_plugin_notification::NotificationExt;
 use tokio::sync::{Mutex as AsyncMutex, Notify};
 
 use crate::db::Db;
-use crate::engine::{DirectEngine, GAMES_SUPPORTED, TorrentEngine};
+use crate::engine::{DirectEngine, GAMES_SUPPORTED, GuardSays, TorrentEngine};
 use crate::error::IpcError;
 use crate::lock::{LockService, LockTrigger};
 use crate::quiet;
 use crate::series::people::follow::NewWork;
 use crate::settings::{Desktop, GamingMode, SettingsStore, WhenDoneAction};
 
+use self::words::Words;
+
 const TRAY_ID: &str = "enten-main";
-const GAMING_TITLE: &str = "Gaming mode";
+
+/// How a row of the menu is said in one language.
+type Said = fn(&Words) -> &'static str;
 
 /// Signalled when the tray menu has something new to say, or the countdown something new to look at.
 static MENU_NEWS: Notify = Notify::const_new();
@@ -42,18 +47,22 @@ pub fn menu_changed() {
 }
 
 /// The rows of the tray's "When downloads finish": menu id, label, what it does.
-const WHEN_DONE_ROWS: [(&str, &str, WhenDoneAction); 4] = [
-    ("when_none", "Nothing", WhenDoneAction::None),
-    ("when_sleep", "Sleep", WhenDoneAction::Sleep),
-    ("when_shutdown", "Shut down", WhenDoneAction::Shutdown),
-    ("when_quit", "Quit Enten", WhenDoneAction::Quit),
+const WHEN_DONE_ROWS: [(&str, Said, WhenDoneAction); 4] = [
+    ("when_none", |words| words.nothing, WhenDoneAction::None),
+    ("when_sleep", |words| words.sleep, WhenDoneAction::Sleep),
+    (
+        "when_shutdown",
+        |words| words.shut_down,
+        WhenDoneAction::Shutdown,
+    ),
+    ("when_quit", |words| words.quit_enten, WhenDoneAction::Quit),
 ];
 
 /// The rows of the tray's "Gaming mode".
-const GAMING_ROWS: [(&str, &str, GamingMode); 3] = [
-    ("gaming_off", "Off", GamingMode::Off),
-    ("gaming_on", "On", GamingMode::On),
-    ("gaming_auto", "Auto, while a game runs", GamingMode::Auto),
+const GAMING_ROWS: [(&str, Said, GamingMode); 3] = [
+    ("gaming_off", |words| words.off, GamingMode::Off),
+    ("gaming_on", |words| words.on, GamingMode::On),
+    ("gaming_auto", |words| words.auto, GamingMode::Auto),
 ];
 
 /// Live tray widgets + whether the OS accepted a tray icon.
@@ -77,6 +86,8 @@ struct DesktopInner {
     gaming: GamingMode,
     /// `downloads.killSwitch` and a non-empty bind interface.
     guard_enabled: bool,
+    /// The language of `settings.locale`.
+    words: &'static Words,
 }
 
 /// The installed tray icon and the menu rows that change.
@@ -85,10 +96,15 @@ struct AppTray {
     status: LiveRow,
     guard: LiveRow,
     pause: LiveRow,
+    /// The rows that say the same for as long as the language stays.
+    fixed: Vec<(MenuItem<Wry>, Said)>,
+    when_menu: Submenu<Wry>,
+    /// In the order of `WHEN_DONE_ROWS`.
     when_done: Vec<(WhenDoneAction, CheckMenuItem<Wry>)>,
     gaming_menu: Submenu<Wry>,
     /// What `gaming_menu` says: Gaming mode is on now.
     gaming_on: bool,
+    /// In the order of `GAMING_ROWS`.
     gaming: Vec<(GamingMode, CheckMenuItem<Wry>)>,
 }
 
@@ -123,6 +139,7 @@ impl DesktopService {
                 when_done_once: true,
                 gaming: GamingMode::Off,
                 guard_enabled: false,
+                words: words::of("en"),
             }),
             tray_on: AtomicBool::new(false),
             when_done: AsyncMutex::new(when_done::WhenDoneInner::new()),
@@ -161,6 +178,12 @@ impl DesktopService {
         self.inner.lock().map(|g| g.guard_enabled).unwrap_or(false)
     }
 
+    fn words(&self) -> &'static Words {
+        self.inner
+            .lock()
+            .map_or_else(|_| words::of("en"), |g| g.words)
+    }
+
     /// Copies the fields the 1 Hz loop reads so it does not clone `Settings`.
     pub fn sync_prefs(&self, settings: &crate::settings::Settings) {
         if let Ok(mut guard) = self.inner.lock() {
@@ -168,6 +191,11 @@ impl DesktopService {
             guard.when_done_once = settings.desktop.when_done_once;
             guard.gaming = settings.bandwidth_rules().gaming_mode;
             guard.guard_enabled = settings.downloads.guard_enabled();
+            let words = words::of(&settings.locale);
+            if !std::ptr::eq(guard.words, words) {
+                guard.words = words;
+                say_again(&guard);
+            }
             sync_when_checks(&guard, settings.desktop.when_done);
             sync_gaming_checks(&guard);
         }
@@ -346,7 +374,7 @@ fn ensure_tray(app: &AppHandle, service: &DesktopService, desktop: &Desktop) {
         sync_when_checks(&guard, desktop.when_done);
         return;
     }
-    match build_tray(app, desktop, guard.gaming) {
+    match build_tray(app, desktop, guard.gaming, guard.words) {
         Ok(tray) => {
             guard.tray_available = true;
             guard.tray = Some(tray);
@@ -376,31 +404,34 @@ fn build_tray(
     app: &AppHandle,
     desktop: &Desktop,
     gaming_mode: GamingMode,
+    words: &'static Words,
 ) -> tauri::Result<AppTray> {
     let row = |id: &str, label: &str, enabled: bool| {
         MenuItem::with_id(app, id, label, enabled, None::<&str>)
     };
-    let status = row("status", "Idle", false)?;
-    let guard = row("guard", "VPN guard · off", false)?;
-    let pause = row("pause_all", "Pause all", true)?;
+    let status = row("status", words.idle, false)?;
+    let guard = row("guard", words.guard(GuardSays::Off), false)?;
+    let pause = row("pause_all", words.pause_all, true)?;
     // ponytail: Following / calendar not built — one disabled row until M09 airing data exists.
-    let airing = row("airing", "Airing today · none", false)?;
+    let airing = row("airing", words.airing_none, false)?;
+    let open = row("open", words.open, true)?;
+    let quit = row("quit", words.quit, true)?;
 
-    let when_menu = Submenu::with_id(app, "when_done", "When downloads finish", true)?;
+    let when_menu = Submenu::with_id(app, "when_done", words.when_done, true)?;
     let mut when_done = Vec::with_capacity(WHEN_DONE_ROWS.len());
-    for (id, label, action) in WHEN_DONE_ROWS {
+    for (id, said, action) in WHEN_DONE_ROWS {
         let checked = desktop.when_done == action;
-        let item = CheckMenuItem::with_id(app, id, label, true, checked, None::<&str>)?;
+        let item = CheckMenuItem::with_id(app, id, said(words), true, checked, None::<&str>)?;
         when_menu.append(&item)?;
         when_done.push((action, item));
     }
 
-    let gaming_menu = Submenu::with_id(app, "gaming", GAMING_TITLE, true)?;
+    let gaming_menu = Submenu::with_id(app, "gaming", words.gaming(false), true)?;
     let mut gaming = Vec::with_capacity(GAMING_ROWS.len());
-    for (id, label, mode) in GAMING_ROWS {
+    for (id, said, mode) in GAMING_ROWS {
         let able = mode != GamingMode::Auto || GAMES_SUPPORTED;
         let checked = gaming_mode == mode;
-        let item = CheckMenuItem::with_id(app, id, label, able, checked, None::<&str>)?;
+        let item = CheckMenuItem::with_id(app, id, said(words), able, checked, None::<&str>)?;
         gaming_menu.append(&item)?;
         gaming.push((mode, item));
     }
@@ -417,8 +448,8 @@ fn build_tray(
             &PredefinedMenuItem::separator(app)?,
             &airing,
             &PredefinedMenuItem::separator(app)?,
-            &row("open", "Open Enten", true)?,
-            &row("quit", "Quit", true)?,
+            &open,
+            &quit,
         ],
     )?;
 
@@ -449,6 +480,12 @@ fn build_tray(
         status: LiveRow::new(status),
         guard: LiveRow::new(guard),
         pause: LiveRow::new(pause),
+        fixed: vec![
+            (airing, (|words| words.airing_none) as Said),
+            (open, (|words| words.open) as Said),
+            (quit, (|words| words.quit) as Said),
+        ],
+        when_menu,
         when_done,
         gaming_menu,
         gaming_on: false,
@@ -559,6 +596,26 @@ fn set_gaming(app: &AppHandle, mode: GamingMode) {
     });
 }
 
+/// Says the menu again in the language of `inner.words`. The rows that follow the downloads are left to the menu loop,
+/// which writes them on its next turn.
+fn say_again(inner: &DesktopInner) {
+    let words = inner.words;
+    let Some(tray) = &inner.tray else {
+        return;
+    };
+    for (item, said) in &tray.fixed {
+        let _ = item.set_text(said(words));
+    }
+    let _ = tray.when_menu.set_text(words.when_done);
+    for ((_, item), (_, said, _)) in tray.when_done.iter().zip(WHEN_DONE_ROWS) {
+        let _ = item.set_text(said(words));
+    }
+    let _ = tray.gaming_menu.set_text(words.gaming(tray.gaming_on));
+    for ((_, item), (_, said, _)) in tray.gaming.iter().zip(GAMING_ROWS) {
+        let _ = item.set_text(said(words));
+    }
+}
+
 fn sync_gaming_checks(inner: &DesktopInner) {
     for (mode, item) in inner.tray.iter().flat_map(|tray| &tray.gaming) {
         let _ = item.set_checked(*mode == inner.gaming);
@@ -591,11 +648,14 @@ async fn hide_to_tray(app: &AppHandle, first_close: bool) {
     if !first_close {
         return;
     }
+    let words = app
+        .try_state::<DesktopService>()
+        .map_or_else(|| words::of("en"), |service| service.words());
     let _ = app
         .notification()
         .builder()
         .title("Enten")
-        .body("Still running in the tray. Quit from the tray menu when you want to exit.")
+        .body(words.still_running)
         .show();
     let settings = app.state::<SettingsStore>();
     let _ = settings
@@ -741,44 +801,33 @@ async fn refresh_menu(app: &AppHandle) {
         .map(|direct| direct.rates())
         .unwrap_or((0, 0));
     let (active, down_bps) = (active + direct_active, down_bps + direct_bps);
-    let guard_text = guard_label(app, service.guard_enabled()).await;
-    let status_text = if active == 0 {
-        "Idle".to_string()
-    } else {
-        format!("{} · {} active", format_rate(down_bps), active)
-    };
-    let pause_text = if active > 0 {
-        "Pause all"
-    } else {
-        "Resume all"
-    };
+    let guard_says = guard_says(app, service.guard_enabled()).await;
+    let rate = format_rate(down_bps);
 
     let Ok(mut guard) = service.inner.lock() else {
         return;
     };
+    let words = guard.words;
     if let Some(tray) = guard.tray.as_mut() {
-        tray.status.set(&status_text);
-        tray.guard.set(guard_text);
-        tray.pause.set(pause_text);
+        tray.status.set(&words.status(active, &rate));
+        tray.guard.set(words.guard(guard_says));
+        tray.pause.set(if active > 0 {
+            words.pause_all
+        } else {
+            words.resume_all
+        });
         let on = quiet::is_on();
-        if tray.gaming_on != on {
-            let title = if on {
-                "Gaming mode · on"
-            } else {
-                GAMING_TITLE
-            };
-            if tray.gaming_menu.set_text(title).is_ok() {
-                tray.gaming_on = on;
-            }
+        if tray.gaming_on != on && tray.gaming_menu.set_text(words.gaming(on)).is_ok() {
+            tray.gaming_on = on;
         }
     }
 }
 
-async fn guard_label(app: &AppHandle, enabled: bool) -> &'static str {
+async fn guard_says(app: &AppHandle, enabled: bool) -> GuardSays {
     let Some(engine) = app.try_state::<TorrentEngine>() else {
-        return "VPN guard · off";
+        return GuardSays::Off;
     };
-    engine.guard_tray_label(enabled).await
+    engine.guard_says(enabled).await
 }
 
 fn format_rate(bps: u64) -> String {
