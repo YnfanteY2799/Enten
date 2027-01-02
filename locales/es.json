@@ -3046,6 +3046,7 @@
 	"search.named.title": "Más series con este nombre",
 	"search.named.all": "Ver las {total}",
 	"search.named.fewer": "Ver menos",
+	"search.named.this": "Es esta",
 	"search.plan.title.watch": "Tu lista Por ver",
 	"search.plan.title.read": "Tu lista Por leer",
 	"search.plan.unread": "No se pudo leer tu lista.",

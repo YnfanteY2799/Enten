@@ -160,7 +160,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 	const sourceNames = useMemo<Record<string, string>>(() => Object.fromEntries(sources.map((source) => [source.id, source.name])), [sources]);
 	const parsedByKey = useParsedTitles(search.items, mode);
 	const releases = useMemo(() => summarizeReleases(search.items, parsedByKey, shownSources), [search.items, parsedByKey, shownSources]);
-	const owned = useMemo(() => new Set(library.map(seriesKey)), [library]);
+	const owned = useMemo(() => new Map(library.map((item) => [seriesKey(item), item])), [library]);
 	const answers = useSourceAnswers({ sources, health, answers: search.answers, startedAt: search.startedAt, items: search.items });
 
 	// Constants
@@ -215,6 +215,7 @@ function SearchScreen({ mode, onModeChange }: SearchScreenProps): ReactNode {
 										match={searching ? match : null}
 										releases={releases}
 										owned={owned}
+										onFind={pickRecent}
 										settling={phase !== "done" && phase !== "error"}
 										openPick={searchParams.get("pick") === "1"}
 									/>

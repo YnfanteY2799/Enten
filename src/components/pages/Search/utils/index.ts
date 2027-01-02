@@ -1,4 +1,12 @@
-import { AUDIO_FILTERS, SUBS_FILTERS, type SavedSearchFilters, type SearchFilters, type SearchHit, type SourceAnswer } from "@/api/Search/index.ts";
+import {
+	AUDIO_FILTERS,
+	SUBS_FILTERS,
+	type SavedSearchFilters,
+	type SearchFilters,
+	type SearchHit,
+	type SeriesCard,
+	type SourceAnswer,
+} from "@/api/Search/index.ts";
 import { mergeLeftOut } from "./leftOut.ts";
 
 import type { NumRange, ParsedRelease } from "@/api/Parse/index.ts";
@@ -18,6 +26,27 @@ export const MANGA_QUALITY = ["digital", "scan"] as const;
 export const SEEDER_STEPS = [0, 5, 10, 20, 50] as const;
 export const RECENT_STORAGE_KEY = "enten.search.recent";
 export const MAX_RECENT_SEARCHES = 8;
+
+/** The name a torrent most likely carries: release groups name series in romaji. */
+export function searchName({ titleRomaji, title }: Pick<SeriesCard, "title" | "titleRomaji">): string {
+	return titleRomaji ?? title;
+}
+
+/** "28 episodes · next Fri 23:00". Empty when nobody knows either. */
+export function seriesFacts(
+	{ episodes, chapters, nextAiring }: Pick<SeriesCard, "episodes" | "chapters" | "nextAiring">,
+	mode: Mode,
+	{ t, intl }: Pick<IntlState, "t" | "intl">,
+): string {
+	const units = mode === "anime" ? episodes : chapters;
+	const when = nextAiring && intl.formatDate(nextAiring.at, { weekday: "short", hour: "2-digit", minute: "2-digit" });
+	return [
+		units !== null && t(mode === "anime" ? "search.match.episodes" : "search.match.chapters", { count: units }),
+		when && t("search.match.next", { when: nextAiring?.about ? t("time.about", { when }) : when }),
+	]
+		.filter(Boolean)
+		.join(" · ");
+}
 
 /** Demo rows when the webview is not talking to Tauri. */
 export const DEMO_HITS: Array<SearchHit> = [

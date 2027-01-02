@@ -5,6 +5,7 @@ import { AnimatePresence, m, useReducedMotion, type Variants } from "motion/reac
 import { cn, isTauriRuntime } from "@/utils/functions/helpers.ts";
 import { seriesKey } from "@/utils/functions/seriesRef.ts";
 import { useT } from "@/utils/i18n/IntlProvider.tsx";
+import { searchName } from "../utils/index.ts";
 import { useQuery } from "@tanstack/react-query";
 import { CompassIcon } from "@phosphor-icons/react";
 import SectionTitle from "@/components/ui/SectionTitle.tsx";
@@ -51,11 +52,6 @@ const COVER_VARIANTS: Variants = {
 	hidden: { opacity: 0, y: 12 },
 	shown: { opacity: 1, y: 0, transition: { duration: 0.4, ease: MOTION_EASE_SMOOTH } },
 };
-
-/** The name a torrent most likely carries: release groups name series in romaji. */
-function searchName(series: SeriesCard): string {
-	return series.titleRomaji ?? series.title;
-}
 
 /** The card's light: two soft pools in the colours of the shelf's own covers, so each genre reads differently. */
 function shelfLight(shelf: GenreShelf): string | undefined {

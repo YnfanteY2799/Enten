@@ -1,4 +1,5 @@
-import SeriesTile from "@/components/pages/Series/parts/SeriesTile.tsx";
+import usePlanSeries from "@/components/pages/Series/utils/usePlanSeries.ts";
+import NamedTile from "./NamedTile.tsx";
 import GlideHeight from "./GlideHeight.tsx";
 import Fold from "./Fold.tsx";
 import useShelfKeys from "@/components/pages/Library/utils/useShelfKeys.ts";
@@ -13,24 +14,29 @@ import { cn } from "@/utils/functions/helpers.ts";
 import { useState, type ReactNode } from "react";
 
 import type { SeriesCard } from "@/api/Search/index.ts";
+import type { LibraryItem } from "@/api/Library/index.ts";
 import type { Mode } from "@/types/common.ts";
 
 type NamedSeriesProps = {
 	mode: Mode;
 	/** The query as it was searched: the opened shelf is remembered by it. */
 	query: string;
+	/** The one the words name. */
+	from: SeriesCard;
 	series: ReadonlyArray<SeriesCard>;
 	/** What is in the library, by `seriesKey`. */
-	owned: ReadonlySet<string>;
+	owned: ReadonlyMap<string, LibraryItem>;
 	/** Set while the user says which series the words mean: a cover then picks and does not open. */
 	onPick?: (series: SeriesCard) => void;
 	/** The one being kept as the pick. */
 	pickingId: string | null;
 	pickFailed: boolean;
+	/** Searches the sources for the name of one of them. */
+	onFind: (query: string) => void;
 };
 
 /** The least width of a cover and the gap between two, in pixels, as in the grid's classes. */
-const TILE = 128;
+const TILE = 152;
 const GAP = 16;
 
 /** The search whose shelf was opened last, for this session: back from a series, the page is as it was left. */
@@ -38,16 +44,16 @@ let openedFor: string | null = null;
 
 /**
  * Everything AniList has with the name that was searched: the other seasons, the films, the specials. One row, and the rest on request, so
- * the releases stay near. A cover opens the series' page, also of one that is not in the library.
+ * the releases stay near. A cover opens the series' page, also of one that is not in the library. On it are two more ways on: its releases, and the plan.
  *
  * Why a cover does not pick: a pick is remembered for these words and new downloads are filed by it, and looking around must not do that.
  *
  * @example
  * ```tsx
- * <NamedSeries mode="anime" query="gintama" series={others} owned={owned} pickingId={null} pickFailed={false} />
+ * <NamedSeries mode="anime" query="gintama" from={series} series={others} owned={owned} pickingId={null} pickFailed={false} onFind={search} />
  * ```
  */
-export default function NamedSeries({ mode, query, series, owned, onPick, pickingId, pickFailed }: NamedSeriesProps): ReactNode {
+export default function NamedSeries({ mode, query, from, series, owned, onPick, pickingId, pickFailed, onFind }: NamedSeriesProps): ReactNode {
 	// Constants
 	const key = `${mode}:${query}`;
 
@@ -58,6 +64,7 @@ export default function NamedSeries({ mode, query, series, owned, onPick, pickin
 	const t = useT();
 	const [sizeRef, { width }] = useSize<HTMLDivElement>();
 	const { open, opening } = useOpenSeries();
+	const { plan, busy: planning } = usePlanSeries({ mode, series: from });
 
 	// Constants
 	const columns = Math.max(1, Math.floor((width + GAP) / (TILE + GAP)));
@@ -72,7 +79,8 @@ export default function NamedSeries({ mode, query, series, owned, onPick, pickin
 	}
 
 	function choose(one: SeriesCard): void {
-		if (!onPick) void open(one, mode);
+		// One of the library is known by its own row, also without a tracker to ask.
+		if (!onPick) void open(owned.get(seriesKey(one)) ?? one, mode);
 		else if (pickingId === null) onPick(one);
 	}
 
@@ -113,25 +121,28 @@ export default function NamedSeries({ mode, query, series, owned, onPick, pickin
 						ref={keys.ref}
 						onKeyDown={keys.onKeyDown}
 						aria-labelledby="search-named"
-						className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(8rem,100%),1fr))] gap-x-4 gap-y-6 p-0"
+						className="m-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(9.5rem,100%),1fr))] gap-x-4 gap-y-6 p-0"
 					>
-						{shown.map((one, index) => (
-							<SeriesTile
-								key={seriesKey(one)}
-								series={one}
-								stop={index === keys.stop}
-								onOpen={(): void => choose(one)}
-								onStop={(): void => keys.onStop(index)}
-								busy={(onPick ? pickingId : opening) === seriesKey(one)}
-								line={[one.format && t("library.format", { format: one.format }), one.year].filter(Boolean).join(" · ")}
-							>
-								{owned.has(seriesKey(one)) && (
-									<span className="pointer-events-none absolute top-2 left-2 rounded-full bg-background/88 px-2 py-0.5 text-[11.5px] font-semibold text-foreground">
-										{t("search.row.inLibrary")}
-									</span>
-								)}
-							</SeriesTile>
-						))}
+						{shown.map((one, index) => {
+							const name = seriesKey(one);
+							return (
+								<NamedTile
+									key={name}
+									mode={mode}
+									series={one}
+									onFind={onFind}
+									place={index % columns}
+									stop={index === keys.stop}
+									picking={onPick !== undefined}
+									planning={planning === name}
+									item={owned.get(name) ?? null}
+									onOpen={(): void => choose(one)}
+									onStop={(): void => keys.onStop(index)}
+									busy={(onPick ? pickingId : opening) === name}
+									onPlan={(): void => void plan({ series: one })}
+								/>
+							);
+						})}
 					</ul>
 				</GlideHeight>
 			</div>

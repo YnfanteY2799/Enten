@@ -132,6 +132,29 @@ export function paintWash(image: ImageData, { time, color, strength }: Wash): vo
 	}
 }
 
+/** Rows over which the edge of `paintShore` thins out, and how far its waves reach. */
+const SHORE_FADE = 6;
+const SHORE_SWELL = 5;
+
+/**
+ * The upper edge of a panel of ink: two slow waves, solid at the foot and thinning out to nothing at the top.
+ *
+ * Trap: it needs more rows than `SHORE_FADE + SHORE_SWELL`, or its foot is not solid and shows a seam.
+ *
+ * @example
+ * ```ts
+ * paintShore(image, { time: 0, color: [40, 20, 20] });
+ * ```
+ */
+export function paintShore(image: ImageData, { time, color }: Omit<Wash, "strength">): void {
+	const { width: cols, height: rows } = image;
+	image.data.fill(0);
+	for (let x = 0; x < cols; x++) {
+		const crest = SHORE_SWELL * (0.5 + 0.28 * Math.sin(x * 0.16 - time * 1.5) + 0.22 * Math.sin(x * 0.07 + time * 0.9));
+		for (let y = 0; y < rows; y++) if (smoothstep(0, SHORE_FADE, y - crest) >= ditherAt(x, y)) putCell(image, x, y, color, 255);
+	}
+}
+
 /** Round time-scale tops, in milliseconds. */
 const SCALE_STEPS = [1000, 2000, 3000, 4000, 6000, 8000, 10_000, 15_000, 20_000, 30_000] as const;
 

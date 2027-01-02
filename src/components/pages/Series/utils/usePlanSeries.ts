@@ -6,9 +6,13 @@ import { useT } from "@/utils/i18n/IntlProvider.tsx";
 import { showToast } from "@/stores/undoStore.ts";
 import { useState } from "react";
 
-import type { SeriesPageModel } from "./useSeriesPage.ts";
+import type { SeriesCard } from "@/api/Search/index.ts";
+import type { Mode } from "@/types/common.ts";
 
 type Named = Pick<TryNext, "series">;
+
+/** What they are named beside: the series of a page, or the one that was searched. */
+type Beside = { mode: Mode; series: Pick<SeriesCard, "seriesId" | "seriesRef" | "title"> };
 
 type PlanSeries = {
 	plan: (next: Named) => Promise<void>;
@@ -27,7 +31,7 @@ type PlanSeries = {
  * <button type="button" onClick={(): void => void plan(next)} aria-busy={busy === seriesKey(next.series)} />
  * ```
  */
-export default function usePlanSeries({ mode, series: from }: SeriesPageModel["detail"]): PlanSeries {
+export default function usePlanSeries({ mode, series: from }: Beside): PlanSeries {
 	// State
 	const [busy, setBusy] = useState<string | null>(null);
 

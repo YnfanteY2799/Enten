@@ -6,10 +6,12 @@ import { useIntl, useT } from "@/utils/i18n/IntlProvider.tsx";
 import useOpenSeries from "@/components/pages/Series/utils/useOpenSeries.ts";
 import { FOCUS_RING } from "@/utils/consts/classes.ts";
 import { cn } from "@/utils/functions/helpers.ts";
+import { seriesFacts } from "../utils/index.ts";
 import { useState, type ReactNode } from "react";
 import GlideHeight from "./GlideHeight.tsx";
 import NamedSeries from "./NamedSeries.tsx";
 
+import type { LibraryItem } from "@/api/Library/index.ts";
 import type { ReleaseSummary } from "../utils/index.ts";
 import type { Mode } from "@/types/common.ts";
 
@@ -20,11 +22,13 @@ type SeriesMatchBannerProps = {
 	match: SeriesMatch;
 	releases: ReleaseSummary;
 	/** What is in the library, by `seriesKey`. */
-	owned: ReadonlySet<string>;
+	owned: ReadonlyMap<string, LibraryItem>;
 	/** Results are still arriving: the sentence waits for them. */
 	settling: boolean;
 	/** Open *Pick series* on arrival, as a `pick=1` link asks. */
 	openPick?: boolean;
+	/** Searches the sources for the name of another series. */
+	onFind: (query: string) => void;
 };
 
 /** Covers come from AniList's CDN (allowed in the CSP's `img-src`). No referrer leaves with the request. */
@@ -107,13 +111,13 @@ function PickActions({ match, picking, canPick, onToggle, onForget }: PickAction
  *
  * @example
  * ```tsx
- * <SeriesMatchBanner mode="anime" query="frieren" match={match} releases={summary} owned={owned} settling={false} />
+ * <SeriesMatchBanner mode="anime" query="frieren" match={match} releases={summary} owned={owned} settling={false} onFind={search} />
  * ```
  */
-export default function SeriesMatchBanner({ mode, query, match, releases, owned, settling, openPick = false }: SeriesMatchBannerProps): ReactNode {
+export default function SeriesMatchBanner({ mode, query, match, releases, owned, settling, openPick = false, onFind }: SeriesMatchBannerProps): ReactNode {
 	// Hooks
-	const t = useT();
-	const { intl } = useIntl();
+	const words = useIntl();
+	const { t } = words;
 	const client = useQueryClient();
 	const { open, opening } = useOpenSeries();
 
@@ -135,7 +139,7 @@ export default function SeriesMatchBanner({ mode, query, match, releases, owned,
 
 	// Constants
 	const { series } = match;
-	const units = mode === "anime" ? series.episodes : series.chapters;
+	const facts = seriesFacts(series, mode, words);
 	const eyebrow = [series.titleNative, series.studio, series.year].filter(Boolean).join(" · ");
 	// A guess can be picked too: that is how the user says it is right.
 	const others = match.named.filter((one) => seriesKey(one) !== seriesKey(series) || (picking && !match.linked));
@@ -154,16 +158,6 @@ export default function SeriesMatchBanner({ mode, query, match, releases, owned,
 			: "";
 		const batch = releases.batchBy ? t("search.match.batch", { group: releases.batchBy }) : "";
 		return [lead, best, batch].filter(Boolean).join(" ");
-	}
-
-	function facts(): string | null {
-		const parts: Array<string> = [];
-		if (units !== null) parts.push(t(mode === "anime" ? "search.match.episodes" : "search.match.chapters", { count: units }));
-		if (series.nextAiring) {
-			const when = intl.formatDate(series.nextAiring.at, { weekday: "short", hour: "2-digit", minute: "2-digit" });
-			parts.push(t("search.match.next", { when: series.nextAiring.about ? t("time.about", { when }) : when }));
-		}
-		return parts.length > 0 ? parts.join(" · ") : null;
 	}
 
 	return (
@@ -201,7 +195,7 @@ export default function SeriesMatchBanner({ mode, query, match, releases, owned,
 									? t("search.match.picked")
 									: t(match.linked ? "search.match.confidence" : "search.match.guess", { n: match.confidence.toFixed(2) })}
 							</span>
-							{facts() && <span>{facts()}</span>}
+							{facts && <span>{facts}</span>}
 							<PickActions
 								match={match}
 								picking={picking}
@@ -218,6 +212,8 @@ export default function SeriesMatchBanner({ mode, query, match, releases, owned,
 					mode={mode}
 					query={query}
 					owned={owned}
+					from={series}
+					onFind={onFind}
 					series={others}
 					pickFailed={picking && pick.isError}
 					pickingId={pick.isPending ? seriesKey(pick.variables) : null}
