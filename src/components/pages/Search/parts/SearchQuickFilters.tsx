@@ -180,7 +180,7 @@ export default function SearchQuickFilters({
 	}
 
 	return (
-		<div className="flex flex-wrap items-center gap-x-1.5 gap-y-2.5">
+		<div className="flex flex-wrap items-center gap-x-1.5 gap-y-2">
 			<fieldset aria-label={t("search.filters")} className="m-0 flex min-w-0 flex-wrap items-center gap-1.5 border-0 p-0">
 				<FunnelSimpleIcon aria-hidden weight="bold" className="mr-1 size-4 text-muted-foreground" />
 				<FilterChip active={resolution === null} onClick={(): void => onChange({ ...filters, resolution: null })}>

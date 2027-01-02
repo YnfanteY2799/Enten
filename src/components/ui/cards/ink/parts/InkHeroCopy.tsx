@@ -8,6 +8,8 @@ type InkHeroCopyProps = {
 	children?: ReactNode;
 	titleAs: "h1" | "h2";
 	descriptionOnMobile: boolean;
+	/** For a low hero: a smaller title with less room round it, and a description as wide as its column. */
+	slim?: boolean;
 };
 
 /** A halo of the card surface around the title's letters, for the accent: its colour can be close to the koi's.
@@ -23,15 +25,24 @@ const TITLE_HALO =
  * <InkHeroCopy titleAs="h2" title="Sources" descriptionOnMobile={false}>Search asks every source.</InkHeroCopy>
  * ```
  */
-export default function InkHeroCopy({ eyebrow, title, children, titleAs: Title, descriptionOnMobile }: InkHeroCopyProps): ReactNode {
+export default function InkHeroCopy({ eyebrow, title, children, titleAs: Title, descriptionOnMobile, slim = false }: InkHeroCopyProps): ReactNode {
 	return (
 		<div className="min-w-0">
 			{eyebrow !== undefined && (
 				<div className={cn(SMALL_TEXT_WASH, "text-[11.5px] font-semibold tracking-[0.2em] text-muted-foreground uppercase")}>{eyebrow}</div>
 			)}
-			<Title className={cn(TITLE_HALO, "mt-3 font-heading text-[42px] leading-[1.1] font-bold text-balance max-md:text-[28px]")}>{title}</Title>
+			<Title className={cn(TITLE_HALO, "font-heading leading-[1.1] font-bold text-balance max-md:text-[28px]", slim ? "text-[36px]" : "mt-3 text-[42px]")}>
+				{title}
+			</Title>
 			{children !== undefined && (
-				<p className={cn(SMALL_TEXT_WASH, "mt-3 max-w-[50ch] text-[15px] leading-relaxed text-muted-foreground", !descriptionOnMobile && "max-md:hidden")}>
+				<p
+					className={cn(
+						SMALL_TEXT_WASH,
+						"text-[15px] leading-relaxed text-muted-foreground",
+						slim ? "mt-1" : "mt-3 max-w-[50ch]",
+						!descriptionOnMobile && "max-md:hidden",
+					)}
+				>
 					{children}
 				</p>
 			)}

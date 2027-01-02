@@ -69,7 +69,7 @@ const NAMED_SOURCES = 3;
  * Trap: a fixed height per state, not the card's. The pond rebuilds its koi when its height changes, and the card's height moves on every
  * frame of a fold; switching once per state change rebuilds them once.
  */
-const KOI_WATER = { over: 20, open: 156, bar: 110 } as const;
+const KOI_WATER = { over: 20, open: 138, bar: 110 } as const;
 
 /**
  * The columns, the same in both states: the question and the field, then open sky for the sun. The field's column is half the hero, and
@@ -148,7 +148,7 @@ export default function SearchHero(props: SearchHeroProps): ReactNode {
 			cardClassName="rounded-3xl p-0"
 		>
 			<InkTextWash />
-			<div className="relative pt-5 pb-5">
+			<div className="relative py-4">
 				{/* The live line, like the Downloads hero's: who is asked and how it is going. */}
 				<div className={PAD}>
 					<p role="status" className={cn(SMALL_TEXT_WASH, "flex min-w-0 flex-wrap items-baseline gap-x-3 text-[13px] text-foreground/75")}>
@@ -157,12 +157,12 @@ export default function SearchHero(props: SearchHeroProps): ReactNode {
 					</p>
 				</div>
 
-				<div className={`${PAD} ${COLUMNS} pt-5`}>
+				<div className={`${PAD} ${COLUMNS} pt-3`}>
 					<div ref={anchorRef} className="flex min-w-0 flex-col">
 						<Fold open={!compact}>
-							<div className="pb-6">
+							<div className="pb-4">
 								<GlideHeight>
-									<InkHeroCopy titleAs="h2" descriptionOnMobile title={t(mode === "anime" ? "search.hero.title.anime" : "search.hero.title.manga")}>
+									<InkHeroCopy slim titleAs="h2" descriptionOnMobile title={t(mode === "anime" ? "search.hero.title.anime" : "search.hero.title.manga")}>
 										{names.length > 0
 											? t(sourceSettings.searchMode === "ordered" ? "search.hero.bodyOrdered" : "search.hero.body", {
 													sources: intl.formatList(names, { type: "conjunction" }),
@@ -188,68 +188,66 @@ export default function SearchHero(props: SearchHeroProps): ReactNode {
 								</GlideHeight>
 							</div>
 						</Fold>
-						<Fold open={!compact && recent.length > 0}>
-							<GlideHeight>
-								<div className="flex flex-col gap-3 pt-4">
-									<div className="flex flex-wrap items-center gap-2">
-										<span className="mr-1 flex items-center gap-1.5 text-[13px] text-foreground/75">
-											<ClockCounterClockwiseIcon aria-hidden weight="bold" className="size-3.5" />
-											{t("search.recent.label")}
-										</span>
-										{recent.map((item) => (
-											<span key={item} className="inline-flex h-8 items-center rounded-full border border-border/80 bg-card/80 text-[13px]">
-												<button
-													type="button"
-													onClick={(): void => onRecentPick(item)}
-													className="h-full rounded-l-full pr-2 pl-3.5 text-foreground hover:text-primary"
-												>
-													{item}
-												</button>
-												<button
-													type="button"
-													onClick={(): void => onRecentForget(item)}
-													aria-label={t("search.recent.forget", { query: item })}
-													className="grid h-full place-items-center rounded-r-full pr-3 pl-1 text-muted-foreground hover:text-foreground"
-												>
-													<XIcon aria-hidden weight="bold" className="size-3" />
-												</button>
-											</span>
-										))}
-										<button
-											type="button"
-											onClick={onRecentClear}
-											className="text-[13px] text-muted-foreground underline underline-offset-4 hover:text-foreground"
-										>
-											{t("search.recent.clear")}
-										</button>
-									</div>
-									{lately.length > 0 && (
-										<p className="text-[14px] leading-relaxed text-muted-foreground">
-											{t("search.recent.lead")}{" "}
-											{lately.map((item, index) => (
-												<span key={item}>
-													{index > 0 && (index === lately.length - 1 ? ` ${t("search.recent.and")} ` : ", ")}
-													<button
-														type="button"
-														onClick={(): void => onRecentPick(item)}
-														className="font-medium text-foreground underline decoration-foreground/40 underline-offset-4 hover:decoration-primary"
-													>
-														{item}
-													</button>
-												</span>
-											))}
-											.
-										</p>
-									)}
-								</div>
-							</GlideHeight>
-						</Fold>
 					</div>
 				</div>
 
+				{/* Across the whole card and not only the field's column: they fit on one line there. */}
+				<Fold open={!compact && recent.length > 0}>
+					<GlideHeight>
+						<div className={`${PAD} flex flex-wrap items-center gap-x-6 gap-y-1.5 pt-3`}>
+							<div className="flex flex-wrap items-center gap-2">
+								<span className="mr-1 flex items-center gap-1.5 text-[13px] text-foreground/75">
+									<ClockCounterClockwiseIcon aria-hidden weight="bold" className="size-3.5" />
+									{t("search.recent.label")}
+								</span>
+								{recent.map((item) => (
+									<span key={item} className="inline-flex h-8 items-center rounded-full border border-border/80 bg-card/80 text-[13px]">
+										<button
+											type="button"
+											onClick={(): void => onRecentPick(item)}
+											className="h-full rounded-l-full pr-2 pl-3.5 text-foreground hover:text-primary"
+										>
+											{item}
+										</button>
+										<button
+											type="button"
+											onClick={(): void => onRecentForget(item)}
+											aria-label={t("search.recent.forget", { query: item })}
+											className="grid h-full place-items-center rounded-r-full pr-3 pl-1 text-muted-foreground hover:text-foreground"
+										>
+											<XIcon aria-hidden weight="bold" className="size-3" />
+										</button>
+									</span>
+								))}
+								<button type="button" onClick={onRecentClear} className="text-[13px] text-muted-foreground underline underline-offset-4 hover:text-foreground">
+									{t("search.recent.clear")}
+								</button>
+							</div>
+							{lately.length > 0 && (
+								<p className={cn(SMALL_TEXT_WASH, "text-[14px] leading-relaxed text-muted-foreground")}>
+									{t("search.recent.lead")}{" "}
+									{lately.map((item, index) => (
+										<span key={item}>
+											{index > 0 && (index === lately.length - 1 ? ` ${t("search.recent.and")} ` : ", ")}
+											<button
+												type="button"
+												onClick={(): void => onRecentPick(item)}
+												className="font-medium text-foreground underline decoration-foreground/40 underline-offset-4 hover:decoration-primary"
+											>
+												{item}
+											</button>
+										</span>
+									))}
+									.
+								</p>
+							)}
+						</div>
+					</GlideHeight>
+				</Fold>
+
 				{/* The water: the filters, the same two rows in both states, so the fold never reshapes them. */}
 				<Fold open={!disabled}>
-					<div data-sky-water className={`${PAD} pt-7`}>
+					<div data-sky-water className={`${PAD} pt-5`}>
 						<GlideHeight>
 							<SearchQuickFilters
 								mode={mode}

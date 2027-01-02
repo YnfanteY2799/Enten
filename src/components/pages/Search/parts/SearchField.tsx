@@ -47,7 +47,7 @@ function SubmitButton({ busy, ready, action, onSubmit }: SubmitButtonProps): Rea
 				if (ready) onSubmit();
 			}}
 			className={cn(
-				"inline-flex h-12 shrink-0 items-center gap-2 rounded-full px-5 text-[14px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:outline-none",
+				"inline-flex h-10 shrink-0 items-center gap-2 rounded-full px-5 text-[14px] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:ring-offset-2 focus-visible:ring-offset-card focus-visible:outline-none",
 				ready ? "bg-primary text-primary-foreground hover:bg-primary/90" : "cursor-default bg-foreground/7 text-foreground/60",
 			)}
 		>
@@ -130,7 +130,7 @@ export default function SearchField({ query, busy, disabled, onQueryChange, onSu
 		<search aria-label={t("search.query.label")}>
 			<div
 				className={cn(
-					"relative isolate flex h-16 cursor-text items-center gap-1 overflow-hidden rounded-full border pr-2",
+					"relative isolate flex h-14 cursor-text items-center gap-1 overflow-hidden rounded-full border pr-2",
 					"border-border/70 bg-card shadow-[inset_0_1px_0_rgb(255_255_255/0.6),0_1px_2px_rgb(0_0_0/0.05),0_14px_32px_-18px_rgb(0_0_0/0.4)]",
 					"dark:bg-[color-mix(in_oklab,var(--card)_88%,var(--foreground))] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.06),0_14px_32px_-18px_rgb(0_0_0/0.7)]",
 					"transition-[border-color,box-shadow] hover:border-foreground/25",
@@ -161,7 +161,7 @@ export default function SearchField({ query, busy, disabled, onQueryChange, onSu
 					onFocus={(): void => setFocused(true)}
 					onBlur={(): void => setFocused(false)}
 					onChange={(event): void => onQueryChange(event.target.value)}
-					className="h-full min-w-0 flex-1 bg-transparent pr-2 pl-13 text-[17px] text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
+					className="h-full min-w-0 flex-1 bg-transparent pr-2 pl-13 text-[16px] text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
 				/>
 				{query === "" && !focused && !disabled && (
 					<kbd
@@ -177,7 +177,7 @@ export default function SearchField({ query, busy, disabled, onQueryChange, onSu
 						type="button"
 						aria-label={t("search.query.clear")}
 						onClick={clear}
-						className="grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/6 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
+						className="grid size-9 shrink-0 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/6 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none"
 					>
 						<XIcon aria-hidden weight="bold" className="size-4" />
 					</button>
