@@ -1,4 +1,5 @@
 import { AnimatePresence, m, useAnimationFrame } from "motion/react";
+import { calmBeat } from "@/utils/functions/calmBeat.ts";
 import { useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import useInkPond from "../utils/useInkPond.ts";
@@ -47,22 +48,32 @@ export const STILL_T = 7.3;
 const MAX_STEP_MS = 64;
 
 /**
- * The least time between two steps of the scene. Every step bends each koi again and writes its paths, so a screen of 120 Hz would
- * pay for the scene twice, and one of 240 Hz four times, for koi that swim slowly.
- * Trap: under a frame of 60 Hz (16.7 ms) with room for a frame that comes early, so such a screen never loses a step. 120 Hz gets every
- * second frame, 144 Hz too, 100 Hz every second one (50 steps).
+ * The least time between two steps of the scene while a koi jumps or the cursor is over the card: what somebody watches, or does.
+ * Every step bends each koi again and writes its paths, some 35 attributes for each, and the browser lays the drawing out again,
+ * so a screen of 120 Hz would pay for the scene twice, and one of 240 Hz four times.
+ * Trap: under a frame of 60 Hz (16.7 ms) with room for a frame that comes early, so such a screen never loses a step. 120 Hz and
+ * 144 Hz get every second frame.
  */
-const MIN_STEP_MS = 13;
+const MIN_QUICK_STEP_MS = 13;
 
-/** Advances the scene clock. Mounted to run the scene, unmounted to stop it, so a paused hero holds no frame callback at all. */
-function InkClockDriver({ clock }: { clock: MotionValue<number> }): null {
+type InkClockDriverProps = { clock: MotionValue<number>; quick: boolean; lure: RefObject<Lure | null> };
+
+/**
+ * Advances the scene clock. Mounted to run the scene, unmounted to stop it, so a paused hero holds no frame callback at all.
+ * While the koi only swim it steps on the calm beat, 30 times a second and on the frames of everything else that moves by itself
+ * (`calmBeat.ts`). Koi swim slowly.
+ */
+function InkClockDriver({ clock, quick, lure }: InkClockDriverProps): null {
 	// Refs
 	const waitedRef = useRef<number>(0);
+	const beatRef = useRef<number>(0);
 
 	// Hooks
 	useAnimationFrame((_time, delta) => {
 		waitedRef.current += delta;
-		if (waitedRef.current < MIN_STEP_MS) return;
+		const beat = calmBeat();
+		if (quick || lure.current !== null ? waitedRef.current < MIN_QUICK_STEP_MS : beat === beatRef.current) return;
+		beatRef.current = beat;
 		clock.set(clock.get() + Math.min(waitedRef.current, MAX_STEP_MS) / 1000);
 		waitedRef.current = 0;
 	});
@@ -152,7 +163,7 @@ export default function InkScene({
 						</m.div>
 					)}
 				</AnimatePresence>
-				{moving && <InkClockDriver clock={clock} />}
+				{moving && <InkClockDriver clock={clock} quick={pond.jump !== null} lure={lure} />}
 			</div>
 			{pond.jump !== null &&
 				jumper !== undefined &&
