@@ -69,7 +69,8 @@ export default function TransferReadout(props: TransferReadoutProps): ReactNode 
 			onMouseEnter={onOpenFlyout}
 			onMouseLeave={onCloseFlyout}
 			className={cn(
-				"group flex items-center gap-3 rounded-xl border text-left",
+				// The ring is inside: the box it folds in cuts what is outside.
+				"group flex items-center gap-3 rounded-xl border text-left [--enten-focus-offset:-3px]",
 				FOCUS_RING,
 				TRANSFER_HOVER,
 				collapsed ? "ml-1.5 w-10 justify-center border-transparent bg-transparent px-0 py-1" : "w-full border-sidebar-border bg-card/60 px-3 py-2.5",

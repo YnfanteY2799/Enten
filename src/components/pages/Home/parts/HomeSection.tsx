@@ -124,8 +124,8 @@ function ItemSection({ block, part = 0, quiet = false, hold = false, example }: 
 			)}
 			{welcome ? (
 				// Beside the cards, or over them where there is no room: under them it is below the fold of a small window.
-				// Clipped sideways, or Kaeru hopping in at the edge gives the page a scrollbar.
-				<div className="flex flex-col-reverse gap-5 overflow-x-clip xl:flex-row xl:items-end xl:gap-8">
+				// Clipped sideways, or Kaeru hopping in at the edge gives the page a scrollbar. Padded and pulled back out, or it cuts the focus ring of the first card.
+				<div className="-mx-1.5 flex flex-col-reverse gap-5 overflow-x-clip px-1.5 xl:flex-row xl:items-end xl:gap-8">
 					<div className="@container min-w-0 flex-1">{body}</div>
 					<HomeWelcome last={items[0]} />
 				</div>

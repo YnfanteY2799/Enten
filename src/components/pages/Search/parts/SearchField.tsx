@@ -161,7 +161,8 @@ export default function SearchField({ query, busy, disabled, onQueryChange, onSu
 					onFocus={(): void => setFocused(true)}
 					onBlur={(): void => setFocused(false)}
 					onChange={(event): void => onQueryChange(event.target.value)}
-					className="h-full min-w-0 flex-1 bg-transparent pr-2 pl-13 text-[16px] text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed"
+					// The pill shows the ring. The stronger one is drawn here, and the pill cuts what is outside.
+					className="h-full min-w-0 flex-1 rounded-full bg-transparent pr-2 pl-13 text-[16px] text-foreground outline-none [--enten-focus-offset:-3px] placeholder:text-muted-foreground disabled:cursor-not-allowed"
 				/>
 				{query === "" && !focused && !disabled && (
 					<kbd

@@ -65,7 +65,7 @@ export default function ListExportRow({ mode }: { mode: Mode }): ReactNode {
 			</div>
 			<AnimatePresence initial={false}>
 				{open && (
-					<m.div id={id} {...GROW} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }} className="overflow-clip [overflow-clip-margin:4px]">
+					<m.div id={id} {...GROW} transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }} className="overflow-clip [overflow-clip-margin:6px]">
 						<div className="flex flex-wrap items-center gap-x-6 gap-y-3 pt-4">
 							<Segmented
 								value={format}

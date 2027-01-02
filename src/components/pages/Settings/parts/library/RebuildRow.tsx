@@ -78,7 +78,7 @@ export default function RebuildRow({ mode }: { mode: Mode }): ReactNode {
 						{...GROW}
 						role="group"
 						aria-label={t("settings.rebuild.question", { mode })}
-						className="overflow-clip [overflow-clip-margin:4px]"
+						className="overflow-clip [overflow-clip-margin:6px]"
 						transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
 						onKeyDown={(event): void => {
 							if (event.key === "Escape") close();

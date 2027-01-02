@@ -102,7 +102,7 @@ export default function FolderRow({ folder, alone, fresh, busy, onRemove, onChan
 			leave={COMES_AND_GOES}
 			transition={COMES_AND_GOES}
 			data-folder={main ? "main" : "more"}
-			className="overflow-clip border-b border-border/50 [overflow-clip-margin:4px]"
+			className="overflow-clip border-b border-border/50 [overflow-clip-margin:6px]"
 		>
 			<div className="flex items-center gap-3.5 py-3">
 				<Icon aria-hidden weight="duotone" className={cn("size-6 shrink-0", online ? "text-primary" : "text-amber-700 dark:text-amber-400")} />
@@ -162,7 +162,7 @@ export default function FolderRow({ folder, alone, fresh, busy, onRemove, onChan
 					onKeyDown={(event): void => {
 						if (event.key === "Escape") keep();
 					}}
-					className="overflow-clip pl-9.5 [overflow-clip-margin:4px]"
+					className="overflow-clip pl-9.5 [overflow-clip-margin:6px]"
 				>
 					<p className="max-w-[60ch] text-[13px] leading-relaxed">{t("settings.folders.leave", { files, series })}</p>
 					<div className="mt-3 mb-4 flex flex-wrap gap-2">

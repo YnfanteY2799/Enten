@@ -60,7 +60,7 @@ export default function MoveQuestion({ from, to, busy, full, focus = false, onAn
 			onKeyDown={(event): void => {
 				if (event.key === "Escape") onCancel();
 			}}
-			className="overflow-clip [overflow-clip-margin:4px]"
+			className="overflow-clip [overflow-clip-margin:6px]"
 		>
 			<p className="text-[14px] leading-snug font-semibold text-pretty">{title}</p>
 			<p className="mt-1 mb-2 text-[12.5px] leading-snug wrap-anywhere text-muted-foreground">{t("library.move.to", { path: breakablePath(to) })}</p>

@@ -120,7 +120,7 @@ export function WorkedOut({ items, label, actions }: PlanListProps): ReactNode {
 						leave={GLIDE}
 						transition={GLIDE}
 						onFocus={(): void => onStop(index)}
-						className="group/plan overflow-clip [overflow-clip-margin:4px]"
+						className="group/plan overflow-clip [overflow-clip-margin:6px]"
 					>
 						<PlanRow item={item} first last actions={actions} active={index === stop} lead={<Place index={index} />} />
 					</FoldBox>

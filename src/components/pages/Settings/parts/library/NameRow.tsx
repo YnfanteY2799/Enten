@@ -81,7 +81,7 @@ export default function NameRow({ kind, names, now, open, ready, onOpen, onSave 
 						{...GROW}
 						role="group"
 						aria-label={title}
-						className="overflow-clip [overflow-clip-margin:4px]"
+						className="overflow-clip [overflow-clip-margin:6px]"
 						transition={{ duration: 0.22, ease: [0.2, 0.8, 0.2, 1] }}
 						onKeyDown={(event): void => {
 							if (event.key === "Escape" && !event.nativeEvent.isComposing) close();

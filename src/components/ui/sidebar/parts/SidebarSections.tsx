@@ -78,7 +78,7 @@ export default function SidebarSections(props: SidebarSectionsProps): ReactNode 
 	const labelEnter = useRoleEnter("label", main.length + more.length);
 
 	return (
-		<div className="-mx-3 min-h-0 flex-1 scrollbar-none overflow-x-hidden overflow-y-auto overscroll-contain mask-[linear-gradient(to_bottom,#000_calc(100%-28px),transparent)] px-3 pt-1 pb-6 [&::-webkit-scrollbar]:hidden">
+		<div className="-mx-3 -mt-0.5 min-h-0 flex-1 scrollbar-none overflow-x-hidden overflow-y-auto overscroll-contain mask-[linear-gradient(to_bottom,#000_calc(100%-28px),transparent)] px-3 pt-1.5 pb-6 [&::-webkit-scrollbar]:hidden">
 			<NavGlideContext.Provider value={repaintMarker}>
 				<div data-nav-root className="relative">
 					<nav aria-label={t("sidebar.sections")}>

@@ -47,7 +47,7 @@ export default function LovedRow({ mode }: { mode: Mode }): ReactNode {
 				ref={keys.ref}
 				aria-labelledby="library-loved"
 				onKeyDown={keys.onKeyDown}
-				className="-mx-1 mt-3 mb-0 flex [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] list-none gap-2 overflow-x-auto overscroll-x-contain px-1 pt-1 pb-3"
+				className="-mx-1.5 mt-2.5 mb-0 flex [scrollbar-width:thin] [scrollbar-color:var(--border)_transparent] list-none gap-2 overflow-x-auto overscroll-x-contain px-1.5 pt-1.5 pb-3"
 			>
 				{LISTS[mode]
 					.flatMap((list) => lovedIn(people, list))

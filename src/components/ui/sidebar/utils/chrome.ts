@@ -60,7 +60,9 @@ export const HASHIRA_BAR = "absolute top-0 left-[0.34375rem] z-[1] -mt-[0.5625re
 export const NAV_ITEM = "relative z-[1] flex h-10 w-full items-center gap-3 rounded-xl border-0 bg-transparent pr-3 pl-4.5";
 
 /** Child row link, a step below a parent row: 32px tall, 13px label, 16px icon. Its height must match `CHILD_ROW.height` in navTree.ts. */
-export const CHILD_ITEM = "relative z-[1] flex h-8 w-full items-center gap-2 rounded-md border-0 bg-transparent px-2.5 text-[13px] leading-none";
+/** Its focus ring is inside it: the group it folds in cuts what is outside. */
+export const CHILD_ITEM =
+	"relative z-[1] flex h-8 w-full items-center gap-2 rounded-md border-0 bg-transparent px-2.5 text-[13px] leading-none [--enten-focus-offset:-3px]";
 
 /** Rail tile hint that the item has children (listed in its flyout or the expanded sidebar). */
 export const RAIL_CHILD_DOT = "pointer-events-none absolute bottom-1 left-1/2 size-1 -translate-x-1/2 rounded-full bg-current";
@@ -105,8 +107,9 @@ export const MODE_GOO = "pointer-events-none absolute inset-[0.1875rem] z-0";
 
 export const MODE_BLOB = "absolute top-0 left-0 h-full w-1/2 rounded-full bg-primary group-data-[compact]/mode:size-8";
 
+/** Its switch cuts what is outside it, and the stronger ring only fits right on its edge. */
 export const MODE_BTN =
-	"relative z-[1] grid h-8 w-full min-h-0 min-w-0 place-items-center rounded-full border-0 bg-transparent p-0 text-[13px] font-semibold leading-none text-muted-foreground appearance-none [&_svg]:block group-data-[compact]/mode:size-8 group-data-[compact]/mode:min-h-8 group-data-[compact]/mode:min-w-8 group-data-[compact]/mode:font-heading group-data-[compact]/mode:text-[15px] group-data-[compact]/mode:font-bold";
+	"in-[.strong-focus]:[--enten-focus-offset:0px] relative z-[1] grid h-8 w-full min-h-0 min-w-0 place-items-center rounded-full border-0 bg-transparent p-0 text-[13px] font-semibold leading-none text-muted-foreground appearance-none [&_svg]:block group-data-[compact]/mode:size-8 group-data-[compact]/mode:min-h-8 group-data-[compact]/mode:min-w-8 group-data-[compact]/mode:font-heading group-data-[compact]/mode:text-[15px] group-data-[compact]/mode:font-bold";
 
 export const SEASON_LABEL =
 	"relative z-0 m-0 w-full p-0 leading-none text-muted-foreground group-data-[collapsed]/sidebar:ml-1.5 group-data-[collapsed]/sidebar:w-10 group-data-[collapsed]/sidebar:text-center group-data-[collapsed]/sidebar:text-[15px]";

@@ -89,7 +89,8 @@ export default function ShellFrame(props: ShellFrameProps): ReactNode {
 					</Activity>
 				</m.div>
 				<m.div style={column} className="absolute inset-y-0 left-0 z-0 min-h-0 overflow-hidden">
-					<main ref={mainRef} id="enten-main" className="relative z-10 h-full min-h-0 overflow-x-hidden overflow-y-auto bg-transparent">
+					{/* The scroll padding leaves room for the focus ring of what Tab scrolls into view. */}
+					<main ref={mainRef} id="enten-main" className="relative z-10 h-full min-h-0 scroll-py-2 overflow-x-hidden overflow-y-auto bg-transparent">
 						{children}
 					</main>
 				</m.div>

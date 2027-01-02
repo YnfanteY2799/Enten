@@ -85,7 +85,7 @@ export default function WeekGroup(): ReactNode {
 			<div data-week className="border-b border-border/50 py-4">
 				<div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
 					<Segmented<WeekSpeed>
-						className="max-w-full [scrollbar-width:none] overflow-x-auto"
+						className="max-w-full [scrollbar-width:none] overflow-x-auto p-1 [--enten-focus-offset:1px]"
 						value={brush}
 						disabled={!ready}
 						onValueChange={setBrush}

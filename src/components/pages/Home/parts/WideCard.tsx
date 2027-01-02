@@ -111,7 +111,8 @@ export default function WideCard({ mode, item, lead = false, place, drift, class
 					aria-disabled={way.busy}
 					aria-label={way.label}
 					onClick={way.open}
-					className="absolute inset-0 cursor-pointer outline-none"
+					// The card shows the ring. The stronger one is drawn here, and the card cuts what is outside.
+					className="absolute inset-0 cursor-pointer rounded-[inherit] outline-none [--enten-focus-offset:-3px]"
 				/>
 			)}
 			{way && <PlayMark busy={way.busy} icon={way.icon} large={lead} />}

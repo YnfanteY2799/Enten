@@ -187,7 +187,7 @@ export default function TabsList(props: TabsListProps): ReactNode {
 				overflow
 					? orientation === "vertical"
 						? "max-h-56 flex-nowrap overflow-x-hidden overflow-y-auto overscroll-y-contain"
-						: "max-w-full min-w-0 flex-nowrap overflow-x-auto overflow-y-hidden overscroll-x-contain"
+						: "max-w-full min-w-0 flex-nowrap overflow-x-auto overflow-y-hidden overscroll-x-contain [--enten-focus-offset:1px]"
 					: null,
 				className,
 			)}

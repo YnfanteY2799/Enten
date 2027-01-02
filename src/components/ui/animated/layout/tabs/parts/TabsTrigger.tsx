@@ -27,7 +27,9 @@ function rootClassName(variant: TabsVariant, showClose: boolean): string {
 function triggerClassName(variant: TabsVariant, active: boolean, showClose: boolean, activeColor: string, sizeClass: string, className?: string): string {
 	return cn(
 		"inline-flex cursor-pointer items-center justify-center gap-1.5 bg-transparent font-medium whitespace-nowrap outline-none",
-		"focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
+		"focus-visible:ring-2 focus-visible:ring-ring",
+		// The list of underlined tabs has no padding and cuts what is outside it when it scrolls, so their ring is inside.
+		variant === "underline" ? "[--enten-focus-offset:-3px] focus-visible:ring-inset" : "focus-visible:ring-offset-2 focus-visible:ring-offset-background",
 		"aria-disabled:cursor-not-allowed aria-disabled:opacity-40",
 		sizeClass,
 		showClose ? "pe-1" : null,

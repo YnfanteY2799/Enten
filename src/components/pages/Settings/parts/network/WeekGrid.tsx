@@ -129,7 +129,7 @@ export default function WeekGrid({ week, brush, now, resting, onPaint }: WeekGri
 	}
 
 	return (
-		<div className="scrollbar-thin overflow-x-auto pt-0.5 pb-2">
+		<div className="-mx-1.5 scrollbar-thin overflow-x-auto px-1.5 pt-0.5 pb-2">
 			<div className={cn("min-w-140 transition-opacity", resting && "opacity-45")}>
 				<div aria-hidden className="ml-14 grid grid-cols-8 pb-1.5 text-[12px] text-muted-foreground tabular-nums">
 					{HOURS.map((hour) => (
