@@ -73,7 +73,7 @@ export default function PreviewHandles({ name, lit, hidden, scale, off, onGrab, 
 					}}
 					style={{ transform: `translate(-50%, -50%) scale(${1 / scale})`, left: -off }}
 					// Over the gap: beside others, that one lies along the same edge.
-					className="absolute top-1/2 z-31 grid h-10 w-6 cursor-grab touch-none place-items-center rounded-full border border-primary/60 bg-card text-primary shadow-[0_8px_20px_-10px_rgb(0_0_0/0.7)] outline-none focus-visible:outline-2 focus-visible:outline-ring active:cursor-grabbing"
+					className="absolute top-1/2 z-31 grid h-10 w-6 cursor-grab touch-none place-items-center rounded-full border border-primary/60 bg-card text-primary shadow-[0_8px_20px_-10px_rgb(0_0_0/0.7)] outline-none focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-solid active:cursor-grabbing"
 				>
 					<DotsSixVerticalIcon aria-hidden weight="bold" className="size-4" />
 				</button>

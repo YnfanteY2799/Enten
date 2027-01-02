@@ -45,7 +45,7 @@ function WideWords({ mode, item, lead, isOver }: WideWordsProps): ReactNode {
 						to={itemPath(item)}
 						className={cn(
 							name,
-							"pointer-events-auto rounded-sm underline-offset-4 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-white",
+							"pointer-events-auto rounded-sm underline-offset-4 outline-none hover:underline focus-visible:outline-2 focus-visible:outline-white focus-visible:outline-solid",
 						)}
 					>
 						{item.title}

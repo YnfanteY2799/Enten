@@ -40,7 +40,10 @@ export default function SortableItem({ id, name, onDragEnd, onDragStart, classNa
 			onDragEnd={onDragEnd}
 			onDragStart={onDragStart}
 			whileDrag={{ zIndex: 20, boxShadow: "0 18px 40px -18px rgba(0,0,0,0.5)" }}
-			className={cn("relative list-none outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring", className)}
+			className={cn(
+				"relative list-none outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid",
+				className,
+			)}
 		>
 			{children(
 				<button

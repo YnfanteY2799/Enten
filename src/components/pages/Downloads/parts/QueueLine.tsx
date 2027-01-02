@@ -57,7 +57,7 @@ function QueueLineItem({ id, onDragEnd, onDragStart, children }: QueueLineItemPr
 			onDragEnd={onDragEnd}
 			onDragStart={onDragStart}
 			whileDrag={{ zIndex: 20, backgroundColor: "var(--card)", boxShadow: "0 12px 32px -16px rgba(0,0,0,0.35)" }}
-			className="relative rounded-2xl outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+			className="relative rounded-2xl outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring focus-visible:outline-solid"
 		>
 			{children(handle)}
 		</Reorder.Item>
