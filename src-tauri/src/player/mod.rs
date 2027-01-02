@@ -359,6 +359,11 @@ pub struct Launched {
 pub struct Players(Arc<Mutex<HashSet<i64>>>);
 
 impl Players {
+    /// A file of the library is open in the user's player now.
+    pub fn is_open(&self) -> bool {
+        !self.0.lock().is_empty()
+    }
+
     /// Opens a file of the library in the user's player, where it was left, and follows it until it closes. `with`: in
     /// this one, only now.
     pub async fn open(

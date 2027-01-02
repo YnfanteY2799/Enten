@@ -8,6 +8,7 @@ use super::Library;
 use crate::db::Db;
 use crate::error::IpcError;
 use crate::library::{cleanup, emit_changed};
+use crate::player::Players;
 use crate::player::watch::Watching;
 use crate::quiet;
 use crate::reader::sitting::Reading;
@@ -42,8 +43,12 @@ impl Library {
 
     async fn clean(&self, app: &AppHandle, db: &Db, mode: Mode) -> Result<(), IpcError> {
         for files in cleanup::due(db, mode).await? {
-            // What plays now can be the one that was just finished, and so can what is open in the reader.
-            if app.state::<Watching>().is_playing() || app.state::<Reading>().is_open() {
+            // What plays now can be the one that was just finished, here or in the user's player, and so can what is
+            // open in the reader.
+            if app.state::<Watching>().is_playing()
+                || app.state::<Players>().is_open()
+                || app.state::<Reading>().is_open()
+            {
                 return Ok(());
             }
             let ids: Vec<i64> = files.iter().map(|file| file.id).collect();
