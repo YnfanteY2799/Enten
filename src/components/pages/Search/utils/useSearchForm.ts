@@ -87,7 +87,8 @@ export default function useSearchForm({ mode, sources, onModeChange }: SearchFor
 	const { phase } = search;
 	const hasSources = sources.length > 0;
 	const searching = phase !== "idle";
-	const searchedQuery = searching ? (searchParams.get("q")?.trim() ?? "") : "";
+	// A kept search that is shown again has its words before the address does: without them its series came in late, above the rows.
+	const searchedQuery = searching ? searchParams.get("q")?.trim() || (kept?.query ?? "") : "";
 
 	// Memoized Constants
 	// Ids of the other mode (a link), or of a source that is off or gone: Search cannot ask them, so they pick nothing.
