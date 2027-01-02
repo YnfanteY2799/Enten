@@ -1,5 +1,20 @@
 # Changelog — Enten docs
 
+## v1.72 · 1 Jan 2027 — The rest of the app audit: a page at rest costs about half
+
+**Why:** Yassett asked to fix the remaining findings of `audits/APP-AUDIT-2027-01-01-1109.md`. Each finding there has its Status line with the numbers.
+
+- **One beat for everything that moves by itself** (IDLE-1, ANIM-1 to ANIM-5): 30 steps a second whatever the screen, all in the same frames (`src/utils/functions/calmBeat.ts`). The koi, the drift behind the page, the crest of the sidebar and its picture, the canvases of dots and the pond are on it. Nothing loops in the browser at rest any more: the browser draws every frame for as long as a loop of its own runs, also while that loop holds still. At rest, at 120 Hz: Settings 42 % of a core to 24 %, Home 73 % to 39 %, History 126 % to 51 %, a Library of 1,220 series 104 % to 53 %.
+- **To see:** at 60 Hz the swimming koi and the small things on the crest move 30 times a second, not 60. A koi that jumps, the cursor over the hero and the pointer over the pond get every frame, as before.
+- **The page rests under the privacy curtain, and under a lock screen that nobody touches for a minute** (WIN-2, ANIM-4): under 1 % of a core. Never on the Watch page.
+- **Reduced motion switched on while Enten runs applies at once** (MOTION-1). What a page holds in its state is lost at that moment.
+- **The pond has a frame rate:** the option `fps` of the LISS component `asciiEnten`. Without it the component does what it did.
+- **Without a network the sources are not asked** (NET-1, Windows), so none is written down as failing.
+- **The tray speaks Spanish too** (TRAY-1): `src-tauri/src/desktop/words.rs`, and the notification of the first close to the tray.
+- **The numbers of the downloads** (STATS-1): the peers that connected are counted one second in ten, and while nobody sees the page the numbers are worked out every fifth second. Not done: the numbers per file for the open details only, which needs a new command.
+- **Not done:** LIB-3 (several jobs of the library at once, not one job running wide; to run them one after the other is a choice for the owner) and a window over the list of the Library (LIB-2; at rest the list no longer costs anything).
+- **Nothing added to the contract:** no command, no event, no setting, no migration.
+- **Checked:** `tsc --noEmit` and Biome, clean. On a copy of the Rust tree: `cargo fmt --check` and `cargo clippy --all-targets -- -D warnings`, clean; `cargo test --lib`, 1087 passed, 1 failed, 22 ignored. The one that fails is `settings::tests::every_palette_of_the_schema_can_be_saved`, and it failed before this change too: the schema has the 19 palettes of v1.68 and the code still has 24. No test was added.
 ## v1.71 · 1 Jan 2027 — Calendar: no tabs on its pages
 
 - The tabs of v1.67 under the title are gone: the sidebar leads to the planner, the chart and the recap (D-126).
